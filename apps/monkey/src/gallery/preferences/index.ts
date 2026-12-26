@@ -83,7 +83,9 @@ export interface GalleryOrderChangeResult {
 
 const configPrefix = '115Master_gallery_config_'
 const NON_TMDB_SITES: readonly SiteName[] = ['JavBus', 'JavDB', 'StashDB', 'ThePornDB']
-const KEY_SOURCE_NAMES: readonly SiteName[] = ['TMDB', 'StashDB', 'ThePornDB']
+export const KEY_SOURCE_NAMES = ['TMDB', 'StashDB', 'ThePornDB'] as const
+export type KeySourceName = typeof KEY_SOURCE_NAMES[number]
+const keySources = new Set<SiteName>(KEY_SOURCE_NAMES)
 const KEY_FREE_DEFAULTS = new Set<SiteName>(DEFAULT_KEY_FREE_MOVIE_SOURCES)
 const LEGACY_V1_SOURCES = new Set<SiteName>(['JavBus', 'JavDB', 'StashDB', 'ThePornDB', 'TMDB'])
 const NEW_KEY_FREE_SOURCES: readonly SiteName[] = DEFAULT_KEY_FREE_MOVIE_SOURCES.filter(id => !LEGACY_V1_SOURCES.has(id))
@@ -143,6 +145,16 @@ function addSourceToAllCategories(
   for (const category of SCRAPABLE_MEDIA_CATEGORIES)
     next[category] = next[category].includes(id) ? next[category] : [...next[category], id]
   return normalizeCategorySourceEnabled(next, orders)
+}
+
+function moveSourceToCategoryEnds(orders: CategorySourceOrders, id: SiteName): CategorySourceOrders {
+  const next = { ...orders }
+  for (const category of SCRAPABLE_MEDIA_CATEGORIES) {
+    const order = orders[category]
+    if (order.includes(id))
+      next[category] = [...order.filter(source => source !== id), id]
+  }
+  return next
 }
 
 function removeSourceFromAllCategories(
@@ -292,10 +304,9 @@ function load(uid: string | undefined, available: GallerySite[], sync = false): 
         selected = selected.map((existing) => {
           const matched = available.find(site =>
             site.name === existing.name
-            && site.origin === existing.origin
-            && site.configId === existing.configId,
+            && (keySources.has(site.name) || (site.origin === existing.origin && site.configId === existing.configId)),
           )
-          if (matched && !isEqual(existing.images, matched.images)) {
+          if (matched && !isEqual(existing, matched)) {
             migrated = true
             return matched
           }
@@ -386,6 +397,16 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
       permission.value.preferences.sites.map(site => site.name),
     )
   })
+
+  const categorySources = computed(() => Object.fromEntries(
+    SCRAPABLE_MEDIA_CATEGORIES.map(category => [category, {
+      available: categoryOrders.value[category].filter(id => available.value.some(site => site.name === id)),
+      enabled: getEffectiveCategorySources(category, categoryOrders.value, categoryEnabled.value),
+    }]),
+  ) as Record<ScrapableMediaCategory, { available: SiteName[], enabled: SiteName[] }>)
+  const onlineSourceCount = computed(() => new Set(
+    SCRAPABLE_MEDIA_CATEGORIES.flatMap(category => categorySources.value[category].enabled),
+  ).size)
 
   function invalidateFor(signal: AbortSignal) {
     return (origin: string) => {
@@ -589,8 +610,8 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
   }
 
   function isCategoryOrderDefault(category: ScrapableMediaCategory) {
-    const current = categoryOrders.value[category]
-    const fallback = DEFAULT_CATEGORY_SOURCE_ORDERS[category]
+    const current = categorySources.value[category].available
+    const fallback = DEFAULT_CATEGORY_SOURCE_ORDERS[category].filter(id => current.includes(id))
     return current.length === fallback.length && current.every((id, index) => id === fallback[index])
   }
 
@@ -667,23 +688,36 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
         localStorage.setItem(configPrefix + name, randomUUID())
     }
     catch {}
+    const previouslyConfigured = new Set(available.value.map(site => site.name))
     available.value = configuredSites()
     const previous = permission.value.preferences
     const previousEnabled = categoryEnabled.value
-    let nextSites = previous.sites
-    let nextEnabled = previousEnabled
+    let stored: ReturnType<typeof readSelection>
+    try {
+      if (uid.value && changed.some(name => keySources.has(name)))
+        stored = readSelection(uid.value)
+    }
+    catch {}
+    let nextOrders = stored ? resolveStoredCategoryOrders(stored) : categoryOrders.value
+    let nextSites = stored?.sites ?? previous.sites
+    let nextEnabled = stored ? resolveStoredCategoryEnabled(stored, nextOrders) : previousEnabled
     for (const name of changed) {
       const nextSite = available.value.find(site => site.name === name && supportedSite(site))
-      if (KEY_SOURCE_NAMES.includes(name)) {
+      if (keySources.has(name)) {
         if (nextSite) {
           const wasAuthorized = nextSites.some(site => site.name === name)
-          nextSites = [...nextSites.filter(site => site.name !== name), nextSite]
-          if (!wasAuthorized)
-            nextEnabled = addSourceToAllCategories(nextEnabled, categoryOrders.value, name)
+          const firstConfiguration = !wasAuthorized && !previouslyConfigured.has(name)
+          if (wasAuthorized || firstConfiguration)
+            nextSites = [...nextSites.filter(site => site.name !== name), nextSite]
+          if (firstConfiguration) {
+            nextOrders = moveSourceToCategoryEnds(nextOrders, name)
+            nextEnabled = addSourceToAllCategories(nextEnabled, nextOrders, name)
+          }
         }
         else {
           nextSites = nextSites.filter(site => site.name !== name)
-          nextEnabled = removeSourceFromAllCategories(nextEnabled, categoryOrders.value, name)
+          nextOrders = moveSourceToCategoryEnds(nextOrders, name)
+          nextEnabled = removeSourceFromAllCategories(nextEnabled, nextOrders, name)
         }
       }
       else {
@@ -695,15 +729,17 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     const next = normalize(
       available.value,
       nextSites,
-      categoryOrders.value,
+      nextOrders,
       nextEnabled,
-      previous.nfo,
-      displayOrder.value,
+      stored?.nfo ?? previous.nfo,
+      stored?.displayOrder ?? displayOrder.value,
       (permission.value.policyVersion ?? 0) + 1,
     )
     if (uid.value && (
       !isEqual(next.preferences.sites, previous.sites)
       || !isEqual(next.preferences.categoryEnabled, previousEnabled)
+      || !isEqual(nextOrders, categoryOrders.value)
+      || next.preferences.nfo !== previous.nfo
     )) {
       save(uid.value, next)
       replace(next)
@@ -735,6 +771,8 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     order,
     categoryOrders,
     categoryEnabled,
+    categorySources,
+    onlineSourceCount,
     displayOrder,
     isDefaultOrder,
     isCategoryOrderDefault,

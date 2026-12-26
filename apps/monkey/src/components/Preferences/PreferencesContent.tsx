@@ -1,6 +1,7 @@
 import type { FieldRowSlotProps, SelectOption } from '@115master/ui'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type {
+  LibraryPreferenceSection,
   PlayerPreferenceSection,
   PreferenceSection,
   PreferenceSectionRoot,
@@ -37,7 +38,7 @@ import { MotionPreferenceSelect } from './MotionPreferenceSelect'
 import PlayerPreferences from './PlayerPreferences'
 import { PreferenceHelp } from './PreferenceHelp'
 import { PreferencesSearchTargetKey } from './searchTarget'
-import { LIBRARY_SOURCE_KEYWORDS, PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
+import { LIBRARY_KEY_KEYWORDS, LIBRARY_SOURCE_KEYWORDS, PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
 import ShortcutsPreferences from './Shortcuts/ShortcutsPreferences'
 
 const ICONS = {
@@ -146,8 +147,9 @@ const PreferencesContent = defineComponent({
   },
 
   emits: {
-    'update:section': (_section: PreferenceSection) => true,
-    'openLibrarySources': (_event: MouseEvent) => true,
+    'update:section': (_section: PreferenceSection, _focusKeys?: boolean) => true,
+    'openLibraryPage': (_section: LibraryPreferenceSection, _event: MouseEvent) => true,
+    'back': () => true,
     'loggedOut': () => true,
   },
 
@@ -201,12 +203,14 @@ const PreferencesContent = defineComponent({
       && props.section[1] === 'blocked')
 
     const filter = ref('')
-    const sections = computed(() => {
+    const sections = computed((): readonly (typeof PREFERENCE_SECTIONS[number] & { focusKeys?: boolean })[] => {
       const query = filter.value.trim().toLowerCase()
       if (!query)
         return PREFERENCE_SECTIONS
       const matches = (keyword: string) => keyword.toLowerCase().includes(query)
       return PREFERENCE_SECTIONS.flatMap((section) => {
+        if (section.id === 'library' && LIBRARY_KEY_KEYWORDS.some(matches))
+          return [{ ...section, label: '来源密钥', target: ['library', 'sources'] as const, focusKeys: true }]
         if (matches(section.label) || matches(section.id) || section.keywords.some(matches))
           return [section]
         if (section.id === 'library' && LIBRARY_SOURCE_KEYWORDS.some(matches))
@@ -228,8 +232,11 @@ const PreferencesContent = defineComponent({
       )
     }
 
-    function pick(section: PreferenceSection) {
-      emit('update:section', section)
+    function pick(section: PreferenceSection, focusKeys?: boolean) {
+      if (focusKeys)
+        emit('update:section', section, true)
+      else
+        emit('update:section', section)
     }
 
     function renderBrowsingRows(rows: readonly BrowsingToggleRow[]) {
@@ -268,7 +275,7 @@ const PreferencesContent = defineComponent({
                   ]}
                   aria-expanded={section.id === 'player' ? display.value === 'player' : undefined}
                   aria-current={display.value === section.id && section.id !== 'player' ? 'page' : undefined}
-                  onClick={() => pick(section.desktop ?? section.target)}
+                  onClick={() => pick(section.desktop ?? section.target, section.focusKeys)}
                 >
                   <Icon name={ICONS[section.id]} class="text-base" />
                   <span>{section.label}</span>
@@ -308,7 +315,7 @@ const PreferencesContent = defineComponent({
           <FieldGroup>
             {!sections.value.length && <p class="ui-text-muted px-3 py-2 text-sm">没有匹配的设置</p>}
             {sections.value.map(section => (
-              <ActionRow key={section.id} label={section.label} onClick={() => pick(section.target)}>
+              <ActionRow key={section.id} label={section.label} onClick={() => pick(section.target, section.focusKeys)}>
                 {{ leading: () => <Icon name={ICONS[section.id]} aria-hidden="true" /> }}
               </ActionRow>
             ))}
@@ -484,9 +491,19 @@ const PreferencesContent = defineComponent({
                 />
               )}
 
-              {display.value === 'library' && (props.section?.[1] === 'sources'
-                ? <GalleryPreferences />
-                : <LibraryPreferences onOpenSources={event => emit('openLibrarySources', event)} />)}
+              {props.section?.[0] === 'library' && (
+                <div key={props.section.join('/')} data-pref-page={props.section.join('/')} tabindex={-1} class="outline-none">
+                  {props.section[1] === 'sources'
+                    ? <GalleryPreferences section={props.section} onOpenPage={(section, event) => emit('openLibraryPage', section, event)} onBack={() => emit('back')} />
+                    : (
+                        <LibraryPreferences
+                          scope={props.section[1] === 'scope'}
+                          onOpenPage={(section, event) => emit('openLibraryPage', section, event)}
+                          onBack={() => emit('back')}
+                        />
+                      )}
+                </div>
+              )}
 
               {display.value === 'releases' && <ReleaseHistory />}
 

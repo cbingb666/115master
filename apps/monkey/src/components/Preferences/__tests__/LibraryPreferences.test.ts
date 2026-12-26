@@ -1,10 +1,11 @@
 import type { ToastService } from '@115master/ui'
+import type { LibraryPreferenceSection } from '../sections'
 // @vitest-environment jsdom
 import type { HostMediaLibrarySnapshot, LibraryScope } from '@/mediaLibrary'
 import { ModalHost, PopupHost, toastServiceKey } from '@115master/ui'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createLocalizedModalService } from '@/app/modal'
 import { libraryUi } from '@/pages/library/state'
@@ -79,6 +80,7 @@ vi.mock('@/gallery/preferences', () => ({
   useGallerySettings: () => ({
     available: ['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch', 'TVmaze', 'AniList', 'JavDB', 'JavBus']
       .map(name => ({ name })),
+    onlineSourceCount: 9,
     categoryEnabled: {
       movie: ['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch'],
       tv_episode: ['Douban', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch'],
@@ -104,17 +106,7 @@ vi.mock('@/hooks/useBrowsingPreferences', async () => {
   }
 })
 
-vi.mock('@/components/Preferences/dialog', async () => {
-  const { ref } = await import('vue')
-  const scopeSubpage = ref(false)
-  state.scopeSubpage = scopeSubpage
-  return {
-    closePreferencesDialog: state.closePreferencesDialog,
-    useLibraryScopeSubpage: () => scopeSubpage,
-    openLibraryScopeSubpage: () => { scopeSubpage.value = true },
-    closeLibraryScopeSubpage: () => { scopeSubpage.value = false },
-  }
-})
+vi.mock('../dialog', () => ({ closePreferencesDialog: state.closePreferencesDialog }))
 
 const apps: ReturnType<typeof createApp>[] = []
 const dialogMethods = (['showModal', 'close'] as const).map(name => ({
@@ -132,14 +124,25 @@ function createDeferred<T>() {
   return { promise, resolve }
 }
 
-async function mountPreferences(props: { onOpenSources?: () => void } = {}) {
+async function mountPreferences(props: { onOpenPage?: () => void } = {}) {
+  const scope = ref(false)
+  state.scopeSubpage = scope
   const root = document.createElement('div')
   document.body.append(root)
   const service = createLocalizedModalService()
   const app = createApp({
     render: () => h(PopupHost, null, {
       default: () => h(ModalHost, { service }, {
-        default: () => h(LibraryPreferences, props),
+        default: () => h(LibraryPreferences, {
+          key: String(scope.value),
+          scope: scope.value,
+          onOpenPage: (section: LibraryPreferenceSection) => {
+            if (section[1] === 'scope')
+              scope.value = true
+            props.onOpenPage?.()
+          },
+          onBack: () => scope.value = false,
+        }),
       }),
     }),
   })
@@ -214,7 +217,7 @@ afterEach(() => {
 
 describe('library preferences', () => {
   it('shows scope, auto-match, replay onboarding, source summary and pending reminder in one overview', async () => {
-    const onOpenSources = vi.fn()
+    const onOpenPage = vi.fn()
     Object.assign(state.snapshotRef!, makeSnapshot({
       scope: { mode: 'folders', folders: [{ cid: '100', name: '视频与字幕' }] },
     }))
@@ -224,7 +227,7 @@ describe('library preferences', () => {
     const app = createApp({
       render: () => h(PopupHost, null, {
         default: () => h(ModalHost, { service }, {
-          default: () => h(LibraryPreferences, { onOpenSources }),
+          default: () => h(LibraryPreferences, { onOpenPage }),
         }),
       }),
     })
@@ -237,7 +240,7 @@ describe('library preferences', () => {
     await nextTick()
 
     expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录')
-    expect(root.querySelector('[data-action="pref-goto-sources"]')?.textContent).toContain('本地 NFO 优先 · 9 个在线来源 · 播放页隐藏信息')
+    expect(root.querySelector('[data-action="pref-goto-sources"]')?.textContent).toContain('9 个在线来源')
     expect(root.querySelector('[data-pref-library-pending]')?.textContent).toContain('当前有 2 项待处理')
 
     const autoMatch = root.querySelector<HTMLInputElement>('[data-pref-auto-match]')!
@@ -252,7 +255,7 @@ describe('library preferences', () => {
     expect(state.toast.success).toHaveBeenCalledWith('已开启自动匹配新视频')
 
     root.querySelector<HTMLButtonElement>('[data-action="pref-goto-sources"]')!.click()
-    expect(onOpenSources).toHaveBeenCalledTimes(1)
+    expect(onOpenPage).toHaveBeenCalledTimes(1)
 
     root.querySelector<HTMLButtonElement>('[data-action="replay-onboarding"]')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('library'))
@@ -263,12 +266,12 @@ describe('library preferences', () => {
 
   it('disables replay onboarding when the library is off and explains pending items need re-enabling', async () => {
     Object.assign(state.snapshotRef!, makeSnapshot({ enabled: false }))
-    const onOpenSources = vi.fn()
-    const root = await mountPreferences({ onOpenSources })
+    const onOpenPage = vi.fn()
+    const root = await mountPreferences({ onOpenPage })
     expect(root.querySelector<HTMLButtonElement>('[data-action="replay-onboarding"]')!.disabled).toBe(true)
     expect(root.querySelector('[data-pref-library-pending]')?.textContent).toBe('当前有 2 项待处理，重新开启影库后可处理。')
     root.querySelector<HTMLButtonElement>('[data-action="pref-goto-sources"]')!.click()
-    expect(onOpenSources).toHaveBeenCalledTimes(1)
+    expect(onOpenPage).toHaveBeenCalledTimes(1)
   })
 
   it('opens the scope subpage, validates folder selection, saves range and cancels draft changes', async () => {
@@ -276,7 +279,7 @@ describe('library preferences', () => {
     expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('整个网盘')
     root.querySelector<HTMLButtonElement>('[data-action="pref-scope-open"]')!.click()
     await nextTick()
-    expect(root.querySelector('[data-pref-scope-title]')?.textContent).toBe('扫描范围')
+    expect(root.querySelector('[data-pref-library-scope]')).toBeTruthy()
     expect(root.querySelector('[data-pref-library-scope-summary]')).toBeNull()
 
     root.querySelector<HTMLInputElement>('[data-pref-scope-mode] input[value="folders"]')!.click()
@@ -303,7 +306,7 @@ describe('library preferences', () => {
       mode: 'folders',
       folders: [{ cid: '100', name: '视频与字幕', path: '视频与字幕', ancestorIds: [], pathSegments: ['视频与字幕'] }],
     })
-    expect(root.querySelector('[data-pref-scope-title]')?.textContent).toBe('扫描范围')
+    expect(root.querySelector('[data-pref-library-scope]')).toBeTruthy()
     expect(state.scopeSubpage?.value).toBe(true)
     const pendingSave = root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!
     expect(pendingSave.disabled).toBe(true)
@@ -315,7 +318,6 @@ describe('library preferences', () => {
     await vi.waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存'))
     await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录'))
     expect(state.scopeSubpage?.value).toBe(false)
-    await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-action="pref-scope-open"]')))
     expect(state.toast.error).not.toHaveBeenCalled()
 
     root.querySelector<HTMLButtonElement>('[data-action="pref-scope-open"]')!.click()
@@ -423,7 +425,7 @@ describe('library preferences', () => {
     root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!.click()
     await vi.waitFor(() => expect(root.querySelector('[data-pref-scope-error]')?.textContent).toBe('所选目录已不可用，请重新选择目录。'))
     expect(state.toast.error).toHaveBeenCalledWith('所选目录已不可用，请重新选择目录。')
-    expect(root.querySelector('[data-pref-scope-title]')?.textContent).toBe('扫描范围')
+    expect(root.querySelector('[data-pref-library-scope]')).toBeTruthy()
     expect(root.querySelector('[data-pref-library-scope-summary]')).toBeNull()
     expect(root.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="100"]')!.checked).toBe(true)
     expect(root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')?.textContent).toContain('重试保存')
@@ -436,7 +438,6 @@ describe('library preferences', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录'))
     expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存')
     expect(state.scopeSubpage?.value).toBe(false)
-    await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-action="pref-scope-open"]')))
   })
 
   it('keeps the saved scope and surfaces background rescan failures through the overview error path', async () => {
@@ -490,7 +491,7 @@ describe('library preferences', () => {
     expect(adjust.textContent).toContain('调整范围')
     adjust.click()
     await nextTick()
-    expect(root.querySelector('[data-pref-scope-title]')?.textContent).toBe('扫描范围')
+    expect(root.querySelector('[data-pref-library-scope]')).toBeTruthy()
     expect(state.updateScope).toHaveBeenCalledTimes(1)
   })
 

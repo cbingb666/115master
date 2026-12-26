@@ -1,471 +1,411 @@
+import type { PropType } from 'vue'
+import type { LibraryPreferenceSection } from './sections'
 import type { GallerySite, ScrapableMediaCategory } from '@/gallery/preferences'
-import {
-  DEFAULT_JAV_ORIGINS,
-  getMovieSourceMeta,
-  MEDIA_CATEGORY_LABELS,
-  SCRAPABLE_MEDIA_CATEGORIES,
-} from '@115master/movie-source'
-import { Button, FieldGroup, Switch } from '@115master/ui'
+import { getMovieSourceMeta, MEDIA_CATEGORY_LABELS, SCRAPABLE_MEDIA_CATEGORIES } from '@115master/movie-source'
+import { ActionMenu, ActionRow, Button, FieldGroup, FieldRow, Switch } from '@115master/ui'
 import { getActivePinia } from 'pinia'
-import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { supportedSite, useGallerySettings } from '@/gallery/preferences'
+import { computed, defineComponent, nextTick, ref, shallowRef } from 'vue'
+import { KEY_SOURCE_NAMES, supportedSite, useGallerySettings } from '@/gallery/preferences'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useListSort } from '@/hooks/useListSort'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
+import { userSettings } from '@/utils/userSettings'
 import MovieSourcePreferences from './MovieSourcePreferences'
 import { PreferenceHelp } from './PreferenceHelp'
-import StashDBPreferences from './StashDBPreferences'
-import ThePornDBPreferences from './ThePornDBPreferences'
-import TmdbPreferences from './TmdbPreferences'
+import SourceKeyPreferences, { sourceKeyCategories } from './SourceKeyPreferences'
 
 type Name = GallerySite['name']
-type KeySourceName = 'TMDB' | 'StashDB' | 'ThePornDB'
 
-const KEY_SOURCES: readonly KeySourceName[] = ['TMDB', 'StashDB', 'ThePornDB']
-
-const MOVIE_INFO_HELP = '优先读同目录的 NFO；没有时按文件名或番号到影片来源查。'
-
-function isJavSource(id: Name): id is 'JavDB' | 'JavBus' {
-  return id === 'JavDB' || id === 'JavBus'
-}
-
-function keyComponent(name: KeySourceName) {
-  if (name === 'TMDB')
-    return TmdbPreferences
-  if (name === 'StashDB')
-    return StashDBPreferences
-  return ThePornDBPreferences
-}
-
-export default defineComponent({
-  name: 'GalleryPreferences',
-
-  setup() {
-    if (!getActivePinia()) {
-      return () => (
-        <div class="flex flex-col gap-7 outline-none" data-preferences-sources="" role="region" aria-label="影片来源" tabindex={-1}>
-          <FieldGroup
-            title="需要 Key"
-            v-slots={{
-              default: () => KEY_SOURCES.map((name) => {
-                const Component = keyComponent(name)
-                return <Component key={name} />
-              }),
-              footer: () => (
-                <p class="ui-text-muted px-1 pt-2 text-xs">填好 Key 就加入对应分类并启用，之后可在「调整」里改顺序或关闭。</p>
-              ),
-            }}
-          />
-        </div>
-      )
-    }
-
+const CategorySources = defineComponent({
+  props: {
+    category: { type: String as PropType<ScrapableMediaCategory>, required: true },
+  },
+  setup({ category }) {
     const settings = useGallerySettings()
-    const mediaLibrary = useMediaLibraryStore()
-    const browsing = useBrowsingPreferences()
-    const loggedIn = computed(() => !!settings.permission.uid)
-    const expandedCategory = ref<ScrapableMediaCategory>()
-    const expandedKey = ref<KeySourceName>()
-    const advancedSource = ref<'JavDB' | 'JavBus'>()
-    const orderError = ref('')
-    const rootRef = ref<HTMLElement>()
-
-    const availableNames = computed(() => new Set(settings.available.map(site => site.name)))
-    const activeSources = computed<Name[]>(() => {
-      if (!expandedCategory.value)
-        return []
-      return settings.categoryEnabled[expandedCategory.value].filter(id => availableNames.value.has(id))
-    })
-    const activeSourceSet = computed(() => new Set(activeSources.value))
-    const categorySources = computed<Name[]>(() => {
-      if (!expandedCategory.value)
-        return []
-      return settings.categoryOrders[expandedCategory.value].filter(id => availableNames.value.has(id))
-    })
-    const inactiveSources = computed<Name[]>(() => {
-      const active = activeSourceSet.value
-      return categorySources.value.filter(id => !active.has(id))
-    })
-
+    const enabled = computed(() => settings.categorySources[category].enabled)
+    const disabled = computed(() => settings.categorySources[category].available.filter(id => !enabled.value.includes(id)))
+    const sortable = computed(() => !!settings.permission.uid && enabled.value.length > 1)
+    const error = ref('')
+    const root = ref<HTMLElement>()
+    const menu = shallowRef<{ source: Name, anchor: HTMLButtonElement }>()
     const sort = useListSort({
-      ids: () => activeSources.value,
-      expanded: computed(() => Boolean(expandedCategory.value && loggedIn.value && activeSources.value.length > 1)),
-      move: (source, target) => moveSource(source, target),
+      ids: () => enabled.value,
+      expanded: sortable,
+      move: moveSource,
     })
-
-    watch(() => settings.permission.uid, () => {
-      sort.cancel()
-      expandedCategory.value = undefined
-      expandedKey.value = undefined
-      advancedSource.value = undefined
-      orderError.value = ''
-    }, { flush: 'sync' })
-
-    watch(activeSources, (ids) => {
-      if (advancedSource.value && !ids.includes(advancedSource.value))
-        advancedSource.value = undefined
-    }, { flush: 'sync' })
-
-    onBeforeUnmount(() => sort.cancel())
-
-    function focusSwitch(category: ScrapableMediaCategory, id: Name) {
-      void nextTick(() => {
-        rootRef.value?.querySelector<HTMLInputElement>(
-          `[data-switch-source="${id}"][data-switch-cat="${category}"]`,
-        )?.focus({ preventScroll: true })
-      })
-    }
-
-    function toggleCategory(category: ScrapableMediaCategory) {
-      if (!loggedIn.value)
-        return
-      sort.cancel()
-      advancedSource.value = undefined
-      orderError.value = ''
-      expandedCategory.value = expandedCategory.value === category ? undefined : category
-    }
 
     function moveSource(source: string, target: string) {
-      const category = expandedCategory.value
-      if (!category)
-        return
-      const current = [...activeSources.value]
-      const from = current.indexOf(source as Name)
-      const to = current.indexOf(target as Name)
+      const order = [...enabled.value]
+      const from = order.indexOf(source as Name)
+      const to = order.indexOf(target as Name)
       if (from < 0 || to < 0 || from === to)
         return
-      current.splice(from, 1)
-      current.splice(to, 0, source as Name)
-      const result = settings.setCategoryOrder(category, current)
-      orderError.value = result.saved ? '' : '排序未保存，请重试'
+      order.splice(to, 0, ...order.splice(from, 1))
+      error.value = settings.setCategoryOrder(category, order).saved ? '' : '排序未保存，请重试。'
     }
 
     function reorder(event: KeyboardEvent, index: number) {
       if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key) || sort.phase.value)
         return
-      const target = index + (event.key === 'ArrowUp' ? -1 : 1)
-      if (target < 0 || target >= activeSources.value.length)
+      const target = enabled.value[index + (event.key === 'ArrowUp' ? -1 : 1)]
+      if (!target)
         return
       event.preventDefault()
-      const source = activeSources.value[index]
-      const targetId = activeSources.value[target]
-      if (!source || !targetId)
-        return
       const handle = event.currentTarget as HTMLButtonElement
-      moveSource(source, targetId)
-      void nextTick(() => handle.focus())
+      moveSource(enabled.value[index], target)
+      void nextTick(() => handle.focus({ preventScroll: true }))
     }
 
     function startDrag(index: number, event: PointerEvent) {
-      if (activeSources.value.length <= 1)
-        return
-      let parent = sort.list.value?.parentElement
-      while (parent && !/auto|scroll/.test(getComputedStyle(parent).overflowY))
-        parent = parent.parentElement
-      sort.viewport.value = parent ?? document.documentElement
+      sort.viewport.value = root.value?.closest<HTMLElement>('[data-preferences-scroll-pane]') ?? undefined
+      if (sort.viewport.value && !/auto|scroll/.test(getComputedStyle(sort.viewport.value).overflowY))
+        sort.viewport.value = root.value?.closest<HTMLElement>('.ui-navigation-stack__content') ?? undefined
       sort.start(index, event)
     }
 
-    function handleToggleNfo(checked: boolean) {
-      orderError.value = settings.setNfo(checked).saved ? '' : '保存失败，请重试'
+    function openMoveMenu(source: Name, event: MouseEvent) {
+      menu.value = { source, anchor: event.currentTarget as HTMLButtonElement }
     }
 
-    function handleResetCategory(category: ScrapableMediaCategory) {
-      sort.cancel()
-      advancedSource.value = undefined
-      orderError.value = settings.resetCategoryOrder(category).saved ? '' : '排序未保存，请重试'
+    function finishDrag(source: Name, event: PointerEvent) {
+      const tapped = event.pointerType === 'touch' && sort.phase.value === 'pending'
+      sort.drop(event)
+      if (tapped)
+        openMoveMenu(source, event)
     }
 
-    function handleToggleSource(category: ScrapableMediaCategory, id: Name, checked: boolean) {
-      const result = settings.toggleCategorySource(category, id, checked)
-      orderError.value = result.saved ? '' : '保存失败，请重试'
-      if (!checked && advancedSource.value === id)
-        advancedSource.value = undefined
-      if (result.saved)
-        focusSwitch(category, id)
+    function toggle(id: Name, on: boolean) {
+      const result = settings.toggleCategorySource(category, id, on)
+      error.value = result.saved ? '' : '保存失败，请重试。'
+      if (result.saved) {
+        void nextTick(() => root.value?.querySelector<HTMLElement>(`[data-switch-source="${id}"]`)?.focus())
+      }
     }
 
-    function handleExpandedKey(name: KeySourceName, expanded: boolean) {
-      if (expanded)
-        expandedKey.value = name
-      else if (expandedKey.value === name)
-        expandedKey.value = undefined
-    }
-
-    function renderCategories() {
-      return SCRAPABLE_MEDIA_CATEGORIES.map((category) => {
-        const label = MEDIA_CATEGORY_LABELS[category]
-        const expanded = expandedCategory.value === category
-        const enabledIds = settings.categoryEnabled[category].filter(id => availableNames.value.has(id))
-        const preview = category === expandedCategory.value ? activeSources.value : enabledIds
-        const canAdjust = loggedIn.value && !(expanded && preview.length === 0 && categorySources.value.length === 0)
-
-        return (
-          <div key={category} data-cat-block={category}>
-            <div class="flex min-h-11 items-center gap-2 py-2 sm:gap-3">
-              <span class="w-8 shrink-0 text-sm font-medium">{label}</span>
-              <div data-cat-chain={category} class="ui-text-muted flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
-                {preview.length
-                  ? preview.map((id, index) => (
-                      <span key={id} class="inline-flex items-center gap-1.5">
-                        {index > 0 && <span aria-hidden="true" class="ui-text-muted">→</span>}
-                        <span class="truncate">{getMovieSourceMeta(id).name}</span>
-                      </span>
-                    ))
-                  : <span class="ui-text-muted text-xs">未启用来源</span>}
-              </div>
-              <Button
-                size="xs"
-                type="button"
-                variant="ghost"
-                color="primary"
-                class="shrink-0"
-                aria-expanded={expanded}
-                disabled={!canAdjust}
-                onClick={() => toggleCategory(category)}
-              >
-                {expanded ? '收起' : '调整'}
-              </Button>
-            </div>
-            {expanded && renderEditPanel(category, label)}
-          </div>
-        )
-      })
-    }
-
-    function renderActiveRow(id: Name, index: number, category: ScrapableMediaCategory, categoryLabel: string) {
-      const meta = getMovieSourceMeta(id)
-      const site = settings.available.find(item => item.name === id)
-      const isJav = isJavSource(id)
-      const customOrigin = isJav && site && site.origin !== DEFAULT_JAV_ORIGINS[id] ? site.origin : ''
-      const needsHttps = Boolean(site) && !supportedSite(site!)
-      const preview = sort.row(index)
+    function row(id: Name, index?: number) {
+      const { name } = getMovieSourceMeta(id)
+      const site = settings.available.find(site => site.name === id)
+      const on = index !== undefined
+      const preview = on ? sort.row(index) : undefined
       const moving = preview?.offset !== undefined
-      const canDrag = loggedIn.value && activeSources.value.length > 1
-      const advancedOpen = advancedSource.value === id
-
+      const position = preview?.position ?? index
       return (
         <li
           key={id}
           data-source-id={id}
-          data-source-active="true"
-          class={['relative rounded-lg', preview?.slot && 'bg-primary/15 ring-primary/50 ring-1 ring-inset']}
+          data-source-active={String(on)}
+          class={['relative', preview?.slot && 'bg-primary/15']}
         >
           <div
             class={[
-              'bg-base-100 relative flex min-h-11 items-center gap-2 rounded-lg py-1.5 pr-2 text-sm',
-              moving && preview.source && 'ui-z-raised ring-primary text-primary shadow-md ring-2',
+              'app-library-source-row flex min-h-12 items-center gap-2 py-1.5 text-sm',
+              moving && preview.source && 'ui-z-raised ring-primary bg-base-200 shadow-md ring-2',
               moving && (!preview.source || sort.phase.value === 'settling') && 'motion-safe:transition-transform',
             ]}
             style={moving ? { transform: `translateY(${preview.offset}px)` } : undefined}
           >
-            <button
-              type="button"
-              class={[
-                'ui-text-muted -mr-1 flex size-9 shrink-0 touch-none items-center justify-center rounded-lg',
-                canDrag ? 'hover:bg-base-content/5 cursor-grab active:cursor-grabbing' : 'cursor-not-allowed opacity-35',
-              ]}
-              disabled={!canDrag}
-              aria-label={`${categoryLabel}，${meta.name}，第 ${index + 1} 位，拖动排序`}
-              aria-description="拖动调整顺序，按 Esc 取消。也可按 Alt 加上、下方向键调整位置"
-              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-              title={canDrag ? '拖动排序，或按 Alt + ↑ / ↓' : '仅启用一项时无需调整顺序'}
-              onPointerdown={event => startDrag(index, event)}
-              onPointermove={sort.move}
-              onPointerup={sort.drop}
-              onPointercancel={sort.cancel}
-              onLostpointercapture={sort.cancel}
-              onKeydown={event => reorder(event, index)}
-            >
-              <Icon name={I.DRAG_HANDLE} size="sm" aria-hidden="true" />
-            </button>
-            <span class="ui-text-muted w-5 shrink-0 text-center text-xs tabular-nums">{(preview?.position ?? index) + 1}</span>
-            <div class="mr-auto flex min-w-0 flex-col">
-              <div class="flex items-center gap-1.5">
-                <span class="truncate font-medium">{meta.name}</span>
-                {isJav && (
-                  <button
-                    type="button"
-                    class="ui-text-primary shrink-0 cursor-pointer text-xs hover:underline"
-                    aria-expanded={advancedOpen}
-                    onClick={() => advancedSource.value = advancedOpen ? undefined : id}
-                  >
-                    高级
-                  </button>
-                )}
-                {id === 'AniList' && (
-                  <span class="ui-text-muted shrink-0 text-xs">跳过纯中文</span>
-                )}
-              </div>
-              {customOrigin && (
-                <span class="ui-text-muted truncate text-xs" title={customOrigin}>{customOrigin}</span>
-              )}
-            </div>
-            {needsHttps && <span class="ui-text-muted shrink-0 text-xs">需 HTTPS</span>}
-            <Switch
-              size="sm"
-              aria-label={`启用 ${meta.name}`}
-              data-switch-source={id}
-              data-switch-cat={category}
-              disabled={!loggedIn.value || !site || !supportedSite(site)}
-              modelValue={true}
-              onUpdate:modelValue={checked => handleToggleSource(category, id, checked)}
-            />
-          </div>
-          {advancedOpen && isJav && <MovieSourcePreferences source={id} />}
-        </li>
-      )
-    }
-
-    function renderInactiveRow(id: Name, category: ScrapableMediaCategory) {
-      const meta = getMovieSourceMeta(id)
-      const site = settings.available.find(item => item.name === id)
-      const needsHttps = Boolean(site) && !supportedSite(site!)
-      return (
-        <li key={id} data-source-id={id} data-source-active="false">
-          <div class="bg-base-100 flex min-h-11 items-center gap-2 rounded-lg py-1.5 pr-2 text-sm opacity-80">
-            <span class="size-9 shrink-0" aria-hidden="true" />
-            <span class="w-5 shrink-0" aria-hidden="true" />
-            <div class="mr-auto flex min-w-0 items-center gap-1.5">
-              <span class="truncate font-medium">{meta.name}</span>
-              {id === 'AniList' && (
-                <span class="ui-text-muted shrink-0 text-xs">跳过纯中文</span>
-              )}
-            </div>
-            {needsHttps && <span class="ui-text-muted shrink-0 text-xs">需 HTTPS</span>}
-            <Switch
-              size="sm"
-              aria-label={`启用 ${meta.name}`}
-              data-switch-source={id}
-              data-switch-cat={category}
-              disabled={!loggedIn.value || !site || !supportedSite(site)}
-              modelValue={false}
-              onUpdate:modelValue={checked => handleToggleSource(category, id, checked)}
-            />
-          </div>
-        </li>
-      )
-    }
-
-    function renderEditPanel(category: ScrapableMediaCategory, categoryLabel: string) {
-      const inactive = inactiveSources.value
-      return (
-        <div
-          role="region"
-          aria-label={`${categoryLabel}来源顺序`}
-          data-source-panel={category}
-          class="border-base-content/10 bg-base-200/40 mb-2 rounded-xl border p-2.5"
-        >
-          <div class="flex items-start justify-between gap-2 px-1 pb-2">
-            <div class="flex flex-col gap-0.5">
-              <span class="text-xs font-medium">调整顺序</span>
-              <span class="ui-text-muted text-xs">拖动左侧手柄排序。</span>
-            </div>
-            <Button
-              size="xs"
-              type="button"
-              variant="ghost"
-              disabled={!loggedIn.value || settings.isCategoryOrderDefault(category)}
-              onClick={() => handleResetCategory(category)}
-            >
-              恢复默认
-            </Button>
-          </div>
-          {orderError.value && <p role="alert" class="text-error px-1 pb-1 text-xs">{orderError.value}</p>}
-          {activeSources.value.length
-            ? (
-                <ul
-                  ref={sort.list}
-                  role="list"
-                  aria-label="已启用来源"
-                  class="isolate flex flex-col gap-0.5 p-0.5"
+            {on && (
+              <>
+                <button
+                  type="button"
+                  disabled={!sortable.value}
+                  class="ui-text-muted hover:bg-base-content/5 flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg disabled:opacity-35"
+                  aria-label={`移动 ${name}，第 ${index + 1} 位`}
+                  aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                  aria-haspopup="menu"
+                  aria-expanded={menu.value?.source === id}
+                  onClick={(event) => {
+                    if (!sort.phase.value)
+                      openMoveMenu(id, event)
+                  }}
+                  onPointerdown={event => startDrag(index, event)}
+                  onPointermove={sort.move}
+                  onPointerup={event => finishDrag(id, event)}
+                  onPointercancel={sort.cancel}
+                  onLostpointercapture={sort.cancel}
+                  onKeydown={event => reorder(event, index)}
                 >
-                  {activeSources.value.map((id, index) => renderActiveRow(id, index, category, categoryLabel))}
-                </ul>
-              )
-            : <p class="ui-text-muted px-1 py-2 text-xs">未启用来源</p>}
-          {inactive.length > 0 && (
-            <>
-              <div class="ui-text-muted px-1 pt-2 pb-1 text-xs">已关闭</div>
-              <ul role="list" aria-label="已关闭来源" class="flex flex-col gap-0.5 p-0.5">
-                {inactive.map(id => renderInactiveRow(id, category))}
-              </ul>
-            </>
-          )}
-        </div>
+                  <Icon name={I.DRAG_HANDLE} size="sm" aria-hidden="true" />
+                </button>
+                <span class="ui-text-muted w-4 shrink-0 text-center text-xs tabular-nums">{(position ?? index) + 1}</span>
+              </>
+            )}
+            <div class="mr-auto min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span>{name}</span>
+                {position === 0 && <span class="ui-text-muted bg-base-content/10 rounded-sm px-1.5 text-xs">首选</span>}
+              </div>
+              {id === 'AniList' && <div class="ui-text-muted text-xs">跳过纯中文片名</div>}
+            </div>
+            {site && !supportedSite(site) && <span class="ui-text-muted text-xs">需 HTTPS</span>}
+            <Switch
+              size="sm"
+              aria-label={`启用 ${name}`}
+              modelValue={on}
+              data-switch-source={id}
+              data-switch-cat={category}
+              disabled={!settings.permission.uid || !site || !supportedSite(site)}
+              onUpdate:modelValue={checked => toggle(id, checked)}
+            />
+          </div>
+        </li>
       )
+    }
+
+    function renderMoveMenu() {
+      const active = menu.value
+      if (!active)
+        return null
+      const order = enabled.value
+      const index = order.indexOf(active.source)
+      return (
+        <ActionMenu
+          open={index >= 0}
+          aria-label={`移动 ${getMovieSourceMeta(active.source).name}`}
+          anchor={active.anchor}
+          groups={[[
+            { label: '移到首位', target: order[0] },
+            { label: '上移一位', target: order[index - 1] },
+            { label: '下移一位', target: order[index + 1] },
+            { label: '移到末位', target: order[order.length - 1] },
+          ].map(({ label, target }) => ({
+            id: label,
+            label,
+            disabled: !target || target === active.source,
+            onSelect: () => {
+              if (target)
+                moveSource(active.source, target)
+              void nextTick(() => active.anchor.focus({ preventScroll: true }))
+            },
+          }))]}
+          onUpdate:open={(open: boolean) => {
+            if (!open)
+              menu.value = undefined
+          }}
+        />
+      )
+    }
+
+    const reset = () => (
+      <Button
+        size="xs"
+        variant="ghost"
+        color="primary"
+        disabled={!settings.permission.uid || settings.isCategoryOrderDefault(category)}
+        onClick={() => {
+          sort.cancel()
+          error.value = settings.resetCategoryOrder(category).saved ? '' : '排序未保存，请重试。'
+        }}
+      >
+        恢复默认顺序
+      </Button>
+    )
+
+    return () => (
+      <div
+        ref={root}
+        data-source-panel={category}
+        role="region"
+        aria-label={`${MEDIA_CATEGORY_LABELS[category]}来源顺序`}
+        class="flex flex-col gap-5"
+      >
+        {renderMoveMenu()}
+        {error.value && <p role="alert" class="text-error text-xs">{error.value}</p>}
+        {enabled.value.length > 0 && (
+          <FieldGroup title="查找顺序">
+            {{
+              actions: reset,
+              default: () => (
+                <ul ref={sort.list} role="list" aria-label="已启用来源" class="isolate">
+                  {enabled.value.map((id, index) => row(id, index))}
+                </ul>
+              ),
+              footer: () => sortable.value && <p class="ui-text-muted px-2 pt-2 text-xs">拖动或点按左侧手柄调整顺序。</p>,
+            }}
+          </FieldGroup>
+        )}
+        {disabled.value.length > 0 && (
+          <FieldGroup title={enabled.value.length ? '已关闭' : '已全部关闭'}>
+            {{
+              actions: enabled.value.length ? undefined : reset,
+              default: () => (
+                <ul role="list" aria-label="已关闭来源">
+                  {disabled.value.map(id => row(id))}
+                </ul>
+              ),
+            }}
+          </FieldGroup>
+        )}
+      </div>
+    )
+  },
+})
+
+export default defineComponent({
+  name: 'GalleryPreferences',
+  props: {
+    section: { type: Array as unknown as PropType<Extract<LibraryPreferenceSection, readonly ['library', 'sources', ...unknown[]]>>, required: true },
+  },
+  emits: {
+    openPage: (_section: LibraryPreferenceSection, _event: MouseEvent) => true,
+    back: () => true,
+  },
+  setup(props, { emit }) {
+    if (!getActivePinia())
+      return () => null
+
+    const settings = useGallerySettings()
+    const mediaLibrary = useMediaLibraryStore()
+    const browsing = useBrowsingPreferences()
+    const enabled = computed(() => settings.categorySources)
+    const configuredKeys = computed(() => KEY_SOURCE_NAMES.filter(id => settings.available.some(site => site.name === id)))
+    const movieHelper = computed(() => Boolean(enabled.value.movie.enabled.length || enabled.value.tv_episode.enabled.length))
+    const animeHelper = computed(() => enabled.value.anime.enabled.some(id => id === 'Bangumi' || id === 'AniList'))
+    const siteOrigins = ['JavDB', 'JavBus'] as const
+    const customSites = computed(() => siteOrigins.some(id => userSettings.value.javOrigins[id] !== DEFAULT_JAV_ORIGINS[id]))
+    const nfoError = ref('')
+
+    function link(target: LibraryPreferenceSection, label: string, summary: string, description?: string) {
+      return (
+        <ActionRow
+          key={target.join('/')}
+          label={label}
+          description={description}
+          data-pref-link={target.join('/')}
+          onClick={event => emit('openPage', target, event)}
+        >
+          {{ trailing: () => <span class="ui-text-muted text-right text-xs">{summary}</span> }}
+        </ActionRow>
+      )
+    }
+
+    function overview() {
+      const nfo = settings.permission.preferences.nfo
+      const online = settings.onlineSourceCount > 0
+      return (
+        <>
+          {mediaLibrary.sourcePolicyHint && (
+            <p role="status" data-media-library-policy-banner="" class="bg-primary/8 rounded-xl px-3 py-2 text-xs">
+              {mediaLibrary.sourcePolicyHint}
+            </p>
+          )}
+          <FieldGroup title="首选在线来源">
+            {{
+              actions: () => (
+                <>
+                  <PreferenceHelp title="来源顺序" text="按顺序查找，匹配后停止。各分类独立设置。" />
+                  <span class="ui-text-muted text-xs">影库与播放页共用</span>
+                </>
+              ),
+              default: () => SCRAPABLE_MEDIA_CATEGORIES.map((category) => {
+                const first = enabled.value[category].enabled[0]
+                return link(['library', 'sources', category], MEDIA_CATEGORY_LABELS[category], first ? getMovieSourceMeta(first).name : '已全部关闭')
+              }),
+            }}
+          </FieldGroup>
+          <FieldGroup title="匹配与显示">
+            <FieldRow
+              label="优先读取本地 NFO"
+              htmlFor="pref-source-nfo"
+              description={nfo
+                ? (online ? '找不到同名文件时，再查询在线来源。' : '只读取与视频同名的 NFO 文件。')
+                : (online ? '直接查询在线来源。' : '已关闭本地和在线来源。')}
+            >
+              {() => (
+                <Switch
+                  id="pref-source-nfo"
+                  size="sm"
+                  disabled={!settings.permission.uid}
+                  modelValue={nfo}
+                  onUpdate:modelValue={value => nfoError.value = settings.setNfo(value).saved ? '' : '保存失败，请重试。'}
+                />
+              )}
+            </FieldRow>
+            {nfoError.value && <p role="alert" class="text-error text-xs">{nfoError.value}</p>}
+            <FieldRow label="在播放页显示影片信息" htmlFor="pref-player-movie-info">
+              {() => (
+                <Switch
+                  id="pref-player-movie-info"
+                  size="sm"
+                  modelValue={browsing.showPlayerMovieInfo.value}
+                  onUpdate:modelValue={value => browsing.showPlayerMovieInfo.value = value}
+                />
+              )}
+            </FieldRow>
+          </FieldGroup>
+          <FieldGroup title="来源管理">
+            {link(['library', 'sources', 'keys'], '来源密钥', configuredKeys.value.length ? `已配置 ${configuredKeys.value.length} 个` : '未设置')}
+            {link(['library', 'sources', 'helpers'], '辅助识别', movieHelper.value || animeHelper.value ? '自动' : '已暂停')}
+            {link(['library', 'sources', 'sites'], '站点地址', customSites.value ? '已自定义' : '默认')}
+          </FieldGroup>
+        </>
+      )
+    }
+
+    function helpers() {
+      return (
+        <>
+          <FieldGroup title="电影与剧集">
+            <FieldRow label="Wikidata" htmlFor={false} description="片名匹配失败时，用片名和年份查找作品编号。">
+              {() => <span class="ui-text-muted text-xs">{movieHelper.value ? '按需联网' : '已暂停'}</span>}
+            </FieldRow>
+          </FieldGroup>
+          <FieldGroup title="动画">
+            {{
+              default: () => (
+                <>
+                  <FieldRow label="Bangumi Data" htmlFor={false} description="根据原名、译名和年份查找作品编号。">
+                    {() => <span class="ui-text-muted text-xs">{animeHelper.value ? '本地匹配' : '已暂停'}</span>}
+                  </FieldRow>
+                  <FieldRow label="Anime Offline Database" htmlFor={false} description="根据别名、年份和类型查找 AniList 编号。">
+                    {() => <span class="ui-text-muted text-xs">{animeHelper.value ? '本地匹配' : '已暂停'}</span>}
+                  </FieldRow>
+                </>
+              ),
+              footer: () => <p class="ui-text-muted px-2 pt-2 text-xs">首次使用时下载索引，之后在本地匹配。</p>,
+            }}
+          </FieldGroup>
+        </>
+      )
+    }
+
+    function renderPage() {
+      const [, , page, source] = props.section
+      if (source)
+        return <SourceKeyPreferences key={source} source={source} onBack={() => emit('back')} />
+      if (page === 'keys') {
+        return (
+          <div class="flex flex-col gap-3">
+            <p class="ui-text-muted px-2 text-xs">每个来源只需配置一次，所有适用分类共用。</p>
+            <FieldGroup>
+              {{
+                default: () => KEY_SOURCE_NAMES.map(id => link(['library', 'sources', 'keys', id], id, configuredKeys.value.includes(id) ? '✓ 已配置' : '未设置', sourceKeyCategories(id))),
+                footer: () => <p class="ui-text-muted px-2 pt-2 text-xs">可在各分类中单独开关来源、调整顺序。</p>,
+              }}
+            </FieldGroup>
+          </div>
+        )
+      }
+      if (page === 'helpers')
+        return helpers()
+      if (page === 'sites') {
+        return (
+          <FieldGroup title="主站地址">
+            {{
+              default: () => siteOrigins.map(id => <MovieSourcePreferences key={id} source={id} />),
+              footer: () => <p class="ui-text-muted px-2 pt-2 text-xs">更改站点后，需在番号来源中重新启用。</p>,
+            }}
+          </FieldGroup>
+        )
+      }
+      return page ? <CategorySources key={page} category={page} /> : overview()
     }
 
     return () => (
-      <div ref={rootRef} data-preferences-sources="" role="region" aria-label="影片来源" tabindex={-1} class="flex flex-col gap-7 outline-none">
-        {mediaLibrary.sourcePolicyHint && (
-          <div
-            aria-live="polite"
-            data-media-library-policy-banner=""
-            class="border-primary/20 bg-primary/8 text-base-content flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
-          >
-            <Icon name={mediaLibrary.displayState === 'paused' ? I.PAUSE : I.TOAST_INFO} size="sm" class="text-primary shrink-0" aria-hidden="true" />
-            <span>{mediaLibrary.sourcePolicyHint}</span>
-          </div>
-        )}
-        <FieldGroup title="来源顺序">
-          {{
-            actions: () => <span class="ui-text-muted text-xs">{loggedIn.value ? '影库与播放页共用' : '登录后可调整来源'}</span>,
-            default: () => (
-              <>
-                <div class="flex min-h-12 items-center justify-between gap-3 py-2.5">
-                  <div class="flex min-w-0 flex-wrap items-center gap-1">
-                    <span class="text-sm font-medium">播放页显示影片信息</span>
-                    <PreferenceHelp title="播放页显示影片信息帮助">
-                      <p class="ui-text-muted p-3 text-sm whitespace-pre-line sm:max-w-72">{MOVIE_INFO_HELP}</p>
-                    </PreferenceHelp>
-                  </div>
-                  <Switch
-                    size="sm"
-                    class="shrink-0"
-                    aria-label="播放页显示影片信息"
-                    modelValue={browsing.showPlayerMovieInfo.value}
-                    onUpdate:modelValue={checked => browsing.showPlayerMovieInfo.value = checked}
-                  />
-                </div>
-                <div class="flex min-h-12 items-center justify-between gap-4 py-2.5">
-                  <div class="flex min-w-0 flex-col gap-0.5">
-                    <span class="text-sm font-medium">优先读取本地 NFO</span>
-                    <span class="ui-text-muted text-xs">{settings.permission.preferences.nfo ? '同名资料缺失时再联网' : '直接使用在线来源'}</span>
-                  </div>
-                  <Switch
-                    size="sm"
-                    class="shrink-0"
-                    aria-label="优先读取本地 NFO"
-                    disabled={!loggedIn.value}
-                    modelValue={settings.permission.preferences.nfo}
-                    onUpdate:modelValue={handleToggleNfo}
-                  />
-                </div>
-                {renderCategories()}
-              </>
-            ),
-          }}
-        </FieldGroup>
-        <FieldGroup
-          title="需要 Key"
-          v-slots={{
-            default: () => KEY_SOURCES.map((name) => {
-              const Component = keyComponent(name)
-              return (
-                <Component
-                  key={name}
-                  expanded={expandedKey.value === name}
-                  onUpdate:expanded={(value: boolean) => handleExpandedKey(name, value)}
-                />
-              )
-            }),
-            footer: () => (
-              <p class="ui-text-muted px-1 pt-2 text-xs">填好 Key 就加入对应分类并启用，之后可在「调整」里改顺序或关闭。</p>
-            ),
-          }}
-        />
+      <div data-preferences-sources="" class="app-library-preferences flex flex-col gap-5 outline-none">
+        {renderPage()}
       </div>
     )
   },

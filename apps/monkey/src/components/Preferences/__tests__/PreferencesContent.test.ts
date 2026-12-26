@@ -297,13 +297,6 @@ describe('preferences display and browsing toggles', () => {
   })
 })
 
-it('影片外部源渲染新版分组入口且不再展示旧在线来源顺序', () => {
-  const root = mountPreferences({ section: ['library', 'sources'] })
-  expect(getByRole(root, 'region', { name: '需要 Key' })).toBeTruthy()
-  expect(root.textContent).toContain('填好 Key 就加入对应分类并启用，之后可在「调整」里改顺序或关闭。')
-  expect(root.textContent).not.toContain('在线来源顺序')
-})
-
 describe('preferences navigation rows', () => {
   it('renders the mobile root menu as ActionRow buttons inside a FieldGroup', () => {
     stubViewport(false)
@@ -542,9 +535,9 @@ describe('preferences navigation rows', () => {
       ['清空', '影库', ['library']],
       ['匹配记录', '影库', ['library']],
       ['NFO', '影库', ['library', 'sources']],
-      ['StashDB', '影库', ['library', 'sources']],
-      ['ThePornDB', '影库', ['library', 'sources']],
-      ['TMDB', '影库', ['library', 'sources']],
+      ['StashDB', '来源密钥', ['library', 'sources']],
+      ['ThePornDB', '来源密钥', ['library', 'sources']],
+      ['TMDB', '来源密钥', ['library', 'sources']],
       ['来源顺序', '影库', ['library', 'sources']],
       ['快捷键', '快捷键', ['shortcuts']],
     ] as const
@@ -556,7 +549,7 @@ describe('preferences navigation rows', () => {
       const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button')]
       expect(buttons.map(b => b.textContent?.trim()), keyword).toEqual([label])
       buttons[0]!.click()
-      expect(pick).toHaveBeenLastCalledWith(target)
+      expect(pick).toHaveBeenLastCalledWith(...(label === '来源密钥' ? [target, true] : [target]))
     }
   })
 })

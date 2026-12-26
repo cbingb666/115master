@@ -60,10 +60,11 @@ export function GM_xmlhttpRequest(details: Parameters<typeof Request>[0]) {
     const timer = setTimeout(() => {
       if (controller.signal.aborted)
         return
-      const body = '{"success":true}'
+      const rejected = new Headers(details.headers).get('authorization') === 'Bearer mock-source-invalid'
+      const body = JSON.stringify({ success: !rejected })
       const event = {
-        status: 200,
-        statusText: 'OK',
+        status: rejected ? 401 : 200,
+        statusText: rejected ? 'Unauthorized' : 'OK',
         response: body,
         responseText: body,
         responseXML: null,

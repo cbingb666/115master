@@ -50,28 +50,14 @@ export default defineComponent({
       <form
         novalidate
         data-source-config={source}
-        class="border-base-content/10 bg-base-200/40 mt-1 rounded-lg border px-3 py-2.5"
+        class="flex flex-col gap-2 py-3"
         onSubmit={(event) => {
           event.preventDefault()
           commit(origin.value)
         }}
       >
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <label for={inputId} class="ui-text-muted shrink-0 text-xs">主站地址</label>
-          <Input
-            id={inputId}
-            size="sm"
-            class="min-w-0 flex-1"
-            type="url"
-            data-origin-input={source}
-            aria-describedby={originError.value ? errorId : undefined}
-            aria-invalid={originError.value ? true : undefined}
-            autocomplete="off"
-            spellcheck={false}
-            modelValue={origin.value}
-            onUpdate:modelValue={value => edit(String(value))}
-            onChange={(event: Event) => commit((event.target as HTMLInputElement).value)}
-          />
+        <div class="flex items-center justify-between gap-2">
+          <label for={inputId} class="text-sm">{source}</label>
           <Button
             size="xs"
             type="button"
@@ -83,6 +69,28 @@ export default defineComponent({
             恢复默认
           </Button>
         </div>
+        <Input
+          id={inputId}
+          size="sm"
+          class="w-full"
+          type="url"
+          data-origin-input={source}
+          aria-describedby={originError.value ? errorId : undefined}
+          aria-invalid={originError.value ? true : undefined}
+          autocomplete="off"
+          spellcheck={false}
+          modelValue={origin.value}
+          onUpdate:modelValue={value => edit(String(value))}
+        />
+        <Button
+          type="submit"
+          size="sm"
+          variant="soft"
+          class="self-end rounded-full"
+          disabled={origin.value === userSettings.value.javOrigins[source]}
+        >
+          保存
+        </Button>
         {originError.value && <p id={errorId} role="alert" class="text-error mt-1.5 text-xs">{originError.value}</p>}
         {feedback.value && (
           <p

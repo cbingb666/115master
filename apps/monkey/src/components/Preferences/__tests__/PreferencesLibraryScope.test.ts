@@ -9,7 +9,7 @@ import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createLocalizedModalService } from '@/app/modal'
 import { libraryUi } from '@/pages/library/state'
-import { useLibraryScopeSubpage, usePreferencesDialog } from '../dialog'
+import { usePreferencesDialog, usePreferencesDialogState } from '../dialog'
 import { PreferencesDialog } from '../PreferencesDialog'
 
 const state = vi.hoisted(() => ({
@@ -93,6 +93,7 @@ vi.mock('@/gallery/preferences', () => ({
   useGallerySettings: () => ({
     available: ['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch', 'TVmaze', 'AniList', 'JavDB', 'JavBus']
       .map(name => ({ name })),
+    onlineSourceCount: 9,
     categoryEnabled: {
       movie: ['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch'],
       tv_episode: ['Douban', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch'],
@@ -228,8 +229,8 @@ describe('library scope subpage inside preferences dialog', () => {
     await nextTick()
     await nextTick()
 
-    const scopeTitle = root.querySelector<HTMLElement>('[data-pref-scope-title]')!
-    expect(scopeTitle.textContent).toBe('扫描范围')
+    const scopeTitle = root.querySelector<HTMLElement>('[data-pref-page="library/scope"]')!
+    expect(scopeTitle).toBeTruthy()
     expect(root.querySelector('[data-action="pref-scope-back"]')).toBeNull()
     const back = root.querySelector<HTMLButtonElement>('button[aria-label="返回影库"]')!
     expect(back).toBeTruthy()
@@ -244,7 +245,7 @@ describe('library scope subpage inside preferences dialog', () => {
 
     back.click()
     await nextTick()
-    expect(useLibraryScopeSubpage().value).toBe(false)
+    expect(usePreferencesDialogState().section.value?.[1] === 'scope').toBe(false)
     await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('整个网盘'))
     expect(root.querySelector<HTMLDialogElement>('dialog[data-ui-modal-root]')?.open).toBe(true)
     await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-action="pref-scope-open"]')))
@@ -254,11 +255,11 @@ describe('library scope subpage inside preferences dialog', () => {
     await nextTick()
     await nextTick()
     expect(root.querySelector<HTMLInputElement>('[data-pref-scope-mode] input[value="all"]')!.checked).toBe(true)
-    const reopenedTitle = root.querySelector<HTMLElement>('[data-pref-scope-title]')!
+    const reopenedTitle = root.querySelector<HTMLElement>('[data-pref-page="library/scope"]')!
     reopenedTitle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     await nextTick()
     await nextTick()
-    expect(useLibraryScopeSubpage().value).toBe(false)
+    expect(usePreferencesDialogState().section.value?.[1] === 'scope').toBe(false)
     await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('整个网盘'))
     expect(root.querySelector<HTMLDialogElement>('dialog[data-ui-modal-root]')?.open).toBe(true)
     expect(state.updateScope).not.toHaveBeenCalled()
@@ -268,14 +269,14 @@ describe('library scope subpage inside preferences dialog', () => {
     await nextTick()
     await nextTick()
     root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!.click()
-    await vi.waitFor(() => expect(useLibraryScopeSubpage().value).toBe(false))
-    expect(root.querySelector('[data-pref-library-scope]')).toBeNull()
+    await vi.waitFor(() => expect(usePreferencesDialogState().section.value?.[1] === 'scope').toBe(false))
+    await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope]')).toBeNull())
     expect(state.updateScope).toHaveBeenCalledTimes(1)
     expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存')
     await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-action="pref-scope-open"]')))
   })
 
-  it('keeps an in-page back on desktop and waits for save completion before closing and restoring focus', async () => {
+  it('uses the shared header on desktop and waits for save completion before closing and restoring focus', async () => {
     stubViewport(true)
     usePreferencesDialog()(['library'])
     const root = await mountPreferencesDialog()
@@ -283,11 +284,10 @@ describe('library scope subpage inside preferences dialog', () => {
     dialog.querySelector<HTMLButtonElement>('[data-action="pref-scope-open"]')!.click()
     await nextTick()
     await nextTick()
-    const scopeTitle = root.querySelector<HTMLElement>('[data-pref-scope-title]')!
+    const scopeTitle = root.querySelector<HTMLElement>('[data-pref-page="library/scope"]')!
     expect(scopeTitle).toBeTruthy()
-    expect(root.querySelector('button[aria-label="返回影库"]')).toBeNull()
-    const inPageBack = root.querySelector<HTMLButtonElement>('[data-action="pref-scope-back"]')!
-    expect(inPageBack.textContent).toContain('影库')
+    expect(root.querySelector('button[aria-label="返回影库"]')).toBeTruthy()
+    expect(dialog.querySelector('header h2')?.textContent).toBe('扫描范围')
     await vi.waitFor(() => expect(document.activeElement).toBe(scopeTitle))
 
     const updating = createDeferred<void>()
@@ -303,7 +303,7 @@ describe('library scope subpage inside preferences dialog', () => {
     pendingSave.click()
     await nextTick()
     expect(root.querySelector('[data-pref-library-scope]')).toBeTruthy()
-    expect(useLibraryScopeSubpage().value).toBe(true)
+    expect(usePreferencesDialogState().section.value?.[1] === 'scope').toBe(true)
     expect(pendingSave.disabled).toBe(true)
     expect(pendingSave.getAttribute('aria-busy')).toBe('true')
     expect(state.updateScope).toHaveBeenCalledTimes(1)
@@ -313,7 +313,7 @@ describe('library scope subpage inside preferences dialog', () => {
     expect(state.toast.success).not.toHaveBeenCalledWith('扫描范围已保存')
     updating.resolve()
     await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope]')).toBeNull())
-    expect(useLibraryScopeSubpage().value).toBe(false)
+    expect(usePreferencesDialogState().section.value?.[1] === 'scope').toBe(false)
     expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存')
     await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录'))
     await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-action="pref-scope-open"]')))
@@ -323,7 +323,7 @@ describe('library scope subpage inside preferences dialog', () => {
     await nextTick()
     root.querySelector<HTMLButtonElement>('[data-action="pref-scope-cancel"]')!.click()
     await nextTick()
-    expect(root.querySelector('[data-pref-library-scope]')).toBeNull()
+    await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope]')).toBeNull())
     await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-action="pref-scope-open"]')))
   })
 
@@ -344,7 +344,7 @@ describe('library scope subpage inside preferences dialog', () => {
     root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!.click()
     await vi.waitFor(() => expect(root.querySelector('[data-pref-scope-error]')?.textContent).toBe('保存扫描范围失败，请检查浏览器存储空间后重试'))
     expect(root.querySelector('[data-pref-library-scope]')).toBeTruthy()
-    expect(useLibraryScopeSubpage().value).toBe(true)
+    expect(usePreferencesDialogState().section.value?.[1] === 'scope').toBe(true)
     expect(root.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="100"]')!.checked).toBe(true)
     const retrySave = root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!
     expect(retrySave.textContent).toContain('重试保存')

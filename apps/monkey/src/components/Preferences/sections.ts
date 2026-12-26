@@ -1,7 +1,17 @@
+import type { KeySourceName, ScrapableMediaCategory } from '@/gallery/preferences'
 import type { ShortcutScope } from '@/preferences/driveShortcuts'
+import { MEDIA_CATEGORY_LABELS } from '@115master/movie-source'
 
 export type PlayerPreferenceSection = 'play' | 'controls' | 'shortcuts'
 export type MagnetPreferenceSection = 'blocked'
+
+export type LibrarySourceSection = ScrapableMediaCategory | 'keys' | 'helpers' | 'sites'
+export type LibraryPreferenceSection
+  = | readonly ['library']
+    | readonly ['library', 'scope']
+    | readonly ['library', 'sources']
+    | readonly ['library', 'sources', LibrarySourceSection]
+    | readonly ['library', 'sources', 'keys', KeySourceName]
 
 export type PreferenceSection = (
   | readonly ['account']
@@ -14,15 +24,25 @@ export type PreferenceSection = (
   | readonly ['magnet', MagnetPreferenceSection]
   | readonly ['player']
   | readonly ['player', PlayerPreferenceSection]
-  | readonly ['library']
-  | readonly ['library', 'sources']
+  | LibraryPreferenceSection
   | readonly ['releases']
   | readonly ['about']
 )
 
 export type PreferenceSectionRoot = PreferenceSection[0]
 
-export const LIBRARY_SOURCE_KEYWORDS = ['影片来源', '来源', '来源顺序', 'NFO', '本地 NFO', 'StashDB', 'ThePornDB', 'TMDB', '番号', '电影', '剧集', '动画', '分类', '启用', '站点', '需要 Key', '在线来源', '播放页显示影片信息'] as const
+export const LIBRARY_SOURCE_KEYWORDS = ['影片来源', '来源', '来源顺序', 'NFO', '本地 NFO', '番号', '电影', '剧集', '动画', '分类', '启用', '站点', '辅助识别', '在线来源', '播放页显示影片信息'] as const
+export const LIBRARY_KEY_KEYWORDS = ['来源密钥', 'Key', 'API Key', 'Access Token', 'TMDB', 'StashDB', 'ThePornDB'] as const
+
+const LIBRARY_SOURCE_LABELS = {
+  movie: `${MEDIA_CATEGORY_LABELS.movie}来源`,
+  tv_episode: `${MEDIA_CATEGORY_LABELS.tv_episode}来源`,
+  anime: `${MEDIA_CATEGORY_LABELS.anime}来源`,
+  jav_code: `${MEDIA_CATEGORY_LABELS.jav_code}来源`,
+  keys: '来源密钥',
+  helpers: '辅助识别',
+  sites: '站点地址',
+} satisfies Record<LibrarySourceSection, string>
 
 interface PreferenceSectionItem {
   id: PreferenceSectionRoot
@@ -114,8 +134,13 @@ export function preferenceSectionLabel(section: PreferenceSection) {
     return PREFERENCE_SECTIONS.find(item => item.id === section[0])?.label ?? '偏好设置'
   if (section[0] === 'shortcuts')
     return '快捷键'
-  if (section[0] === 'library')
-    return '影片来源'
+  if (section[0] === 'library') {
+    if (section[1] === 'scope')
+      return '扫描范围'
+    if (section[3])
+      return section[3]
+    return section[2] ? LIBRARY_SOURCE_LABELS[section[2]] : '影片来源'
+  }
   if (section[0] === 'magnet')
     return section[1] === 'blocked' ? '停用的网站' : '磁力下载'
   return PLAYER_PREFERENCE_SECTIONS.find(item => item.id === section[1])?.label ?? '播放器'
@@ -124,5 +149,11 @@ export function preferenceSectionLabel(section: PreferenceSection) {
 export function parentPreferenceSection(section: PreferenceSection): PreferenceSection | null {
   if (section.length === 1 || section[0] === 'shortcuts')
     return null
+  if (section[0] === 'library' && section[1] === 'sources') {
+    if (section[3])
+      return ['library', 'sources', 'keys']
+    if (section[2])
+      return ['library', 'sources']
+  }
   return [section[0]]
 }
