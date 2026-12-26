@@ -7,6 +7,7 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
     if (!root || !enabled())
       return
 
+    const sider = root.querySelector<HTMLElement>('[data-app-sider]')
     const dock = document.querySelector<HTMLElement>('[data-app-task-entry]')
     let frame = 0
 
@@ -15,7 +16,6 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
       if (!root)
         return
       const scroll = root.querySelector<HTMLElement>('[data-app-library-scroll]')
-      const sider = root.querySelector<HTMLElement>('[data-app-sider]')
       const bounds = scroll?.getBoundingClientRect()
       const hero = scroll?.querySelector('.lib-hero__bg:not(.lib-hero-crossfade-leave-active)[style*="background-image"], .lib-dt-hero__bg[style*="background-image"]')
       let art = ''
@@ -45,8 +45,8 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
       const inlineInset = overlap ? Math.ceil(bounds.right - rect.left + 12) : 0
       const keepSpace = !rect?.width && document.querySelector('dialog[open]')
 
-      root.style.setProperty('--lib-sider-art', art)
-      root.style.setProperty('--lib-sider-art-offset', `${artOffset}px`)
+      sider?.style.setProperty('--lib-sider-art', art)
+      sider?.style.setProperty('--lib-sider-art-offset', `${artOffset}px`)
       root.toggleAttribute('data-library-spill', Boolean(art && art !== 'none'))
       // 任务抽屉暂时隐藏入口。保留末尾空间，避免浏览器夹紧滚动位置。
       if (!keepSpace) {
@@ -62,7 +62,7 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
     }
 
     const mutation = new MutationObserver((records) => {
-      if (records.some(record => record.target !== root))
+      if (records.some(record => record.target !== root && !(record.target === sider && record.attributeName === 'style')))
         schedule()
     })
     mutation.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] })
@@ -80,8 +80,8 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
       root.removeEventListener('scroll', schedule, true)
       root.removeAttribute('data-library-spill')
       root.removeAttribute('data-library-task-visible')
-      root.style.removeProperty('--lib-sider-art')
-      root.style.removeProperty('--lib-sider-art-offset')
+      sider?.style.removeProperty('--lib-sider-art')
+      sider?.style.removeProperty('--lib-sider-art-offset')
       root.style.removeProperty('--lib-task-scroll-inset')
       root.style.removeProperty('--lib-task-inline-inset')
     })
