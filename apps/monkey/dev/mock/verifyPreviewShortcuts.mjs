@@ -68,9 +68,10 @@ export async function verifyPreviewShortcuts(page, origin, capture) {
   await lightbox.getByRole('button', { name: 'Slide to #2', exact: true }).click()
   const picturePosition = lightbox.locator('[data-app-image-position]')
   await picturePosition.filter({ hasText: /^2\// }).waitFor()
-  for (const key of ['ArrowLeft', 'ArrowUp', 'PageUp', 'ArrowRight', 'ArrowDown', 'PageDown', 'Escape', 'Backspace', 'Delete'])
+  for (const key of ['ArrowLeft', 'ArrowUp', 'PageUp', 'ArrowRight', 'ArrowDown', 'PageDown', 'Escape', 'Backspace', 'Delete']) {
     await page.keyboard.press(key)
-  assert.match(await picturePosition.textContent(), /^2\//)
+    assert.match(await picturePosition.textContent(), /^2\//, `${key} 不应切换或关闭图片`)
+  }
   await page.keyboard.press('j')
   await picturePosition.filter({ hasText: /^1\// }).waitFor()
   await page.keyboard.press('k')
@@ -103,9 +104,10 @@ export async function verifyPreviewShortcuts(page, origin, capture) {
   await input.fill('本地')
   const status = subtitle.getByRole('status', { name: '搜索匹配数' })
   await status.filter({ hasText: '1 / 2' }).waitFor()
-  for (const key of ['Enter', 'Shift+Enter'])
+  for (const key of ['Enter', 'Shift+Enter']) {
     await input.press(key)
-  assert.match(await status.textContent(), /1\s*\/\s*2/)
+    assert.match(await status.textContent(), /1\s*\/\s*2/, `${key} 不应切换匹配`)
+  }
   await input.press('ArrowRight')
   await status.filter({ hasText: '2 / 2' }).waitFor()
   await input.press('ArrowLeft')
