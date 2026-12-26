@@ -4,12 +4,8 @@ import { defineComponent, withMemo } from 'vue'
 import { I, Icon } from '@/icons'
 import { filmDisplayTitle, formatRating, remainingMinutes, resolveLibraryPlayback } from '../model'
 
+import FilmArtwork from './FilmArtwork'
 import FilmCover from './FilmCover'
-
-function revealArtwork(event: Event) {
-  const image = event.currentTarget as HTMLImageElement | null
-  image?.classList.add('is-loaded')
-}
 
 function filmMeta(film: LibraryFilm): string {
   const parts: string[] = []
@@ -138,7 +134,6 @@ export const FilmLandscapeCard = defineComponent({
       [props.film, props.onPlay, props.onOpen],
       () => {
         const film = props.film
-        const image = film.backdropUrl || film.posterUrl
         const playback = resolveLibraryPlayback(film)
         const progress = playback?.progress
         const percent = progress?.percent ?? 0
@@ -147,9 +142,7 @@ export const FilmLandscapeCard = defineComponent({
           <div class="lib-cwcard" data-film={film.mediaKey}>
             <span class="lib-cwcard__media">
               <span class="lib-cwcard__art">
-                {image && (
-                  <img key={image} src={image} alt="" loading="lazy" decoding="async" onLoad={revealArtwork} />
-                )}
+                <FilmArtwork film={film} />
                 <span class="lib-cwcard__shade" aria-hidden="true" />
               </span>
               <button

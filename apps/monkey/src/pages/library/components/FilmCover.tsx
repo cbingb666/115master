@@ -1,16 +1,15 @@
 import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import { computed, defineComponent, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
+import { useLibraryArtwork } from '../artwork'
 import { acquireCoverFrame, coverFrameKey, coverVersion } from '../coverSources'
 import { filmDisplayTitle } from '../model'
 
 type CoverState
   = | { kind: 'design' | 'unavailable' }
     | { kind: 'poster' | 'frame', url: string, key: symbol, loaded: boolean }
-
-const visibleCovers = new Map<Element, (visible: boolean) => void>()
-let observer: IntersectionObserver | undefined
 
 function paletteFor(mediaKey: string) {
   let hash = 0
@@ -27,32 +26,19 @@ export default defineComponent({
   },
   setup(props) {
     const element = shallowRef<HTMLElement>()
-    const visible = shallowRef(false)
+    const visible = useViewportVisibility(element, true)
     const version = computed(() => coverVersion(props.film))
     const frameKey = computed(() => version.value && coverFrameKey(props.film.mediaKey, version.value))
     const state = shallowRef<CoverState>({ kind: 'design' })
-    watch(element, (target, _, onCleanup) => {
-      if (!target || typeof IntersectionObserver === 'undefined')
-        return
-      observer ??= new IntersectionObserver((entries) => {
-        for (const entry of entries)
-          visibleCovers.get(entry.target)?.(entry.isIntersecting && entry.intersectionRatio > 0)
-      })
-      visibleCovers.set(target, value => visible.value = value)
-      observer.observe(target)
-      onCleanup(() => {
-        visibleCovers.delete(target)
-        observer?.unobserve(target)
-      })
-    }, { flush: 'post' })
+    const { src: posterUrl, canFallback } = useLibraryArtwork(() => props.film, 'poster', () => visible.value, props.eager)
 
-    const posterUrl = computed(() => props.film.posterUrl)
     watch([() => props.film.mediaKey, posterUrl, frameKey, historySessionSignal], () => {
       const url = posterUrl.value
       state.value = url ? { kind: 'poster', url, key: Symbol('poster'), loaded: false } : { kind: 'design' }
     }, { immediate: true, flush: 'sync' })
 
-    const canCapture = computed(() => visible.value && state.value.kind === 'design')
+    const canCapture = computed(() => visible.value && state.value.kind === 'design'
+      && (canFallback.value || (props.film.mediaType !== 'jav' && !!posterUrl.value)))
     watch([canCapture, frameKey, historySessionSignal], ([eligible, key], _, onCleanup) => {
       if (!eligible || !key || !version.value)
         return

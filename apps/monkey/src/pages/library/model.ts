@@ -628,6 +628,20 @@ function sameCollection(a: MediaRecordRow['collection'], b: MediaRecordRow['coll
     )) ?? true)
 }
 
+function sameArtwork(a: MediaRecordRow['poster'], b: MediaRecordRow['poster']): boolean {
+  return a?.url === b?.url && a?.source === b?.source && a?.referer === b?.referer
+}
+
+function sameJavRecord(a: MediaRecordRow | undefined, b: MediaRecordRow | undefined): boolean {
+  return a?.ids?.javCode === b?.ids?.javCode
+    && a?.scrapedAtMs === b?.scrapedAtMs
+    && a?.updatedAtMs === b?.updatedAtMs
+    && a?.detailUrl === b?.detailUrl
+    && a?.sources[0] === b?.sources[0]
+    && sameArtwork(a?.poster, b?.poster)
+    && sameArtwork(a?.backdrop, b?.backdrop)
+}
+
 function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
   return a.mediaKey === b.mediaKey
     && a.record?.ids?.tmdb === b.record?.ids?.tmdb
@@ -641,6 +655,7 @@ function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
     && sameStringList(a.aliases, b.aliases)
     && a.year === b.year
     && a.mediaType === b.mediaType
+    && (a.mediaType !== 'jav' || sameJavRecord(a.record, b.record))
     && a.categoryLabel === b.categoryLabel
     && a.rating === b.rating
     && a.ratingSource === b.ratingSource

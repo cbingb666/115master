@@ -9,8 +9,11 @@ import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
+import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { useLibraryArtwork } from './artwork'
+import FilmArtwork from './components/FilmArtwork'
 import { FilmPosterCard } from './components/FilmCard'
 import LibraryOnboarding from './components/LibraryOnboarding'
 import LibraryRail from './components/LibraryRail'
@@ -177,10 +180,8 @@ export default defineComponent({
     }))
     const sortedFilms = computed(() => sortLibraryFilms(data.films, sort.value))
     const emptyPosters = computed(() => {
-      const urls = sortedFilms.value
-        .map(film => film.posterUrl || film.backdropUrl)
-        .filter((url): url is string => Boolean(url))
-      return [0, 1, 2].map(index => urls.length ? urls[index % urls.length] : undefined)
+      const films = sortedFilms.value.filter(film => film.posterUrl || film.backdropUrl)
+      return [0, 1, 2].map(index => films.length ? films[index % films.length] : undefined)
     })
     const visibleFilms = computed(() => filterLibraryFilms(data.films, {
       query: query.value,
@@ -192,22 +193,14 @@ export default defineComponent({
     const activeHero = computed(() => heroList.value.find(film => film.mediaKey === libraryUi.heroId) ?? heroList.value[0])
     const showHero = computed(() => homeState.value.kind === 'films' && !scanning.value && !filtersActive.value && !viewAllRail.value && heroList.value.length > 0)
     const loadingHero = computed(() => loadingHome.value && !viewAllRail.value && !hasActiveLibraryFilter(routeState.value))
-    const heroArt = computed(() => showHero.value ? activeHero.value?.backdropUrl || activeHero.value?.posterUrl : undefined)
-    const loadedHeroArt = ref<string>()
-    watch(heroArt, (url, _, onCleanup) => {
-      if (!url)
-        return
-      const image = new Image()
-      let current = true
-      onCleanup(() => {
-        current = false
-      })
-      image.onload = () => {
-        if (current)
-          loadedHeroArt.value = url
-      }
-      image.src = url
-    }, { immediate: true })
+    const heroElement = ref<HTMLElement>()
+    const heroVisible = useViewportVisibility(heroElement, true)
+    const { src: heroArt, pending: heroPending } = useLibraryArtwork(
+      () => showHero.value ? activeHero.value : undefined,
+      'backdrop',
+      () => heroVisible.value,
+      true,
+    )
     const continueWatching = computed(() => continueWatchingFilms(data.films))
     const highRated = computed(() => highRatedFilms(data.films))
     const showTopRail = computed(() => sort.value !== 'rating' && highRated.value.length > 0)
@@ -472,9 +465,9 @@ export default defineComponent({
           <div class="empty-art" aria-hidden="true">
             <div class="empty-art__glow" />
             <div class="empty-art__cards">
-              {emptyPosters.value.map((url, index) => (
+              {emptyPosters.value.map((film, index) => (
                 <span class={`empty-poster empty-poster--${index === 0 ? 'a' : index === 1 ? 'b' : 'c'}`} key={index}>
-                  {url && <img src={url} alt="" loading="lazy" decoding="async" draggable={false} />}
+                  {film && <FilmArtwork film={film} kind={film.posterUrl ? 'poster' : 'backdrop'} />}
                 </span>
               ))}
             </div>
@@ -613,7 +606,7 @@ export default defineComponent({
 
     function heroAmbientStyle(film: LibraryFilm) {
       const palette = heroPalette(film)
-      const backdrop = film.backdropUrl || film.posterUrl
+      const backdrop = heroArt.value
       return {
         '--glow-a': palette.a,
         '--glow-b': palette.b,
@@ -634,7 +627,7 @@ export default defineComponent({
           <Transition name="lib-hero-crossfade">
             <div
               key={film.mediaKey}
-              class={['lib-hero__ambient', heroArt.value !== loadedHeroArt.value && 'lib-hero-art-pending']}
+              class={['lib-hero__ambient', heroPending.value && 'lib-hero-art-pending']}
               style={heroAmbientStyle(film)}
               aria-hidden="true"
             />
@@ -645,16 +638,16 @@ export default defineComponent({
 
     function renderHero(film: LibraryFilm) {
       const picks = heroList.value
-      const backdrop = film.backdropUrl || film.posterUrl
+      const backdrop = heroArt.value
       const runtime = formatRuntime(film.durationSec)
       const playback = resolveLibraryPlayback(film)
       const progress = playback?.progress
       return (
-        <section class="lib-hero" data-app-lib-hero="" data-hero-film={film.mediaKey}>
+        <section ref={heroElement} class="lib-hero" data-app-lib-hero="" data-hero-film={film.mediaKey}>
           <Transition name="lib-hero-crossfade">
             <div
               key={film.mediaKey}
-              class={['lib-hero__bg', Boolean(backdrop) && backdrop !== loadedHeroArt.value && 'lib-hero-art-pending']}
+              class={['lib-hero__bg', heroPending.value && 'lib-hero-art-pending']}
               style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined}
               aria-hidden="true"
             />
@@ -737,10 +730,10 @@ export default defineComponent({
                   data-film={pick.mediaKey}
                   aria-label={pick.title}
                   aria-pressed={pick.mediaKey === film.mediaKey}
-                  style={(pick.backdropUrl || pick.posterUrl) ? { backgroundImage: `url("${pick.backdropUrl || pick.posterUrl}")` } : undefined}
                   onClick={() => libraryUi.heroId = pick.mediaKey}
                 >
-                  <span>{pick.title}</span>
+                  <FilmArtwork class="lib-hero-pick__art" film={pick} background />
+                  <span class="lib-hero-pick__title">{pick.title}</span>
                 </button>
               ))}
             </div>

@@ -532,6 +532,32 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     pool.dispose()
   })
 
+  it('paces supplemental JavDB HTTP requests in the shared foreground and background queue', async () => {
+    vi.useFakeTimers()
+    const start = new Date('2026-01-01T00:00:00Z').valueOf()
+    vi.setSystemTime(start)
+    const pool = createSourceRateLimiterPool()
+    const requests: [string, number][] = []
+    const send = async (name: string) => {
+      requests.push([name, Date.now() - start])
+    }
+    const repair = pool.schedule('JavDB', async (signal, context) => {
+      await context!.paceHttp(() => send('search'), signal)
+      await context!.paceHttp(() => send('detail'), signal)
+    }, { priority: 2, paceHttp: true })
+    const nextRepair = pool.schedule('JavDB', () => send('background'), { priority: 2 })
+    const interaction = pool.schedule('JavDB', () => send('interaction'), { priority: 0 })
+    await vi.advanceTimersByTimeAsync(4000)
+    await Promise.all([repair, nextRepair, interaction])
+    expect(requests).toEqual([
+      ['search', 0],
+      ['detail', 1500],
+      ['interaction', 2500],
+      ['background', 4000],
+    ])
+    pool.dispose()
+  })
+
   it('wires AIMD outcomes through runHedgedCandidates and falls back rapidly when Bangumi hits requestBudgetMs', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))

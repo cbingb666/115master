@@ -183,7 +183,7 @@ export interface SourceRateLimiterPool {
   schedule: <T>(
     sourceId: FlowMemberId,
     task: (signal?: AbortSignal, context?: ScheduledTaskContext) => Promise<T>,
-    options?: { signal?: AbortSignal, priority?: ScrapePriority },
+    options?: { signal?: AbortSignal, priority?: ScrapePriority, paceHttp?: boolean },
   ) => Promise<T>
   /** 对单次 HTTP 请求施加成员级并发与节拍约束（适用于 `pacing.scope: 'http'` 独立通道） */
   scheduleHttp: <T>(
@@ -572,7 +572,7 @@ export function createSourceRateLimiterPool(
   function schedule<T>(
     sourceId: FlowMemberId,
     task: (signal?: AbortSignal, context?: ScheduledTaskContext) => Promise<T>,
-    scheduleOptions: { signal?: AbortSignal, priority?: ScrapePriority } = {},
+    scheduleOptions: { signal?: AbortSignal, priority?: ScrapePriority, paceHttp?: boolean } = {},
   ): Promise<T> {
     const { signal, priority = 0 } = scheduleOptions
     if (signal?.aborted)
@@ -604,7 +604,7 @@ export function createSourceRateLimiterPool(
             getLocalPacingDelayMs: () => localPacingDelayMs,
             paceHttp: <R>(httpTask: (activeSignal?: AbortSignal) => Promise<R>, httpSignal?: AbortSignal): Promise<R> => {
               const effectiveSignal = httpSignal ?? signal
-              if (getFlowPolicy(sourceId).pacing.scope !== 'http')
+              if (!scheduleOptions.paceHttp && getFlowPolicy(sourceId).pacing.scope !== 'http')
                 return Promise.resolve(httpTask(effectiveSignal))
 
               const run = async (): Promise<R> => {

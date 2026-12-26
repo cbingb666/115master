@@ -331,6 +331,20 @@ describe('buildLibraryFilms', () => {
     expect(filterLibraryFilms(second, { query: '', category: 'all', genre: 'all', tag: 'all' }, 'rating')).toBe(sorted)
   })
 
+  it('图片 URL 不变时仍保留更新后的来源 Referer', () => {
+    const poster = { url: 'https://c0.jdbstatic.com/covers/demo.jpg', source: 'JavDB' }
+    const row = group('jav:DEMO-123', { mediaType: 'jav', ids: { javCode: 'DEMO-123' }, poster }, [
+      version('drive::1', 'DEMO-123.mkv', 100),
+    ])
+    const input = { groups: [row], entries: [], recent: [] }
+    const first = buildLibraryFilms(input)
+    const updated = { ...poster, referer: 'https://javdb.com/v/demo' }
+    row.record = { ...row.record!, poster: updated }
+    const next = buildLibraryFilms({ ...input, previous: first })
+    expect(next[0]?.record?.poster).toEqual(updated)
+    expect(next[0]?.addedAtMs).toBe(first[0]?.addedAtMs)
+  })
+
   it('无元数据记录时回退文件名，并跳过空版本组', () => {
     const films = buildLibraryFilms({
       groups: [

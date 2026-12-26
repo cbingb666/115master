@@ -1720,7 +1720,20 @@ html[data-app-immersive] [data-app-task-entry] {
   opacity: 1;
 }
 
-.lib-hero-pick span {
+.lib-hero-pick__art {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+}
+
+.lib-artwork-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lib-hero-pick__title {
   position: absolute;
   right: 0;
   bottom: 0;

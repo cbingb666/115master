@@ -1,15 +1,47 @@
 // @vitest-environment jsdom
+import type { MediaRecordRow } from '@115master/media-library'
 import type { LibraryFilm, LibraryVersion } from '../model'
+import { createMediaKey, MEDIA_LIBRARY_SCHEMA_VERSION } from '@115master/media-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, shallowRef } from 'vue'
 import FilmCover from '../components/FilmCover'
 
-const { capture, session } = vi.hoisted(() => ({
+const { capture, session, request, cached, lookup, commit } = vi.hoisted(() => ({
   capture: vi.fn<(version: LibraryVersion, signal: AbortSignal) => Promise<Blob | undefined>>(),
   session: { value: new AbortController().signal },
+  request: vi.fn(),
+  cached: new Map<string, Blob>(),
+  lookup: vi.fn(),
+  commit: vi.fn(async () => true),
 }))
 
 vi.mock('../coverFrames', () => ({ captureLibraryCover: capture }))
+vi.mock('@/adapters/movieSource/service', () => ({
+  isExternalArtworkUrl: () => true,
+  getEffectiveHostMovieConfigSnapshot: () => ({
+    javOrigins: { JavDB: 'https://javdb.com', JavBus: 'https://www.javbus.com' },
+    stashDB: {},
+    thePornDB: {},
+  }),
+}))
+vi.mock('@/utils/cache', () => ({
+  IMAGE_CACHE_NAMESPACES: { remote: 'remote' },
+  IMAGE_CACHE_TTL_MS: 60_000,
+  imageCache: {
+    get: (_namespace: string, key: string) => {
+      const blob = cached.get(key)
+      return blob && { blob }
+    },
+    set: (_namespace: string, key: string, blob: Blob) => cached.set(key, blob),
+  },
+}))
+vi.mock('@/utils/request/gmRequest', () => ({ GMRequestInstance: { get: request } }))
+vi.mock('@/mediaLibrary', () => ({
+  useMediaLibraryStore: () => ({
+    snapshot: { policyVersion: 1 },
+    javArtworkRepair: () => ({ lookup, commit }),
+  }),
+}))
 vi.mock('@/pages/video/data/historyAccount', async () => {
   const { shallowRef } = await import('vue')
   const historySessionSignal = shallowRef(session.value)
@@ -26,6 +58,8 @@ class CoverObserver {
   unobserve(target: Element) {
     observed.delete(target)
   }
+
+  disconnect() {}
 }
 
 let fixture = 0
@@ -63,6 +97,32 @@ function film(overrides: Partial<LibraryFilm> = {}): LibraryFilm {
   }
 }
 
+function javFilm(code: string, images: Pick<MediaRecordRow, 'poster' | 'backdrop'> = {}): LibraryFilm {
+  const mediaKey = createMediaKey(`jav:${code}`)
+  const record: MediaRecordRow = {
+    ...images,
+    mediaKey,
+    mediaType: 'jav',
+    title: code,
+    aliases: [],
+    ids: { javCode: code },
+    genres: [],
+    tags: [],
+    countries: [],
+    languages: [],
+    ratings: [],
+    directors: [],
+    actors: [],
+    actorNames: [],
+    stills: [],
+    sources: [],
+    schemaVersion: MEDIA_LIBRARY_SCHEMA_VERSION,
+    scrapedAtMs: 1,
+    updatedAtMs: 1,
+  }
+  return film({ code, mediaKey, mediaType: 'jav', record, posterUrl: record.poster?.url, backdropUrl: record.backdrop?.url })
+}
+
 const cleanups = new Set<() => void>()
 
 function mount(initial: LibraryFilm) {
@@ -93,6 +153,10 @@ function mount(initial: LibraryFilm) {
 
 beforeEach(() => {
   capture.mockReset()
+  request.mockReset()
+  lookup.mockReset()
+  commit.mockClear()
+  cached.clear()
   vi.stubGlobal('IntersectionObserver', CoverObserver)
   vi.stubGlobal('URL', Object.assign(class extends URL {}, {
     createObjectURL: vi.fn(() => 'blob:cover-test'),
@@ -104,9 +168,45 @@ afterEach(() => {
   for (const dispose of cleanups)
     dispose()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('影库封面', () => {
+  it('番号海报可见时用保存的 Referer 匿名读取，重复挂载共享请求及解码后缓存', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close() {} })))
+    const url = 'https://c0.jdbstatic.com/covers/mock.jpg'
+    const referer = 'https://javdb.com/v/mock'
+    const current = javFilm('DEMO-123', { poster: { url, referer, source: 'JavDB' } })
+    request.mockResolvedValue(new Response('mock-image'))
+    const a = mount(current)
+    const b = mount(current)
+    await nextTick()
+    expect(request).not.toHaveBeenCalled()
+    expect(a.img()).toBeNull()
+    a.visible()
+    b.visible()
+    await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(createImageBitmap).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(a.img()?.src).toBe('blob:cover-test'))
+    expect(b.img()?.src).toBe('blob:cover-test')
+    expect(request).toHaveBeenCalledExactlyOnceWith(url, expect.objectContaining({
+      credentials: 'omit',
+      redirect: 'error',
+      headers: { Referer: referer },
+    }))
+    a.visible(false)
+    await nextTick()
+    expect(a.img()).toBeNull()
+    a.dispose()
+    b.dispose()
+    const remount = mount(current)
+    await nextTick()
+    remount.visible()
+    await vi.waitFor(() => expect(remount.img()?.src).toBe('blob:cover-test'))
+    expect(request).toHaveBeenCalledOnce()
+    expect(capture).not.toHaveBeenCalled()
+  })
+
   it('首帧显示设计封面，海报请求成功时淡入且从不取帧', async () => {
     const view = mount(film({ posterUrl: '/mock-poster.jpg' }))
     expect(view.root.textContent).toBe('冬日漫游第 03 集')
@@ -206,5 +306,59 @@ describe('影库封面', () => {
     expect(second.img()).toBeNull()
     expect(second.root.textContent).toBe('冬日漫游第 03 集')
     expect(capture).toHaveBeenCalledTimes(1)
+  })
+  it.each([false, true])('在补查返回后核对影片番号才请求图片和写回（匹配 %s）', async (matching) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.now() + 1000)
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close() {} })))
+    const code = matching ? 'DEMO-791' : 'DEMO-792'
+    const url = `https://c0.jdbstatic.com/covers/${code}.jpg`
+    const current = javFilm(code)
+    lookup.mockResolvedValue({
+      provider: { id: 'JavDB' },
+      movie: { uniqueIds: [{ type: 'jav', value: matching ? code : 'DEMO-179' }], art: { poster: { url } } },
+    })
+    request.mockResolvedValue(new Response('mock-image'))
+    const view = mount(current)
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(lookup).not.toHaveBeenCalled()
+    view.visible()
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledExactlyOnceWith(code, false))
+    await vi.advanceTimersByTimeAsync(1000)
+    if (matching) {
+      expect(request).toHaveBeenCalledOnce()
+      expect(commit).toHaveBeenCalledExactlyOnceWith('poster', { url, source: 'JavDB', referer: 'https://javdb.com/' })
+      expect(view.img()?.src).toBe('blob:cover-test')
+      expect(capture).not.toHaveBeenCalled()
+    }
+    else {
+      expect(request).not.toHaveBeenCalled()
+      expect(commit).not.toHaveBeenCalled()
+    }
+  })
+
+  it('遇到确认失效的海报时按序尝试已有横图，无需补查或截帧', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.now() + 10_000)
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close() {} })))
+    const code = 'DEMO-793'
+    const poster = { url: 'https://c0.jdbstatic.com/covers/stale.jpg', source: 'JavDB' }
+    const backdrop = { url: 'https://c0.jdbstatic.com/covers/landscape.jpg', source: 'JavDB' }
+    const current = javFilm(code, { poster, backdrop })
+    request.mockResolvedValueOnce(new Response(null, { status: 410 })).mockResolvedValueOnce(new Response('mock-image'))
+    const view = mount(current)
+    await nextTick()
+    view.visible()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(request.mock.calls.map(([url]) => url)).toEqual([poster.url])
+    await vi.advanceTimersByTimeAsync(999)
+    expect(request).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.waitFor(() => expect(view.img()?.src).toBe('blob:cover-test'))
+    expect(request.mock.calls.map(([url]) => url)).toEqual([poster.url, backdrop.url])
+    expect(commit).toHaveBeenCalledExactlyOnceWith('poster', { ...backdrop, referer: 'https://javdb.com/' })
+    expect(lookup).not.toHaveBeenCalled()
+    expect(capture).not.toHaveBeenCalled()
   })
 })

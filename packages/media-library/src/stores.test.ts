@@ -1134,6 +1134,33 @@ defineStoreContractSuite('IdbMediaLibraryStore (stub)', () => {
 })
 
 describe('idbMediaLibraryStore specific invariants', () => {
+  it('writes decoded artwork once and preserves a newer record or a removed binding', async () => {
+    const env = createFakeIdbEnv()
+    const store = createIdbMediaLibraryStore({ namespace: 'artwork', idbFactory: env.factory, keyRange: env.keyRange })
+    const record: MediaRecordRow = {
+      ...makeRecord('jav:DEMO-123', '示例'),
+      mediaType: 'jav',
+      ids: { javCode: 'DEMO-123' },
+    }
+    const item = makeBinding(createSourceId('local', 'idb'), '1', 'DEMO-123.mp4', { status: 'matched', mediaKey: record.mediaKey })
+    const artwork = { url: 'https://c0.jdbstatic.com/example.jpg', source: 'JavDB' }
+    const signal = new AbortController().signal
+    try {
+      await store.commitMatch(record, [item])
+      expect(await store.replaceJavArtwork(record, 'poster', artwork, signal)).toBe(true)
+      const decoded = (await store.getRecord(record.mediaKey))!
+      expect(decoded).toEqual({ ...record, poster: artwork })
+      expect(await store.replaceJavArtwork(decoded, 'poster', artwork, signal)).toBe(false)
+      expect(await store.replaceJavArtwork(record, 'poster', { ...artwork, url: 'https://c0.jdbstatic.com/stale.jpg' }, signal)).toBe(false)
+      expect(await store.getRecord(record.mediaKey)).toEqual(decoded)
+      await store.upsertBindings([{ ...item, presence: 'missing' }])
+      expect(await store.replaceJavArtwork(decoded, 'backdrop', artwork, signal)).toBe(false)
+    }
+    finally {
+      store.close()
+    }
+  })
+
   it('creates exactly 5 object stores and performs atomic commitMatch in 1 readwrite tx', async () => {
     const env = createFakeIdbEnv()
     const store = createIdbMediaLibraryStore({
