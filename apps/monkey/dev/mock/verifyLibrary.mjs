@@ -681,6 +681,61 @@ async function clearFilterEmptyState(page) {
   await page.locator('.lib-empty-state').waitFor({ state: 'detached' })
 }
 
+async function verifyPinnedFilters(page, capture) {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.getByRole('navigation', { name: '影库分类' }).getByRole('button', { name: '电影', exact: true }).tap()
+  await page.locator('[data-app-lib-result-grid]').waitFor()
+  await page.locator('[data-app-library-scroll]').evaluate(el => el.scrollTop = 450)
+  await page.locator('.lib-toolbar[data-scrolled]').waitFor()
+  const hits = await page.evaluate(() => {
+    const filters = document.querySelector('.lib-filters')
+    const toolbar = document.querySelector('.lib-toolbar')
+    return {
+      top: filters.getBoundingClientRect().top,
+      bottom: toolbar.getBoundingClientRect().bottom,
+      usable: innerHeight - filters.getBoundingClientRect().bottom,
+      buttons: ['.lib-quick-genres button', '[data-action="lib-filter-menu"][data-menu="genre"]', '[data-action="lib-sort-menu"]'].map((selector) => {
+        const button = document.querySelector(selector)
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+      }),
+    }
+  })
+  assert.ok(Math.abs(hits.top - hits.bottom) <= 1, '滚动后筛选应贴住头部')
+  assert.ok(hits.usable >= 400, '320px 窄屏应为卡片保留可用高度')
+  assert.deepEqual(hits.buttons, [true, true, true], '题材和排序应能直接点击')
+  await capture?.('library-pinned-filters', page)
+  await page.getByRole('button', { name: '高级筛选', exact: true }).tap()
+  const advanced = page.getByRole('dialog', { name: '高级筛选', exact: true })
+  await advanced.getByRole('button', { name: '取消', exact: true }).tap()
+}
+
+async function verifyNumberPrefix(page, capture) {
+  await page.getByRole('navigation', { name: '影库分类' }).getByRole('button', { name: '番号', exact: true }).tap()
+  const open = page.getByRole('button', { name: '高级筛选', exact: true })
+  await open.tap()
+  const advanced = page.getByRole('dialog', { name: '高级筛选', exact: true })
+  const picker = page.getByRole('dialog', { name: '番号', exact: true })
+  const input = picker.getByRole('textbox', { name: '查找番号' })
+  const prefix = picker.getByRole('checkbox', { name: '前缀 DEMO', exact: true })
+  await advanced.getByRole('button', { name: '番号', exact: true }).tap()
+  await input.fill('ｄｅｍｏ')
+  await prefix.tap()
+  await picker.getByRole('button', { name: /^完成/ }).tap()
+  await advanced.getByRole('button', { name: /^查看/ }).tap()
+  await open.tap()
+  await advanced.getByRole('button', { name: '番号（1）', exact: true }).tap()
+  assert.equal(await input.inputValue(), '')
+  assert.equal(await prefix.isChecked(), true)
+  await input.fill('没有匹配的编号')
+  assert.equal(await prefix.isChecked(), true)
+  await capture?.('library-number-prefix-reopen', page)
+  await prefix.tap()
+  await picker.getByRole('button', { name: /^完成/ }).tap()
+  await advanced.getByRole('button', { name: /^查看/ }).tap()
+  await page.waitForFunction(() => !location.hash.includes('prefix'))
+}
+
 async function verifyResponsivePolish(page, origin, capture) {
   for (const width of [450, 400, 360, 320]) {
     await page.setViewportSize({ width, height: 844 })
@@ -776,6 +831,8 @@ async function verifyResponsivePolish(page, origin, capture) {
     assert.equal(await touchPage.evaluate(() => matchMedia('(pointer: coarse)').matches), true, '触屏上下文应命中 pointer: coarse')
     const searchFont = await touchPage.locator('#libSearchInput').evaluate(el => getComputedStyle(el).fontSize)
     assert.equal(searchFont, '16px', `触屏搜索框字号应为 16px，实际 ${searchFont}`)
+    await verifyPinnedFilters(touchPage, capture)
+    await verifyNumberPrefix(touchPage, capture)
     await touchPage.locator('[data-app-library-toolbar] [data-action="open-panel"]').click()
     await touchPage.locator('[data-media-library-panel]').waitFor()
     await touchPage.locator('[data-ml-results-btn]').click()

@@ -103,12 +103,19 @@ export function openLibraryAdvancedFilters(options: {
           label: field === 'actor' ? peopleLabel(value, name, [...names].some(label => (namesCount.get(label) ?? 0) > 1)) : name,
         }
       }).sort((a, b) => collator.compare(a.label, b.label))
-      if (field === 'number' && normalized && /^[a-z][a-z0-9]*$/.test(normalized)
+      if (field !== 'number')
+        return items
+
+      const prefixes = new Set(selection.value.filter(value => value.startsWith('prefix:')))
+      if (/^[a-z][a-z0-9]*$/.test(normalized)
         && items.some(item => libraryProfileSearch(item.value).startsWith(normalized))
         && !items.some(item => libraryProfileSearch(item.value) === normalized)) {
-        items.unshift({ value: `prefix:${normalized}`, label: `前缀 ${term.value.trim()}` })
+        prefixes.add(`prefix:${normalized}`)
       }
-      return items
+      return [
+        ...[...prefixes].map(value => ({ value, label: `前缀 ${value.slice(7).toUpperCase()}` })),
+        ...items,
+      ]
     })
     const candidate = computed(() => field === 'tag'
       ? { refinements: draft.value, tag: selection.value[0] ?? 'all' }

@@ -28,10 +28,6 @@
   overflow-wrap: anywhere;
 }
 
-.lib-filters .lib-flt-row + .lib-flt-row {
-  margin-block-start: 0.5rem;
-}
-
 @media (pointer: coarse) {
   .lib-filters .lib-flt-btn {
     min-height: 44px;

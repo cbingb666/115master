@@ -316,7 +316,17 @@ export default defineComponent({
     useResizeObserver([position.scroll, gridRef], checkMore)
     watchPostEffect(checkMore)
 
-    const pinFilters = computed(() => filtersActive.value || Boolean(viewAllRail.value))
+    const toolbarElement = computed(() => position.scroll.value?.parentElement?.querySelector<HTMLElement>('[data-app-library-toolbar]'))
+    const filterTop = ref(0)
+    const filterHeight = ref(0)
+    useResizeObserver([position.scroll, filtersRef, toolbarElement], () => {
+      const scroll = position.scroll.value
+      const header = toolbarElement.value
+      if (!scroll || !header)
+        return
+      filterTop.value = Math.max(0, header.getBoundingClientRect().bottom - scroll.getBoundingClientRect().top)
+      filterHeight.value = filtersRef.value?.offsetHeight ?? 0
+    })
     const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
     const categoryLabel = computed(() => categories.value.find(option => option.value === category.value)?.label ?? '全部')
@@ -589,9 +599,9 @@ export default defineComponent({
       })
     }
 
-    function renderFilters(pinned = false) {
+    function renderFilters() {
       return (
-        <section class={['lib-filters', pinned && 'lib-filters--pinned']} aria-label="影库筛选" ref={filtersRef}>
+        <section class="lib-filters" aria-label="影库筛选" ref={filtersRef}>
           <nav class="lib-flt-row lib-category-nav" aria-label="影库分类">
             {categories.value.map(option => (
               <button
@@ -625,7 +635,7 @@ export default defineComponent({
               )
             })}
           </div>
-          <div class="lib-flt-row">
+          <div class="lib-flt-row lib-filter-actions">
             {renderFilterMenu('genre', '更多题材', genreLabel.value, genre.value !== 'all', genre.value, genres.value, '按类型筛选')}
             {renderFilterMenu('tag', '115 标签', tagLabel.value, tag.value !== 'all', tag.value, tags.value, '按 115 标签筛选')}
             <button type="button" class="lib-flt-btn" aria-haspopup="dialog" onClick={openAdvancedFilters}>
@@ -1068,7 +1078,11 @@ export default defineComponent({
           <div
             ref={position.scroll}
             class={['lib-page__scroll', showDock.value && 'lib-page__scroll--with-dock']}
-            style={position.restoring.value ? { visibility: 'hidden' } : undefined}
+            style={{
+              '--lib-filters-top': `${filterTop.value}px`,
+              '--lib-filters-height': `${filterHeight.value}px`,
+              'visibility': position.restoring.value ? 'hidden' : undefined,
+            }}
             data-app-library-scroll=""
           >
             {onboardingMode.value
@@ -1079,7 +1093,7 @@ export default defineComponent({
                     <div class="lib-content">
                       {scanning.value && renderScanBanner()}
                       {renderNotices()}
-                      {renderFilters(pinFilters.value)}
+                      {renderFilters()}
                       <div key={position.scrollKey.value} class={homeState.value.kind === 'films' && revealOnLoad && 'lib-home-reveal'}>{renderContent()}</div>
                     </div>
                   </div>

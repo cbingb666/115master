@@ -186,7 +186,7 @@ function nonEmpty(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
-const TITLE_CODE_SEPARATOR_RE = /^[\s·:：\-_—–./\\|]+/
+const TITLE_CODE_SEPARATOR_RE = /^[\s·:：\-_—–./\\|－＿．／＼｜]+/
 
 export function filmCode(value: unknown): string | undefined {
   if (typeof value !== 'string')
@@ -199,10 +199,11 @@ export function filmDisplayTitle(film: Pick<LibraryFilm, 'title' | 'code'>): str
   if (!film.code)
     return film.title
   const title = film.title.trimStart()
-  if (title.length <= film.code.length || title.slice(0, film.code.length).toUpperCase() !== film.code)
+  const code = film.code.normalize('NFKC').toUpperCase()
+  if (title.slice(0, code.length).normalize('NFKC').toUpperCase() !== code)
     return film.title
-  const rest = title.slice(film.code.length)
-  if (/^[A-Z0-9]/i.test(rest))
+  const rest = title.slice(code.length)
+  if (/^[A-Z0-9]/i.test(rest.normalize('NFKC')))
     return film.title
   return rest.replace(TITLE_CODE_SEPARATOR_RE, '') || film.title
 }

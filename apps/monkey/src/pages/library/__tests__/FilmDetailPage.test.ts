@@ -490,8 +490,9 @@ describe('library film detail page', () => {
   it('deduplicates the code and titles and shows a valid release date', async () => {
     mocks.data.films = [{
       ...filmA,
-      originalTitle: 'RBD-827',
-      aliases: ['星际远航', ' RBD-827 新片名 ', '新片名'],
+      title: 'ＲＢＤ－８２７ Ａ星际远航',
+      originalTitle: 'ＲＢＤ－８２７',
+      aliases: ['A星际远航', 'rbd-827 Ａ星际远航', ' RBD-827 Ｂ面 ', 'B面', 'ＲＢＤ－８２７０ 星系'],
       code: 'RBD-827',
       mediaType: 'jav',
       categoryLabel: '番号',
@@ -499,7 +500,8 @@ describe('library film detail page', () => {
     }]
     const view = await mountDetail()
     const info = view.root.querySelector('.lib-dt-info')!
-    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827 · 新片名')
+    expect(info.querySelector('h1')?.textContent).toBe('Ａ星际远航')
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827 · Ｂ面 / ＲＢＤ－８２７０ 星系')
     expect(info.querySelector('.lib-dt-meta')?.textContent).toContain('2024-03-16')
     view.dispose()
   })

@@ -299,6 +299,8 @@ describe('buildLibraryFilms', () => {
     expect(filmDisplayTitle({ title: 'rbd-827：标题', code: 'RBD-827' })).toBe('标题')
     expect(filmDisplayTitle({ title: '静かな雨の夜に', code: 'SSIS-001' })).toBe('静かな雨の夜に')
     expect(filmDisplayTitle({ title: 'RBD-8270 标题', code: 'RBD-827' })).toBe('RBD-8270 标题')
+    expect(filmDisplayTitle({ title: 'ＲＢＤ－８２７／Ａ面', code: 'RBD-827' })).toBe('Ａ面')
+    expect(filmDisplayTitle({ title: 'ＲＢＤ－８２７０ 标题', code: 'RBD-827' })).toBe('ＲＢＤ－８２７０ 标题')
     expect(filmDisplayTitle({ title: 'RBD-827', code: 'RBD-827' })).toBe('RBD-827')
     expect(filmDisplayTitle({ title: '标题', code: undefined })).toBe('标题')
   })
