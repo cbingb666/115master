@@ -1174,10 +1174,8 @@ async function verifyDetailAndLocate(page, origin, capture) {
     assert.equal(await row.locator('[data-action="open-in-drive"]').count(), 0)
   }
   assert.equal(await rows.first().locator('[data-action="play-file"]').getAttribute('title'), '播放 多格式演示.webm')
-  const foot = detail.locator('[data-app-detail-foot]')
-  assert.match(await foot.textContent() ?? '', /所在目录/)
-  assert.match(await foot.textContent() ?? '', /115 标签/)
-  assert.match(await foot.textContent() ?? '', /演示素材/)
+  assert.doesNotMatch(await files.textContent() ?? '', /所在目录|115 标签/)
+  assert.equal(await rows.last().evaluate(el => getComputedStyle(el).borderBottomWidth), '0px')
   assert.equal(await files.locator('.ml-group').count(), 0)
 
   await page.mouse.move(8, 8)
@@ -1261,6 +1259,8 @@ async function verifyDetailAndLocate(page, origin, capture) {
   await single.locator('.lib-dt-info h1').filter({ hasText: '星际远航' }).waitFor()
   assert.match(await single.locator('.lib-dt-rate').textContent() ?? '', /^9\.1 分 · /)
   assert.equal(await single.locator('.ver-row').count(), 1)
+  assert.doesNotMatch(await single.locator('.lib-dt-files').textContent() ?? '', /所在目录|115 标签/)
+  assert.equal(await single.locator('.ver-row').evaluate(el => getComputedStyle(el).borderBottomWidth), '0px')
   assert.equal(await single.locator('[data-default-version]').count(), 0, '单版本不额外标记默认')
   assert.equal((await single.locator('.lib-dt-info').textContent() ?? '').includes('★'), false)
   await capture?.('library-detail-single')
