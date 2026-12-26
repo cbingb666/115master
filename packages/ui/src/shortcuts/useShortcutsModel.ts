@@ -1,4 +1,3 @@
-import type { ComputedRef, Ref } from 'vue'
 import type {
   ActionCatalog,
   ActionKey,
@@ -8,12 +7,10 @@ import type {
   KeyBindings,
   ShortcutsCatalog,
   ShortcutsPreference,
-} from './shortcuts.types.js'
+} from '@115master/shared/shortcuts'
+import type { ComputedRef, Ref } from 'vue'
+import { calculateAllConflicts, getShortcutsTip as formatShortcutsTip, isSameKeyBindings, parseShortcutsPreference } from '@115master/shared/shortcuts'
 import { computed, shallowRef } from 'vue'
-import { DEFAULT_ACTION_CATALOG } from './shortcuts.catalog.js'
-import { DEFAULT_ACTION_KEY_BINDINGS } from './shortcuts.const.js'
-import { parseShortcutsPreference } from './shortcuts.preference.js'
-import { calculateAllConflicts, getShortcutsTip as formatShortcutsTip, isSameKeyBindings } from './shortcuts.utils.js'
 
 export interface ShortcutRecordingState {
   startRecording: () => void
@@ -22,7 +19,6 @@ export interface ShortcutRecordingState {
 }
 
 export interface ShortcutsModel {
-  preference: Ref<ShortcutsPreference>
   conflicts: ComputedRef<KeyBindingConflictsMap>
   recordState: ShortcutRecordingState
   mergedActionMap: ComputedRef<ActionCatalog>
@@ -59,17 +55,13 @@ export function useRecordState(): ShortcutRecordingState {
 
 export function useShortcutsModel(
   preference: Ref<ShortcutsPreference>,
-  getExtension?: () => ShortcutsCatalog | undefined,
+  getCatalog: () => Required<ShortcutsCatalog>,
+  parsePreference = parseShortcutsPreference,
 ): ShortcutsModel {
   const recordState = useRecordState()
-  const mergedActionMap = computed<ActionCatalog>(() => ({
-    ...DEFAULT_ACTION_CATALOG,
-    ...getExtension?.()?.actionMap,
-  }))
-  const mergedDefaultActionKeyBindings = computed<ActionKeyBindings>(() => ({
-    ...DEFAULT_ACTION_KEY_BINDINGS,
-    ...getExtension?.()?.actionKeyBindings,
-  }))
+  const catalog = computed(() => getCatalog())
+  const mergedActionMap = computed(() => catalog.value.actionMap)
+  const mergedDefaultActionKeyBindings = computed(() => catalog.value.actionKeyBindings)
 
   const mergedActionKeyBindings = computed<ActionKeyBindings>(() => {
     const actionMap = mergedActionMap.value
@@ -132,7 +124,7 @@ export function useShortcutsModel(
     catch {
       return false
     }
-    const parsed = parseShortcutsPreference(raw)
+    const parsed = parsePreference(raw)
     if (!parsed)
       return false
     preference.value = parsed
@@ -148,7 +140,6 @@ export function useShortcutsModel(
   }
 
   return {
-    preference,
     conflicts,
     recordState,
     mergedActionMap,

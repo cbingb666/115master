@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 
 import type { ShortcutControls } from '../shortcuts.runtime.types.js'
+import { calculateAllConflicts, formatKeyDisplay, isEditableElement, matchAction } from '@115master/shared/shortcuts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, effectScope, ref, shallowRef } from 'vue'
 import { DEFAULT_SHORTCUT_HANDLERS } from '../shortcuts.actions.js'
 import { DEFAULT_ACTION_CATALOG } from '../shortcuts.catalog.js'
 import { ACTION_GROUPS, DEFAULT_ACTION_KEY_BINDINGS } from '../shortcuts.const.js'
-import { calculateAllConflicts, formatKeyDisplay, isEditableElement, matchAction } from '../shortcuts.utils.js'
 import { useShortcutListener } from '../useShortcutListener.js'
-import { useShortcutsModel } from '../useShortcutsModel.js'
 
 function createCaptureControls(clipModeActive = false) {
   const playerCore = shallowRef({ togglePlay: vi.fn() })
@@ -33,29 +32,6 @@ afterEach(() => {
 })
 
 describe('capture shortcuts', () => {
-  it('matches Shift+K and keeps progress slot indexes after clearing a binding', () => {
-    const model = useShortcutsModel(ref({ actionKeyBindings: {} }))
-    const match = (init: KeyboardEventInit) => matchAction(
-      new KeyboardEvent('keydown', init),
-      model.mergedActionKeyBindings.value,
-      DEFAULT_SHORTCUT_HANDLERS,
-    )
-
-    expect(match({ code: 'KeyK', key: 'K', shiftKey: true })?.actionKey).toBe('shortcuts')
-    expect(match({ code: 'KeyK', key: 'K', shiftKey: true, ctrlKey: true })).toBeNull()
-    expect(model.getActionList().find(action => action.key === 'progress')?.keyBindings)
-      .toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'])
-
-    model.updateActionKeyBindings('progress', ['0', '', '2', '3', '4', '5', '6', '7', '8', '9'])
-    expect(match({ code: 'Digit1', key: '1' })).toBeNull()
-    expect(match({ code: 'Digit2', key: '2' })).toMatchObject({ actionKey: 'progress', index: 2 })
-
-    model.updateActionKeyBindings('shortcuts', [])
-    expect(match({ code: 'KeyK', key: 'K', shiftKey: true })).toBeNull()
-    model.resetActionKeyBindings('shortcuts')
-    expect(match({ code: 'KeyK', key: 'K', shiftKey: true })?.actionKey).toBe('shortcuts')
-  })
-
   it('registers the CAPTURE group with zero default binding conflicts', () => {
     expect(ACTION_GROUPS.CAPTURE).toEqual({ key: 'capture', name: '截图 / 截取' })
 
@@ -173,7 +149,7 @@ describe('capture shortcuts', () => {
     scope.run(() => {
       useShortcutListener({
         controls,
-        recordState: { isRecording: ref(false), startRecording: vi.fn(), stopRecording: vi.fn() },
+        isRecording: ref(false),
         handlers: computed(() => DEFAULT_SHORTCUT_HANDLERS),
         keyBindings: computed(() => DEFAULT_ACTION_KEY_BINDINGS),
         acceptKey: () => true,

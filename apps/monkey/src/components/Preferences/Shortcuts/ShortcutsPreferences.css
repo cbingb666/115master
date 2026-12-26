@@ -1,7 +1,7 @@
 @reference '@115master/ui/styles.css';
 
 @media (width < 40rem) {
-  [data-player-shortcuts-actions] {
+  [data-shortcuts-actions] {
     --ui-scroll-fade-direction: to top;
     --ui-scroll-fade-solid: calc(100% - 3rem);
 

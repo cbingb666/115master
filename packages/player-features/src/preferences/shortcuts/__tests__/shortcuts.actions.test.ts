@@ -2,12 +2,12 @@
 
 import type { VideoSource } from '@115master/player-session'
 import type { ShortcutControls } from '../shortcuts.runtime.types.js'
+import { calculateAllConflicts, isSameKeyBinding } from '@115master/shared/shortcuts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { computed, effectScope, ref, shallowRef } from 'vue'
 import { DEFAULT_SHORTCUT_HANDLERS } from '../shortcuts.actions.js'
 import { DEFAULT_ACTION_CATALOG } from '../shortcuts.catalog.js'
 import { ACTION_GROUPS, DEFAULT_ACTION_KEY_BINDINGS } from '../shortcuts.const.js'
-import { calculateAllConflicts, isSameKeyBinding } from '../shortcuts.utils.js'
 import { useShortcutListener } from '../useShortcutListener.js'
 
 let scope: ReturnType<typeof effectScope> | undefined
@@ -79,7 +79,7 @@ it('重置倍速绑定后重复按键只触发一次', () => {
   scope.run(() => {
     useShortcutListener({
       controls,
-      recordState: { isRecording: ref(false), startRecording: vi.fn(), stopRecording: vi.fn() },
+      isRecording: ref(false),
       handlers: computed(() => DEFAULT_SHORTCUT_HANDLERS),
       keyBindings: computed(() => ({ ...DEFAULT_ACTION_KEY_BINDINGS, playbackRateReset: ['r'] })),
       acceptKey: () => true,

@@ -1,9 +1,9 @@
+import type { ActionMetadata, ShortcutsCatalog } from '@115master/shared/shortcuts'
 import type { ColorGradingKey } from '../../videoColor/engine/params.js'
 import type { DefaultActionKey } from './shortcuts.const.js'
-import type { ActionMetadata } from './shortcuts.types.js'
+import { withGroup } from '@115master/shared/shortcuts'
 import { COLOR_GRADING_SPECS } from '../../videoColor/engine/params.js'
-import { ACTION_GROUPS } from './shortcuts.const.js'
-import { withGroup } from './shortcuts.utils.js'
+import { ACTION_GROUPS, DEFAULT_ACTION_KEY_BINDINGS } from './shortcuts.const.js'
 
 type ColorGradingShortcutKey = `${ColorGradingKey}${'Up' | 'Down'}`
 
@@ -85,3 +85,10 @@ export const DEFAULT_ACTION_CATALOG = {
     playbackInfo: { name: '播放信息' },
   }, ACTION_GROUPS.OTHER),
 } satisfies Record<DefaultActionKey, ActionMetadata>
+
+export function getPlayerShortcutsCatalog(extension?: ShortcutsCatalog): Required<ShortcutsCatalog> {
+  return {
+    actionMap: { ...DEFAULT_ACTION_CATALOG, ...extension?.actionMap },
+    actionKeyBindings: { ...DEFAULT_ACTION_KEY_BINDINGS, ...extension?.actionKeyBindings },
+  }
+}

@@ -2,8 +2,8 @@
 
 import type { PlaybackEvent, SeekResult, VideoSource } from '@115master/player-session'
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
-import { normalizeShortcutsPreference } from '@115master/player-features'
 import { EVENTS, PlayerCoreType } from '@115master/player-session'
+import { normalizeShortcutsPreference } from '@115master/shared/shortcuts'
 import { ModalHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, ref, shallowReactive, shallowRef } from 'vue'

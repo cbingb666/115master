@@ -1,6 +1,7 @@
 import type { PlayerDriver, PlayerDriverEnvironment } from '@115master/player-drivers'
-import type { CaptureAdapter, GifQualityPreset, ShortcutsExt, ShortcutsPreference, Subtitle, SubtitleAppearance, SubtitleSearchResult, ThumbnailDebugSnapshot, ThumbnailPreview, ThumbnailRequest } from '@115master/player-features'
+import type { CaptureAdapter, GifQualityPreset, ShortcutsExt, Subtitle, SubtitleAppearance, SubtitleSearchResult, ThumbnailDebugSnapshot, ThumbnailPreview, ThumbnailRequest } from '@115master/player-features'
 import type { DriverEnvironment, PlaybackEvent, PreferredPlayerCore, PreparedPlayback, VideoSource } from '@115master/player-session'
+import type { ShortcutsPreference } from '@115master/shared/shortcuts'
 import type { ActionMenuGroup } from '@115master/ui'
 import type { Ref } from 'vue'
 import type { PlayerWarning } from '../components/Controls/SourceWarning'
