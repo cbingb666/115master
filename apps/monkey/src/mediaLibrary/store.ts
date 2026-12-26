@@ -10,7 +10,6 @@ import type {
   MediaRecordArtwork,
   MediaRecordRow,
   MediaVersionGroup,
-  RecentMatchedItem,
 } from '@115master/media-library'
 import type { IdbMediaLibraryStore } from '@115master/media-library/idb'
 import type { ScrapePolicy, ScrapePriority } from '@115master/movie-source'
@@ -58,7 +57,6 @@ type LocalCatalogStatus = { kind: 'loading' | 'ready' } | { kind: 'failed', mess
 const OPEN_SYNC_MIN_INTERVAL_MS = 2 * 60 * 1000
 /** 首次点击开启时账号信息可能仍在异步加载，最多等待该时长后明确报错，而不能静默丢弃点击 */
 const ACCOUNT_RUNTIME_WAIT_MS = 10_000
-const RECENT_MATCHED_REFRESH_DELAY_MS = 120
 const RECORD_EVENT_FLUSH_DELAY_MS = 120
 const SCOPE_STORAGE_PREFIX = '115Master_media_library_scope_'
 const ENABLED_HINT_STORAGE_PREFIX = '115Master_media_library_enabled_'
@@ -264,7 +262,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const driveCapabilities = createDrive115Capabilities(drive115)
 
   const snapshot = shallowRef<HostMediaLibrarySnapshot>(createEmptySnapshot())
-  const recentMatched = shallowRef<RecentMatchedItem[]>([])
   const panelOpen = shallowRef(false)
   const panelView = shallowRef<MediaLibraryPanelView>('home')
   const returnFocusTarget = shallowRef<HTMLElement | null>(null)
@@ -279,8 +276,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   })
 
   let runtime: AccountRuntime | null = null
-  let recentRefreshTimer: ReturnType<typeof setTimeout> | undefined
-  let recentMatchedSeq = 0
   const accountWaiters = new Set<() => void>()
   const externalRecordListeners = new Set<(event: { fid?: string, fileUid?: FileUid, mediaKey?: string }) => void>()
 
@@ -351,50 +346,10 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       active.progressTotal = counts.presentFiles
   }
 
-  function shouldRefreshRecentMatched(): boolean {
-    return snapshot.value.enabled
-      && snapshot.value.counts.matched > 0
-      && panelOpen.value
-      && panelView.value === 'home'
-  }
-
   function publishSnapshot(active: AccountRuntime, base?: MediaLibrarySnapshot) {
     if (runtime !== active)
       return
-    const next = composeSnapshot(base ?? active.libraryEngine.getSnapshot(), active)
-    snapshot.value = next
-    if (next.enabled && next.counts.matched > 0) {
-      if (panelOpen.value && panelView.value === 'home')
-        scheduleRecentMatchedRefresh()
-    }
-    else if (!next.counts.matched) {
-      invalidateRecentMatchedRefresh()
-      recentMatched.value = []
-    }
-  }
-
-  function invalidateRecentMatchedRefresh() {
-    recentMatchedSeq += 1
-    if (recentRefreshTimer !== undefined) {
-      clearTimeout(recentRefreshTimer)
-      recentRefreshTimer = undefined
-    }
-  }
-
-  function scheduleRecentMatchedRefresh() {
-    if (recentRefreshTimer !== undefined || !shouldRefreshRecentMatched())
-      return
-    const seq = ++recentMatchedSeq
-    recentRefreshTimer = setTimeout(() => {
-      recentRefreshTimer = undefined
-      if (!runtime || !shouldRefreshRecentMatched() || seq !== recentMatchedSeq)
-        return
-      const active = runtime
-      void active.libraryEngine.getRecentMatched(3, active.sourceId).then((items) => {
-        if (runtime === active && seq === recentMatchedSeq && shouldRefreshRecentMatched())
-          recentMatched.value = items
-      }).catch(() => {})
-    }, RECENT_MATCHED_REFRESH_DELAY_MS)
+    snapshot.value = composeSnapshot(base ?? active.libraryEngine.getSnapshot(), active)
   }
 
   function abortActiveSync(active: AccountRuntime) {
@@ -405,7 +360,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   function teardownRuntime() {
-    invalidateRecentMatchedRefresh()
     if (!runtime)
       return
     const prev = runtime
@@ -433,7 +387,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     prev.driveSource.clearCaches()
     void prev.fileIndexStore.close()
     void prev.libraryStore.close()
-    recentMatched.value = []
     panelOpen.value = false
     panelView.value = 'home'
     returnFocusTarget.value = null
@@ -768,7 +721,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
             active.progressTotal = undefined
             active.scanDiscoveredVideos = 0
             active.scanTotalHintVideos = undefined
-            recentMatched.value = []
           }
           else {
             restoreKnownStateFromExisting(active, snap.counts)
@@ -781,8 +733,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
             }
           }
           publishSnapshot(active, snap)
-          if (!snap.enabled || wasCleared)
-            recentMatched.value = []
           keepRefreshing = active.broadcastRefreshPending && runtime === active
         } while (keepRefreshing)
       }
@@ -833,8 +783,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         nextRuntime.remoteSyncing = false
         nextRuntime.remoteTotalKnownInvalidated = false
         nextRuntime.pendingBroadcastCleared = true
-        invalidateRecentMatchedRefresh()
-        recentMatched.value = []
         recordRevision.value += 1
       }
       else if (message.type === 'policy-updated') {
@@ -990,10 +938,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       returnFocusTarget.value = trigger
     panelView.value = view
     panelOpen.value = true
-    if (view === 'home' && snapshot.value.enabled && snapshot.value.counts.matched > 0)
-      scheduleRecentMatchedRefresh()
-    else
-      invalidateRecentMatchedRefresh()
     if (snapshot.value.enabled && runtime)
       void runtime.libraryEngine.runGcIfDue().catch(() => {})
   }
@@ -1001,15 +945,10 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   function closePanel() {
     panelOpen.value = false
     panelView.value = 'home'
-    invalidateRecentMatchedRefresh()
   }
 
   function setPanelView(view: MediaLibraryPanelView) {
     panelView.value = view
-    if (view === 'home' && panelOpen.value && snapshot.value.enabled && snapshot.value.counts.matched > 0)
-      scheduleRecentMatchedRefresh()
-    else if (view !== 'home')
-      invalidateRecentMatchedRefresh()
   }
 
   /** 等待当前账号运行时就绪；账号尚未加载或此前加载失败时触发一次补拉，超时返回 null 由调用方明确报错 */
@@ -1203,8 +1142,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     active.lastSyncAtMs = undefined
     active.hostError = undefined
     writeStoredHostError(active.uid, undefined)
-    invalidateRecentMatchedRefresh()
-    recentMatched.value = []
     const refreshed = await active.libraryEngine.init()
     if (runtime !== active)
       return
@@ -1416,7 +1353,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   return {
     snapshot,
-    recentMatched,
     panelOpen,
     panelView,
     returnFocusTarget,
