@@ -6,7 +6,9 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
+import { verifyDriveKeyboard } from './verifyDriveKeyboard.mjs'
 import { verifyLibrary, verifyLibraryStills } from './verifyLibrary.mjs'
+import { verifyPreviewShortcuts } from './verifyPreviewShortcuts.mjs'
 import { verifyRecent } from './verifyRecent.mjs'
 
 async function readDelivery(context, page) {
@@ -1089,7 +1091,7 @@ async function main() {
     },
   })
   const scenario = values.case
-  const scenarios = ['all', 'organize-files', 'preview-media', 'preferences', 'shortcut-sort', 'recent-playback', 'library', 'library-stills']
+  const scenarios = ['all', 'organize-files', 'preview-media', 'preferences', 'shortcut-sort', 'drive-keyboard', 'preview-shortcuts', 'recent-playback', 'library', 'library-stills']
   if (positionals.length > 1 || !scenarios.includes(scenario))
     throw new Error(`用法：verify:mock [URL] [--case ${scenarios.join('|')}] [--output-dir PATH]`)
 
@@ -1118,6 +1120,16 @@ async function main() {
         break
       case 'shortcut-sort':
         await verifyShortcuts(page, origin, capture)
+        break
+      case 'drive-keyboard':
+        assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
+        await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+        await verifyDriveKeyboard(page, origin, capture)
+        break
+      case 'preview-shortcuts':
+        assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
+        await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+        await verifyPreviewShortcuts(page, origin, capture)
         break
       case 'organize-files':
         await verifyOrganizeFiles(page, origin, capture)

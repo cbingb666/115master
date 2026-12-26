@@ -26,7 +26,7 @@
 
 视频深链为 `/#/video/mock-video`。打开 `/#/video/mock-tide`，向下滚动可查看同名 NFO 中的影片资料和配图。开发服务运行后，执行 `pnpm --filter @115master/monkey verify:mock` 重跑浏览器冒烟检查。可在命令后追加服务 URL；系统 Chromium 可通过 `CHROME_PATH` 指定。
 
-用 `--case organize-files` 单独验证新建、重命名、回收站还原和移动。用 `--case preview-media` 单独验证图片、NFO、字幕预览及播放器。指定 `--output-dir PATH` 可将场景截图和 ARIA 快照保存到该目录。
+用 `--case organize-files` 单独验证新建、重命名、回收站还原和移动。用 `--case preview-media` 单独验证图片、NFO、字幕预览及播放器。用 `--case preview-shortcuts` 验证预览改键、刷新后的键位、冲突和作用域。用 `--case drive-keyboard` 验证网盘快捷键改键、冲突拦截、搜索定位、重命名和批量移动。指定 `--output-dir PATH` 可将场景截图和 ARIA 快照保存到该目录。
 
 收藏页模拟实际接口的置顶组与普通组。每次进入收藏页默认使用「最近收藏」。按收藏时间排序时，列表与图片翻页沿用同一个查询内的归并顺序，分页读取复用图片预览请求队列。边界、同秒与切换回归可运行 `pnpm --filter @115master/monkey exec vitest run src/hooks/useDriveList/__tests__/favoriteTimeSort.test.ts`。
 

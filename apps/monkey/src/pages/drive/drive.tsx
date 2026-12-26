@@ -7,12 +7,14 @@ import type { DriveEntry } from '@/app/driveHistory'
 import type { FileListHandle } from '@/components/FileList/FileList'
 import type { UploadDestination } from '@/uploads/destination'
 import { SubtitlePreview } from '@115master/player-ui'
+import { isEditableElement, isUnresolvedShortcut, matchAction } from '@115master/shared/shortcuts'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor, useToast } from '@115master/ui'
-import { createSharedComposable, useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent, inject, nextTick, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
+import { createSharedComposable, useEventListener, useMediaQuery } from '@vueuse/core'
+import { computed, defineComponent, inject, nextTick, onUnmounted, ref, shallowRef, Teleport, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
 import { useSiderFileActions } from '@/app/DriveLayout'
+import { requestDriveListFocus } from '@/app/driveListFocus'
 import { setDrivePreviewPresence } from '@/app/drivePreview'
 import { galleryHeader } from '@/app/galleryHeader'
 import { useAppModal } from '@/app/modal'
@@ -56,6 +58,7 @@ import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
+import { usePreviewShortcuts } from '@/hooks/useShortcutPreferences'
 import { I, Icon } from '@/icons'
 import { resolveLibraryReturnPath } from '@/pages/library/routeState'
 import { libraryVisitHistory } from '@/pages/library/visitHistory'
@@ -76,6 +79,7 @@ import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { searchFilters, searchIssue } from '@/utils/searchFilters'
 import { NfoPreview } from './NfoPreview'
+import { useDriveKeyboard } from './useDriveKeyboard'
 import { useDrivePageActions } from './useDrivePageActions'
 import { useDriveNfoPreview } from './useNfoPreview'
 import { usePathMenu } from './usePathMenu'
@@ -253,7 +257,6 @@ const Drive = defineComponent({
     }
     const compact = useAppCompact()
     const short = useShortViewport()
-    const searchTooltip = `搜索 (${navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl+K'})`
     const user = useUserAqStore()
     const account = computed(() => String(user.state?.data?.uid ?? ''))
     const { viewType, ordinary, available } = useDriveView(store, account)
@@ -404,48 +407,16 @@ const Drive = defineComponent({
     const headerRef = shallowRef<HTMLElement>()
     const scrollRef = shallowRef<HTMLDivElement>()
     const contentRef = shallowRef<HTMLDivElement>()
+    const keyboardHost = shallowRef<HTMLElement>()
+    const keyboardHelp = useId()
     const listRef = shallowRef<FileListHandle>()
     const locatedId = computed(() => {
       const id = store.route.query.locate
       return store.nav.area === 'all' && typeof id === 'string' && /^\d+$/.test(id) ? id : undefined
     })
-    let attempted: string | undefined
-    watch(() => store.active && !store.loading && listRef.value && locatedId.value, async (id, _, cleanup) => {
-      if (!id)
-        return
-      const request = new AbortController()
-      cleanup(() => request.abort())
-      await nextTick()
-      if (request.signal.aborted || !store.active || store.loading || id !== locatedId.value)
-        return
-      if (store.error) {
-        const { statusCode, message } = store.error
-        if (statusCode === 404 || (!statusCode && /^该?(?:文件夹|目录)(?:不存在|已删除)$/.test(message)))
-          await locateMovedFile(router, request.signal).catch(() => false)
-        return
-      }
-      if (id !== attempted) {
-        attempted = id
-        try {
-          if (!await store.locateFile(id, request.signal)) {
-            if (!request.signal.aborted && !store.moreError && await locateMovedFile(router, request.signal))
-              return
-            if (!request.signal.aborted)
-              toast.info('已打开所在文件夹，未找到该文件')
-            return
-          }
-        }
-        catch {
-          if (!request.signal.aborted)
-            toast.info('暂时无法定位文件，请重新打开所在文件夹')
-          return
-        }
-        await nextTick()
-      }
-      const index = items.value.findIndex(item => item.fc === 1 && item.fid === id)
-      if (index >= 0 && !request.signal.aborted)
-        listRef.value?.scrollToItem(index)
-    }, { immediate: true, flush: 'post' })
+    const locatedKind = computed(() => store.route.query.locateKind === 'folder' ? 'folder' : 'file')
+    const isLocated = (item: Share.Entity.FilesItem) => getFilesItemId(item) === locatedId.value
+      && (item.fc === 0) === (locatedKind.value === 'folder')
     const libraryReturn = computed(() => {
       if (store.route.query.from !== 'library')
         return undefined
@@ -500,6 +471,7 @@ const Drive = defineComponent({
       = | { kind: 'nfo', state: NfoPreviewState }
         | { kind: 'subtitle', id: string, items: SubtitlePreviewItem[] }
 
+    const previewShortcuts = usePreviewShortcuts()
     const activePreview = computed<FilePreview | undefined>(() => {
       const state = nfoPreview.state.value
       if (state)
@@ -547,9 +519,33 @@ const Drive = defineComponent({
         subtitlePreview.close(focused)
     }
 
-    function openItem(item: Share.Entity.FilesItem) {
+    useEventListener(document, 'keydown', (event) => {
+      const preview = activePreview.value
+      const target = event.composedPath()[0]
+      if (!store.active || !preview || modalActive.value || event.defaultPrevented || isUnresolvedShortcut(event)
+        || (target instanceof Element && target.closest('[data-ui-popup], [data-subtitle-preview]'))
+        || (isEditableElement(target) && event.key !== 'Escape')) {
+        return
+      }
+      const closeAction = preview.kind === 'nfo' ? 'closeNfo' : 'closeSubtitle'
+      if (!matchAction(event, previewShortcuts.mergedActionKeyBindings.value, { [closeAction]: true }))
+        return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat)
+        closePreview()
+    })
+
+    function openItem(item: Share.Entity.FilesItem, keyboard = false) {
       return openFilesItem(item, {
-        router,
+        router: {
+          push: (to) => {
+            void router.push(to).then((failure) => {
+              if (keyboard && item.fc === 0 && !failure)
+                requestDriveListFocus(router.currentRoute.value.fullPath)
+            })
+          },
+        },
         alert: opts => modal.alert(opts),
         onOpenVideo: viewType.value === 'gallery' ? undefined : item => prepareVideoIntent(item, 'open'),
         onPreview: preview,
@@ -571,6 +567,7 @@ const Drive = defineComponent({
     } = useFileSelection({
       get items() { return items.value },
       get selected() { return store.selection.checked },
+      keyboard: false,
       set: store.selection.toggle,
       clear: store.selection.clear,
       batch: store.selection.batch,
@@ -1192,16 +1189,6 @@ const Drive = defineComponent({
       )
     }
 
-    function renderSearchButton() {
-      return (
-        <Tooltip content={searchTooltip}>
-          <Button aria-label="搜索" variant="ghost" shape="circle" class="app-compact:size-11 pointer-coarse:size-11" onClick={search.open}>
-            <Icon class="text-xl" name={I.SEARCH} />
-          </Button>
-        </Tooltip>
-      )
-    }
-
     function renderHeader(dragging: boolean) {
       if (isSearch.value)
         return renderSearchHeader()
@@ -1471,6 +1458,107 @@ const Drive = defineComponent({
     }
 
     const filmOpen = ref(false)
+    const keyboard = useDriveKeyboard({
+      store,
+      host: keyboardHost,
+      list: listRef,
+      blocked: () => Boolean(modalActive.value || contextmenuShow.value || pathMenuShow.value || blankMenu.value
+        || addMenuAnchor.value || layoutOpen.value || moreOpen.value || search.show.value || inlineSearch.show.value || activePreview.value),
+      open: item => void openItem(item, true),
+      clear: exitSelectMode,
+      selectAll,
+      actions: (current, single) => ({
+        searchAll: () => openKeyboardSearch(false),
+        searchCurrent: () => openKeyboardSearch(true),
+        locate: current && getFilesItemParent(current) && (store.nav.area !== 'all' || filtered.value)
+          ? () => actions.openParent(current, true)
+          : undefined,
+        rename: single ? () => void actions.renameItem(single) : undefined,
+        move: store.selection.count ? () => void actions.move() : undefined,
+        tag: store.selection.count ? () => void actions.tag() : undefined,
+        newFolder: canUpload.value ? () => void actions.newFolder() : undefined,
+        info: single ? () => action.showItemInfo(single) : undefined,
+      }),
+    })
+    const searchTooltip = computed(() => {
+      const key = keyboard.tip('searchAll')
+      return key ? `搜索全部文件（${key}）` : '搜索全部文件'
+    })
+
+    function renderSearchButton() {
+      return (
+        <Tooltip content={searchTooltip.value}>
+          <Button aria-label="搜索" variant="ghost" shape="circle" class="app-compact:size-11 pointer-coarse:size-11" onClick={search.open}>
+            <Icon class="text-xl" name={I.SEARCH} />
+          </Button>
+        </Tooltip>
+      )
+    }
+
+    let inlineKeyboardSearch = false
+    watch(inlineSearch.show, (open) => {
+      if (!open && inlineKeyboardSearch) {
+        inlineKeyboardSearch = false
+        void keyboard.restoreAfterOverlay()
+      }
+    })
+
+    function openKeyboardSearch(local: boolean) {
+      if (isSearch.value) {
+        inlineKeyboardSearch = true
+        editSearch()
+        inlineSearch.filters.value.cid = local ? store.nav.cid : '0'
+      }
+      else {
+        search.open()
+        search.filters.value.cid = local ? store.nav.cid : '0'
+      }
+    }
+
+    let attempted: string | undefined
+    let focusedLocation: string | undefined
+    watch(() => store.active && !store.loading && listRef.value && locatedId.value, async (id, _, cleanup) => {
+      if (!id)
+        return
+      const request = new AbortController()
+      cleanup(() => request.abort())
+      await nextTick()
+      if (request.signal.aborted || !store.active || store.loading || id !== locatedId.value)
+        return
+      if (store.error) {
+        const { statusCode, message } = store.error
+        if (locatedKind.value === 'file' && (statusCode === 404 || (!statusCode && /^该?(?:文件夹|目录)(?:不存在|已删除)$/.test(message))))
+          await locateMovedFile(router, request.signal).catch(() => false)
+        return
+      }
+      const location = `${locatedKind.value}:${id}`
+      if (location !== attempted) {
+        attempted = location
+        try {
+          if (!await store.locateFile(id, request.signal, locatedKind.value)) {
+            if (!request.signal.aborted && locatedKind.value === 'file' && !store.moreError && await locateMovedFile(router, request.signal))
+              return
+            if (!request.signal.aborted)
+              toast.info('已打开所在文件夹，未找到该文件')
+            return
+          }
+        }
+        catch {
+          if (!request.signal.aborted)
+            toast.info('暂时无法定位文件，请重新打开所在文件夹')
+          return
+        }
+        await nextTick()
+      }
+      const index = items.value.findIndex(isLocated)
+      if (index >= 0 && !request.signal.aborted) {
+        listRef.value?.scrollToItem(index)
+        if (store.route.query.focus === '1' && focusedLocation !== location) {
+          focusedLocation = location
+          keyboard.focusItem(items.value[index], false)
+        }
+      }
+    }, { immediate: true, flush: 'post' })
     const gallery = useGalleryDirectory(store, account, viewType, () => Boolean((modalActive.value && !filmOpen.value) || contextmenuShow.value
       || pathMenuShow.value || blankMenu.value || addMenuAnchor.value || layoutOpen.value || moreOpen.value
       || search.show.value || inlineSearch.show.value || activePreview.value), props.entry?.strips)
@@ -1556,8 +1644,9 @@ const Drive = defineComponent({
             emptyAction: !isSearch.value ? renderDirectoryEmptyActions : undefined,
             item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
               <FileItem
-                data-located={(item.fc === 1 && item.fid === locatedId.value) || undefined}
-                class="data-[located]:bg-primary/10 data-[located]:ring-primary data-[located]:ring-2 data-[located]:ring-inset data-[view-type=list]:px-(--main-content-gutter)"
+                data-located={isLocated(item) || undefined}
+                data-keyboard-current={(keyboard.focused.value && keyboard.activeItem.value === item) || undefined}
+                class="drive-keyboard-item data-[located]:bg-primary/10 data-[located]:ring-primary data-[located]:ring-2 data-[located]:ring-inset data-[view-type=list]:px-(--main-content-gutter)"
                 key={`${account.value}:${viewType.value}:${getFilesItemId(item)}`}
                 index={index}
                 setsize={items.value.length}
@@ -1674,7 +1763,24 @@ const Drive = defineComponent({
               >
                 <div ref={contentRef} class="drive-page__body relative flex shrink-0 grow flex-col">
                   {renderFilters()}
-                  <section class="flex flex-1 flex-col" aria-label="文件内容" aria-busy={store.loading || store.refreshing} onContextmenu={handleBlankContextmenu}>
+                  <section
+                    ref={keyboardHost}
+                    tabindex={store.active ? 0 : -1}
+                    class="drive-keyboard-list flex flex-1 flex-col"
+                    aria-label="文件内容"
+                    aria-describedby={keyboardHelp}
+                    aria-busy={store.loading || store.refreshing}
+                    onFocus={keyboard.focus}
+                    onBlur={keyboard.blur}
+                    onKeydown={keyboard.keydown}
+                    onPointerdown={keyboard.pointerdown}
+                    onContextmenu={handleBlankContextmenu}
+                  >
+                    <p id={keyboardHelp} class="sr-only">
+                      方向键移动焦点，空格勾选，Enter 打开。
+                      {keyboard.tip('searchAll') && `按 ${keyboard.tip('searchAll')} 搜索全部文件。`}
+                    </p>
+                    {keyboard.focused.value && <p class="sr-only" role="status">{keyboard.activeItem.value?.n}</p>}
                     {renderList(store.active && active)}
                   </section>
                 </div>
@@ -1719,6 +1825,7 @@ const Drive = defineComponent({
                 <Drawer
                   open={Boolean(activePreview.value)}
                   modal={false}
+                  closeOnEscape={false}
                   label={displayedPreview.value?.kind === 'nfo' ? 'NFO 预览' : '字幕预览'}
                   placement={drawerWide.value ? 'end' : 'bottom'}
                   class="drive-file-preview"
@@ -1740,6 +1847,7 @@ const Drive = defineComponent({
                   )}
                   {displayedPreview.value?.kind === 'subtitle' && (
                     <SubtitlePreview
+                      shortcutBindings={previewShortcuts.mergedActionKeyBindings.value}
                       decodeSubtitleText={decodeSubtitleText}
                       subtitleSourceLabel={subtitleSourceLabel}
                       items={displayedPreview.value.items}

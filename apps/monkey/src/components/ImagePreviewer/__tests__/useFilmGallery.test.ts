@@ -5,7 +5,8 @@ import { createApp, h } from 'vue'
 import { useFilmGallery } from '../useFilmGallery'
 
 const open = vi.hoisted(() => vi.fn<typeof openLightbox>())
-vi.mock('@115master/ui', () => ({
+vi.mock('@115master/ui', async importOriginal => ({
+  ...await importOriginal<typeof import('@115master/ui')>(),
   openLightbox: open,
   useModalAdapter: () => ({ open() {}, settle() {} }),
 }))

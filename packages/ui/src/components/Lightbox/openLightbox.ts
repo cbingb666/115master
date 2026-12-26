@@ -654,10 +654,17 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
   dialog.addEventListener('close', destroy)
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault()
-    close()
+    if (!options.onKeydown)
+      close()
   })
   dialog.addEventListener('keydown', (event) => {
-    if (phase !== 'open' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+    if (phase !== 'open' || event.defaultPrevented)
+      return
+    if (options.onKeydown) {
+      options.onKeydown(event)
+      return
+    }
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
       return
     const target = event.composedPath()[0]
     if (event.key !== 'Escape' && target instanceof Element && target.closest('input, textarea, select, video, iframe, [contenteditable], [data-selectable]'))

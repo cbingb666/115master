@@ -344,6 +344,7 @@ function addConflict(
  */
 export function calculateAllConflicts(
   actionKeyBindings: ActionKeyBindings,
+  overlaps: (first: ActionKey, second: ActionKey) => boolean = () => true,
 ): KeyBindingConflictsMap {
   const keyBindingConflictMap: KeyBindingConflictsMap = new Map()
   const visitedKeyMap = new Map<KeyBindingStr, KeyBindingConflict[]>()
@@ -366,6 +367,8 @@ export function calculateAllConflicts(
 
       if (existingEntries) {
         for (const prevEntry of existingEntries) {
+          if (!overlaps(prevEntry.actionKey, currentEntry.actionKey))
+            continue
           addConflict(keyBindingConflictMap, prevEntry, currentEntry)
           addConflict(keyBindingConflictMap, currentEntry, prevEntry)
         }
@@ -474,10 +477,15 @@ export function isEditableElement(target: EventTarget | null): boolean {
  * @see https://developer.mozilla.org/en-US/docs/Web/API/Navigator/userAgentData
  */
 export function getPlatform(): Platform {
-  const userAgent = navigator.userAgent.toLowerCase()
+  const userAgent = globalThis.navigator?.userAgent.toLowerCase() ?? ''
   if (userAgent.includes('mac'))
     return 'mac'
   if (userAgent.includes('win'))
     return 'windows'
   return 'linux'
+}
+
+export function isUnresolvedShortcut(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229 || event.getModifierState?.('AltGraph')
+    || ['Dead', 'Process', 'Unidentified', 'AltGraph'].includes(event.key)
 }

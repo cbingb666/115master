@@ -1,14 +1,140 @@
-@reference '@115master/ui/styles.css';
+.shortcuts-preferences {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  height: 100%;
+}
+
+.shortcuts-search,
+.shortcuts-controls,
+.shortcuts-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.shortcuts-search {
+  width: 100%;
+}
+
+.shortcuts-controls,
+.shortcuts-footer {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 0.625rem 1.5rem;
+}
+
+.shortcuts-scopes {
+  inline-size: min(13.5rem, 65%);
+}
+
+.shortcuts-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.75rem;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.375rem 1.5rem 1rem;
+}
+
+.shortcuts-list > * {
+  flex-shrink: 0;
+}
+
+.shortcuts-row .ui-field-row__main {
+  min-height: 3.25rem;
+}
+
+.shortcuts-bindings {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.shortcuts-slot-row .ui-field-row__main {
+  flex-wrap: wrap;
+}
+
+.shortcuts-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(2.5rem, 1fr));
+  gap: 0.25rem;
+  width: 100%;
+}
+
+.shortcuts-key {
+  min-inline-size: 2rem;
+  padding-inline: 0.5rem;
+}
+
+.shortcuts-bindings .btn-soft,
+.shortcuts-slots .btn-soft {
+  --btn-soft-bg: var(--ui-field-surface);
+
+  border-radius: 0.375rem;
+}
+
+.shortcuts-fixed {
+  border-radius: 0.375rem;
+  padding: 0.1875rem 0.375rem;
+  background: var(--ui-field-surface);
+  font: inherit;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.shortcuts-filter-short {
+  display: none;
+}
 
 @media (width < 40rem) {
-  [data-shortcuts-actions] {
-    --ui-scroll-fade-direction: to top;
-    --ui-scroll-fade-solid: calc(100% - 3rem);
+  .shortcuts-preferences > .shortcuts-search {
+    padding: 0.5rem 0;
+  }
 
-    @apply ui-scroll-fade-surface;
+  .shortcuts-controls,
+  .shortcuts-footer,
+  .shortcuts-list {
+    padding-inline: 0;
+  }
 
-    @media (forced-colors: active) {
-      background-color: Canvas;
-    }
+  .shortcuts-key {
+    min-height: 2.5rem;
+  }
+
+  .shortcuts-row .ui-field-row__main {
+    flex-wrap: wrap;
+  }
+
+  .shortcuts-bindings {
+    margin-inline-start: auto;
+    max-inline-size: 100%;
+  }
+}
+
+@media (width < 23rem) {
+  .shortcuts-scopes {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .shortcuts-scopes .ui-segmented__option {
+    padding-inline: 0.25rem;
+    white-space: nowrap;
+  }
+
+  .shortcuts-filter-full {
+    display: none;
+  }
+
+  .shortcuts-filter-short {
+    display: inline;
   }
 }

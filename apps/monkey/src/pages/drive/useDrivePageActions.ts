@@ -283,6 +283,17 @@ export function useDrivePageActions(
   ]
   const groups: ActionMenuGroup[] = [manageGroup, ...commonGroups, [atoms.delete]]
 
+  function openParent(item: Share.Entity.FilesItem, focus = false) {
+    const cid = getFilesItemParent(item)
+    if (cid) {
+      void router.push({
+        name: 'drive',
+        params: { cid: cid === '0' ? '' : cid },
+        ...(focus && { query: { locate: getFilesItemId(item), ...(item.fc === 0 && { locateKind: 'folder' }), focus: '1' } }),
+      })
+    }
+  }
+
   const menuGroups: ActionMenuGroup[] = [
     [{
       id: 'open-parent',
@@ -292,9 +303,8 @@ export function useDrivePageActions(
         && values.value.length === 1 && !!getFilesItemParent(values.value[0]!)),
       onSelect: () => {
         const item = values.value.length === 1 ? values.value[0] : undefined
-        const cid = item && getFilesItemParent(item)
-        if (cid)
-          void router.push({ name: 'drive', params: { cid: cid === '0' ? '' : cid } })
+        if (item)
+          openParent(item)
       },
     }],
     [atoms.top, atoms.star, {
@@ -328,6 +338,10 @@ export function useDrivePageActions(
   ]
 
   return {
+    openParent,
+    renameItem,
+    move,
+    tag,
     groups,
     menuGroups,
     newFolder,

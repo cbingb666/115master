@@ -1,6 +1,6 @@
 import type { ShortcutHandlers } from '@115master/player-features'
 import { DEFAULT_SHORTCUT_HANDLERS } from '@115master/player-features'
-import { matchAction } from '@115master/shared/shortcuts'
+import { isUnresolvedShortcut, matchAction } from '@115master/shared/shortcuts'
 import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, onScopeDispose, shallowRef, Transition, watch } from 'vue'
 import { EVENTS } from '../../events'
@@ -115,9 +115,9 @@ export default defineComponent({
     }
 
     function handleShortcut(event: KeyboardEvent) {
-      const target = event.target
-      if (event.defaultPrevented || event.isComposing)
+      if (event.defaultPrevented || isUnresolvedShortcut(event))
         return
+      const target = event.target
       if (target && 'closest' in target && typeof target.closest === 'function') {
         if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
           return
@@ -158,6 +158,8 @@ export default defineComponent({
     }
 
     function handleKeyup(event: KeyboardEvent) {
+      if (event.defaultPrevented || isUnresolvedShortcut(event))
+        return
       const match = matchAction(event, shortcuts.mergedActionKeyBindings.value, PIP_ACTIONS)
       if (!match?.action.keyup)
         return

@@ -12,7 +12,7 @@ import type { ImageClickZoom } from '@/utils/userSettings'
 import { GM_info } from '$'
 import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch, vScrollFade } from '@115master/ui'
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
-import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineComponent, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
 import tmdbLogo from '@/assets/tmdb.svg?url'
 import { ReleaseHistory } from '@/components/Releases/ReleaseHistory'
@@ -36,12 +36,15 @@ import MagnetPreferences from './MagnetPreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
 import PlayerPreferences from './PlayerPreferences'
 import { PreferenceHelp } from './PreferenceHelp'
+import { PreferencesSearchTargetKey } from './searchTarget'
 import { LIBRARY_SOURCE_KEYWORDS, PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
+import ShortcutsPreferences from './Shortcuts/ShortcutsPreferences'
 
 const ICONS = {
   account: I.ACCOUNT,
   display: I.THEME_LIGHT,
   search: I.SEARCH,
+  shortcuts: I.SHORTCUTS,
   cache: I.CACHE,
   magnet: I.DOWNLOAD,
   player: I.PLAY,
@@ -156,6 +159,7 @@ const PreferencesContent = defineComponent({
   setup(props, { emit, slots }) {
     const mode = useDriveListMode()
     const browsing = useBrowsingPreferences()
+    const headerSearch = inject(PreferencesSearchTargetKey, null)
     const search = useSearchPreferences()
     const debugMode = useDebugMode()
     const defaultOpenMaster = useDefaultOpenMaster()
@@ -187,7 +191,7 @@ const PreferencesContent = defineComponent({
     /** 桌面端无选中时回退到第一项,移动端保持 null 表示一级菜单 */
     const display = computed<PreferenceSectionRoot | null>(() => {
       if (props.section)
-        return props.section[0]
+        return props.section[0] === 'player' && props.section[1] === 'shortcuts' ? 'shortcuts' : props.section[0]
       return isDesktop.value ? PREFERENCE_SECTIONS[0].id : null
     })
 
@@ -317,24 +321,26 @@ const PreferencesContent = defineComponent({
       const showMenu = props.section === null
 
       return (
-        <div class="relative flex flex-1 flex-col gap-4 sm:min-h-0 sm:flex-row sm:gap-0">
+        <div class={['relative flex flex-1 flex-col gap-4 sm:min-h-0 sm:flex-row sm:gap-0', display.value === 'shortcuts' && 'min-h-0']}>
           {isDesktop.value ? renderDesktopNav() : showMenu && renderMobileNav()}
 
           <div
             class={[
               'min-w-0 flex-1 flex-col sm:flex sm:min-h-0',
               showMenu ? 'hidden' : 'flex',
+              display.value === 'shortcuts' && 'min-h-0',
             ]}
           >
             {!blockedDesktop.value && slots.header?.()}
             <div
               data-preferences-scroll-pane=""
-              v-scroll-fade={isDesktop.value && display.value !== 'player' && !blockedDesktop.value}
+              v-scroll-fade={isDesktop.value && display.value !== 'player' && display.value !== 'shortcuts' && !blockedDesktop.value}
               class={[
                 'flex flex-1 flex-col sm:min-h-0',
+                display.value === 'shortcuts' && 'min-h-0',
                 blockedDesktop.value
                   ? 'sm:flex sm:overflow-hidden'
-                  : display.value === 'player'
+                  : display.value === 'player' || display.value === 'shortcuts'
                     ? 'sm:block sm:overflow-hidden'
                     : 'sm:block sm:overflow-y-auto sm:overscroll-y-none sm:p-6',
               ]}
@@ -441,6 +447,13 @@ const PreferencesContent = defineComponent({
                     </FieldRow>
                   </FieldGroup>
                 </div>
+              )}
+
+              {display.value === 'shortcuts' && (
+                <ShortcutsPreferences
+                  initialScope={props.section?.[0] === 'shortcuts' ? props.section[1] : 'player'}
+                  headerSearchTarget={headerSearch?.value}
+                />
               )}
 
               {display.value === 'cache' && <CachePreferences />}

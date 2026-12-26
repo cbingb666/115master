@@ -49,7 +49,7 @@ function navigate(value: PreferenceNavigation) {
 }
 
 export function selectPreferenceSection(section: PreferenceSection | null) {
-  navigate({ section })
+  navigate({ section: section?.[0] === 'player' && section[1] === 'shortcuts' ? ['shortcuts', 'player'] : section })
 }
 
 export function openLibrarySources(libraryScrollTop: number) {

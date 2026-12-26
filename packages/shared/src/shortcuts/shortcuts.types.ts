@@ -55,6 +55,10 @@ export interface ActionGroup {
 
 /** 快捷键编辑器展示的动作元数据。 */
 export interface ActionMetadata {
+  /** 生效场景不同的动作可以复用同一个按键。 */
+  context?: string
+  fixed?: boolean
+  hidden?: boolean
   /**
    * 名称
    */
@@ -152,4 +156,4 @@ export interface KeyBindingConflict {
 /**
  * 绑定键冲突映射表
  */
-export type KeyBindingConflictsMap = Map<KeyBinding, KeyBindingConflict[]>
+export type KeyBindingConflictsMap = Map<KeyBindingStr, KeyBindingConflict[]>

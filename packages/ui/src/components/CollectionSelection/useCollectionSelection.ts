@@ -41,6 +41,7 @@ export interface CollectionSelectionOptions<T> {
   selection: CollectionSelectionAdapter<T>
   container: () => HTMLElement | undefined
   onActivate: (item: T) => void
+  keyboard?: boolean
   /** The complete set of keys intersecting a viewport-space rectangle, or undefined to use mounted DOM geometry. */
   queryKeysInRect?: (rect: CollectionSelectionRect) => readonly string[] | undefined
 }
@@ -684,7 +685,8 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
   useEventListener(document, 'pointermove', pointermove)
   useEventListener(document, 'pointerup', clearPress)
   useEventListener(document, 'pointercancel', clearPress)
-  useEventListener(document, 'keydown', keydown)
+  if (options.keyboard !== false)
+    useEventListener(document, 'keydown', keydown)
 
   onScopeDispose(() => {
     clearPress()

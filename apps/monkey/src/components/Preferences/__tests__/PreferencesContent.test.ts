@@ -313,7 +313,7 @@ describe('preferences navigation rows', () => {
 
     expect(nav.querySelector('.ui-field-group')).not.toBeNull()
     const rows = [...nav.querySelectorAll<HTMLButtonElement>('button.ui-action-row')]
-    expect(rowLabels(nav)).toEqual(['账号', '浏览', '搜索', '缓存', '磁力下载', '播放器', '影库', '发布日志', '关于'])
+    expect(rowLabels(nav)).toEqual(['账号', '浏览', '搜索', '快捷键', '缓存', '磁力下载', '播放器', '影库', '发布日志', '关于'])
     expect(rows.every(row => row.closest('.ui-field-group__body'))).toBe(true)
 
     rows.forEach(row => row.click())
@@ -321,6 +321,7 @@ describe('preferences navigation rows', () => {
       ['account'],
       ['display'],
       ['search'],
+      ['shortcuts'],
       ['cache'],
       ['magnet'],
       ['player'],
@@ -344,7 +345,7 @@ describe('preferences navigation rows', () => {
     expect(onUpdate.mock.calls.map(([section]) => section)).toEqual([
       ['player', 'play'],
       ['player', 'controls'],
-      ['player', 'shortcuts'],
+      ['shortcuts', 'player'],
     ])
   })
 
@@ -489,6 +490,7 @@ describe('preferences navigation rows', () => {
       '账号',
       '浏览',
       '搜索',
+      '快捷键',
       '缓存',
       '磁力下载',
       '播放器',
@@ -499,18 +501,18 @@ describe('preferences navigation rows', () => {
       '发布日志',
       '关于',
     ])
-    const player = buttons[5]!
+    const player = buttons[6]!
     expect(player.getAttribute('aria-expanded')).toBe('true')
-    expect(buttons[7]!.getAttribute('aria-current')).toBe('page')
+    expect(buttons[8]!.getAttribute('aria-current')).toBe('page')
 
     buttons[1]!.click()
     player.click()
-    buttons[8]!.click()
-    buttons[10]!.click()
+    buttons[9]!.click()
+    buttons[11]!.click()
     expect(onUpdate.mock.calls.map(([section]) => section)).toEqual([
       ['display'],
       ['player', 'play'],
-      ['player', 'shortcuts'],
+      ['shortcuts', 'player'],
       ['releases'],
     ])
   })
@@ -544,7 +546,7 @@ describe('preferences navigation rows', () => {
       ['ThePornDB', '影库', ['library', 'sources']],
       ['TMDB', '影库', ['library', 'sources']],
       ['来源顺序', '影库', ['library', 'sources']],
-      ['快捷键', '播放器', ['player', 'play']],
+      ['快捷键', '快捷键', ['shortcuts']],
     ] as const
     for (const [keyword, label, target] of cases) {
       search.value = keyword

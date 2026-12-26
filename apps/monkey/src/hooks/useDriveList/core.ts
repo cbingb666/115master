@@ -545,10 +545,12 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
       options.page.value = page
   }
 
-  async function locateFile(id: string, signal: AbortSignal) {
+  async function locateFile(id: string, signal: AbortSignal, kind: 'file' | 'folder' = 'file') {
     const { origin, layout, isCurrent } = captureView()
     const valid = () => !signal.aborted && isCurrent()
-    const matches = (item: Share.Entity.FilesItem) => item.fc === 1 && item.fid === id
+    const matches = (item: Share.Entity.FilesItem) => kind === 'file'
+      ? item.fc === 1 && item.fid === id
+      : item.fc === 0 && item.cid === id
     if (!valid() || origin.area !== 'all' || origin.search)
       return false
     if (items.value.some(matches))

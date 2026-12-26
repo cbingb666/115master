@@ -1,3 +1,5 @@
+import type { ShortcutScope } from '@/preferences/driveShortcuts'
+
 export type PlayerPreferenceSection = 'play' | 'controls' | 'shortcuts'
 export type MagnetPreferenceSection = 'blocked'
 
@@ -5,6 +7,8 @@ export type PreferenceSection = (
   | readonly ['account']
   | readonly ['display']
   | readonly ['search']
+  | readonly ['shortcuts']
+  | readonly ['shortcuts', ShortcutScope]
   | readonly ['cache']
   | readonly ['magnet']
   | readonly ['magnet', MagnetPreferenceSection]
@@ -49,6 +53,12 @@ export const PREFERENCE_SECTIONS: readonly PreferenceSectionItem[] = [
     keywords: ['搜索', '搜索历史', '保留条数', '历史记录'],
   },
   {
+    id: 'shortcuts',
+    label: '快捷键',
+    target: ['shortcuts'],
+    keywords: ['快捷键', '按键', '键盘', '网盘', '预览', '改键', '查找文件', '移动', '重命名', '播放暂停'],
+  },
+  {
     id: 'cache',
     label: '缓存',
     target: ['cache'],
@@ -65,7 +75,7 @@ export const PREFERENCE_SECTIONS: readonly PreferenceSectionItem[] = [
     label: '播放器',
     target: ['player'],
     desktop: ['player', 'play'],
-    keywords: ['播放器', '播放', '控制栏', '快捷键', '字幕', '音量', '画质', '进度条'],
+    keywords: ['播放器', '播放', '控制栏', '字幕', '音量', '画质', '进度条'],
   },
   {
     id: 'library',
@@ -96,12 +106,14 @@ interface PlayerPreferenceSectionItem {
 export const PLAYER_PREFERENCE_SECTIONS: readonly PlayerPreferenceSectionItem[] = [
   { id: 'play', label: '播放', target: ['player', 'play'] },
   { id: 'controls', label: '控制栏', target: ['player', 'controls'] },
-  { id: 'shortcuts', label: '快捷键', target: ['player', 'shortcuts'] },
+  { id: 'shortcuts', label: '快捷键', target: ['shortcuts', 'player'] },
 ]
 
 export function preferenceSectionLabel(section: PreferenceSection) {
   if (section.length === 1)
     return PREFERENCE_SECTIONS.find(item => item.id === section[0])?.label ?? '偏好设置'
+  if (section[0] === 'shortcuts')
+    return '快捷键'
   if (section[0] === 'library')
     return '影片来源'
   if (section[0] === 'magnet')
@@ -110,7 +122,7 @@ export function preferenceSectionLabel(section: PreferenceSection) {
 }
 
 export function parentPreferenceSection(section: PreferenceSection): PreferenceSection | null {
-  if (section.length === 1)
+  if (section.length === 1 || section[0] === 'shortcuts')
     return null
   return [section[0]]
 }

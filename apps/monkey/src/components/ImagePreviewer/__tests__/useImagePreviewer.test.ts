@@ -105,7 +105,7 @@ describe('图片预览', () => {
     expect(find('.ui-lightbox-image__content').getAttribute('src')).toBe('blob:last')
     expect(find('[data-app-image-position]').textContent).toBe('6/6')
     expect(find<HTMLButtonElement>('[data-app-image-next]').disabled).toBe(true)
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' }))
+    find('.ui-lightbox-dialog').dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' }))
     expect(find('[data-app-image-position]').textContent).toBe('5/6')
     find('button[aria-label="上一张"]').click()
     expect(find('[data-app-image-name]').textContent).toBe('海岸 · 剧照 4')

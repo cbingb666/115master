@@ -2,15 +2,19 @@ import type { InputHandle, PanelScrollAreaHandle } from '@115master/ui'
 import type { PropType, Ref } from 'vue'
 import type { createSearch } from '@/hooks/useGlobalSearch'
 import type { IconValue } from '@/icons'
+import { isEditableElement, isUnresolvedShortcut, matchAction } from '@115master/shared/shortcuts'
 import { Button, Dialog, Empty, errorFeedback, FileName, Input, Loading, PanelFooter, PanelScrollArea, StatusFeedback, useModalMonitor } from '@115master/ui'
 import { onClickOutside, useEventListener, useMediaQuery, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, ref, shallowRef, Transition, useId, watch } from 'vue'
 import { routerKey } from 'vue-router'
+import { drivePreviewOpen } from '@/app/drivePreview'
 import { router as applicationRouter } from '@/app/router'
 import { FAVORITE_ONLY_LABEL, FILTER_OPTIONS, RECENT_FILTER_OPTIONS } from '@/components/FileSortSelector/config'
 import { ALL_FILES_LABEL } from '@/constants'
 import { usePathNav } from '@/hooks/useDriveNav'
+import { useDriveShortcutPreference } from '@/hooks/useShortcutPreferences'
 import { I, Icon } from '@/icons'
+import { LEGACY_SEARCH_ACTIONS, LEGACY_SEARCH_KEYS } from '@/preferences/driveShortcuts'
 import { useTagStore } from '@/store/tagList'
 import { searchDate, searchFilters, searchSuffix } from '@/utils/searchFilters'
 import './SearchPalette.css'
@@ -39,10 +43,6 @@ const commands: { key: Exclude<Filter, 'star'>, names: string[], hint: string }[
 ]
 const types: Record<string, string> = { '': 'all', '4': 'video', '3': 'audio', '2': 'image', '1': 'document', '6': 'software', '5': 'archive', '99': 'other' }
 
-function isEditable(target: EventTarget | null) {
-  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-}
-
 const SearchPalette = defineComponent({
   name: 'SearchPalette',
   props: {
@@ -65,6 +65,7 @@ const SearchPalette = defineComponent({
     const router = inject(routerKey, applicationRouter)
     const search = props.search
     const modal = useModalMonitor()
+    const driveShortcuts = useDriveShortcutPreference()
     const tags = useTagStore()
     const nav = usePathNav(router)
     const mode = ref<Mode>('search')
@@ -447,18 +448,21 @@ const SearchPalette = defineComponent({
     }, { flush: 'sync', immediate: true })
     // The active result field consumes the shortcut before the global dialog's bubbling listener.
     useEventListener(window, 'keydown', (event) => {
-      if (event.defaultPrevented || !props.active || composing.value || event.isComposing || event.keyCode === 229)
+      if (event.defaultPrevented || event.repeat || !props.active || !driveShortcuts.value.legacy
+        || composing.value || isUnresolvedShortcut(event) || drivePreviewOpen.value || router.currentRoute.value.name === 'video') {
         return
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 'k')
+      }
+      const match = matchAction(event, LEGACY_SEARCH_KEYS, LEGACY_SEARCH_ACTIONS)
+      const target = event.composedPath()[0]
+      if (!match || (isEditableElement(target) && target !== input.value?.element)
+        || (modal.active.value && (props.inline || !search.show.value || !(target instanceof Node) || !modal.element.value?.contains(target)))) {
         return
-      if (props.inline && modal.active.value)
-        return
-      if (isEditable(event.target) && event.target !== input.value?.element && !search.show.value)
-        return
+      }
+      const current = match.actionKey === 'current'
       event.preventDefault()
       if (props.inline) {
         expand()
-        search.filters.value.cid = event.shiftKey ? nav.cid.value : '0'
+        search.filters.value.cid = current ? nav.cid.value : '0'
         void nextTick(() => {
           input.value?.focus()
           input.value?.select()
@@ -470,7 +474,7 @@ const SearchPalette = defineComponent({
         return
       }
       search.open()
-      search.filters.value.cid = event.shiftKey && router.currentRoute.value.name === 'drive' ? nav.cid.value : '0'
+      search.filters.value.cid = current && router.currentRoute.value.name === 'drive' ? nav.cid.value : '0'
     }, { capture: props.inline || !!props.recentScope })
     onClickOutside(root, () => props.inline && search.close())
     useResizeObserver(root, measure)

@@ -1,14 +1,9 @@
 import type { KeyBindingStr } from '@115master/shared/shortcuts'
 import type { ShortcutRecordingState } from '@115master/ui'
 import type { PropType } from 'vue'
-import {
-  formatKeyDisplay,
-  getKeyBindingStringFromEvent,
-  isOnlyModifier,
-} from '@115master/shared/shortcuts'
-import { computed, defineComponent, nextTick, onBeforeUnmount, shallowRef, useId } from 'vue'
+import { formatKeyDisplay, getKeyBindingStringFromEvent, isOnlyModifier, isUnresolvedShortcut } from '@115master/shared/shortcuts'
+import { computed, defineComponent, onBeforeUnmount, shallowRef } from 'vue'
 import { I, Icon } from '@/icons'
-import scopedStyles from './KeyRecorder.module.css'
 
 export interface KeyRecorderHandle {
   focus: () => void
@@ -16,244 +11,113 @@ export interface KeyRecorderHandle {
 
 export default defineComponent({
   name: 'KeyRecorder',
-
   props: {
     modelValue: { type: String, default: '' },
-    error: { type: Boolean, default: false },
-    label: { type: String, default: '快捷键' },
-    iconOnly: { type: Boolean, default: false },
+    error: Boolean,
+    feedbackId: { type: String, required: true },
     recordState: { type: Object as PropType<ShortcutRecordingState>, required: true },
   },
-
   emits: {
     'update:modelValue': (_value: KeyBindingStr) => true,
-    'editing-change': (_editing: boolean) => true,
+    'confirm': () => true,
   },
-
   setup(props, { emit, expose }) {
-    const buttonRef = shallowRef<HTMLButtonElement>()
-    const instructionId = useId()
-    const isEditing = shallowRef(false)
-    const isRecording = shallowRef(false)
-    const tempKeys = shallowRef<KeyBindingStr>('')
+    const button = shallowRef<HTMLButtonElement>()
+    const recording = shallowRef(false)
+    const pressed = shallowRef('')
+    const display = computed(() => pressed.value || props.modelValue)
+    const invalid = computed(() => !pressed.value && props.error)
+    const awaitingKey = computed(() => pressed.value && isOnlyModifier(pressed.value))
 
-    const displayValue = computed(() => {
-      const value = isRecording.value ? tempKeys.value : props.modelValue
-      return value ? formatKeyDisplay(value) : ''
-    })
-
-    const accessibleLabel = computed(() => {
-      return `${props.label}：${displayValue.value || (isRecording.value ? '按下快捷键' : '添加快捷键')}`
-    })
-
-    function handleStartRecording() {
-      if (isRecording.value)
-        return
-      focus()
-      isEditing.value = true
-      emit('editing-change', true)
-      isRecording.value = true
-      tempKeys.value = ''
-      props.recordState.startRecording()
+    function start() {
+      if (!recording.value) {
+        recording.value = true
+        props.recordState.startRecording()
+      }
     }
 
-    /** 停止捕获按键；焦点仍在录入区内时保留取消入口。 */
-    function handleStopRecording() {
-      if (!isRecording.value)
-        return
-      tempKeys.value = ''
-      isRecording.value = false
-      props.recordState.stopRecording()
+    function stop() {
+      if (recording.value) {
+        recording.value = false
+        pressed.value = ''
+        props.recordState.stopRecording()
+      }
     }
 
-    function handleEndEditing() {
-      handleStopRecording()
-      if (!isEditing.value)
-        return
-      isEditing.value = false
-      emit('editing-change', false)
-    }
-
-    function handleFocusOut(event: FocusEvent) {
-      const container = event.currentTarget as HTMLElement
-      if (!(event.relatedTarget instanceof Node) || !container.contains(event.relatedTarget))
-        handleEndEditing()
-    }
-
-    function handleSessionKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || !isEditing.value)
+    function keydown(event: KeyboardEvent) {
+      if (event.key === 'Tab' || event.key === 'Escape')
         return
       event.preventDefault()
       event.stopPropagation()
-      handleCancel()
+      if (isUnresolvedShortcut(event)) {
+        pressed.value = ''
+        return
+      }
+      if (event.repeat)
+        return
+      if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
+        emit('confirm')
+        return
+      }
+      pressed.value = getKeyBindingStringFromEvent(event)
     }
 
-    onBeforeUnmount(handleEndEditing)
-
-    function isUnresolvedKey(event: KeyboardEvent) {
-      return event.isComposing || ['Dead', 'Process', 'Unidentified'].includes(event.key)
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (isUnresolvedKey(event)) {
-        tempKeys.value = ''
-        event.preventDefault()
-        event.stopPropagation()
-        return
-      }
-
-      if (event.key === 'Escape') {
-        handleSessionKeyDown(event)
-        return
-      }
-
-      if (!isRecording.value) {
-        if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) {
-          event.preventDefault()
-          event.stopPropagation()
-          handleStartRecording()
-        }
-        return
-      }
-
-      if (event.key === 'Tab') {
-        handleStopRecording()
-        return
-      }
-
-      event.preventDefault()
-      event.stopPropagation()
-      if (!event.repeat)
-        tempKeys.value = getKeyBindingStringFromEvent(event)
-    }
-
-    function handleKeyUp(event: KeyboardEvent) {
-      if (!isRecording.value || event.key === 'Tab')
+    function keyup(event: KeyboardEvent) {
+      if (event.key === 'Tab' || event.key === 'Escape')
         return
       event.preventDefault()
       event.stopPropagation()
-      if (isUnresolvedKey(event)) {
-        tempKeys.value = ''
-        return
-      }
-      if (tempKeys.value && !isOnlyModifier(tempKeys.value)) {
-        emit('update:modelValue', tempKeys.value)
-        handleEndEditing()
-      }
+      if (!isUnresolvedShortcut(event) && pressed.value && !isOnlyModifier(pressed.value))
+        emit('update:modelValue', pressed.value)
+      pressed.value = ''
     }
 
-    function focus() {
-      buttonRef.value?.focus()
-    }
-
-    expose({ focus } satisfies KeyRecorderHandle)
-
-    async function handleCancel() {
-      handleEndEditing()
-      await nextTick()
-      focus()
-    }
-
-    async function handleRemove() {
-      handleEndEditing()
-      emit('update:modelValue', '')
-      await nextTick()
-      focus()
-    }
-
-    function renderRecordLabel() {
-      if (isRecording.value) {
-        return (
-          <>
-            {displayValue.value
-              ? <kbd class="min-w-0 font-sans font-medium [overflow-wrap:anywhere]">{displayValue.value}</kbd>
-              : (
-                  <span class="inline-flex">
-                    <span>按下快捷键</span>
-                    <span aria-hidden="true" class="inline-flex">
-                      {[1, 2, 3].map(dot => (
-                        <span
-                          key={dot}
-                          class={[
-                            'inline-block motion-safe:animate-pulse motion-safe:[animation-duration:1.2s]',
-                            dot === 2 && 'motion-safe:[animation-delay:200ms]',
-                            dot === 3 && 'motion-safe:[animation-delay:400ms]',
-                          ]}
-                        >
-                          .
-                        </span>
-                      ))}
-                    </span>
-                  </span>
-                )}
-            <span id={instructionId} class="sr-only">Esc 取消</span>
-          </>
-        )
-      }
-
-      if (displayValue.value)
-        return <kbd class={[scopedStyles.label, 'min-w-0 font-sans font-medium [overflow-wrap:anywhere]']}>{displayValue.value}</kbd>
-      if (props.iconOnly)
-        return <Icon size="xs" name={I.PLUS} aria-hidden="true" />
-      return <span>未设置</span>
-    }
+    onBeforeUnmount(stop)
+    expose({
+      focus() {
+        button.value?.focus({ preventScroll: true })
+        button.value?.scrollIntoView?.({ block: 'center' })
+      },
+    } satisfies KeyRecorderHandle)
 
     return () => (
-      <div
-        class={[scopedStyles.root, 'relative inline-flex max-w-full min-w-0 items-center overflow-hidden rounded-lg transition-colors', isEditing.value ? 'w-full bg-[color-mix(in_oklab,var(--color-primary)_8%,var(--ui-field-surface))]' : props.error ? 'text-error bg-[color-mix(in_oklab,var(--color-error)_12%,var(--ui-field-surface))]' : props.modelValue && 'text-base-content bg-(--ui-field-surface) hover:bg-(--ui-field-muted)']}
-        onFocusout={handleFocusOut}
-        onKeydown={handleSessionKeyDown}
+      <button
+        ref={button}
+        type="button"
+        class="shortcut-recorder"
+        aria-label="录入快捷键"
+        aria-describedby={props.feedbackId}
+        aria-invalid={invalid.value || undefined}
+        data-invalid={invalid.value ? '' : undefined}
+        onFocus={start}
+        onBlur={stop}
+        onKeydown={keydown}
+        onKeyup={keyup}
       >
-        <button
-          ref={buttonRef}
-          type="button"
-          class={[
-            'focus-visible:outline-primary flex min-h-8 max-w-full flex-1 cursor-pointer items-center justify-center rounded-lg px-2.5 py-1.5 text-sm font-medium select-none focus-visible:outline-2 focus-visible:-outline-offset-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
-            props.modelValue && !isEditing.value
-            && [
-              scopedStyles.binding,
-              'min-w-[var(--key-recorder-min-width,5.5rem)] [@media(pointer:coarse)]:min-w-[max(2.75rem,var(--key-recorder-min-width,4rem))]',
-            ],
-            isEditing.value ? 'text-primary min-w-0 flex-1 justify-start text-left' : !props.modelValue && 'ui-text-muted min-w-0 bg-transparent hover:bg-(--ui-field-muted)',
-          ]}
-          aria-label={accessibleLabel.value}
-          aria-pressed={isRecording.value}
-          aria-invalid={props.error || undefined}
-          aria-describedby={isRecording.value ? instructionId : undefined}
-          title={props.modelValue ? '点击修改快捷键' : '添加快捷键'}
-          onClick={handleStartRecording}
-          onBlur={handleStopRecording}
-          onKeydown={handleKeyDown}
-          onKeyup={handleKeyUp}
-        >
-          {renderRecordLabel()}
-        </button>
-        {isEditing.value
+        {display.value
           ? (
-              <button
-                key="cancel"
-                type="button"
-                class="focus-visible:outline-primary ui-text-muted hover:text-base-content flex size-8 h-auto shrink-0 cursor-pointer items-center justify-center self-stretch bg-[color-mix(in_oklab,var(--color-base-content)_8%,var(--ui-field-surface))] transition-colors hover:bg-[color-mix(in_oklab,var(--color-base-content)_12%,var(--ui-field-surface))] focus-visible:bg-[color-mix(in_oklab,var(--color-base-content)_12%,var(--ui-field-surface))] focus-visible:outline-2 focus-visible:-outline-offset-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-                aria-label={`取消${props.label}录入`}
-                title="取消录入"
-                onClick={handleCancel}
-              >
-                <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
-              </button>
+              <span class="shortcut-chord" aria-hidden="true">
+                {display.value.split('+').map((part, index) => (
+                  <span key={index}>
+                    {index > 0 && <span>+</span>}
+                    <kbd>{part === 'Shift' || part === 'Enter' ? part : formatKeyDisplay(part)}</kbd>
+                  </span>
+                ))}
+                {awaitingKey.value && (
+                  <span>
+                    <span>+</span>
+                    <kbd class="shortcut-chord-placeholder">主键</kbd>
+                  </span>
+                )}
+              </span>
             )
-          : props.modelValue && (
-            <button
-              key="remove"
-              type="button"
-              class={['focus-visible:outline-primary flex size-8 shrink-0 cursor-pointer items-center justify-center bg-[color-mix(in_oklab,var(--color-base-content)_8%,var(--ui-field-surface))] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11', scopedStyles.remove, 'ui-text-muted hover:text-error focus-visible:text-error overflow-hidden hover:bg-[color-mix(in_oklab,var(--color-error)_12%,var(--ui-field-surface))] focus-visible:bg-[color-mix(in_oklab,var(--color-error)_12%,var(--ui-field-surface))]']}
-              aria-label={`删除${props.label}：${formatKeyDisplay(props.modelValue)}`}
-              title="删除快捷键"
-              onClick={handleRemove}
-            >
-              <Icon name={I.DELETE} size="xs" class="shrink-0" aria-hidden="true" />
-            </button>
-          )}
-      </div>
+          : (
+              <>
+                <Icon name={I.KEYBOARD} aria-hidden="true" />
+                按下新的快捷键
+              </>
+            )}
+      </button>
     )
   },
 })

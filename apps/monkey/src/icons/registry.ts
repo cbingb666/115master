@@ -57,6 +57,7 @@ export const I = {
   // === 媒体显示 ===
   AUDIO_TRACK: 'ion:musical-note',
   SHORTCUTS: 'ion:keypad',
+  KEYBOARD: 'custom:keyboard',
   ABOUT: 'ion:information-circle',
   ERROR: 'ion:bug-outline',
   MORE: 'ion:ellipsis-vertical',
