@@ -55,22 +55,6 @@ export default defineComponent({
       return lookup.value
     })
     const related = computed(() => film.value ? relatedFilms(film.value, data.films) : [])
-    const folderNamesText = computed(() => {
-      const current = film.value
-      if (!current)
-        return ''
-      const names = [...new Set(current.versions.map(version => (
-        data.folderNames[version.parentNativeId] || (version.parentNativeId === '0' ? '全部文件' : '')
-      )).filter(Boolean))]
-      return names.join(' / ') || '—'
-    })
-    const tagNamesText = computed(() => {
-      const current = film.value
-      if (!current)
-        return '无'
-      const names = [...new Set(current.labelIds.map(id => data.tagsById[id]?.name).filter(Boolean))]
-      return names.length ? names.join(' · ') : '无'
-    })
 
     watch([mediaKey, () => data.accountUid, retry], ([key, , attempt], [previousKey, , previousAttempt], onCleanup) => {
       const controller = new AbortController()
@@ -370,18 +354,6 @@ export default defineComponent({
                     onOpenFolder={openFolder}
                   />
                 ))}
-              </div>
-              <div class="ver-foot" data-app-detail-foot="">
-                <span class="ver-foot__item">
-                  <Icon name={I.LIBRARY_FOLDER} size="sm" aria-hidden="true" />
-                  <span>所在目录</span>
-                  <b>{folderNamesText.value}</b>
-                </span>
-                <span class="ver-foot__item">
-                  <Icon name={I.TAG} size="sm" aria-hidden="true" />
-                  <span>115 标签</span>
-                  <b>{tagNamesText.value}</b>
-                </span>
               </div>
             </section>
             {related.value.length > 0 && (

@@ -109,9 +109,6 @@ const mocks = vi.hoisted(() => ({
     error: '',
     recentError: '',
     films: [] as LibraryFilm[],
-    tagsById: {
-      1: { id: '1', name: '科幻收藏', color: '#2670FC' },
-    } as Record<string, { id: string, name: string, color: string }>,
     labelsByFid: { 100: [{ id: '1', name: '科幻收藏', color: '#2670FC' }] } as Record<string, unknown[]>,
     folderNames: { 10: '科幻片', 20: '电影合集' } as Record<string, string>,
     ensureLoaded: vi.fn(async () => {}),
@@ -266,11 +263,8 @@ describe('library film detail page', () => {
     expect(rows[0]!.querySelector('[data-action="locate"]')?.textContent).toContain('定位')
     expect(rows[0]!.querySelector('[data-action="manage-file"]')?.textContent).toContain('管理')
 
-    const foot = view.root.querySelector<HTMLElement>('[data-app-detail-foot]')!
-    expect(foot.textContent).toContain('所在目录')
-    expect(foot.textContent).toContain('科幻片 / 电影合集')
-    expect(foot.textContent).toContain('115 标签')
-    expect(foot.textContent).toContain('科幻收藏')
+    expect(files.textContent).not.toContain('所在目录')
+    expect(files.textContent).not.toContain('115 标签')
     expect(files.querySelector('.ml-group')).toBeNull()
     view.dispose()
   })
