@@ -26,6 +26,12 @@ const SCOPE_OPTIONS = [
 
 type ConfirmKind = 'disable' | 'clear' | null
 
+function formatLibraryError(error: unknown, fallback: string): string {
+  if (error instanceof Error && /[\u4E00-\u9FFF]/.test(error.message))
+    return error.message
+  return fallback
+}
+
 export default defineComponent({
   name: 'LibraryPreferences',
 
@@ -51,8 +57,10 @@ export default defineComponent({
     const draftFolders = ref<DraftScopeFolder[]>(mediaLibrary.snapshot.scope.folders.map(item => ({ ...item })))
     const confirm = ref<ConfirmKind>(null)
     const busy = ref(false)
+    const scopeSaveError = ref('')
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
+    const libraryError = computed(() => mediaLibrary.snapshot.error)
     const pendingCount = computed(() => mediaLibrary.snapshot.counts.unmatched + mediaLibrary.snapshot.counts.failed)
     const scopeSummary = computed(() => {
       const scope = mediaLibrary.snapshot.scope
@@ -82,32 +90,77 @@ export default defineComponent({
 
     function openScopeSubpage() {
       syncScopeDraft()
+      scopeSaveError.value = ''
       scopeSubpage.value = true
     }
 
     function cancelScope() {
+      scopeSaveError.value = ''
       scopeSubpage.value = false
     }
 
-    function saveScope() {
+    async function saveScope() {
       if (busy.value || scopeInvalid.value)
         return
+      busy.value = true
+      scopeSaveError.value = ''
       const next: LibraryScope = scopeMode.value === 'all'
         ? { mode: 'all', folders: [] }
         : {
             mode: 'folders',
             folders: draftFolders.value.map(({ cid, name, path }) => ({ cid, name, ...(path ? { path } : {}) })),
           }
-      scopeSubpage.value = false
-      toast.success('扫描范围已保存')
-      void mediaLibrary.updateScope(next).catch(() => {
-        toast.error('更新扫描范围失败，请稍后重试')
-      })
+      try {
+        await mediaLibrary.updateScope(next)
+        scopeSubpage.value = false
+        toast.success('扫描范围已保存')
+      }
+      catch (error) {
+        const message = formatLibraryError(error, '更新扫描范围失败，请稍后重试')
+        scopeSaveError.value = message
+        toast.error(message)
+      }
+      finally {
+        busy.value = false
+      }
+    }
+
+    async function retryLibraryError() {
+      if (busy.value)
+        return
+      const error = mediaLibrary.snapshot.error
+      if (!error)
+        return
+      if (error.kind === 'folder_unavailable') {
+        openScopeSubpage()
+        return
+      }
+      busy.value = true
+      try {
+        await mediaLibrary.updateScope(mediaLibrary.snapshot.scope)
+        toast.success('已重新开始扫描')
+      }
+      catch (cause) {
+        toast.error(formatLibraryError(cause, '重试失败，请稍后重试'))
+      }
+      finally {
+        busy.value = false
+      }
     }
 
     function handleAutoMatch(checked: boolean) {
+      const snapshot = mediaLibrary.snapshot
+      const inProgress = snapshot.enabled && (
+        snapshot.syncing
+        || snapshot.indexPhase === 'scanning_full'
+        || snapshot.indexPhase === 'syncing_incremental'
+        || mediaLibrary.displayState === 'building'
+      )
       browsing.autoMatchNewVideos.value = checked
-      toast.success(checked ? '已开启自动匹配新视频' : '已关闭自动匹配新视频')
+      if (checked)
+        toast.success('已开启自动匹配新视频')
+      else
+        toast.success(inProgress ? '已关闭自动匹配新视频，当前任务会继续' : '已关闭自动匹配新视频')
     }
 
     function goSources() {
@@ -145,10 +198,11 @@ export default defineComponent({
         confirm.value = null
         closePreferencesDialog()
         toast.success('影库已关闭，数据保留')
-        await router.push({ name: 'library' }).catch(() => {})
+        if (router.currentRoute.value.name === 'library' || router.currentRoute.value.name === 'library-film')
+          await router.push({ name: 'drive', params: { cid: '' } }).catch(() => {})
       }
-      catch {
-        toast.error('关闭影库失败，请重试')
+      catch (error) {
+        toast.error(formatLibraryError(error, '关闭影库失败，请重试'))
       }
       finally {
         busy.value = false
@@ -169,8 +223,8 @@ export default defineComponent({
         toast.success('影库数据已清空，网盘文件未受影响')
         await router.push({ name: 'library' }).catch(() => {})
       }
-      catch {
-        toast.error('清空影库数据失败，请重试')
+      catch (error) {
+        toast.error(formatLibraryError(error, '清空影库数据失败，请重试'))
       }
       finally {
         busy.value = false
@@ -247,13 +301,19 @@ export default defineComponent({
               size="sm"
               data-action="pref-scope-save"
               disabled={scopeInvalid.value || busy.value}
-              onClick={saveScope}
+              loading={busy.value}
+              onClick={() => void saveScope()}
             >
-              保存范围
+              {scopeSaveError.value ? '重试保存' : '保存范围'}
             </Button>
           </div>
+          {scopeSaveError.value && (
+            <p class="text-error m-0 text-xs leading-relaxed" role="alert" data-pref-scope-error="">
+              {scopeSaveError.value}
+            </p>
+          )}
           <p class="ui-text-muted m-0 text-xs leading-relaxed">
-            修改范围不会删除已匹配的影片；下次同步会按新范围补充或停止扫描。
+            修改范围会立即按新范围重新扫描，不会删除已匹配的影片。
           </p>
         </div>
       )
@@ -262,6 +322,25 @@ export default defineComponent({
     function renderOverview() {
       return (
         <>
+          {libraryError.value && (
+            <div
+              class="border-error/25 bg-error/8 flex items-start gap-3 rounded-xl border px-3.5 py-3 text-xs leading-relaxed"
+              role="alert"
+              data-pref-library-error=""
+            >
+              <span class="min-w-0 flex-1">{libraryError.value.message}</span>
+              <Button
+                size="xs"
+                variant="soft"
+                data-action="pref-library-error-retry"
+                disabled={busy.value}
+                loading={busy.value}
+                onClick={() => void retryLibraryError()}
+              >
+                {libraryError.value.kind === 'folder_unavailable' ? '调整范围' : '重试'}
+              </Button>
+            </div>
+          )}
           <FieldGroup title="扫描" label="扫描">
             <FieldRow label="扫描范围" htmlFor={false} description="决定扫描网盘里的哪些目录。">
               {() => (
@@ -283,7 +362,7 @@ export default defineComponent({
             <FieldRow
               label="自动匹配新视频"
               htmlFor="pref-library-auto-match"
-              description="新加入网盘的视频在后台自动匹配，可随时暂停。"
+              description="新加入网盘的视频会自动匹配；关闭后不再自动扫描和匹配，手动同步仍可用。"
             >
               {({ id }: FieldRowSlotProps) => (
                 <Switch
@@ -298,7 +377,7 @@ export default defineComponent({
             <FieldRow
               label="开启引导"
               htmlFor={false}
-              description="重新看一遍第一次开启影库时会看到的说明与范围选择。"
+              description="重新看一遍第一次开启影库时会看到的说明与当前扫描范围。"
             >
               {() => (
                 <Button
@@ -347,7 +426,7 @@ export default defineComponent({
                   <FieldRow
                     label="关闭影库"
                     htmlFor={false}
-                    description="隐藏影库入口并停止扫描。已匹配的影片、海报和扫描范围都保留。"
+                    description="停止后台扫描与匹配。已匹配的影片、海报和扫描范围都保留，影库入口保留，可随时重新开启。"
                   >
                     {() => (
                       <Button
@@ -382,7 +461,9 @@ export default defineComponent({
               footer: () => pendingCount.value > 0
                 ? (
                     <p class="ui-text-muted px-1 pt-2 text-xs" data-pref-library-pending="">
-                      {`当前有 ${pendingCount.value} 项待处理，位于 影库 → 扫描与匹配 → 匹配记录。`}
+                      {enabled.value
+                        ? `当前有 ${pendingCount.value} 项待处理，位于 影库 → 扫描与匹配 → 匹配记录。`
+                        : `当前有 ${pendingCount.value} 项待处理，重新开启影库后可处理。`}
                     </p>
                   )
                 : undefined,
@@ -403,7 +484,7 @@ export default defineComponent({
                 default: () => (
                   <div class="flex flex-col gap-3 text-sm" data-pref-confirm-body="disable">
                     <p class="ui-text-muted m-0 leading-relaxed">
-                      影库入口会暂时隐藏，后台扫描停止。下面这些都会保留，随时可以重新开启。
+                      后台扫描与匹配会停止。影库入口保留，下面这些都会保留，随时可以重新开启。
                     </p>
                     <div class="border-base-content/10 bg-base-200/60 rounded-xl border px-3 py-2.5 text-xs leading-relaxed">
                       <p class="m-0">

@@ -75,7 +75,7 @@ describe('library sidebar badge', () => {
     }
   })
 
-  it('shows pending count as an amber badge from unmatched and failed items', async () => {
+  it('shows pending count as an amber badge with explicit label and links to audit results', async () => {
     state.snapshot = {
       enabled: true,
       syncing: false,
@@ -85,17 +85,21 @@ describe('library sidebar badge', () => {
     const menu = await mount()
     try {
       const badge = menu.root.querySelector<HTMLElement>('[data-app-menu-library-badge]')!
-      expect(badge.textContent).toBe('3')
+      expect(badge.textContent).toBe('3 项待处理')
       expect(badge.dataset.badgeTone).toBe('pending')
       expect(badge.className).toContain('bg-warning/15')
-      expect(menu.root.querySelector('nav[aria-label="影库"] a')?.getAttribute('aria-current')).toBe('page')
+      expect(badge.getAttribute('aria-label')).toBe('3 项待处理')
+      expect(badge.getAttribute('title')).toContain('3 项待处理')
+      const link = menu.root.querySelector<HTMLAnchorElement>('nav[aria-label="影库"] a')!
+      expect(link.getAttribute('aria-current')).toBe('page')
+      expect(link.getAttribute('href')).toBe('/library?panel=results')
     }
     finally {
       menu.dispose()
     }
   })
 
-  it('shows scan progress with primary tone while scanning', async () => {
+  it('shows scan progress with primary tone and accessible label while scanning', async () => {
     state.snapshot = {
       enabled: true,
       syncing: true,
@@ -109,6 +113,9 @@ describe('library sidebar badge', () => {
       expect(badge.textContent).toBe('40%')
       expect(badge.dataset.badgeTone).toBe('scanning')
       expect(badge.className).toContain('bg-primary/10')
+      expect(badge.getAttribute('aria-label')).toBe('扫描中 40%')
+      expect(badge.getAttribute('title')).toContain('扫描中 40%')
+      expect(menu.root.querySelector('nav[aria-label="影库"] a')?.getAttribute('href')).toBe('/library')
     }
     finally {
       menu.dispose()
@@ -127,6 +134,8 @@ describe('library sidebar badge', () => {
       const badge = menu.root.querySelector<HTMLElement>('[data-app-menu-library-badge]')!
       expect(badge.textContent).toBe('扫描中')
       expect(badge.dataset.badgeTone).toBe('scanning')
+      expect(badge.getAttribute('aria-label')).toBe('扫描中')
+      expect(badge.getAttribute('title')).toContain('扫描中')
     }
     finally {
       menu.dispose()

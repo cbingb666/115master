@@ -365,7 +365,7 @@ export default defineComponent({
                   }}
                 >
                   <Icon name={I.APPLY} size="xs" aria-hidden="true" />
-                  <span>{option.label}</span>
+                  <span class="lib-flt-opt__label">{option.label}</span>
                   <span class="lib-flt-opt__n">{option.count}</span>
                 </button>
               ))}

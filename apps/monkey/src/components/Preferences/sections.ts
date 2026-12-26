@@ -23,19 +23,72 @@ interface PreferenceSectionItem {
   label: string
   target: PreferenceSection
   desktop?: PreferenceSection
+  /** 搜索索引：分类名之外，同时覆盖该分区内的具体设置项与常见叫法 */
+  keywords: readonly string[]
 }
 
 export const PREFERENCE_SECTIONS: readonly PreferenceSectionItem[] = [
-  { id: 'account', label: '账号', target: ['account'] },
-  { id: 'display', label: '浏览', target: ['display'] },
-  { id: 'search', label: '搜索', target: ['search'] },
-  { id: 'cache', label: '缓存', target: ['cache'] },
-  { id: 'magnet', label: '磁力下载', target: ['magnet'] },
-  { id: 'player', label: '播放器', target: ['player'], desktop: ['player', 'play'] },
-  { id: 'library', label: '影库', target: ['library'] },
-  { id: 'sources', label: '影片来源', target: ['sources'] },
-  { id: 'releases', label: '发布日志', target: ['releases'] },
-  { id: 'about', label: '关于', target: ['about'] },
+  {
+    id: 'account',
+    label: '账号',
+    target: ['account'],
+    keywords: ['账号', '登录', '退出登录', '切换账号', '用户信息'],
+  },
+  {
+    id: 'display',
+    label: '浏览',
+    target: ['display'],
+    keywords: ['浏览', '主题', '深色', '浅色', '动画', '启动', '打开即进', 'Space', '加载方式', '翻页', '滚动加载', '演员头像', '影片资料', '115 原生列表', '放大倍数', '图片浏览'],
+  },
+  {
+    id: 'search',
+    label: '搜索',
+    target: ['search'],
+    keywords: ['搜索', '搜索历史', '保留条数', '历史记录'],
+  },
+  {
+    id: 'cache',
+    label: '缓存',
+    target: ['cache'],
+    keywords: ['缓存', '清理缓存', '清除缓存', '占用空间', '本地数据'],
+  },
+  {
+    id: 'magnet',
+    label: '磁力下载',
+    target: ['magnet'],
+    keywords: ['磁力', '磁力下载', 'magnet', 'ed2k', '电驴', '电驴磁力', '离线下载', '离线任务', '一键打开', '一键离线', '磁力链接', '电驴链接', '站外检测', '拦截', '排除', '裸哈希', '停用网站'],
+  },
+  {
+    id: 'player',
+    label: '播放器',
+    target: ['player'],
+    desktop: ['player', 'play'],
+    keywords: ['播放器', '播放', '控制栏', '快捷键', '字幕', '音量', '画质', '进度条'],
+  },
+  {
+    id: 'library',
+    label: '影库',
+    target: ['library'],
+    keywords: ['影库', '扫描范围', '扫描', '目录', '自动匹配', '自动匹配新视频', '开启引导', '重新查看', '影片来源', '关闭影库', '关闭', '清空', '清空影库数据', '扫描与匹配', '匹配记录'],
+  },
+  {
+    id: 'sources',
+    label: '影片来源',
+    target: ['sources'],
+    keywords: ['影片来源', '来源', '来源顺序', 'NFO', '本地 NFO', 'StashDB', 'ThePornDB', 'TMDB', '番号', '电影', '剧集', '动画', '分类', '启用', '站点', '需要 Key', '在线来源'],
+  },
+  {
+    id: 'releases',
+    label: '发布日志',
+    target: ['releases'],
+    keywords: ['发布日志', '更新日志', '版本', '更新', '发布说明'],
+  },
+  {
+    id: 'about',
+    label: '关于',
+    target: ['about'],
+    keywords: ['关于', '版本', '调试', '调试模式', '赞助', '相关链接', '播放引擎', 'GitHub', '提交反馈'],
+  },
 ]
 
 interface PlayerPreferenceSectionItem {

@@ -329,6 +329,39 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     }
   })
 
+  it('rejects scope, disable and clear mutations when the account runtime never becomes ready', async () => {
+    testCtx.permissionState.uid = undefined
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    vi.useFakeTimers()
+    try {
+      const pending = [
+        expect(store.updateScope({ mode: 'all', folders: [] })).rejects.toThrow('账号信息尚未就绪，请稍后重试'),
+        expect(store.disable()).rejects.toThrow('账号信息尚未就绪，请稍后重试'),
+        expect(store.clearLibraryData()).rejects.toThrow('账号信息尚未就绪，请稍后重试'),
+      ]
+      await vi.advanceTimersByTimeAsync(10_000)
+      await Promise.all(pending)
+      expect(testCtx.state.refreshAccount).toHaveBeenCalled()
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rejects updateScope when the full rescan fails and exposes the host error', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    const driveError = () => new Error('网盘暂时不可用')
+    testCtx.state.driveErrors.push(driveError(), driveError(), driveError())
+    await expect(store.updateScope({ mode: 'folders', folders: [{ cid: '100', name: '电影' }] })).rejects.toThrow('网盘暂时不可用')
+    expect(store.snapshot.error?.message).toBe('网盘暂时不可用')
+    expect(store.snapshot.indexPhase).toBe('error')
+  })
+
   it('starts scanning when enable is clicked while mount initialization is still reading settings', async () => {
     let releaseSettings!: () => void
     testCtx.state.settingsGate = new Promise<void>((resolve) => {
@@ -923,6 +956,7 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       const deltaBefore = testCtx.state.syncDeltaCalls
       await store.triggerIncrementalSync({ reason: 'open' })
       await store.triggerIncrementalSync({ reason: 'idle' })
+      await store.triggerIncrementalSync({ reason: 'background' })
       await store.triggerIncrementalSync({ reason: 'open', force: true })
       expect(testCtx.state.syncDeltaCalls).toBe(deltaBefore)
 

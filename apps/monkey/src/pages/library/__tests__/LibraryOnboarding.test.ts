@@ -2,6 +2,7 @@
 import type { LibraryScope } from '@/mediaLibrary'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { userSettings } from '@/utils/userSettings'
 import LibraryOnboarding from '../components/LibraryOnboarding'
 import { libraryUi } from '../state'
 
@@ -125,11 +126,22 @@ describe('library onboarding', () => {
     expect(root.querySelector('[data-app-lib-onb-error]')?.getAttribute('role')).toBe('alert')
   })
 
-  it('shows a return action without enabling or opening the scan panel in preview mode', async () => {
+  it('shows a read-only scope summary and returns without enabling in preview mode', async () => {
     libraryUi.onboardingPreview = true
     libraryUi.immersive = true
+    state.snapshot = {
+      enabled: true,
+      scope: { mode: 'folders', folders: [{ cid: '100', name: '视频与字幕' }, { cid: '101', name: '电影' }] },
+    }
     const root = mountOnboarding({ preview: true })
     expect(root.querySelector('[data-app-library-onboarding]')?.getAttribute('data-preview')).toBe('true')
+    expect(root.querySelector('[data-app-lib-onb-scope]')?.getAttribute('data-readonly')).toBe('true')
+    expect(root.querySelector('[data-app-lib-onb-scope-choice]')).toBeNull()
+    expect(root.querySelector('[data-ml-folder-picker]')).toBeNull()
+    expect(root.querySelector('[data-ml-folder-checkbox]')).toBeNull()
+    expect(root.querySelector('[data-app-lib-onb-scope-summary]')?.textContent).toBe('当前范围：已选 2 个目录')
+    await nextTick()
+    expect(state.listSubfolders).not.toHaveBeenCalled()
     expect(root.querySelector('[data-action="onb-enable"]')).toBeNull()
     expect(root.querySelector('[data-app-lib-onb-error]')).toBeNull()
     const back = root.querySelector<HTMLButtonElement>('[data-action="preview-return"]')!
@@ -140,5 +152,22 @@ describe('library onboarding', () => {
     expect(libraryUi.immersive).toBe(true)
     expect(state.enable).not.toHaveBeenCalled()
     expect(state.openPanel).not.toHaveBeenCalled()
+  })
+
+  it('explains auto-match state in the enable hint', () => {
+    const previous = userSettings.value.autoMatchNewVideos
+    try {
+      userSettings.value.autoMatchNewVideos = false
+      let root = mountOnboarding()
+      expect(root.textContent).toContain('自动匹配已关闭，可在扫描与匹配中手动同步')
+      apps.splice(0).forEach(app => app.unmount())
+      document.body.replaceChildren()
+      userSettings.value.autoMatchNewVideos = true
+      root = mountOnboarding()
+      expect(root.textContent).toContain('后台扫描并自动匹配，可在扫描与匹配中暂停')
+    }
+    finally {
+      userSettings.value.autoMatchNewVideos = previous
+    }
   })
 })

@@ -2,6 +2,7 @@
 
 import type { OfflineCategory, OfflineMutation, OfflineRead } from '../useOfflineTasks'
 import type { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick, reactive, ref, shallowRef } from 'vue'
 import { notifyOfflineTasksChanged, offlineActiveCount, offlineTasksOpen } from '../runtime'
@@ -12,6 +13,11 @@ const desktop = ref(true)
 const category = ref<OfflineCategory>('active')
 const activeCount = ref(0)
 const read = shallowRef<OfflineRead>({ kind: 'idle' })
+const mediaLibrary = vi.hoisted(() => ({
+  isEnabled: false,
+  triggerIncrementalSync: vi.fn(async (_options?: { reason?: string }) => {}),
+  notifyOfflineCompleted: vi.fn(async () => 0),
+}))
 const mutation = shallowRef<OfflineMutation>({ kind: 'idle' })
 const refresh = vi.fn(async () => {})
 const refreshActiveCount = vi.fn(async () => {})
@@ -24,6 +30,7 @@ const login = vi.fn(async () => {
 
 vi.mock('@/app/login', () => ({ showLogin: () => login() }))
 vi.mock('@/store/userAq', () => ({ useUserAqStore: () => user }))
+vi.mock('@/mediaLibrary', () => ({ useMediaLibraryStore: () => mediaLibrary }))
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { offline: {} } }))
 vi.mock('@/hooks/useDriveAction/useCloudDownloadAction', () => ({
   useCloudDownloadAction: () => ({ cloudDownload: createDownload }),
@@ -91,6 +98,9 @@ beforeEach(() => {
   login.mockClear()
   loginOpenStates.length = 0
   createDownload.mockReset().mockResolvedValue(false)
+  mediaLibrary.isEnabled = false
+  mediaLibrary.triggerIncrementalSync.mockClear()
+  mediaLibrary.notifyOfflineCompleted.mockClear()
 })
 
 afterEach(() => {
@@ -156,6 +166,16 @@ it('keeps the requested window open when initial account loading finishes', asyn
   await nextTick()
   expect(offlineTasksOpen.value).toBe(true)
   expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+})
+
+it('treats offline task completion as a background sync so auto-match controls it', async () => {
+  setActivePinia(createPinia())
+  mediaLibrary.isEnabled = true
+  activeCount.value = 2
+  await mount()
+  activeCount.value = 1
+  await nextTick()
+  await vi.waitFor(() => expect(mediaLibrary.triggerIncrementalSync).toHaveBeenCalledWith({ reason: 'background' }))
 })
 
 it.each(['another-account', ''])('closes the previous account window when the account changes to %s', async (uid) => {
