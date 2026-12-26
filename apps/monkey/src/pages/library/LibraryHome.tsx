@@ -1,9 +1,14 @@
 import type { LibraryFilm } from './model'
-import { Loading, Skeleton } from '@115master/ui'
-import { onClickOutside, useEventListener } from '@vueuse/core'
-import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, Transition, watch } from 'vue'
+import { FloatingDock, Loading, Pagination, Skeleton, StatusFeedback } from '@115master/ui'
+import { onClickOutside, useEventListener, useResizeObserver } from '@vueuse/core'
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, Transition, watch, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAppModal } from '@/app/modalContext'
 import { Main } from '@/components'
+import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
+import { useAppCompact } from '@/hooks/useAppCompact'
+import { useDriveListMode } from '@/hooks/useDriveListMode'
+import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { FilmPosterCard } from './components/FilmCard'
@@ -41,7 +46,6 @@ import { useLibraryPosition } from './useLibraryPosition'
 
 type FilterMenu = 'cat' | 'genre' | 'tag'
 
-export const LIBRARY_GRID_PAGE_SIZE = 48
 export const LIBRARY_RAIL_PREVIEW_LIMIT = 20
 
 export function matchingPercent(snapshot: { counts: { processed: number, presentFiles: number }, progressTotal?: number }, fallback?: number): number | undefined {
@@ -60,6 +64,8 @@ export default defineComponent({
     const route = useRoute()
     const mediaLibrary = useMediaLibraryStore()
     const data = useLibraryDataStore()
+    const compact = useAppCompact()
+    const modal = useAppModal()
     const filterMenu = ref<FilterMenu | null>(null)
     const filtersRef = ref<HTMLElement | null>(null)
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
@@ -228,13 +234,63 @@ export default defineComponent({
     const position = useLibraryPosition(
       () => !loadingHome.value && !waitingForHistory.value && (tag.value === 'all' || !labelsPending.value),
       {
-        pageSize: LIBRARY_GRID_PAGE_SIZE,
+        active: () => !!viewAllRail.value || filtersActive.value,
+        mode: useDriveListMode(),
+        size: useFilePageSize(),
         films: () => activeGridFilms.value,
         reloadUid: () => homeState.value.kind === 'films' ? mediaLibrary.snapshot.uid : undefined,
       },
     )
-    const windowedFilms = computed(() => activeGridFilms.value.slice(0, position.displayedLimit.value))
-    const hasMoreGrid = computed(() => activeGridFilms.value.length > windowedFilms.value.length)
+    const windowedFilms = computed(() => activeGridFilms.value.slice(position.start.value, position.end.value))
+    const infinite = computed(() => position.mode.value === 'infinite')
+    const hasMoreGrid = computed(() => position.end.value < activeGridFilms.value.length)
+    const requestedBatch = ref<number>()
+    const loadingBatch = computed(() => requestedBatch.value !== undefined && data.indexReading)
+    const batchError = computed(() => requestedBatch.value !== undefined && !data.indexReading ? data.error : '')
+    const showDock = computed(() => !infinite.value && !batchError.value
+      && homeState.value.kind === 'films' && !waitingForHistory.value
+      && activeGridFilms.value.length > (compact.value ? position.size.value : 0))
+    const sentinel = ref<HTMLElement>()
+    const gridRef = ref<HTMLElement>()
+
+    watch([position.scrollKey, position.size, position.mode], () => {
+      requestedBatch.value = undefined
+    }, { flush: 'sync' })
+
+    function requestBatch(batch: number) {
+      if (batch === (requestedBatch.value ?? position.displayedBatch.value))
+        return
+      if (data.indexReading || data.error) {
+        requestedBatch.value = batch
+        if (!infinite.value && position.scroll.value)
+          position.scroll.value.scrollTop = 0
+      }
+      else {
+        position.setBatch(batch)
+      }
+    }
+
+    watch([() => data.indexReading, () => data.error], ([reading, error]) => {
+      if (reading || error || requestedBatch.value === undefined)
+        return
+      position.setBatch(requestedBatch.value)
+      requestedBatch.value = undefined
+    })
+
+    function checkMore() {
+      const scroll = position.scroll.value
+      if (!scroll || !sentinel.value || !hasMoreGrid.value || position.restoring.value
+        || requestedBatch.value !== undefined || position.atRestoredPosition()) {
+        return
+      }
+      if (sentinel.value.getBoundingClientRect().top <= scroll.getBoundingClientRect().bottom + 480)
+        requestBatch(position.displayedBatch.value + 1)
+    }
+
+    useEventListener(position.scroll, 'scroll', checkMore, { passive: true })
+    useResizeObserver([position.scroll, gridRef], checkMore)
+    watchPostEffect(checkMore)
+
     const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
     const categoryLabel = computed(() => categories.value.find(option => option.value === category.value)?.label ?? '全部')
@@ -309,11 +365,6 @@ export default defineComponent({
 
     function closeViewAll() {
       void closeLibraryRouteViewAll(router)
-    }
-
-    function loadMoreResults() {
-      if (hasMoreGrid.value)
-        position.resultLimit.value += LIBRARY_GRID_PAGE_SIZE
     }
 
     function toggleFilterMenu(menu: FilterMenu) {
@@ -698,12 +749,30 @@ export default defineComponent({
       )
     }
 
+    function renderResultError(error: string) {
+      return (
+        <div class="lib-result-error" data-app-lib-result-error="">
+          <StatusFeedback
+            status="error"
+            layout="page"
+            message="加载失败，请重试"
+            retryLabel="重试"
+            onRetry={data.retryHome}
+            detailLabel="详情"
+            onDetail={() => modal.alert({ title: '错误信息', content: error })}
+          />
+        </div>
+      )
+    }
+
     function renderGrid() {
-      const total = activeGridFilms.value.length
-      const shown = windowedFilms.value.length
+      if (!infinite.value && batchError.value)
+        return renderResultError(batchError.value)
+      if (!infinite.value && loadingBatch.value)
+        return renderLoadingCards('grid')
       return (
         <>
-          <div class="lib-poster-grid">
+          <div ref={gridRef} class="lib-poster-grid" data-app-lib-result-grid="">
             {windowedFilms.value.map(film => (
               <FilmPosterCard
                 key={film.mediaKey}
@@ -713,14 +782,37 @@ export default defineComponent({
               />
             ))}
           </div>
-          {hasMoreGrid.value && (
-            <div class="lib-grid-more">
-              <button type="button" class="lib-btn lib-btn--soft" data-action="load-more-results" onClick={loadMoreResults}>
-                {`加载更多（剩余 ${total - shown} 部）`}
-              </button>
+          {infinite.value && (
+            <div ref={sentinel} role="status" aria-label="影片加载状态" aria-live="polite" class="ui-text-muted flex h-16 items-center justify-center text-xs">
+              {loadingBatch.value && <Loading variant="spinner" size="xs" layout="inline" tone="neutral" announce={false} label="正在加载更多…" />}
+              {batchError.value && (
+                <button type="button" class="btn btn-ghost btn-sm" title={batchError.value} onClick={data.retryHome}>
+                  加载失败，点击重试
+                </button>
+              )}
+              {!loadingBatch.value && !batchError.value && !hasMoreGrid.value && `已加载全部 ${windowedFilms.value.length} 部`}
             </div>
           )}
         </>
+      )
+    }
+
+    function renderDock() {
+      return (
+        <div class="lib-results-dock ui-z-elevated" data-app-lib-pagination={showDock.value || undefined}>
+          <FloatingDock contentKey={showDock.value ? 'pagination' : null}>
+            <Pagination
+              class="lib-results-dock__pagination"
+              currentPage={requestedBatch.value ?? position.displayedBatch.value}
+              currentPageSize={position.size.value}
+              total={activeGridFilms.value.length}
+              labels={PAGINATION_LABELS}
+              pageSizeOptions={PAGINATION_PAGE_SIZE_OPTIONS}
+              onCurrentPageChange={requestBatch}
+              onCurrentPageSizeChange={size => position.size.value = size}
+            />
+          </FloatingDock>
+        </div>
       )
     }
 
@@ -786,6 +878,8 @@ export default defineComponent({
         )
       }
       if (state.kind === 'failed') {
+        if (viewAllRail.value || filtersActive.value)
+          return renderResultError(state.message)
         return (
           <div class="lib-empty-card lib-empty-card--error lib-catalog-result" data-app-lib-error="" role="status">
             <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
@@ -911,7 +1005,7 @@ export default defineComponent({
       <Main class="relative h-dvh min-h-0 overflow-hidden">
         <div class={['lib-page', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
           <LibraryToolbar mode={onboardingMode.value ? 'onboarding' : 'home'} pending={loadingHome.value && !enabled.value} />
-          {homeState.value.kind === 'films' && (data.indexReading || data.error) && (
+          {homeState.value.kind === 'films' && (data.indexReading || data.error) && requestedBatch.value === undefined && (
             <div class="lib-refresh-note" data-app-lib-refresh="">
               {data.indexReading
                 ? <Loading label="正在刷新影库…" size="xs" />
@@ -925,7 +1019,7 @@ export default defineComponent({
           )}
           <div
             ref={position.scroll}
-            class="lib-page__scroll"
+            class={['lib-page__scroll', showDock.value && 'lib-page__scroll--with-dock']}
             style={position.restoring.value ? { visibility: 'hidden' } : undefined}
             data-app-library-scroll=""
           >
@@ -943,6 +1037,7 @@ export default defineComponent({
                   </div>
                 )}
           </div>
+          {renderDock()}
         </div>
       </Main>
     )

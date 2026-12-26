@@ -18,7 +18,7 @@ async function withLibrary(run: (router: ReturnType<typeof createRouter>, visits
   try {
     const visits = scope.run(() => createLibraryVisitHistory(router))!
     let top = 350
-    scope.run(() => visits.attach(() => ({ top, rails: {}, resultLimit: 96 })))
+    scope.run(() => visits.attach(() => ({ top, rails: {}, results: { mode: 'infinite', size: 30, batch: 3 } })))
     let active = visits.active.value
     const remove = router.afterEach(() => {
       if (active !== visits.active.value) {
@@ -58,7 +58,7 @@ describe('library visit history', () => {
       const returned = navigation(router)
       router.back()
       expect(await returned).toBe('/library')
-      expect(visits.active.value?.position).toMatchObject({ top: 350, resultLimit: 96 })
+      expect(visits.active.value?.position).toMatchObject({ top: 350, results: { mode: 'infinite', size: 30, batch: 3 } })
 
       await router.push('/drive/recent')
       await router.push('/library')

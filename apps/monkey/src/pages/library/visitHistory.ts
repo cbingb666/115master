@@ -1,4 +1,5 @@
 import type { LocationQuery, RouteLocationNormalizedLoaded, Router } from 'vue-router'
+import type { DriveListMode } from '@/hooks/useDriveListMode'
 import { onScopeDispose, shallowRef } from 'vue'
 import { trackHistoryPosition } from '@/app/historyPosition'
 
@@ -7,11 +8,17 @@ interface CardAnchor {
   offset: number
 }
 
+export interface LibraryResultWindow {
+  mode: DriveListMode
+  size: number
+  batch: number
+}
+
 export interface LibraryPosition {
   top: number
   anchor?: CardAnchor & { rail?: string }
   rails: Record<string, { left: number, anchor?: CardAnchor }>
-  resultLimit?: number
+  results?: LibraryResultWindow
 }
 
 interface Visit {

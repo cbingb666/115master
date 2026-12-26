@@ -1,4 +1,6 @@
-import type { LibraryPosition } from './visitHistory'
+import type { Ref } from 'vue'
+import type { LibraryPosition, LibraryResultWindow } from './visitHistory'
+import type { DriveListMode } from '@/hooks/useDriveListMode'
 import { useEventListener } from '@vueuse/core'
 import { computed, nextTick, ref, shallowRef, watch, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -7,7 +9,9 @@ import { libraryVisitHistory, libraryVisitKey } from './visitHistory'
 const reloadStorageKey = '115Master_library_home_scroll'
 
 interface LibraryGrid {
-  pageSize: number
+  active: () => boolean
+  mode: Ref<DriveListMode>
+  size: Ref<number>
   films: () => readonly { mediaKey: string }[]
   reloadUid: () => string | undefined
 }
@@ -21,7 +25,7 @@ function layoutTop(el: HTMLElement) {
   return top
 }
 
-function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, resultLimit?: number): LibraryPosition {
+function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, results?: LibraryResultWindow): LibraryPosition {
   const rails: LibraryPosition['rails'] = {}
   const viewport = scroll.getBoundingClientRect()
   const cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]
@@ -58,7 +62,7 @@ function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, 
       }
     }
   }
-  return { top: scroll.scrollTop, anchor, rails, resultLimit }
+  return { top: scroll.scrollTop, anchor, rails, results }
 }
 
 function restorePosition(scroll: HTMLElement, saved: LibraryPosition) {
@@ -89,56 +93,108 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
   const scrollKey = computed(() => visit.value?.id ?? libraryVisitKey(route))
   const scroll = shallowRef<HTMLElement | null>(null)
   const pending = shallowRef<LibraryPosition>()
-  const resultLimit = ref(grid?.pageSize ?? 0)
+  const mode = grid?.mode ?? ref<DriveListMode>('pagination')
+  const size = grid?.size ?? ref(1)
+  const batch = ref(1)
   let clicked: HTMLElement | undefined
   let renderedKey: string | number | undefined
+  let restoredTop: number | undefined
+
+  function resetScroll() {
+    if (scroll.value)
+      scroll.value.scrollTop = 0
+  }
+
+  function compatible(saved: LibraryPosition) {
+    if (!grid?.active())
+      return true
+    return saved.results?.mode === mode.value && saved.results?.size === size.value
+  }
 
   watch(scrollKey, () => {
     clicked = undefined
-    pending.value = visit.value?.position
-    resultLimit.value = pending.value?.resultLimit ?? grid?.pageSize ?? 0
+    restoredTop = undefined
+    const saved = visit.value?.position
+    pending.value = saved && compatible(saved) ? saved : undefined
+    batch.value = 1
   }, { immediate: true, flush: 'sync' })
 
-  if (grid) {
-    const startupPath = route.fullPath
-    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-    if (navigation?.type === 'reload' && history?.isStartupEntry(startupPath)) {
-      watch(grid.reloadUid, (uid) => {
-        if (!uid || route.fullPath !== startupPath || !history.isStartupEntry(startupPath))
-          return
-        try {
-          const saved = JSON.parse(sessionStorage.getItem(reloadStorageKey) ?? 'null')
-          sessionStorage.removeItem(reloadStorageKey)
-          if (!pending.value && saved?.uid === uid && saved?.path === startupPath && Number.isFinite(saved.top)) {
-            resultLimit.value = Number.isSafeInteger(saved.limit) ? Math.max(grid.pageSize, saved.limit) : grid.pageSize
-            pending.value = { top: saved.top, rails: {}, resultLimit: resultLimit.value }
-          }
-        }
-        catch {}
-      }, { immediate: true, flush: 'sync' })
-    }
+  watch([mode, size], () => {
+    if (!grid?.active())
+      return
+    pending.value = undefined
+    restoredTop = undefined
+    batch.value = 1
+    resetScroll()
+  }, { flush: 'sync' })
 
-    useEventListener(window, 'pagehide', () => {
-      const uid = grid.reloadUid()
-      const el = scroll.value
-      if (!uid || !el || pending.value)
+  const startupPath = route.fullPath
+  const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  if (grid && navigation?.type === 'reload' && history?.isStartupEntry(startupPath)) {
+    watch(grid.reloadUid, (uid) => {
+      if (!uid || route.fullPath !== startupPath || !history.isStartupEntry(startupPath))
         return
       try {
-        sessionStorage.setItem(reloadStorageKey, JSON.stringify({
-          uid,
-          path: route.fullPath,
-          top: el.scrollTop,
-          limit: resultLimit.value,
-        }))
+        const saved = JSON.parse(sessionStorage.getItem(reloadStorageKey) ?? 'null')
+        sessionStorage.removeItem(reloadStorageKey)
+        if (!pending.value && saved?.uid === uid && saved?.path === startupPath && Number.isFinite(saved.top)) {
+          const results = saved.results
+          const snapshot: LibraryPosition = {
+            top: saved.top,
+            rails: {},
+            results: Number.isSafeInteger(results?.batch) && results.batch > 0 ? results : undefined,
+          }
+          if (compatible(snapshot))
+            pending.value = snapshot
+        }
       }
       catch {}
-    })
+    }, { immediate: true, flush: 'sync' })
   }
 
-  const displayedLimit = computed(() => {
-    const anchor = pending.value?.anchor
+  const pageCount = computed(() => Math.max(1, Math.ceil((grid?.films().length ?? 0) / size.value)))
+  const displayedBatch = computed(() => {
+    const saved = pending.value
+    const requested = saved?.results?.batch ?? batch.value
+    const anchor = saved?.anchor
     const index = grid && anchor && !anchor.rail ? grid.films().findIndex(film => film.mediaKey === anchor.film) : -1
-    return grid ? Math.max(resultLimit.value, Math.ceil((index + 1) / grid.pageSize) * grid.pageSize) : resultLimit.value
+    const anchorBatch = Math.floor(index / size.value) + 1
+    const restored = mode.value === 'infinite' ? Math.max(requested, anchorBatch) : anchorBatch || requested
+    return Math.min(restored, pageCount.value)
+  })
+  const start = computed(() => mode.value === 'infinite' ? 0 : (displayedBatch.value - 1) * size.value)
+  const end = computed(() => displayedBatch.value * size.value)
+
+  watch([pageCount, ready], ([count, isReady]) => {
+    if (isReady && batch.value > count)
+      batch.value = count
+  })
+
+  function setBatch(next: number) {
+    batch.value = Math.min(next, pageCount.value)
+    if (mode.value === 'pagination')
+      resetScroll()
+  }
+
+  function currentWindow(): LibraryResultWindow | undefined {
+    if (scroll.value?.querySelector('[data-app-lib-result-grid]'))
+      return { mode: mode.value, size: size.value, batch: batch.value }
+  }
+
+  useEventListener(window, 'pagehide', () => {
+    const uid = grid?.reloadUid()
+    const el = scroll.value
+    if (!uid || !el || pending.value)
+      return
+    try {
+      sessionStorage.setItem(reloadStorageKey, JSON.stringify({
+        uid,
+        path: route.fullPath,
+        top: el.scrollTop,
+        results: currentWindow(),
+      }))
+    }
+    catch {}
   })
 
   watchPostEffect(() => {
@@ -158,7 +214,8 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
       if (pending.value !== snapshot || scrollKey.value !== key || scroll.value !== el || !ready())
         return
       restorePosition(el, snapshot)
-      resultLimit.value = displayedLimit.value
+      restoredTop = el.scrollTop
+      batch.value = displayedBatch.value
       pending.value = undefined
       renderedKey = key
     })
@@ -166,12 +223,19 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
 
   history?.attach(() => {
     if (scroll.value && !pending.value && renderedKey === scrollKey.value)
-      return capturePosition(scroll.value, clicked, grid ? resultLimit.value : undefined)
+      return capturePosition(scroll.value, clicked, currentWindow())
   })
 
   useEventListener(scroll, 'click', (event) => {
     clicked = event.target instanceof Element ? event.target.closest<HTMLElement>(cardSelector) ?? undefined : undefined
   }, { capture: true })
 
-  return { scroll, scrollKey, restoring: computed(() => Boolean(pending.value)), resultLimit, displayedLimit }
+  function atRestoredPosition() {
+    if (restoredTop === scroll.value?.scrollTop && restoredTop !== undefined)
+      return true
+    restoredTop = undefined
+    return false
+  }
+
+  return { scroll, scrollKey, atRestoredPosition, restoring: computed(() => Boolean(pending.value)), mode, size, displayedBatch, start, end, setBatch }
 }

@@ -2,9 +2,11 @@
 import type { LibraryFilm, LibraryVersion } from '../model'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
-import LibraryHome, { LIBRARY_GRID_PAGE_SIZE, LIBRARY_RAIL_PREVIEW_LIMIT } from '../LibraryHome'
+import { createMemoryHistory, createRouter, RouterView, useRoute, useRouter } from 'vue-router'
+import LibraryHome, { LIBRARY_RAIL_PREVIEW_LIMIT } from '../LibraryHome'
+import { returnFromLibraryDetail } from '../routeState'
 import { libraryUi } from '../state'
+import { createLibraryVisitHistory } from '../visitHistory'
 
 function makeVersion(overrides: Partial<LibraryVersion> = {}): LibraryVersion {
   return {
@@ -173,6 +175,8 @@ mocks.data.ensureFolderLabels.mockImplementation(async (cids: string[]) => {
   data.labelFolderStates = next
 })
 
+vi.mock('@/app/modalContext', () => ({ useAppModal: () => ({ alert: vi.fn() }) }))
+
 vi.mock('@/mediaLibrary', async () => {
   const { reactive } = await import('vue')
   return { useMediaLibraryStore: () => reactive(mocks.media) }
@@ -190,12 +194,22 @@ async function settle() {
   await new Promise(resolve => setTimeout(resolve, 0))
 }
 
-async function mountHome(query: Record<string, string | string[]> = {}) {
+async function mountHome(query: Record<string, string | string[]> = {}, visitHistory = false) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/library', name: 'library', component: { render: () => null } },
-      { path: '/library/film/:mediaKey', name: 'library-film', component: { render: () => null } },
+      { path: '/library', name: 'library', component: LibraryHome },
+      {
+        path: '/library/film/:mediaKey',
+        name: 'library-film',
+        component: {
+          setup() {
+            const router = useRouter()
+            const route = useRoute()
+            return () => h('button', { onClick: () => returnFromLibraryDetail(router, route.query.from) }, '返回影库')
+          },
+        },
+      },
       { path: '/video/:pickCode', name: 'video', component: { render: () => null } },
       { path: '/drive', name: 'drive', component: { render: () => null } },
       { path: '/drive/:cid', component: { render: () => null } },
@@ -205,7 +219,13 @@ async function mountHome(query: Record<string, string | string[]> = {}) {
   await router.isReady()
   const root = document.createElement('div')
   document.body.append(root)
-  const app = createApp({ render: () => h(LibraryHome) })
+  const app = createApp({
+    setup() {
+      if (visitHistory)
+        createLibraryVisitHistory(router)
+      return () => h(visitHistory ? RouterView : LibraryHome)
+    },
+  })
   app.use(router)
   app.mount(root)
   await settle()
@@ -241,6 +261,8 @@ function dispatchPointer(
 }
 
 function resetState() {
+  localStorage.removeItem('115Master_drive_list_load_mode')
+  localStorage.removeItem('115Master_file_page_size')
   mocks.media.snapshot = {
     enabled: true,
     uid: 'mock-account',
@@ -571,22 +593,111 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('windows filtered poster grids in pages and keeps rendered cards mounted when loading more', async () => {
-    const films = makeManyFilms(LIBRARY_GRID_PAGE_SIZE + 7)
-    mocks.data.films = films
+  it('paginates filtered results, returns to the top and persists size changes', async () => {
+    mocks.data.films = makeManyFilms(65)
     const view = await mountHome({ q: '影片' })
-    const initialCards = view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard')
-    expect(initialCards).toHaveLength(LIBRARY_GRID_PAGE_SIZE)
-    const firstCard = initialCards[0]
-    const more = view.root.querySelector<HTMLButtonElement>('[data-action="load-more-results"]')!
-    expect(more.textContent).toContain(`剩余 7 部`)
-    more.click()
-    await settle()
-    const allCards = view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard')
-    expect(allCards).toHaveLength(films.length)
-    expect(allCards[0]).toBe(firstCard)
-    expect(view.root.querySelector('[data-action="load-more-results"]')).toBeNull()
+    const cards = () => view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard')
+    expect(cards()).toHaveLength(30)
+    expect(cards()[0].dataset.film).toBe('douban:many-64')
+    const scroll = view.root.querySelector<HTMLElement>('[data-app-library-scroll]')!
+    scroll.scrollTop = 240
+    view.root.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!.click()
+    await nextTick()
+    expect(scroll.scrollTop).toBe(0)
+    expect(cards()[0].dataset.film).toBe('douban:many-34')
+
+    const size = view.root.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')!
+    size.value = '50'
+    size.dispatchEvent(new Event('change', { bubbles: true }))
+    await nextTick()
+    expect(cards()).toHaveLength(50)
+    expect(cards()[0].dataset.film).toBe('douban:many-64')
+    expect(localStorage.getItem('115Master_file_page_size')).toBe('50')
     view.dispose()
+  })
+
+  it('keeps cards on append failure and retries the same batch', async () => {
+    localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
+    mocks.data.films = makeManyFilms(37)
+    mocks.data.indexReading = true
+    const view = await mountHome({ q: '影片' })
+    const cards = () => view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard')
+    const firstCard = cards()[0]
+    expect(cards()).toHaveLength(30)
+    expect(view.root.querySelector('[data-app-lib-pagination]')).toBeNull()
+    const data = mocks.storeData!
+    data.error = '本地索引读取失败'
+    data.indexReading = false
+    await nextTick()
+    expect(cards()).toHaveLength(30)
+    const retry = view.root.querySelector<HTMLButtonElement>('[aria-label="影片加载状态"] button')!
+    expect(retry.textContent).toContain('加载失败，点击重试')
+    retry.click()
+    expect(mocks.data.retryHome).toHaveBeenCalled()
+    data.indexReading = true
+    await nextTick()
+    data.error = ''
+    data.indexReading = false
+    await nextTick()
+    expect(cards()).toHaveLength(37)
+    expect(cards()[0]).toBe(firstCard)
+    expect(view.root.querySelector('[aria-label="影片加载状态"]')?.textContent).toContain('已加载全部 37 部')
+    view.dispose()
+  })
+
+  it.each(['pagination', 'infinite'])('restores the %s window on either return path and resets it on a new query', async (mode) => {
+    localStorage.setItem('115Master_drive_list_load_mode', mode)
+    mocks.data.films = makeManyFilms(95)
+    const previousScrollTo = HTMLElement.prototype.scrollTo
+    HTMLElement.prototype.scrollTo = function (options?: ScrollToOptions | number, y?: number) {
+      this.scrollTop = typeof options === 'number' ? y ?? 0 : options?.top ?? 0
+    }
+    let bottomDistance = 600
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, this.getAttribute('aria-label') === '影片加载状态' ? bottomDistance : 0, 0, 0)
+    })
+    const view = await mountHome({ view: 'all' }, true)
+    try {
+      const cards = () => [...view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard')]
+      const scroll = () => view.root.querySelector<HTMLElement>('[data-app-library-scroll]')!
+      if (mode === 'pagination') {
+        view.root.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!.click()
+        await nextTick()
+        expect(cards()[0].dataset.film).toBe('douban:many-64')
+      }
+      else {
+        expect(cards()).toHaveLength(30)
+        bottomDistance = 400
+        scroll().dispatchEvent(new Event('scroll'))
+        bottomDistance = 600
+        await nextTick()
+        expect(cards()).toHaveLength(60)
+      }
+      const before = cards().map(card => card.dataset.film)
+      for (const via of ['application', 'browser']) {
+        scroll().scrollTop = 240
+        cards()[12].querySelector<HTMLButtonElement>('[data-action="open-film"]')!.click()
+        await settle()
+        expect(view.router.currentRoute.value.name).toBe('library-film')
+        if (via === 'application')
+          view.root.querySelector<HTMLButtonElement>('button')!.click()
+        else
+          view.router.back()
+        await settle()
+        expect(cards().map(card => card.dataset.film)).toEqual(before)
+        expect(scroll().scrollTop).toBe(240)
+      }
+
+      await view.router.push({ query: { q: '影片9' } })
+      await settle()
+      expect(cards().length).toBe(6)
+      expect(scroll().scrollTop).toBe(0)
+    }
+    finally {
+      view.dispose()
+      HTMLElement.prototype.scrollTo = previousScrollTo
+      bounds.mockRestore()
+    }
   })
 
   it('caps rail previews, offers view all and returns to the rails', async () => {
