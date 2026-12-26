@@ -17,7 +17,7 @@ const FileItemThumbnail = defineComponent({
   name: 'FileItemThumbnail',
   props: {
     data: {
-      type: Object as PropType<Pick<Share.Entity.FilesItem, 'n' | 'u' | 'fc' | 'iv' | 'ico' | 'vdi'>>,
+      type: Object as PropType<Pick<Share.Entity.FilesItem, 'n' | 'u' | 'fc' | 'iv' | 'ico'>>,
       required: true,
     },
     imageIconFallback: Boolean,
