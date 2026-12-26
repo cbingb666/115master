@@ -25,6 +25,7 @@ import {
   nextLibrarySort,
   playbackProgressForVersion,
   progressPercent,
+  ratingSourceLabel,
   relatedFilms,
   resolveLibraryLocateVersion,
   resolveLibraryPlayback,
@@ -217,6 +218,15 @@ describe('library model formatting', () => {
 })
 
 describe('buildLibraryFilms', () => {
+  it('only attributes a score to an unambiguous rating on the same scale', () => {
+    const record = group('movie:score', { sources: ['片目来源'], ratings: [] }, []).record!
+    expect(ratingSourceLabel(record, 8)).toBeUndefined()
+    record.ratings.push({ source: '五分制', score: 4, max: 5 })
+    expect(ratingSourceLabel(record, 8)).toBe('五分制')
+    record.ratings.push({ source: '十分制', score: 8, max: 10 })
+    expect(ratingSourceLabel(record, 8)).toBeUndefined()
+  })
+
   it('聚合影片元数据、默认可用版本、进度与 115 标签', () => {
     const films = sampleFilms()
     expect(films.map(film => film.title)).toEqual(['星际远航', '多格式演示', '潮汐来信', '本地演示'])

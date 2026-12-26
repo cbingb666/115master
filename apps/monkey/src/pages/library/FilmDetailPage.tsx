@@ -1,5 +1,6 @@
 import type { DetailCredit } from './detailModel'
 import type { LibraryFilm, LibraryVersion } from './model'
+import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowRef, useId, watch, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Main, RouteEmptyState } from '@/components'
@@ -73,6 +74,8 @@ export default defineComponent({
     const related = computed(() => film.value ? relatedFilms(film.value, data.films) : [])
     const visits = libraryVisitHistory(router)
     const position = useLibraryPosition(() => detail.value.status !== 'loading')
+    const body = shallowRef<HTMLElement>()
+    useResizeObserver(body, position.realign)
 
     watch([mediaKey, () => data.accountUid, retry], ([key, , attempt], [, , previousAttempt], onCleanup) => {
       const controller = new AbortController()
@@ -293,8 +296,11 @@ export default defineComponent({
       const runtime = formatRuntime(current.durationSec)
       const metadata = profile.value!
       const jav = current.mediaType === 'jav'
-      const plotExpandable = jav && (current.plot?.length ?? 0) > 120
-      const showKicker = Boolean(metadata.code || current.categoryLabel !== '番号' || metadata.titles.length)
+      const plot = jav && current.plot ? Array.from(current.plot) : []
+      const plotExpandable = plot.length >= 57
+      const topics = jav ? current.recordTags.filter(tag => !current.genres.includes(tag)) : []
+      const hasProfile = jav && Boolean(metadata.studio || metadata.series || metadata.titles.length || topics.length || current.plot)
+      const showKicker = jav ? Boolean(metadata.code) : Boolean(current.categoryLabel || metadata.titles.length)
       const selection = detailEpisode(version) || (current.versions.length > 1 ? version?.fileName : undefined)
       return (
         <div key={current.mediaKey} class={reveal.value ? 'lib-detail-reveal' : undefined}>
@@ -310,7 +316,7 @@ export default defineComponent({
                   <div class="lib-dt-kicker">
                     <span>
                       {metadata.code ? <span class="lib-dt-code">{metadata.code}</span> : current.categoryLabel}
-                      {metadata.titles.length > 0 && ` · ${metadata.titles.join(' / ')}`}
+                      {!jav && metadata.titles.length > 0 && ` · ${metadata.titles.join(' / ')}`}
                     </span>
                   </div>
                 )}
@@ -337,22 +343,12 @@ export default defineComponent({
                       </span>
                     </>
                   )}
-                  {current.recordTags.map(tag => <span class="lib-dt-tag" key={`record:${tag}`}>{tag}</span>)}
+                  {!jav && current.recordTags.map(tag => <span class="lib-dt-tag" key={`record:${tag}`}>{tag}</span>)}
                 </div>
-                {current.plot && <p class={['lib-dt-plot', jav && (!plotExpandable || visit.value?.plotOpen) && 'is-expanded']}>{current.plot}</p>}
-                {plotExpandable && (
-                  <button
-                    type="button"
-                    class="lib-dt-more"
-                    aria-expanded={visit.value?.plotOpen ?? false}
-                    onClick={() => updateVisit({ plotOpen: !visit.value?.plotOpen })}
-                  >
-                    {visit.value?.plotOpen ? '收起简介' : '展开简介'}
-                  </button>
-                )}
-                {(current.directors.length > 0 || metadata.actors.length > 0 || (jav && (metadata.studio || metadata.series))) && (
+                {!jav && current.plot && <p class="lib-dt-plot">{current.plot}</p>}
+                {(current.directors.length > 0 || metadata.actors.length > 0 || hasProfile) && (
                   <dl class="lib-dt-credits">
-                    {current.directors.length > 0 && (
+                    {!jav && current.directors.length > 0 && (
                       <>
                         <dt>导演</dt>
                         <dd>{current.directors.join(' / ')}</dd>
@@ -393,6 +389,42 @@ export default defineComponent({
                       <>
                         <dt>系列</dt>
                         <dd class="lib-dt-credit-links">{creditButton('series', metadata.series, metadata.series)}</dd>
+                      </>
+                    )}
+                    {jav && current.directors.length > 0 && (
+                      <>
+                        <dt>导演</dt>
+                        <dd>{current.directors.join(' / ')}</dd>
+                      </>
+                    )}
+                    {jav && metadata.titles.length > 0 && (
+                      <>
+                        <dt>别名</dt>
+                        <dd>{metadata.titles.join('、')}</dd>
+                      </>
+                    )}
+                    {topics.length > 0 && (
+                      <>
+                        <dt>标签</dt>
+                        <dd>{topics.join(' / ')}</dd>
+                      </>
+                    )}
+                    {jav && current.plot && (
+                      <>
+                        <dt>简介</dt>
+                        <dd>
+                          {plotExpandable && !visit.value?.plotOpen ? `${plot.slice(0, 54).join('')}…` : current.plot}
+                          {plotExpandable && (
+                            <button
+                              type="button"
+                              class="lib-dt-more"
+                              aria-expanded={visit.value?.plotOpen ?? false}
+                              onClick={() => updateVisit({ plotOpen: !visit.value?.plotOpen })}
+                            >
+                              {visit.value?.plotOpen ? '收起简介' : '展开简介'}
+                            </button>
+                          )}
+                        </dd>
                       </>
                     )}
                   </dl>
@@ -436,7 +468,7 @@ export default defineComponent({
               </div>
             </div>
           </section>
-          <div class="lib-detail-body">
+          <div ref={body} class="lib-detail-body">
             {renderErrorBanner()}
             {data.recentError && (
               <div class="lib-banner lib-banner--error" role="status" data-app-lib-recent-error="">

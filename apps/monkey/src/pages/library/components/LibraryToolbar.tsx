@@ -258,7 +258,7 @@ export default defineComponent({
             data-app-library-toolbar=""
             data-mode={props.mode}
             data-featured={props.featured ? '' : undefined}
-            data-scrolled={scrolled.value ? '' : undefined}
+            data-scrolled={props.mode !== 'detail' && scrolled.value ? '' : undefined}
             data-library-nav-gutter={collapsed.value && !libraryUi.immersive && !routeState.value.query && props.mode !== 'detail' ? '' : undefined}
           >
             <HeaderStart>
@@ -326,21 +326,23 @@ export default defineComponent({
                   {props.mode === 'home' && (enabled.value || props.pending) && !props.hideSort && showSort.value && renderSort()}
                   {props.mode === 'detail' && collapsed.value && navigation && !libraryUi.immersive
                     ? (
-                        <div class="lib-flt lib-detail-more">
-                          <button type="button" class="lib-icon-btn" aria-label="更多选项" aria-expanded={detailMenu.value} onClick={() => detailMenu.value = !detailMenu.value}>
-                            <Icon name={I.MORE} size="md" aria-hidden="true" />
-                          </button>
-                          {detailMenu.value && (
-                            <div class="lib-flt-pop lib-flt-pop--right">
-                              <button type="button" class="lib-flt-opt" onClick={() => navigation.value = true}>
-                                <Icon name={I.MENU} size="sm" aria-hidden="true" />
-                                导航菜单
-                              </button>
-                              {renderImmersive()}
-                              {(enabled.value || props.pending) && renderScan()}
-                            </div>
-                          )}
-                        </div>
+                        <>
+                          {renderImmersive()}
+                          <div class="lib-flt lib-detail-more">
+                            <button type="button" class="lib-icon-btn" aria-label="更多选项" aria-expanded={detailMenu.value} onClick={() => detailMenu.value = !detailMenu.value}>
+                              <Icon name={I.MORE} size="md" aria-hidden="true" />
+                            </button>
+                            {detailMenu.value && (
+                              <div class="lib-flt-pop lib-flt-pop--right">
+                                <button type="button" class="lib-flt-opt" onClick={() => navigation.value = true}>
+                                  <Icon name={I.MENU} size="sm" aria-hidden="true" />
+                                  导航菜单
+                                </button>
+                                {(enabled.value || props.pending) && renderScan()}
+                              </div>
+                            )}
+                          </div>
+                        </>
                       )
                     : (
                         <>

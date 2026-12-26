@@ -25,7 +25,7 @@ function layoutTop(el: HTMLElement) {
   return top
 }
 
-function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, results?: LibraryResultWindow): LibraryPosition {
+function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, anchorVisibleCard: boolean, results?: LibraryResultWindow): LibraryPosition {
   const rails: LibraryPosition['rails'] = {}
   const viewport = scroll.getBoundingClientRect()
   const cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]
@@ -45,7 +45,7 @@ function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, 
       anchor: card ? { film: card.dataset.film!, offset: card.getBoundingClientRect().left - bounds.left } : undefined,
     }
   }
-  if (scroll.scrollTop > 0) {
+  if (scroll.scrollTop > 0 && (clicked || anchorVisibleCard)) {
     const card = [clicked, ...cards].find((el) => {
       if (!el || !scroll.contains(el))
         return false
@@ -241,7 +241,7 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
 
   history?.attach(() => {
     if (scroll.value && !pending.value && renderedKey === scrollKey.value)
-      return capturePosition(scroll.value, clicked, currentWindow())
+      return capturePosition(scroll.value, clicked, !!grid, currentWindow())
   })
 
   useEventListener(scroll, 'click', (event) => {

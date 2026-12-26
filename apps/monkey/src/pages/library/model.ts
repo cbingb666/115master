@@ -266,12 +266,12 @@ export function progressPercent(seconds: number | undefined, duration: number | 
 }
 
 export function ratingSourceLabel(record: MediaRecordRow | undefined, primaryRating: number | undefined): string | undefined {
-  if (!record)
+  if (!record || primaryRating === undefined)
     return undefined
-  const matched = primaryRating !== undefined
-    ? record.ratings.find(rating => rating.score === primaryRating)
-    : record.ratings[0]
-  return matched?.source || record.sources[0]
+  const sources = new Set(record.ratings.filter(rating =>
+    rating.max > 0 && Math.round(rating.score * 100 / rating.max) / 10 === primaryRating,
+  ).map(rating => rating.source.trim()).filter(Boolean))
+  return sources.size === 1 ? sources.values().next().value : undefined
 }
 
 export function toLibraryVersion(version: MediaVersionItem, entry?: IndexedEntry): LibraryVersion {

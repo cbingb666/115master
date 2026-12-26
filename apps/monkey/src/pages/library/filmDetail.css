@@ -3,10 +3,6 @@
   overflow-wrap: anywhere;
 }
 
-.lib-dt-plot.is-expanded {
-  display: block;
-}
-
 .lib-dt-credit-links,
 .lib-dt-seasons {
   display: flex;
@@ -144,10 +140,6 @@
   font-size: 14px;
   line-height: 1.85;
   text-wrap: balance;
-}
-
-.lib-dt-info--profile .lib-dt-plot:not(.is-expanded) {
-  display: -webkit-box;
 }
 
 .lib-page--detail .lib-dt-credits {
@@ -432,5 +424,112 @@
   .lib-dt-info--profile .lib-dt-credit-links button,
   .lib-dt-info--profile .lib-dt-more {
     min-height: 40px;
+  }
+}
+
+.lib-page--detail .lib-dt-info--profile .lib-dt-credits {
+  gap: 0 18px;
+  align-items: baseline;
+  margin: 14px 0 4px;
+  color: #f0f3f9;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.lib-dt-info--profile .lib-dt-credits > :is(dt, dd) {
+  min-height: 32px;
+  padding-block: 5px;
+}
+
+.lib-dt-info--profile .lib-dt-credits dd.lib-dt-credit-links,
+.lib-dt-info--profile .lib-dt-credits dd:has(> .lib-dt-credit-links) {
+  padding-block: 0;
+}
+
+.lib-page--detail .lib-dt-info--profile .lib-dt-kicker {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.lib-dt-info--profile .lib-dt-credits dt {
+  color: #c2c8d4;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+@container film-detail (width <= 740px) {
+  .lib-page--detail .lib-dt-info--profile .lib-dt-credits {
+    gap: 0 16px;
+    font-size: 13px;
+  }
+  .lib-page--detail .lib-dt-info--profile .lib-dt-kicker {
+    font-size: 13px;
+  }
+  .lib-dt-info--profile .lib-dt-credits dt {
+    font-size: 12px;
+  }
+}
+
+@media (pointer: coarse) {
+  .lib-dt-info--profile .lib-dt-credits > :is(dt, dd) {
+    padding-block: 9px;
+  }
+}
+
+.lib-page--detail .lib-toolbar {
+  border-bottom: 0;
+  background: var(--color-base-200);
+  box-shadow: inset 0 -1px var(--lib-hairline);
+}
+
+.lib-page--detail .lib-toolbar .ui-header__content {
+  padding-inline: clamp(30px, 4.5cqw, 116px);
+}
+
+.lib-page--detail .lib-toolbar__actions > .lib-immersive {
+  display: inline-flex;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.lib-page--detail .lib-toolbar__actions > .lib-immersive > span {
+  display: none;
+}
+
+@container film-detail (width <= 740px) {
+  .lib-page--detail .lib-toolbar .ui-header__content {
+    padding-inline: 8px 10px;
+  }
+
+  .lib-page--detail .lib-pill {
+    height: 44px;
+    gap: 6px;
+    padding: 0 6px 0 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .lib-page--detail .lib-pill__back {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+  }
+
+  .lib-page--detail .lib-pill__title {
+    max-width: none;
+    font-size: 16px;
+  }
+
+  .lib-page--detail .lib-pill__back .lib-pill__icon {
+    color: inherit;
+  }
+
+  .lib-page--detail .lib-detail-more > button svg {
+    transform: rotate(90deg);
   }
 }

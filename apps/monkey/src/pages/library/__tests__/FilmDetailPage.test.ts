@@ -480,7 +480,8 @@ describe('library film detail page', () => {
     mocks.data.films = [javFilm]
     const view = await mountDetail('/library/film/jav%3ARBD-827')
     const info = view.root.querySelector<HTMLElement>('.lib-dt-info')!
-    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827 · Original Title')
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827')
+    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('别名Original Title')
     expect(info.textContent).not.toContain('番号')
     expect(info.querySelector('h1')?.textContent).toBe('奴隷ソープに堕とされた人妻16')
     expect(info.querySelector('.lib-dt-code')?.textContent).toBe('RBD-827')
@@ -501,7 +502,8 @@ describe('library film detail page', () => {
     const view = await mountDetail()
     const info = view.root.querySelector('.lib-dt-info')!
     expect(info.querySelector('h1')?.textContent).toBe('Ａ星际远航')
-    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827 · Ｂ面 / ＲＢＤ－８２７０ 星系')
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827')
+    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('别名Ｂ面、ＲＢＤ－８２７０ 星系')
     expect(info.querySelector('.lib-dt-meta')?.textContent).toContain('2024-03-16')
     view.dispose()
   })
@@ -522,7 +524,7 @@ describe('library film detail page', () => {
     view.dispose()
   })
 
-  it('falls back to 番号 with an original title and omits the kicker row when there is neither', async () => {
+  it('shows an original title as an alias when the profile has no code', async () => {
     const withOriginal: LibraryFilm = {
       ...filmA,
       mediaKey: 'jav:missing-original',
@@ -534,9 +536,10 @@ describe('library film detail page', () => {
     mocks.data.films = [withOriginal]
     let view = await mountDetail('/library/film/jav%3Amissing-original')
     let info = view.root.querySelector<HTMLElement>('.lib-dt-info')!
-    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('番号 · 未匹配原标题')
+    expect(info.querySelector('.lib-dt-kicker')).toBeNull()
+    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('别名未匹配原标题')
     expect(info.querySelector('.lib-dt-code')).toBeNull()
-    expect(info.classList.contains('no-kicker')).toBe(false)
+    expect(info.classList.contains('no-kicker')).toBe(true)
     view.dispose()
 
     const withoutOriginal: LibraryFilm = {
