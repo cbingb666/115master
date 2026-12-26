@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import { onBeforeUnmount, ref, watch } from 'vue'
 
-type VisibilityListener = (visible: boolean) => void
+type VisibilityListener = (entry: IntersectionObserverEntry) => void
 
 const listeners = new Map<Element, VisibilityListener>()
 let observer: IntersectionObserver | undefined
@@ -12,8 +12,8 @@ function getObserver() {
 
   observer ??= new IntersectionObserver((entries) => {
     for (const entry of entries)
-      listeners.get(entry.target)?.(entry.isIntersecting)
-  })
+      listeners.get(entry.target)?.(entry)
+  }, { threshold: [0, Number.EPSILON] })
 
   return observer
 }
@@ -30,10 +30,10 @@ function release(element: Element) {
 
 /**
  * 使用单个 IntersectionObserver 跟踪所有调用方，避免长列表为每一项创建 observer。
- * 不支持 IntersectionObserver 时按可见处理，保留原有交互。
+ * 需要实际可见面积时，缺少 IntersectionObserver 按不可见处理。
  */
-export function useViewportVisibility(target: Ref<HTMLElement | undefined>) {
-  const visible = ref(typeof IntersectionObserver === 'undefined')
+export function useViewportVisibility(target: Ref<HTMLElement | undefined>, requireArea = false) {
+  const visible = ref(!requireArea && typeof IntersectionObserver === 'undefined')
   let observed: HTMLElement | undefined
 
   function observe(element: HTMLElement | undefined) {
@@ -49,13 +49,13 @@ export function useViewportVisibility(target: Ref<HTMLElement | undefined>) {
 
     const sharedObserver = getObserver()
     if (!sharedObserver) {
-      visible.value = true
+      visible.value = !requireArea
       return
     }
 
     visible.value = false
-    listeners.set(element, (value) => {
-      visible.value = value
+    listeners.set(element, (entry) => {
+      visible.value = entry.isIntersecting && (!requireArea || entry.intersectionRatio > 0)
     })
     sharedObserver.observe(element)
   }

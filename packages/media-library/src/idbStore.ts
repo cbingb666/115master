@@ -12,9 +12,11 @@ import type {
   MediaKey,
   MediaLibrarySettingsRow,
   MediaLibraryStore,
+  MediaRecordArtwork,
   MediaRecordRow,
   RecentMatchedItem,
 } from './types.ts'
+import { isPersistableImageUrl } from './recordBuilder.ts'
 import {
   adjustBindingCounts,
   buildAuditRow,
@@ -546,6 +548,60 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       delete next.unreferencedSinceMs
     tx.objectStore(IDB_STORE_RECORDS).put(next)
     await waitTransactionComplete(tx, `Failed to upsert record "${record.mediaKey}" to IndexedDB.`)
+  }
+
+  async replaceJavArtwork(
+    previous: MediaRecordRow,
+    kind: 'poster' | 'backdrop',
+    artwork: MediaRecordArtwork,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const db = await this.getDb()
+    signal.throwIfAborted()
+    if (previous.mediaType !== 'jav' || !previous.ids.javCode || !isPersistableImageUrl(artwork.url))
+      return false
+
+    const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_BINDINGS], 'readwrite')
+    const complete = waitTransactionComplete(tx, 'Failed to replace media artwork.')
+    void complete.catch(() => {})
+    const abort = () => {
+      try {
+        tx.abort()
+      }
+      catch {}
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      const records = tx.objectStore(IDB_STORE_RECORDS)
+      const current = await requestToPromise(
+        records.get(previous.mediaKey) as IDBRequest<MediaRecordRow | undefined>,
+        'Failed to read current media artwork.',
+      )
+      const expected = previous[kind]
+      const actual = current?.[kind]
+      if (!current || current.mediaType !== 'jav' || current.ids.javCode !== previous.ids.javCode
+        || current.scrapedAtMs !== previous.scrapedAtMs || current.updatedAtMs !== previous.updatedAtMs
+        || expected?.url !== actual?.url || expected?.source !== actual?.source || expected?.referer !== actual?.referer
+        || (actual?.url === artwork.url && actual.source === artwork.source && actual.referer === artwork.referer)) {
+        await complete
+        return false
+      }
+      const bindings = await requestToPromise(
+        tx.objectStore(IDB_STORE_BINDINGS).index(INDEX_MEDIA_KEY).getAll(this.requireKeyRange().only(previous.mediaKey)) as IDBRequest<IdbBindingRow[]>,
+        'Failed to check media artwork ownership.',
+      )
+      signal.throwIfAborted()
+      if (!bindings.some(binding => binding.presence === 'present')) {
+        await complete
+        return false
+      }
+      records.put({ ...current, [kind]: artwork })
+      await complete
+      return true
+    }
+    finally {
+      signal.removeEventListener('abort', abort)
+    }
   }
 
   async commitMatch(record: MediaRecordRow, bindings: readonly MediaBinding[]): Promise<void> {

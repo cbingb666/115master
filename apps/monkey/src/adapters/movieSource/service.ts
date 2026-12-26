@@ -1,4 +1,4 @@
-import type { MovieSourceId, MovieSourceProvider, MovieSourceResult, StashDBClientConfig } from '@115master/movie-source'
+import type { MovieSourceId, MovieSourceProvider, MovieSourceResult, ScheduledTaskContext, ScrapePriority, StashDBClientConfig } from '@115master/movie-source'
 import type {
   DoubanProviderConfig,
   JavBusProviderConfig,
@@ -34,6 +34,7 @@ import {
 import {
   createMovieScraperService,
   createMovieSourceClient,
+  parseRetryAfter,
 } from '@115master/movie-source/service'
 import { computed } from 'vue'
 import {
@@ -302,7 +303,9 @@ function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
 function runWithSharedResilience<T>(
   sourceId: MovieSourceId,
   signal: AbortSignal | undefined,
-  task: (activeSignal: AbortSignal) => Promise<T>,
+  task: (activeSignal: AbortSignal, context?: ScheduledTaskContext) => Promise<T>,
+  priority: ScrapePriority = 0,
+  paceHttp = false,
 ): Promise<T> {
   if (signal?.aborted)
     return Promise.reject(signal.reason)
@@ -342,15 +345,16 @@ function runWithSharedResilience<T>(
       const recordErrorOutcome = (error: unknown) => {
         const elapsed = Math.max(0, Date.now() - startedAt - (taskContext?.getLocalPacingDelayMs() ?? 0))
         if (isScraperError(error, 'rate_limited'))
-          hostRateLimiter.recordOutcome(sourceId, 'rate_limited', { elapsedMs: elapsed, priority: 0 })
+          hostRateLimiter.recordOutcome(sourceId, 'rate_limited', { elapsedMs: elapsed, priority })
         else if (isScraperError(error, 'challenge'))
-          hostRateLimiter.recordOutcome(sourceId, 'challenge', { elapsedMs: elapsed, priority: 0 })
+          hostRateLimiter.recordOutcome(sourceId, 'challenge', { elapsedMs: elapsed, priority })
         else if ((error instanceof DOMException && error.name === 'TimeoutError') || elapsed > flowPolicy.circuitBreaker.degradedLatencyMs)
-          hostRateLimiter.recordOutcome(sourceId, 'latency_degraded', { elapsedMs: elapsed, priority: 0 })
+          hostRateLimiter.recordOutcome(sourceId, 'latency_degraded', { elapsedMs: elapsed, priority })
       }
       let promise: Promise<T>
       try {
-        promise = raceWithAbort(Promise.resolve(task(activeSignal)), activeSignal)
+        const result = Promise.resolve(task(activeSignal, taskContext))
+        promise = paceHttp ? result : raceWithAbort(result, activeSignal)
       }
       catch (error) {
         if (!isAbortLikeError(error, activeSignal)) {
@@ -366,7 +370,7 @@ function runWithSharedResilience<T>(
           hostRateLimiter.recordOutcome(
             sourceId,
             elapsed > flowPolicy.circuitBreaker.degradedLatencyMs ? 'latency_degraded' : 'success',
-            { elapsedMs: elapsed, priority: 0 },
+            { elapsedMs: elapsed, priority },
           )
           return result
         },
@@ -379,8 +383,58 @@ function runWithSharedResilience<T>(
         },
       )
     },
-    { signal, priority: 0 },
+    { signal, priority, paceHttp },
   )
+}
+
+export function isExternalArtworkUrl(url: string): boolean {
+  if (!URL.canParse(url))
+    return false
+  const target = new URL(url)
+  return target.protocol === 'https:' && !target.username && !target.password
+    && !/(?:^|\.)(?:115\.com|115cdn\.net|115vod\.com|anxia\.com)\.?$/i.test(target.hostname)
+}
+
+export function lookupJavArtworkSource(
+  sourceId: 'JavDB' | 'JavBus',
+  code: string,
+  priority: ScrapePriority,
+  signal: AbortSignal,
+) {
+  const baseUrl = monkeyMovieConfigPort.getSnapshot().javOrigins[sourceId]
+  if (!isExternalArtworkUrl(baseUrl))
+    return Promise.reject(new ScraperError('network', '图片补查来源不可用'))
+  return runWithSharedResilience(sourceId, signal, (active, context) => {
+    const flow = hostRateLimiter.getFlowPolicy(sourceId)
+    let remainingRequests = sourceId === 'JavDB' ? 2 : 1
+    const transport: typeof gmBoundedTransport = (url, init) => {
+      const send = async (httpSignal?: AbortSignal) => {
+        if (new URL(url).origin !== baseUrl)
+          throw new ScraperError('network', '图片补查地址与来源不一致')
+        if (!remainingRequests)
+          throw new ScraperError('network', '图片补查已达到请求上限')
+        remainingRequests--
+        const response = await gmBoundedTransport(url, {
+          ...init,
+          credentials: 'omit',
+          redirect: 'manual',
+          signal: httpSignal,
+          timeout: flow.timeout.requestBudgetMs,
+        })
+        const retryAfter = response.headers.get('retry-after')
+        const blocked = [401, 405, 418].includes(response.status)
+        const retryAt = parseRetryAfter(retryAfter)
+        if (Number.isFinite(retryAt) && ((!response.ok && retryAfter) || response.status >= 500))
+          hostRateLimiter.penalize(sourceId, retryAt)
+        if (blocked)
+          throw new ScraperError('challenge', '图片补查触发来源验证', { httpStatus: response.status, retryAt })
+        return response
+      }
+      return context?.paceHttp(send, active) ?? send(active)
+    }
+    const client = hostClientFactory(sourceId, { baseUrl, parseHtml: browserParseHtml, allowRedirect: false }, transport, hostCacheOptions)
+    return client.lookup({ code }, { signal: active, strict: true })
+  }, priority, true)
 }
 
 const baseHostMovieService = createMovieScraperService({

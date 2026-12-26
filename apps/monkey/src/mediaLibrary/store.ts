@@ -7,6 +7,8 @@ import type {
   MediaLibraryDisplayState,
   MediaLibraryEngine,
   MediaLibrarySnapshot,
+  MediaRecordArtwork,
+  MediaRecordRow,
   MediaVersionGroup,
   RecentMatchedItem,
 } from '@115master/media-library'
@@ -30,10 +32,11 @@ import {
   deriveMediaLibraryDisplayState,
 } from '@115master/media-library'
 import { createIdbMediaLibraryStore } from '@115master/media-library/idb'
-import { createCategorySourceEnabledFromIds, createDefaultCategorySourceOrders } from '@115master/movie-source'
+import { createCategorySourceEnabledFromIds, createDefaultCategorySourceOrders, getEffectiveCategorySources } from '@115master/movie-source'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { hostScraperEngine } from '@/adapters/movieSource/scraper'
+import { lookupJavArtworkSource } from '@/adapters/movieSource/service'
 import { useGallerySettings } from '@/gallery/preferences'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useUserAqStore } from '@/store/userAq'
@@ -236,6 +239,7 @@ interface AccountRuntime {
   broadcastRefreshPending: boolean
   recordFlushTimer?: ReturnType<typeof setTimeout>
   pendingRecordEvents?: Array<{ fileUid?: FileUid, mediaKey?: string, fid?: string }>
+  queueRecordUpdate?: (event: { fileUid?: FileUid, mediaKey?: string }) => void
   pendingBroadcastCleared: boolean
   pendingBroadcastPolicy: boolean
   remoteSyncing: boolean
@@ -678,7 +682,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       }
     })
 
-    nextRuntime.unsubscribeRecord = libraryEngine.onRecordUpdated((event) => {
+    nextRuntime.queueRecordUpdate = (event) => {
       if (runtime !== nextRuntime)
         return
       const fid = event.fileUid ? parseFileUid(event.fileUid).nativeId : undefined
@@ -710,7 +714,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
           })
         }
       }, RECORD_EVENT_FLUSH_DELAY_MS)
-    })
+    }
+    nextRuntime.unsubscribeRecord = libraryEngine.onRecordUpdated(nextRuntime.queueRecordUpdate)
 
     function scheduleFollowerBroadcastRefresh(active: AccountRuntime) {
       if (runtime !== active)
@@ -1295,6 +1300,38 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     return runtime.libraryEngine.getLocalRecordForFile(fileUid)
   }
 
+  function javArtworkRepair(record: MediaRecordRow, sourceId: string | undefined, signal: AbortSignal) {
+    const active = runtime
+    const permission = gallerySettings.permission
+    if (!active || active.sourceId !== sourceId || !snapshot.value.enabled || permission.uid !== active.uid || permission.revoked)
+      return
+    const activeSignal = AbortSignal.any([signal, permission.signal])
+    const policy = buildCurrentPolicy()
+    const sources = permission.preferences.online
+      ? getEffectiveCategorySources('jav_code', policy.categoryOrders, policy.categoryEnabled ?? new Set(policy.enabledSources))
+          .filter(source => source === 'JavDB' || source === 'JavBus')
+      : []
+    const originalSource = record.poster?.source ?? record.backdrop?.source
+    const source = sources.find(source => source !== originalSource) ?? sources[0]
+    return {
+      lookup: (code: string, interactive: boolean) => {
+        if (!source)
+          return
+        const budget = AbortSignal.any([activeSignal, AbortSignal.timeout(8000)])
+        return lookupJavArtworkSource(source, code, interactive ? 1 : 2, budget)
+      },
+      async commit(kind: 'poster' | 'backdrop', artwork: MediaRecordArtwork) {
+        activeSignal.throwIfAborted()
+        if (active !== runtime || !snapshot.value.enabled)
+          return false
+        const written = await active.libraryStore.replaceJavArtwork(record, kind, artwork, activeSignal)
+        if (written && runtime === active)
+          active.queueRecordUpdate?.({ mediaKey: record.mediaKey })
+        return written
+      },
+    }
+  }
+
   async function requestForeground(
     entry: IndexedEntry | FileUid,
     priority: Extract<ScrapePriority, 0 | 1> = 0,
@@ -1413,6 +1450,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     invalidateFolderLabels,
     getFolderInfo,
     getLocalRecordForFile,
+    javArtworkRepair,
     requestForeground,
     queryAudit,
     listSubfolders,

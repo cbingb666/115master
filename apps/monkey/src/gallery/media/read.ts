@@ -14,7 +14,7 @@ export interface GalleryRequest {
   online?: boolean
   /** 可选图片或元数据防盗链 Referer（如豆瓣图床要求 https://m.douban.com/），仅经 GM_xmlhttpRequest 匿名发送。 */
   referer?: string
-  interactive?: boolean
+  interactive?: boolean | (() => boolean)
   /** 已授权的编号查询。身份信息只在客户端闭包内存在，不能沿用到配图。 */
   send?: (signal: AbortSignal) => Promise<Response>
   kind: 'directory' | 'metadata' | 'nfo' | 'poster' | 'still' | 'source' | 'playlist' | 'segment'
@@ -107,7 +107,7 @@ function expectedLength(response: Response, { range, size }: GalleryRequest, lim
   return size ?? (compressed ? undefined : length)
 }
 
-interface Job { kind: GalleryRequest['kind'] | 'decode', video: string, origin?: string, interactive?: boolean }
+interface Job { kind: GalleryRequest['kind'] | 'decode', video: string, origin?: string, interactive?: GalleryRequest['interactive'] }
 
 const IMAGE_INTERVAL_MS = 1000
 const IMAGE_COOLDOWN_MS = 30_000
@@ -197,7 +197,8 @@ export class GalleryPool {
   }
 
   private pump() {
-    const jobs = [...this.pending].sort(([, a], [, b]) => Number(!!b.interactive) - Number(!!a.interactive))
+    const priority = ({ interactive }: Job) => Number(typeof interactive === 'function' ? interactive() : !!interactive)
+    const jobs = [...this.pending].sort(([, a], [, b]) => priority(b) - priority(a))
     for (const [start] of jobs)
       start()
   }

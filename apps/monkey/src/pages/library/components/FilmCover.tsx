@@ -26,7 +26,7 @@ export default defineComponent({
   },
   setup(props) {
     const element = shallowRef<HTMLElement>()
-    const visible = useViewportVisibility(element)
+    const visible = useViewportVisibility(element, true)
     const version = computed(() => coverVersion(props.film))
     const frameKey = computed(() => version.value && coverFrameKey(props.film.mediaKey, version.value))
     const state = shallowRef<CoverState>({ kind: 'design' })

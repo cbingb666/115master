@@ -194,7 +194,7 @@ export default defineComponent({
     const showHero = computed(() => homeState.value.kind === 'films' && !scanning.value && !filtersActive.value && !viewAllRail.value && heroList.value.length > 0)
     const loadingHero = computed(() => loadingHome.value && !viewAllRail.value && !hasActiveLibraryFilter(routeState.value))
     const heroElement = ref<HTMLElement>()
-    const heroVisible = useViewportVisibility(heroElement)
+    const heroVisible = useViewportVisibility(heroElement, true)
     const { src: heroArt, pending: heroPending } = useLibraryArtwork(
       () => showHero.value ? activeHero.value : undefined,
       'backdrop',

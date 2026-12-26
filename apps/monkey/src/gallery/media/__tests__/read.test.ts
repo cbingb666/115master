@@ -310,11 +310,12 @@ it('在线封面队列串行发起，优先交互，移除离屏队列项并平�
   }
   const first = read('limited', 429)
   const offscreen = read('offscreen', 200, false, waiting.signal)
-  const cooled = read('cooled', 200)
+  const cooled = Array.from({ length: 8 }, (_, index) => read(`cooled-${index}`, 200))
   waiting.abort()
   await vi.advanceTimersByTimeAsync(1000)
   expect(await first).toMatchObject({ status: 429, retryAt: 60_000 })
-  expect(await cooled).toMatchObject({ status: 429, retryAt: 60_000 })
+  for (const result of await Promise.all(cooled))
+    expect(result).toMatchObject({ status: 429, retryAt: 60_000 })
   expect(await offscreen).toBe(waiting.signal.reason)
 
   await vi.advanceTimersByTimeAsync(59_000)

@@ -15,7 +15,7 @@ export default defineComponent({
   },
   setup(props) {
     const element = shallowRef<HTMLElement>()
-    const visible = useViewportVisibility(element)
+    const visible = useViewportVisibility(element, true)
     const { src } = useLibraryArtwork(() => props.film, props.kind, () => visible.value, props.interactive)
     return () => props.background
       ? <span ref={element} aria-hidden="true" style={src.value ? { backgroundImage: `url("${src.value}")` } : undefined} />
