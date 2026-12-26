@@ -1,5 +1,5 @@
 import type { ActionMetadata, ShortcutsCatalog, ShortcutsPreference } from '@115master/shared/shortcuts'
-import { getPlatform, normalizeShortcutsPreference, parseShortcutsPreference } from '@115master/shared/shortcuts'
+import { getPlatform, normalizeShortcutsPreference, parseShortcutsPreference, SUBTITLE_PREVIEW_KEYS } from '@115master/shared/shortcuts'
 
 export type ShortcutScope = 'drive' | 'preview' | 'player'
 
@@ -24,6 +24,7 @@ const search = { key: 'search', name: '搜索框内' }
 const image = { key: 'image', name: '图片预览' }
 const subtitle = { key: 'subtitle', name: '字幕预览' }
 const video = { key: 'video', name: '视频快览' }
+const nfo = { key: 'nfo', name: 'NFO 预览' }
 
 export const DRIVE_ACTIONS = {
   searchAll: { name: '搜索全部文件', group: find, keys: ['s'], tip: '在网盘列表中打开搜索' },
@@ -62,10 +63,13 @@ export const PREVIEW_ACTIONS = {
   prevImage: { name: '上一张', group: image, keys: ['ArrowLeft', 'ArrowUp', 'PageUp'] },
   nextImage: { name: '下一张', group: image, keys: ['ArrowRight', 'ArrowDown', 'PageDown'] },
   closeImage: { name: '关闭预览', group: image, keys: ['Escape', 'Backspace', 'Delete'] },
-  findSubtitle: { name: '查找台词', group: subtitle, keys: [`${primaryKey}+f`], tip: '字幕列表有内容时' },
-  matchSubtitle: { name: '下一处 / 上一处', group: subtitle, keys: ['Enter', 'Shift+Enter'], tip: '字幕搜索框内切换匹配' },
-  focusSubtitle: { name: '逐条聚焦', group: subtitle, keys: ['Tab', 'Shift+Tab'], tip: '仅可跳转的字幕行' },
-  closeSubtitle: { name: '关闭查找或字幕', group: subtitle, keys: ['Escape'], tip: '先关闭查找，再退出面板' },
+  findSubtitle: { name: '查找台词', group: subtitle, keys: SUBTITLE_PREVIEW_KEYS.findSubtitle, tip: '字幕列表有内容时' },
+  nextMatch: { name: '下一处匹配', group: subtitle, keys: SUBTITLE_PREVIEW_KEYS.nextMatch, tip: '字幕搜索框内' },
+  previousMatch: { name: '上一处匹配', group: subtitle, keys: SUBTITLE_PREVIEW_KEYS.previousMatch, tip: '字幕搜索框内' },
+  nextCue: { name: '聚焦下一条台词', group: subtitle, keys: SUBTITLE_PREVIEW_KEYS.nextCue, tip: '仅可跳转的字幕行' },
+  previousCue: { name: '聚焦上一条台词', group: subtitle, keys: SUBTITLE_PREVIEW_KEYS.previousCue, tip: '仅可跳转的字幕行' },
+  closeSubtitle: { name: '关闭查找或字幕', group: subtitle, keys: SUBTITLE_PREVIEW_KEYS.closeSubtitle, tip: '先关闭查找，再退出面板' },
+  closeNfo: { name: '关闭 NFO 预览', group: nfo, keys: ['Escape'] },
   closeVideo: { name: '退出快览', group: video, keys: ['Escape'] },
 } satisfies Record<string, ScopedAction>
 
@@ -99,7 +103,7 @@ export const driveCatalog = catalog({
   legacyCurrent: { name: '旧版搜索当前目录', keys: LEGACY_SEARCH_KEYS.current, fixed: true, hidden: true },
 })
 export const previewCatalog = catalog(Object.fromEntries(
-  Object.entries(PREVIEW_ACTIONS).map(([id, action]) => [id, { ...action, context: action.group.key, fixed: true }]),
+  Object.entries(PREVIEW_ACTIONS).map(([id, action]) => [id, { ...action, context: action.group.key }]),
 ))
 
 export interface DriveShortcutsPreference extends ShortcutsPreference {
@@ -126,4 +130,30 @@ export function parseDriveShortcuts(value: unknown): DriveShortcutsPreference | 
     return
   }
   return { ...parsed, legacy: value.legacy }
+}
+
+const PREVIEW_KEY = /^(?:(?:Control|Meta|Alt|Shift)\+)*(?:[a-z0-9]|F2|Space|Enter|Escape|Backspace|Delete|Tab|Arrow(?:Up|Down|Left|Right)|Page(?:Up|Down)|Home|End)$/i
+
+export function isPreviewShortcutKey(id: string, key: string): boolean {
+  if (!PREVIEW_KEY.test(key) || new Set(key.toLowerCase().split('+')).size !== key.split('+').length)
+    return false
+  if (id === 'nextMatch' || id === 'previousMatch')
+    return /^(?:Control|Meta|Alt)\+|(?:^|\+)(?:Enter|Escape|Arrow(?:Up|Down|Left|Right)|Page(?:Up|Down)|Home|End|F2)$/i.test(key)
+  return true
+}
+
+export function normalizePreviewShortcuts(value: unknown): ShortcutsPreference {
+  const parsed = normalizeShortcutsPreference(value)
+  return { actionKeyBindings: Object.fromEntries(Object.entries(parsed.actionKeyBindings)
+    .filter(([id, keys]) => Object.prototype.hasOwnProperty.call(PREVIEW_ACTIONS, id)
+      && keys.every(key => isPreviewShortcutKey(id, key)))) }
+}
+
+export function parsePreviewShortcuts(value: unknown): ShortcutsPreference | undefined {
+  const parsed = parseShortcutsPreference(value)
+  if (!parsed || typeof value !== 'object' || value === null || !('scope' in value) || value.scope !== 'preview')
+    return
+  const normalized = normalizePreviewShortcuts(parsed)
+  if (Object.keys(normalized.actionKeyBindings).length === Object.keys(parsed.actionKeyBindings).length)
+    return normalized
 }

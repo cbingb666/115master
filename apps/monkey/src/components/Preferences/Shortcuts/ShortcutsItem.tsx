@@ -1,7 +1,7 @@
 import type { ActionMetadata, KeyBindings } from '@115master/shared/shortcuts'
 import type { PropType } from 'vue'
 import { formatKeyDisplay, isMaxKeybindings } from '@115master/shared/shortcuts'
-import { Button } from '@115master/ui'
+import { Button, FieldRow } from '@115master/ui'
 import { defineComponent } from 'vue'
 import { I, Icon } from '@/icons'
 
@@ -23,13 +23,8 @@ export default defineComponent({
       const slots = action.bindingSlots
       const keys = slots ? slots.map((_, index) => keyBindings[index] || '') : keyBindings
       return (
-        <div class="shortcuts-row">
-          <div class="min-w-0">
-            <div class="text-sm font-medium">{action.name}</div>
-            {action.tip && <p class="ui-text-muted mt-0.5 text-xs">{action.tip}</p>}
-            {props.error && <p class="text-error mt-0.5 text-xs">{props.error}</p>}
-          </div>
-          <div class="shortcuts-bindings">
+        <FieldRow label={action.name} description={action.tip} error={props.error || undefined} htmlFor={false} class={slots ? 'shortcuts-slot-row' : 'shortcuts-row'}>
+          <div class={slots ? 'shortcuts-slots' : 'shortcuts-bindings'}>
             {keys.map((key, index) => (
               <div key={index} class={slots ? 'flex flex-col items-center gap-0.5' : 'contents'}>
                 {slots && <small class="ui-text-muted">{slots[index]}</small>}
@@ -39,11 +34,11 @@ export default defineComponent({
                       <Button
                         variant="soft"
                         size="sm"
-                        class="shortcuts-key shortcuts-binding"
+                        class="shortcuts-key"
                         aria-label={`${action.name}${slots ? ` ${slots[index]}` : ''}：${key ? formatKeyDisplay(key) : '添加快捷键'}`}
                         onClick={() => emit('edit', index)}
                       >
-                        {key ? <kbd class="font-sans">{formatKeyDisplay(key)}</kbd> : '未设置'}
+                        {key ? <kbd class="font-sans text-xs font-medium whitespace-nowrap">{formatKeyDisplay(key)}</kbd> : '未设置'}
                       </Button>
                     )}
               </div>
@@ -54,10 +49,11 @@ export default defineComponent({
                 size="sm"
                 class="shortcuts-key"
                 aria-label={`为${action.name}添加快捷键`}
+                title="添加快捷键"
                 onClick={() => emit('edit', keys.length)}
               >
-                {!keys.length && '未设置'}
                 <Icon name={I.PLUS} size="xs" aria-hidden="true" />
+                {!keys.length && '添加'}
               </Button>
             )}
             {props.modified && (
@@ -73,7 +69,7 @@ export default defineComponent({
               </Button>
             )}
           </div>
-        </div>
+        </FieldRow>
       )
     }
   },

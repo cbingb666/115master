@@ -6,7 +6,7 @@ import { matchAction } from '@115master/shared/shortcuts'
 import { useShortcutsModel } from '@115master/ui'
 import { expect, it } from 'vitest'
 import { ref } from 'vue'
-import { DRIVE_ACTIONS, driveCatalog, parseDriveShortcuts, previewCatalog } from '@/preferences/driveShortcuts'
+import { DRIVE_ACTIONS, driveCatalog, parseDriveShortcuts, parsePreviewShortcuts, previewCatalog } from '@/preferences/driveShortcuts'
 
 it('blocks overlapping configurable and fixed bindings before applying changes', () => {
   const drive = useShortcutsModel(ref<ShortcutsPreference>({ actionKeyBindings: {} }), () => driveCatalog)
@@ -50,4 +50,19 @@ it('imports a single scope atomically and preserves legacy player JSON', () => {
   expect(JSON.parse(player.exportPreference())).toEqual({ actionKeyBindings: { playbackInfo: [], unregisteredAction: ['Alt+x'] } })
   expect(player.mergedActionKeyBindings.value.shortcuts).toEqual(['Shift+k'])
   expect(drive.mergedActionKeyBindings.value.move).toEqual(['V'])
+})
+
+it('validates preview imports and permits identical keys in separate previews', () => {
+  const preview = useShortcutsModel(ref<ShortcutsPreference>({ actionKeyBindings: {} }), () => previewCatalog, parsePreviewShortcuts)
+  const load = (actionKeyBindings: Record<string, string[]>) => preview.importPreference(JSON.stringify({ scope: 'preview', actionKeyBindings }))
+
+  expect(load({ prevImage: ['ArrowRight'] })).toBe(false)
+  expect(load({ nextMatch: ['x'] })).toBe(false)
+  expect(load({ rename: ['r'] })).toBe(false)
+  expect(load({ closeImage: ['x'], closeSubtitle: ['x'], closeNfo: ['x'], nextMatch: ['Control+j'] })).toBe(true)
+  expect(preview.updateActionKeyBindings('closeSubtitle', [])).toBe('')
+  expect(preview.mergedActionKeyBindings.value.closeSubtitle).toEqual([])
+  expect(preview.mergedActionKeyBindings.value.closeImage).toEqual(['x'])
+  expect(preview.resetActionKeyBindings('closeSubtitle')).toBe('')
+  expect(preview.mergedActionKeyBindings.value.closeSubtitle).toEqual(['Escape'])
 })

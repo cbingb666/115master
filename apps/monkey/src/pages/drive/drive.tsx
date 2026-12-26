@@ -7,8 +7,9 @@ import type { DriveEntry } from '@/app/driveHistory'
 import type { FileListHandle } from '@/components/FileList/FileList'
 import type { UploadDestination } from '@/uploads/destination'
 import { SubtitlePreview } from '@115master/player-ui'
+import { isEditableElement, isUnresolvedShortcut, matchAction } from '@115master/shared/shortcuts'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor, useToast } from '@115master/ui'
-import { createSharedComposable, useMediaQuery } from '@vueuse/core'
+import { createSharedComposable, useEventListener, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, onUnmounted, ref, shallowRef, Teleport, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
@@ -56,6 +57,7 @@ import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
+import { usePreviewShortcuts } from '@/hooks/useShortcutPreferences'
 import { I, Icon } from '@/icons'
 import { resolveLibraryReturnPath } from '@/pages/library/routeState'
 import { libraryVisitHistory } from '@/pages/library/visitHistory'
@@ -469,6 +471,7 @@ const Drive = defineComponent({
       = | { kind: 'nfo', state: NfoPreviewState }
         | { kind: 'subtitle', id: string, items: SubtitlePreviewItem[] }
 
+    const previewShortcuts = usePreviewShortcuts()
     const activePreview = computed<FilePreview | undefined>(() => {
       const state = nfoPreview.state.value
       if (state)
@@ -515,6 +518,23 @@ const Drive = defineComponent({
       else
         subtitlePreview.close(focused)
     }
+
+    useEventListener(document, 'keydown', (event) => {
+      const preview = activePreview.value
+      const target = event.composedPath()[0]
+      if (!store.active || !preview || modalActive.value || event.defaultPrevented || isUnresolvedShortcut(event)
+        || (target instanceof Element && target.closest('[data-ui-popup], [data-subtitle-preview]'))
+        || (isEditableElement(target) && event.key !== 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey)) {
+        return
+      }
+      const closeAction = preview.kind === 'nfo' ? 'closeNfo' : 'closeSubtitle'
+      if (!matchAction(event, previewShortcuts.mergedActionKeyBindings.value, { [closeAction]: true }))
+        return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat)
+        closePreview()
+    })
 
     function openItem(item: Share.Entity.FilesItem, keyboard = false) {
       return openFilesItem(item, {
@@ -1805,6 +1825,7 @@ const Drive = defineComponent({
                 <Drawer
                   open={Boolean(activePreview.value)}
                   modal={false}
+                  closeOnEscape={false}
                   label={displayedPreview.value?.kind === 'nfo' ? 'NFO 预览' : '字幕预览'}
                   placement={drawerWide.value ? 'end' : 'bottom'}
                   class="drive-file-preview"
@@ -1826,6 +1847,7 @@ const Drive = defineComponent({
                   )}
                   {displayedPreview.value?.kind === 'subtitle' && (
                     <SubtitlePreview
+                      shortcutBindings={previewShortcuts.mergedActionKeyBindings.value}
                       decodeSubtitleText={decodeSubtitleText}
                       subtitleSourceLabel={subtitleSourceLabel}
                       items={displayedPreview.value.items}

@@ -150,6 +150,7 @@ export default defineComponent({
       if (preview) {
         return (
           <SubtitlePreview
+            shortcutBindings={rootProps?.subtitlePreviewBindings}
             decodeSubtitleText={rootProps?.decodeSubtitleText}
             subtitleSourceLabel={rootProps?.subtitleSourceLabel}
             items={results.value}

@@ -1,7 +1,7 @@
 import type { PlayerDriver, PlayerDriverEnvironment } from '@115master/player-drivers'
 import type { CaptureAdapter, GifQualityPreset, ShortcutsExt, Subtitle, SubtitleAppearance, SubtitleSearchResult, ThumbnailDebugSnapshot, ThumbnailPreview, ThumbnailRequest } from '@115master/player-features'
 import type { DriverEnvironment, PlaybackEvent, PreferredPlayerCore, PreparedPlayback, VideoSource } from '@115master/player-session'
-import type { ShortcutsPreference } from '@115master/shared/shortcuts'
+import type { ActionKeyBindings, ShortcutsPreference } from '@115master/shared/shortcuts'
 import type { ActionMenuGroup } from '@115master/ui'
 import type { Ref } from 'vue'
 import type { PlayerWarning } from '../components/Controls/SourceWarning'
@@ -26,6 +26,7 @@ export interface XPlayerProps {
   hostWindow?: Window
   themeElement?: () => Element | null | undefined
   decodeSubtitleText?: (blob: Blob) => Promise<string>
+  subtitlePreviewBindings?: ActionKeyBindings
   subtitleSourceLabel?: (source?: string) => string | undefined
   progressBarLayout?: 'compact' | 'separate'
   driverOptions?: DriverOptions

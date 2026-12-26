@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { VideoSource } from '@115master/player-session'
 import type { App } from 'vue'
+import { ModalHost } from '@115master/ui'
 import { getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, shallowRef } from 'vue'
@@ -75,12 +76,12 @@ afterEach(() => {
 
 function mount() {
   app = createApp({
-    render: () => h(FileItemVideoPreview, {
+    render: () => h(ModalHost, null, () => h(FileItemVideoPreview, {
       pickCode: key,
       filename: 'sample.mp4',
       duration: 100,
       enabled: true,
-    }, { default: () => h('span', '封面') }),
+    }, { default: () => h('span', '封面') })),
   })
   app.mount(container)
   const cover = container.firstElementChild
@@ -226,14 +227,14 @@ it('长廊与卡片共用时间轴，悬停满 550 ms 后快览，Esc 中止并�
   mocks.loadVideoSources.mockImplementationOnce((_id, signal) => new Promise((resolve) => {
     signal.addEventListener('abort', () => resolve([]), { once: true })
   }))
-  app = createApp(() => h(FileItemVideoPreview, {
+  app = createApp(() => h(ModalHost, null, () => h(FileItemVideoPreview, {
     gallery: true,
     enabled: true,
     pickCode: key,
     filename: 'sample.mp4',
     duration: 100,
     onPreviewChange,
-  }))
+  })))
   app.mount(container)
   const cover = container.firstElementChild!
   pointer(cover, 'pointerenter', 20)

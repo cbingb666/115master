@@ -63,6 +63,7 @@ export default defineComponent({
     hostWindow: Object as PropType<XPlayerProps['hostWindow']>,
     themeElement: Function as PropType<XPlayerProps['themeElement']>,
     decodeSubtitleText: Function as PropType<XPlayerProps['decodeSubtitleText']>,
+    subtitlePreviewBindings: Object as PropType<XPlayerProps['subtitlePreviewBindings']>,
     subtitleSourceLabel: Function as PropType<XPlayerProps['subtitleSourceLabel']>,
     progressBarLayout: String as PropType<XPlayerProps['progressBarLayout']>,
     driverOptions: Object as PropType<XPlayerProps['driverOptions']>,

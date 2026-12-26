@@ -70,7 +70,12 @@ export default defineComponent({
     }
 
     onBeforeUnmount(stop)
-    expose({ focus: () => button.value?.focus({ preventScroll: true }) } satisfies KeyRecorderHandle)
+    expose({
+      focus() {
+        button.value?.focus({ preventScroll: true })
+        button.value?.scrollIntoView?.({ block: 'center' })
+      },
+    } satisfies KeyRecorderHandle)
 
     return () => (
       <button

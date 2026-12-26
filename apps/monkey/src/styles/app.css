@@ -275,7 +275,7 @@
       .ui-navigation-stack__content
       > .ui-navigation-stack__page {
       padding-block-start: calc(3.75rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top)) !important;
-      padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+      padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
     }
   }
 

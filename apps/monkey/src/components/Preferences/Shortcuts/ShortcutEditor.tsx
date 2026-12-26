@@ -10,7 +10,7 @@ import { SHORTCUT_SCOPES } from '@/preferences/driveShortcuts'
 import KeyRecorder from './KeyRecorder'
 
 export interface ShortcutEdit {
-  scope: Exclude<ShortcutScope, 'preview'>
+  scope: ShortcutScope
   action: ActionMetadata
   previous: string
   slot?: string
@@ -19,6 +19,8 @@ export interface ShortcutEdit {
 }
 
 const SCREEN_KEYS = [...'qwertyuiopasdfghjklzxcvbnm', ...'0123456789', 'F2']
+const PREVIEW_KEYS = ['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'PageUp', 'PageDown', 'Home', 'End']
+const MODIFIER_KEYS = ['Control', 'Alt', 'Shift', 'Meta']
 const PLAYER_KEYS = ['Space', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight']
 
 export default defineComponent({
@@ -33,7 +35,19 @@ export default defineComponent({
   },
   setup(props, { emit }) {
     const candidate = shallowRef('')
-    const shift = shallowRef(false)
+    const modifiers = shallowRef<string[]>([])
+    const modifierKeys = computed(() => props.edit.scope === 'preview' ? MODIFIER_KEYS : ['Shift'])
+    const screenKeys = computed(() => [
+      ...SCREEN_KEYS,
+      ...(props.edit.scope === 'drive' ? [] : PLAYER_KEYS),
+      ...(props.edit.scope === 'preview' ? PREVIEW_KEYS : []),
+    ])
+
+    function toggleModifier(key: string) {
+      modifiers.value = modifiers.value.includes(key)
+        ? modifiers.value.filter(value => value !== key)
+        : [...modifiers.value, key]
+    }
     const recorder = shallowRef<KeyRecorderHandle>()
     const error = computed(() => {
       const key = candidate.value
@@ -71,21 +85,25 @@ export default defineComponent({
                 onConfirm={save}
               />
               <p class={error.value ? 'text-error text-sm' : 'ui-text-muted text-sm'} role={error.value ? 'alert' : 'status'}>
-                {error.value || (reuse.value ? `可用。${reuse.value}也使用这个键。` : candidate.value ? '可用。按 Enter 保存，或继续录入。' : '按字母、数字、Shift 组合或 F2，按 Esc 取消。')}
+                {error.value || (reuse.value ? `可用。${reuse.value}也使用这个键。` : candidate.value ? '可用。按 Enter 保存，或继续录入。' : props.edit.scope === 'preview' ? '按下按键或组合键。Tab、Enter 和 Esc 可用屏幕键盘录入。' : '按字母、数字、Shift 组合或 F2，按 Esc 取消。')}
               </p>
               <details>
                 <summary class="cursor-pointer text-sm">用屏幕键盘录入</summary>
                 <div class="mt-2 flex flex-wrap gap-1">
-                  <Button size="sm" variant={shift.value ? 'soft' : 'ghost'} aria-pressed={shift.value} onClick={() => shift.value = !shift.value}>Shift</Button>
-                  {[...SCREEN_KEYS, ...(props.edit.scope === 'player' ? PLAYER_KEYS : [])].map(key => (
+                  {modifierKeys.value.map(key => (
+                    <Button key={key} size="sm" variant={modifiers.value.includes(key) ? 'soft' : 'ghost'} aria-pressed={modifiers.value.includes(key)} onClick={() => toggleModifier(key)}>
+                      {key === 'Shift' ? key : formatKeyDisplay(key)}
+                    </Button>
+                  ))}
+                  {screenKeys.value.map(key => (
                     <Button
                       key={key}
                       size="sm"
                       variant="soft"
                       class="shortcuts-key"
                       onClick={() => {
-                        candidate.value = shift.value ? `Shift+${key}` : key
-                        shift.value = false
+                        candidate.value = [...modifiers.value, key].join('+')
+                        modifiers.value = []
                         recorder.value?.focus()
                       }}
                     >
@@ -97,7 +115,7 @@ export default defineComponent({
             </div>
           ),
           actions: () => (
-            <div class="flex flex-wrap items-center justify-end gap-2">
+            <div class="flex w-full flex-wrap items-center justify-end gap-2">
               {props.edit.previous && <Button variant="ghost" class="text-error mr-auto" onClick={() => emit('save', '')}>移除按键</Button>}
               <Button variant="ghost" onClick={() => emit('close')}>取消</Button>
               <Button color="primary" disabled={!candidate.value || !!error.value} onClick={save}>保存</Button>

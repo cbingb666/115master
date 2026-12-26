@@ -36,6 +36,7 @@ import { useTagAction } from '@/hooks/useDriveAction/useTagAction'
 import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useLockFn } from '@/hooks/useLockFn'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
+import { usePreviewShortcuts } from '@/hooks/useShortcutPreferences'
 import { usePlaybackThumbnails } from '@/hooks/videoThumbnails/usePlaybackThumbnails'
 import { I, Icon } from '@/icons'
 import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
@@ -102,6 +103,7 @@ export default defineComponent({
     /** 播放器 Ref */
     const xplayerRef = ref<XPlayerExposed>()
     const preferences = usePlayerPreferences()
+    const previewShortcuts = usePreviewShortcuts()
     const toast = useToast()
     const mobile = useMediaQuery('(pointer: coarse), (width < 40rem)')
     const showTaskActions = computed(() => !mobile.value && (preferences.value.showMagnetDownload || preferences.value.showUploadTasks))
@@ -1083,6 +1085,7 @@ export default defineComponent({
             themeElement={playerThemeElement}
             decodeSubtitleText={decodeSubtitleText}
             subtitleSourceLabel={subtitleSourceLabel}
+            subtitlePreviewBindings={previewShortcuts.mergedActionKeyBindings.value}
             progressBarLayout={preferences.value.progressBarLayout}
             driverOptions={videoDriverOptions}
             preparedPlayback={previewHandoff.value?.playback}

@@ -3,7 +3,7 @@ import type { ShortcutScope } from '@/preferences/driveShortcuts'
 import { getPlayerShortcutsCatalog, parsePlayerShortcutsPreference } from '@115master/player-features'
 import { useShortcutsModel } from '@115master/ui'
 import { computed, shallowRef } from 'vue'
-import { driveCatalog, parseDriveShortcuts, previewCatalog } from '@/preferences/driveShortcuts'
+import { driveCatalog, parseDriveShortcuts, parsePreviewShortcuts, previewCatalog } from '@/preferences/driveShortcuts'
 import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
 import { userSettings } from '@/utils/userSettings'
 import { usePlayerPreferences } from './usePlayerPreferences'
@@ -31,6 +31,21 @@ export function useDriveShortcutModel() {
   }), () => driveCatalog, parseDriveShortcuts)
 }
 
+function createPreviewPreference() {
+  const stored = shallowRef(userSettings.value.previewShortcuts)
+  userSettings.watch('previewShortcuts', (_, value) => stored.value = value)
+  return computed({
+    get: () => stored.value,
+    set: value => userSettings.value.previewShortcuts = value,
+  })
+}
+
+let previewModel: ReturnType<typeof useShortcutsModel> | undefined
+
+export function usePreviewShortcuts() {
+  return previewModel ??= useShortcutsModel(createPreviewPreference(), () => previewCatalog, parsePreviewShortcuts)
+}
+
 export function useShortcutPreferences() {
   const drive = useDriveShortcutPreference()
   const player = usePlayerPreferences()
@@ -45,15 +60,16 @@ export function useShortcutPreferences() {
     }),
     models: {
       drive: useDriveShortcutModel(),
-      preview: useShortcutsModel(shallowRef({ actionKeyBindings: {} }), () => previewCatalog),
+      preview: usePreviewShortcuts(),
       player: useShortcutsModel(playerPreference, () => getPlayerShortcutsCatalog(VIDEO_SHORTCUTS), (value) => {
         if (typeof value === 'object' && value !== null && 'scope' in value)
           return
         return parsePlayerShortcutsPreference(value)
       }),
     },
-    formatExport(scope: Exclude<ShortcutScope, 'preview'>) {
-      return JSON.stringify(scope === 'drive' ? { scope, ...drive.value } : playerPreference.value, null, 2)
+    formatExport(scope: ShortcutScope) {
+      const preferences = { drive: drive.value, preview: userSettings.value.previewShortcuts, player: playerPreference.value }
+      return JSON.stringify(scope === 'player' ? preferences.player : { scope, ...preferences[scope] }, null, 2)
     },
   }
 }

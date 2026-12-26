@@ -30,6 +30,7 @@ const defaults = {
   searchHistoryLimit: 10,
   searchHistory: [],
   driveShortcuts: { legacy: false, actionKeyBindings: {} },
+  previewShortcuts: { actionKeyBindings: {} },
   player: normalizePlayerPreferences(),
   stashDB: { endpoint: 'https://stashdb.org/graphql', apiKey: '' },
   javOrigins: { JavDB: 'https://javdb.com', JavBus: 'https://www.javbus.com' },

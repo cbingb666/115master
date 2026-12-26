@@ -1,3 +1,4 @@
+import type { ShortcutsPreference } from '@115master/shared/shortcuts'
 import type { MotionPreference } from '@115master/ui'
 import type { PlayerPreferences } from './playerPreferences'
 import type { ThemeMode } from './theme'
@@ -6,7 +7,7 @@ import type { JavOrigins } from '@/preferences/jav'
 import type { StashDBConfig } from '@/preferences/stashDB'
 import { normalizeJavOriginsConfig } from '@115master/movie-source/service'
 import { isEqual, pick } from 'lodash'
-import { normalizeDriveShortcuts } from '@/preferences/driveShortcuts'
+import { normalizeDriveShortcuts, normalizePreviewShortcuts } from '@/preferences/driveShortcuts'
 import { DEFAULT_JAV_ORIGINS, normalizeJavOrigin } from '@/preferences/jav'
 import { normalizeStashDBConfig } from '@/preferences/stashDB'
 import { USER_SETTINGS_STORAGE_KEY } from './defaultEntry'
@@ -40,6 +41,7 @@ interface Settings {
   searchHistoryLimit: number
   searchHistory: string[]
   driveShortcuts: DriveShortcutsPreference
+  previewShortcuts: ShortcutsPreference
   player: PlayerPreferences
   stashDB: Readonly<StashDBConfig>
   javOrigins: Readonly<JavOrigins>
@@ -61,6 +63,7 @@ const DEFAULT_SETTINGS: Settings = {
   searchHistoryLimit: 10,
   searchHistory: [],
   driveShortcuts: normalizeDriveShortcuts(undefined),
+  previewShortcuts: normalizePreviewShortcuts(undefined),
   player: normalizePlayerPreferences(),
   stashDB: normalizeStashDBConfig(),
   javOrigins: DEFAULT_JAV_ORIGINS,
@@ -80,6 +83,7 @@ const SYNCED_STORAGE_KEYS = [
   'stashDB',
   'javOrigins',
   'driveShortcuts',
+  'previewShortcuts',
 ] as const
 
 function getSafeStorage(): Storage | undefined {
@@ -137,6 +141,7 @@ function normalizeSettings(value: unknown): Settings {
   if ('searchHistory' in value)
     settings.searchHistory = normalizeHistory(value.searchHistory, settings.searchHistoryLimit)
   settings.driveShortcuts = normalizeDriveShortcuts('driveShortcuts' in value ? value.driveShortcuts : undefined, true)
+  settings.previewShortcuts = normalizePreviewShortcuts('previewShortcuts' in value ? value.previewShortcuts : undefined)
   if ('player' in value)
     settings.player = normalizePlayerPreferences(value.player)
   if ('stashDB' in value)

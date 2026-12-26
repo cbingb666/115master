@@ -1,8 +1,10 @@
 import type { SubtitlePreviewCue, SubtitlePreviewItem, SubtitlePreviewLoader } from '@115master/player-features'
+import type { ActionKeyBindings } from '@115master/shared/shortcuts'
 import type { DrawerHeaderButtonHandle, InputHandle, PanelScrollAreaHandle } from '@115master/ui'
 import type { Range } from '@tanstack/vue-virtual'
 import type { PropType, SlotsType } from 'vue'
 import { buildCueTextTiming, cueElapsedProgress, decodeSubtitleText, parseSubtitlePreview, useSubtitlePreviewContent } from '@115master/player-features'
+import { isEditableElement, isUnresolvedShortcut, matchAction, SUBTITLE_PREVIEW_KEYS } from '@115master/shared/shortcuts'
 import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, FileName, Input, PanelFooter, PanelScrollArea, Skeleton, StatusFeedback, useReducedMotion, useToast } from '@115master/ui'
 import { string as stringUtils, time as timeUtils } from '@115master/utils'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
@@ -43,6 +45,7 @@ const SubtitlePreview = defineComponent({
     applyPending: { type: Boolean, default: false },
     applyError: { type: String as PropType<string | null>, default: null },
     decodeSubtitleText: Function as PropType<(blob: Blob) => Promise<string>>,
+    shortcutBindings: Object as PropType<ActionKeyBindings>,
     subtitleSourceLabel: Function as PropType<(source?: string) => string | undefined>,
     load: { type: Function as PropType<SubtitlePreviewLoader>, required: true },
     initialView: Object as PropType<{ mode: 'cues' | 'raw', scrollTop: number }>,
@@ -57,6 +60,7 @@ const SubtitlePreview = defineComponent({
     actions?: () => unknown
   }>,
   setup(props, { emit, expose, slots }) {
+    const keyBindings = computed(() => props.shortcutBindings ?? SUBTITLE_PREVIEW_KEYS)
     const item = computed(() => props.items.find(entry => entry.id === props.previewId))
     const toast = useToast()
     const seekEnablesSubtitle = computed(() => props.canApply && props.currentId !== props.previewId)
@@ -346,29 +350,27 @@ const SubtitlePreview = defineComponent({
       void locateMatch()
     }
 
-    function onSearchEnter(event: KeyboardEvent) {
-      if (event.isComposing)
+    function onPanelKeydown(event: KeyboardEvent) {
+      if (event.key === 'Escape')
+        event.stopPropagation()
+      if (event.defaultPrevented || composing || isUnresolvedShortcut(event))
+        return
+
+      const target = event.composedPath()[0]
+      const match = matchAction(event, keyBindings.value, {
+        findSubtitle: mode.value === 'cues' && cues.value.length ? openSearch : undefined,
+        nextMatch: searchOpen.value && target === searchInput.value?.element ? () => moveMatch(1) : undefined,
+        previousMatch: searchOpen.value && target === searchInput.value?.element ? () => moveMatch(-1) : undefined,
+        closeSubtitle: !isEditableElement(target) || event.key === 'Escape' || event.ctrlKey || event.metaKey || event.altKey
+          ? () => searchOpen.value ? closeSearch() : emit('close')
+          : undefined,
+      })
+      if (!match?.action)
         return
       event.preventDefault()
-      moveMatch(event.shiftKey ? -1 : 1)
-    }
-
-    function onPanelKeydown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        if (event.isComposing || composing || event.keyCode === 229)
-          return
-        event.preventDefault()
-        if (searchOpen.value)
-          closeSearch()
-        else
-          emit('close')
-      }
-      else if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f' && mode.value === 'cues' && cues.value.length) {
-        event.preventDefault()
-        event.stopPropagation()
-        void openSearch()
-      }
+      event.stopPropagation()
+      if (!event.repeat || match.actionKey === 'nextMatch' || match.actionKey === 'previousMatch')
+        void match.action()
     }
 
     async function locateMatch() {
@@ -454,15 +456,19 @@ const SubtitlePreview = defineComponent({
     }
 
     async function onCueKeydown(event: KeyboardEvent) {
-      if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || !props.canSeek)
+      if (event.defaultPrevented || composing || isUnresolvedShortcut(event) || !props.canSeek)
+        return
+      const match = matchAction(event, keyBindings.value, { nextCue: 1, previousCue: -1 })
+      if (!match)
         return
       const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('li[data-index]')
       if (!row)
         return
-      const index = Number(row.dataset.index) + (event.shiftKey ? -1 : 1)
+      const index = Number(row.dataset.index) + match.action
       if (index < 0 || index >= cues.value.length)
         return
       event.preventDefault()
+      event.stopPropagation()
       movingFocus = true
       focusedCue.value = index
       virtualizer.value.scrollToIndex(index, { align: 'auto', behavior: 'auto' })
@@ -575,6 +581,7 @@ const SubtitlePreview = defineComponent({
       <aside
         class="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
         aria-label="字幕预览"
+        data-subtitle-preview=""
         onCompositionstartCapture={() => { composing = true }}
         onCompositionendCapture={() => { composing = false }}
         onKeydown={onPanelKeydown}
@@ -609,10 +616,6 @@ const SubtitlePreview = defineComponent({
               aria-label="搜索台词"
               placeholder="搜索台词"
               autocomplete="off"
-              onKeydown={(event) => {
-                if (event.key === 'Enter')
-                  onSearchEnter(event)
-              }}
               v-slots={{
                 prefix: () => <Icon name={I.SEARCH} size="sm" aria-hidden="true" />,
                 ...(query.value ? { suffix: () => <Button size="xs" shape="square" variant="ghost" class="ui-text-muted border-0" aria-label="清空搜索" onClick={clearSearch}><Icon name={I.CLOSE} size="xs" aria-hidden="true" /></Button> } : {}),
@@ -694,6 +697,7 @@ const SubtitlePreview = defineComponent({
                                     color="primary"
                                     variant="solid"
                                     class="pointer-events-none shrink-0 opacity-0 transition-opacity duration-150 ease-[var(--ui-ease-standard)] group-hover/cue:pointer-events-auto group-hover/cue:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 motion-reduce:transition-none pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
+                                    tabindex={row.index === (focusedCue.value ?? virtualRows.value[0]?.index) ? 0 : -1}
                                     aria-label={seekLabel(cue.start)}
                                     aria-disabled={props.seekDisabled}
                                     title={seekLabel(cue.start)}

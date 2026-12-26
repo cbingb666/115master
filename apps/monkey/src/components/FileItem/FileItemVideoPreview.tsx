@@ -4,11 +4,13 @@ import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { PreviewPlayback } from '@/pages/video/data/videoPreviewHandoff'
 import { createPlayerDriver, supportsHls, supportsMp4, supportsNativeHls } from '@115master/player-drivers'
 import { EVENTS, usePlaybackSession } from '@115master/player-session'
-import { Button, useReducedMotion } from '@115master/ui'
+import { isEditableElement, isUnresolvedShortcut, matchAction } from '@115master/shared/shortcuts'
+import { Button, useModalMonitor, useReducedMotion } from '@115master/ui'
 import { computed, defineComponent, effectScope, inject, nextTick, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { warmVideoPage } from '@/app/routes'
 import { fileListScrollingKey } from '@/components/FileList/scrolling'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
+import { usePreviewShortcuts } from '@/hooks/useShortcutPreferences'
 import { I, Icon } from '@/icons'
 import { invalidateVideoSources, loadVideoSources } from '@/pages/video/data/useVideoSource'
 import { videoDriverOptions } from '@/pages/video/driverOptions'
@@ -79,6 +81,8 @@ const FileItemVideoPreview = defineComponent({
     const preferences = usePlayerPreferences()
     const reducedMotion = useReducedMotion()
     const scrolling = inject(fileListScrollingKey, undefined)
+    const shortcuts = usePreviewShortcuts()
+    const modal = useModalMonitor()
     const interactive = computed(() => props.enabled && !scrolling?.value)
     const state = shallowRef<PreviewState>({ kind: 'idle' })
     const playbackActive = computed(() => state.value.kind === 'ready' || state.value.kind === 'transferring')
@@ -151,7 +155,7 @@ const FileItemVideoPreview = defineComponent({
       document.addEventListener('visibilitychange', handleVisibilityChange, { signal })
       props.onPreviewChange?.(mode)
       if (props.gallery)
-        document.addEventListener('keydown', handleControlKey, { signal })
+        document.addEventListener('keydown', handleControlKey, { capture: true, signal })
       const card = cover.value?.closest('[data-view-type="card"], .gallery-row') ?? cover.value
       if (card) {
         document.addEventListener('pointerdown', (event) => {
@@ -359,10 +363,16 @@ const FileItemVideoPreview = defineComponent({
     }
 
     async function handleControlKey(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || state.value.kind === 'idle')
+      const target = event.composedPath()[0]
+      if (modal.active.value || event.defaultPrevented || isUnresolvedShortcut(event) || state.value.kind === 'idle' || !interactive.value
+        || isEditableElement(target) || (target instanceof Element && target.closest('dialog, [data-ui-popup], [data-app-drive-preview-drawer]'))
+        || !matchAction(event, shortcuts.mergedActionKeyBindings.value, { closeVideo: true })) {
         return
+      }
       stopPropagation(event)
       event.preventDefault()
+      if (event.repeat)
+        return
       close()
       await nextTick()
       cover.value?.querySelector<HTMLButtonElement>('button[data-video-preview-control]')?.focus({ preventScroll: true })
@@ -402,6 +412,7 @@ const FileItemVideoPreview = defineComponent({
             'isolate data-[video-quick-preview=ready]:[&_[data-video-cover-error]]:invisible',
             props.enabled && '[&_[data-video-cover]>img]:scale-100',
           ]}
+          onKeydown={!props.gallery ? handleControlKey : undefined}
           onPointerenter={enter}
           onPointerleave={(event) => {
             coverHovered.value = false
@@ -424,7 +435,6 @@ const FileItemVideoPreview = defineComponent({
               tabindex={-1}
               onClick={stopPropagation}
               onContextmenu={stopPropagation}
-              onKeydown={handleControlKey}
               onFocusin={() => { controlFocused.value = true }}
               onFocusout={(event) => {
                 if (event.currentTarget instanceof HTMLElement && event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))

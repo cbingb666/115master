@@ -1,8 +1,8 @@
 import type { LightboxInstance, LightboxOptions, LightboxOriginalState, LightboxSlide } from '@115master/ui'
-import { isEditableElement, isUnresolvedShortcut } from '@115master/shared/shortcuts'
+import { isEditableElement, isUnresolvedShortcut, matchAction } from '@115master/shared/shortcuts'
 import { openLightbox, PopupHost, renderFileNameToElement, Tooltip, useModalAdapter } from '@115master/ui'
 import { h, render } from 'vue'
-import { PREVIEW_ACTIONS } from '@/preferences/driveShortcuts'
+import { usePreviewShortcuts } from '@/hooks/useShortcutPreferences'
 import { userSettings } from '@/utils/userSettings'
 import './imagePreviewer.css'
 
@@ -43,6 +43,7 @@ interface ImageViewerOptions extends Pick<LightboxOptions, 'download' | 'startIn
 
 export function useImageViewer() {
   const modal = useModalAdapter()
+  const shortcuts = usePreviewShortcuts()
   let refresh: (() => void) | undefined
 
   function open(slides: LightboxSlide[], options: ImageViewerOptions) {
@@ -162,7 +163,7 @@ export function useImageViewer() {
         button.className = 'ui-lightbox__button app-image-arrow ui-surface-overlay'
         button.setAttribute(direction === -1 ? 'data-app-image-previous' : 'data-app-image-next', '')
         button.setAttribute('aria-label', direction === -1 ? '上一张' : '下一张')
-        button.title = direction === -1 ? '上一张（← / ↑）' : '下一张（→ / ↓）'
+        button.title = direction === -1 ? '上一张' : '下一张'
         button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${direction === -1 ? 'm14 6-6 6 6 6' : 'm10 6 6 6-6 6'}" /></svg>`
         button.addEventListener('click', () => {
           navigate(direction)
@@ -172,16 +173,25 @@ export function useImageViewer() {
     }
 
     function keydown(event: KeyboardEvent) {
-      if (!api || api.element.hidden || event.defaultPrevented || isUnresolvedShortcut(event)
-        || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || isEditableElement(event.composedPath()[0])) {
+      if (!api || api.element.hidden || isUnresolvedShortcut(event))
+        return
+      const target = event.composedPath()[0]
+      const actions = {
+        prevImage: () => navigate(-1),
+        nextImage: () => navigate(1),
+        closeImage: () => api?.close(),
+      }
+      const match = matchAction(event, shortcuts.mergedActionKeyBindings.value, actions)
+      if (!match)
+        return
+      if ((isEditableElement(target) || (target instanceof Element && target.closest('[data-selectable], video, iframe')))
+        && (match.actionKey !== 'closeImage' || event.key !== 'Escape')) {
         return
       }
-      const direction = PREVIEW_ACTIONS.prevImage.keys.includes(event.key) ? -1 : PREVIEW_ACTIONS.nextImage.keys.includes(event.key) ? 1 : 0
-      if (!direction)
-        return
       event.preventDefault()
-      event.stopImmediatePropagation()
-      navigate(direction)
+      event.stopPropagation()
+      if (!event.repeat || match.actionKey !== 'closeImage')
+        match.action()
     }
 
     function cleanup() {
@@ -200,6 +210,7 @@ export function useImageViewer() {
       preloadOriginals: false,
       loop: false,
       navigation: 'custom',
+      onKeydown: keydown,
       thumbnails: true,
       download: options.download ?? true,
       fullscreen: true,
@@ -216,7 +227,6 @@ export function useImageViewer() {
         for (const column of readyApi.element.querySelectorAll('.ui-lightbox__toolbar-group'))
           column.classList.add('ui-surface-overlay')
         installNavigation(readyApi.element)
-        document.addEventListener('keydown', keydown, { capture: true, signal: session.signal })
         refresh = updateControls
         events.onReady?.(readyApi)
         updateControls()

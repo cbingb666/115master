@@ -62,6 +62,8 @@ export interface LightboxOptions {
   slideTransition?: 'fade' | 'none'
   className?: string
   navigation?: 'custom' | 'default'
+  /** Replaces the lightbox shortcuts, including native Escape dismissal. */
+  onKeydown?: (event: KeyboardEvent) => void
   /** Called before a virtual thumbnail requests its source, including on remount. */
   resolveThumbnail?: (index: number, image: HTMLImageElement) => string | undefined
   toolbarStart?: (container: HTMLElement) => void
