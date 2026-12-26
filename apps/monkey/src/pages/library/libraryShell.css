@@ -8,8 +8,29 @@
     var(--color-base-200);
 }
 
-html [data-app-library-mobile-nav] {
-  inset: max(0.5rem, env(safe-area-inset-top)) auto auto max(0.5rem, env(safe-area-inset-left));
+html [data-app-library-mobile-nav].fixed {
+  inset: max(8px, env(safe-area-inset-top)) auto auto max(10px, env(safe-area-inset-left));
+  border: none;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+html:has([data-app-library-shell]) [data-app-task-entry].fixed > .ui-pill {
+  border-color: color-mix(in srgb, var(--color-base-content) 10%, transparent);
+  background: color-mix(in srgb, var(--color-base-100) 79%, transparent);
+  box-shadow:
+    inset 0 1px 0 #ffffff29,
+    0 2px 5px #0001,
+    0 5px 19px #0002;
+  backdrop-filter: blur(19px) saturate(132%);
+}
+
+html[data-theme='dark']:has([data-app-library-shell]) [data-app-task-entry].fixed > .ui-pill {
+  background: color-mix(in srgb, var(--color-base-200) 79%, transparent);
+  box-shadow:
+    inset 0 1px 0 #ffffff17,
+    0 3px 14px #0004;
 }
 
 [data-app-library-shell] .lib-toolbar[data-library-nav-gutter] .ui-header__content {
@@ -44,11 +65,29 @@ html [data-app-library-mobile-nav] {
 }
 
 [data-app-library-shell] .lib-page__scroll {
-  scroll-padding-bottom: max(var(--lib-task-scroll-inset, 0px), 1rem);
+  --lib-scroll-end: max(64px, var(--lib-pagination-inset, 0px), var(--lib-task-scroll-inset, 0px));
+
+  scroll-padding-bottom: var(--lib-scroll-end);
 }
 
-[data-app-library-shell][data-library-task-visible] .lib-page__body {
-  padding-bottom: var(--lib-task-scroll-inset);
+[data-app-library-shell] .lib-page__scroll--with-dock {
+  --lib-pagination-inset: calc(96px + env(safe-area-inset-bottom));
+
+  padding-bottom: 0;
+}
+
+[data-app-library-shell] :is(.lib-page__body, .lib-detail-body) {
+  padding-bottom: var(--lib-scroll-end);
+}
+
+@media (max-width: 740px) {
+  [data-app-library-shell] .lib-page__scroll--with-dock {
+    --lib-pagination-inset: calc(85px + env(safe-area-inset-bottom));
+  }
+
+  [data-app-library-shell] .lib-rail {
+    scroll-padding-inline-end: var(--lib-task-inline-inset, 0px);
+  }
 }
 
 [data-app-library-shell][data-library-task-visible] :is(.lib-pcard, .lib-cwcard) .lib-card-play {

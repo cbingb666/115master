@@ -38,15 +38,22 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
         }
       }
       const rect = dock?.getBoundingClientRect()
-      const inset = rect?.width && bounds && rect.top < bounds.bottom
-        ? Math.ceil(bounds.bottom - rect.top + 8)
-        : 0
+      const overlap = bounds && rect && rect.width > 0 && rect.height > 0
+        && rect.top < bounds.bottom && rect.bottom > bounds.top
+        && rect.left < bounds.right && rect.right > bounds.left
+      const bottomInset = overlap ? Math.ceil(bounds.bottom - rect.top + 16) : 0
+      const inlineInset = overlap ? Math.ceil(bounds.right - rect.left + 12) : 0
+      const keepSpace = !rect?.width && document.querySelector('dialog[open]')
 
       root.style.setProperty('--lib-sider-art', art)
       root.style.setProperty('--lib-sider-art-offset', `${artOffset}px`)
       root.toggleAttribute('data-library-spill', Boolean(art && art !== 'none'))
-      root.style.setProperty('--lib-task-scroll-inset', `${inset}px`)
-      root.toggleAttribute('data-library-task-visible', inset > 0)
+      // 任务抽屉暂时隐藏入口。保留末尾空间，避免浏览器夹紧滚动位置。
+      if (!keepSpace) {
+        root.style.setProperty('--lib-task-scroll-inset', `${bottomInset}px`)
+        root.style.setProperty('--lib-task-inline-inset', `${inlineInset}px`)
+        root.toggleAttribute('data-library-task-visible', bottomInset > 0)
+      }
     }
 
     function schedule() {
@@ -76,6 +83,7 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
       root.style.removeProperty('--lib-sider-art')
       root.style.removeProperty('--lib-sider-art-offset')
       root.style.removeProperty('--lib-task-scroll-inset')
+      root.style.removeProperty('--lib-task-inline-inset')
     })
   })
 }
