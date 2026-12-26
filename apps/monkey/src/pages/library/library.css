@@ -2394,10 +2394,28 @@ html[data-app-immersive] [data-app-task-entry] {
   gap: 28px 20px;
 }
 
-.lib-grid-more {
+.lib-results-dock {
+  position: fixed;
+  inset-inline: var(--sider-width) 0;
+  bottom: calc(env(safe-area-inset-bottom) + 1rem);
   display: flex;
   justify-content: center;
-  margin-top: 22px;
+  pointer-events: none;
+}
+
+.lib-results-dock__pagination {
+  max-width: calc(100dvw - var(--sider-width) - 1rem);
+}
+
+.lib-page__scroll--with-dock {
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+
+.lib-result-error {
+  display: grid;
+  min-height: 50dvh;
+  place-items: center;
 }
 
 .lib-poster-grid .lib-pcard {
