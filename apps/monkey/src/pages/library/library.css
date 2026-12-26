@@ -1983,6 +1983,10 @@ html[data-app-immersive] [data-app-task-entry] {
   cursor: inherit;
 }
 
+.lib-rail.is-rail-moving :is(.lib-cwcard, .lib-cwcard__art img, .lib-pcard__art, .lib-pcard__art img) {
+  transition: none;
+}
+
 .lib-rail > * {
   flex: none;
   scroll-snap-align: start;
@@ -2071,12 +2075,12 @@ html[data-app-immersive] [data-app-task-entry] {
   pointer-events: none;
 }
 
-.lib-pcard:hover .lib-pcard__art {
+.lib-pcard:hover:not(:where(.is-rail-moving *)) .lib-pcard__art {
   box-shadow: var(--lib-poster-shadow-hover);
   transform: translateY(-4px);
 }
 
-.lib-pcard:hover .lib-pcard__art img {
+.lib-pcard:hover:not(:where(.is-rail-moving *)) .lib-pcard__art img {
   transform: scale(1.035);
 }
 
@@ -2219,9 +2223,9 @@ html[data-app-immersive] [data-app-task-entry] {
   margin-left: 1px;
 }
 
-.lib-pcard:hover .lib-card-play,
+.lib-pcard:hover:not(:where(.is-rail-moving *)) .lib-card-play,
 .lib-pcard:focus-within .lib-card-play,
-.lib-cwcard:hover .lib-card-play,
+.lib-cwcard:hover:not(:where(.is-rail-moving *)) .lib-card-play,
 .lib-cwcard:focus-within .lib-card-play,
 .lib-card-play:focus-visible {
   opacity: 1;
@@ -2255,7 +2259,7 @@ html[data-app-immersive] [data-app-task-entry] {
     background 170ms ease;
 }
 
-.lib-cwcard:hover {
+.lib-cwcard:hover:not(:where(.is-rail-moving *)) {
   border-color: var(--lib-surface-border-hover);
   background: var(--lib-surface-hover);
   box-shadow: var(--lib-surface-shadow-hover);
@@ -2289,7 +2293,7 @@ html[data-app-immersive] [data-app-task-entry] {
   opacity: 1;
 }
 
-.lib-cwcard:hover .lib-cwcard__art img {
+.lib-cwcard:hover:not(:where(.is-rail-moving *)) .lib-cwcard__art img {
   transform: scale(1.035);
 }
 

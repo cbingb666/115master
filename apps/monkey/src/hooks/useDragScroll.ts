@@ -26,24 +26,45 @@ type DragState
   = { phase: 'idle' }
     | { phase: 'pending', press: Press }
     | { phase: 'dragging', id: number, x: number, left: number, samples: DragSample[] }
-    | { phase: 'inertia', frame: number, left: number, time: number, velocity: number }
+    | { phase: 'inertia', frame: number, from: number, distance: number, start: number, duration: number }
 
 const BASE_IGNORE_SELECTOR = 'input, select, textarea, [contenteditable="true"], [data-no-drag-scroll]'
 const INTERACTIVE_SELECTOR = `button, a, ${BASE_IGNORE_SELECTOR}`
-const VELOCITY_WINDOW_MS = 80
+const VELOCITY_WINDOW_MS = 56
 const MIN_SAMPLE_MS = 24
-const MIN_RELEASE_SPEED = 0.25
-const MAX_RELEASE_SPEED = 2.6
-const STOP_SPEED = 0.06
-const DECAY_PER_MS = 0.008
+const STILL_AFTER_MS = 72
+const STOP_GRACE_MS = 26
+const MAX_RELEASE_SPEED = 5
+const MIN_RELEASE_SPEED = 0.08
+
+function recordSample(samples: DragSample[], time: number, left: number) {
+  const last = samples[samples.length - 1]!
+  if (left === last.left)
+    return
+  const before = samples[samples.length - 2]
+  if (time - last.time >= STILL_AFTER_MS)
+    samples.length = 0
+  else if (before && (last.left - before.left) * (left - last.left) < 0)
+    samples.splice(0, samples.length - 1)
+  samples.push({ time, left })
+  while (samples.length > 2 && samples[1]!.time < time - VELOCITY_WINDOW_MS)
+    samples.shift()
+}
 
 function releaseVelocity(samples: DragSample[], now: number): number {
-  const first = samples.find(sample => sample.time >= now - VELOCITY_WINDOW_MS)
-  const last = samples[samples.length - 1]
-  if (!first || !last || first === last)
+  const first = samples[0]!
+  const last = samples[samples.length - 1]!
+  const idle = now - last.time
+  if (first === last || idle >= STILL_AFTER_MS)
     return 0
-  const speed = (last.left - first.left) / Math.max(MIN_SAMPLE_MS, now - first.time)
-  return Math.max(-MAX_RELEASE_SPEED, Math.min(MAX_RELEASE_SPEED, speed))
+
+  const second = samples[1]!
+  const start = Math.max(first.time, last.time - VELOCITY_WINDOW_MS)
+  const fraction = second.time > first.time ? (start - first.time) / (second.time - first.time) : 0
+  const startLeft = first.left + (second.left - first.left) * fraction
+  const speed = (last.left - startLeft) / Math.max(MIN_SAMPLE_MS, last.time - start)
+  const freshness = Math.min(1, (STILL_AFTER_MS - idle) / (STILL_AFTER_MS - STOP_GRACE_MS))
+  return Math.max(-MAX_RELEASE_SPEED, Math.min(MAX_RELEASE_SPEED, speed)) * freshness
 }
 
 export function useDragScroll(target: Ref<HTMLElement | null | undefined>, options: DragScrollOptions = {}) {
@@ -71,21 +92,20 @@ export function useDragScroll(target: Ref<HTMLElement | null | undefined>, optio
           return
         cancelAnimationFrame(state.frame)
         state = { phase: 'idle' }
+        el.classList.remove('is-rail-moving')
       }
       stopInertia = cancelInertia
 
       function animate(time: number) {
         if (state.phase !== 'inertia')
           return
-        const elapsed = Math.max(0, time - state.time)
-        const decay = Math.exp(-DECAY_PER_MS * elapsed)
-        state.left += state.velocity * (1 - decay) / DECAY_PER_MS
-        state.velocity *= decay
-        state.time = Math.max(time, state.time)
+        const progress = Math.max(0, Math.min(1, (time - state.start) / state.duration))
+        const left = state.from + state.distance * (1 - (1 - progress) ** 3)
         const end = maxLeft()
-        el.scrollLeft = Math.max(0, Math.min(end, state.left))
-        if (state.left <= 0 || state.left >= end || Math.abs(state.velocity) < STOP_SPEED) {
+        el.scrollLeft = Math.max(0, Math.min(end, left))
+        if (progress === 1 || left <= 0 || left >= end) {
           state = { phase: 'idle' }
+          el.classList.remove('is-rail-moving')
           return
         }
         state.frame = requestAnimationFrame(animate)
@@ -104,18 +124,29 @@ export function useDragScroll(target: Ref<HTMLElement | null | undefined>, optio
           return
 
         el.classList.remove('is-dragging')
-        document.body.classList.remove('is-drag-scrolling')
+        if (!options.inertia)
+          document.body.classList.remove('is-drag-scrolling')
         if (el.hasPointerCapture?.(gesture.id))
           el.releasePointerCapture(gesture.id)
         suppressClickUntil = performance.now() + suppressClickMs
 
-        if (!options.inertia || time === undefined || reducedMotion.value)
-          return
-        const velocity = releaseVelocity(gesture.samples, time)
+        const velocity = options.inertia && time !== undefined && !reducedMotion.value
+          ? releaseVelocity(gesture.samples, time)
+          : 0
         const left = el.scrollLeft
-        if (Math.abs(velocity) < MIN_RELEASE_SPEED || (velocity > 0 ? left >= maxLeft() : left <= 0))
+        if (Math.abs(velocity) < MIN_RELEASE_SPEED || (velocity > 0 ? left >= maxLeft() : left <= 0)) {
+          el.classList.remove('is-rail-moving')
           return
-        state = { phase: 'inertia', frame: requestAnimationFrame(animate), left, time: performance.now(), velocity }
+        }
+        const duration = 210 + 240 * Math.log1p(4 * Math.abs(velocity))
+        state = {
+          phase: 'inertia',
+          frame: requestAnimationFrame(animate),
+          from: left,
+          distance: velocity * duration / 3,
+          start: performance.now(),
+          duration,
+        }
       }
 
       function onPointerMove(event: PointerEvent) {
@@ -133,26 +164,29 @@ export function useDragScroll(target: Ref<HTMLElement | null | undefined>, optio
           state = { phase: 'dragging', id: press.id, x: press.x, left: press.sample.left, samples: [press.sample] }
           el.setPointerCapture?.(event.pointerId)
           el.classList.add('is-dragging')
-          document.body.classList.add('is-drag-scrolling')
+          if (options.inertia)
+            el.classList.add('is-rail-moving')
+          else
+            document.body.classList.add('is-drag-scrolling')
         }
         if (state.phase !== 'dragging' || state.id !== event.pointerId)
           return
 
-        const dx = state.x - event.clientX
-        if (dx) {
-          state.left = Math.max(0, Math.min(maxLeft(), state.left + dx))
-          state.x = event.clientX
-          el.scrollLeft = state.left
-          if (options.inertia) {
-            const time = event.timeStamp
-            const samples = state.samples.filter(sample => sample.time >= time - VELOCITY_WINDOW_MS)
-            const previous = samples[samples.length - 1]
-            const before = samples[samples.length - 2]
-            if (previous && before && (previous.left - before.left) * (state.left - previous.left) < 0)
-              samples.splice(0, samples.length - 1)
-            samples.push({ time, left: state.left })
-            state.samples = samples
-          }
+        const end = maxLeft()
+        const coalesced = options.inertia ? event.getCoalescedEvents?.() : undefined
+        const points = coalesced?.length ? coalesced : [event]
+        let left = state.left
+        let x = state.x
+        for (const point of points) {
+          left = Math.max(0, Math.min(end, left + x - point.clientX))
+          x = point.clientX
+          if (options.inertia)
+            recordSample(state.samples, point.timeStamp, left)
+        }
+        state.x = x
+        if (left !== state.left) {
+          state.left = left
+          el.scrollLeft = left
         }
         event.preventDefault()
       }

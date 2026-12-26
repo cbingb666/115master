@@ -163,4 +163,46 @@ describe('useDragScroll', () => {
       vi.useRealTimers()
     }
   })
+
+  it.each([[25, 60], [30, 60], [60, 120], [120, 60], [240, 120]])(
+    'keeps the flick distance consistent at %i Hz input and %i Hz frames',
+    async (inputHz, frameHz) => {
+      const frames = new Map<number, FrameRequestCallback>()
+      let nextFrame = 0
+      let now = 0
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+        frames.set(++nextFrame, callback)
+        return nextFrame
+      })
+      vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
+      const view = await mountTrack({ inertia: true })
+      try {
+        dispatchPointer(view.track, 'pointerdown', 400, { time: 0 })
+        for (let i = 1; i <= inputHz / 5; i++) {
+          now = i * 1000 / inputHz
+          dispatchPointer(window, 'pointermove', 400 - now * 0.6, { time: now })
+        }
+        dispatchPointer(window, 'pointerup', 280, { time: now })
+        expect(view.scrollLeft()).toBeCloseTo(220)
+        let previous = view.scrollLeft()
+        for (let i = 1; i <= frameHz; i++) {
+          now = 200 + i * 1000 / frameHz
+          for (const [id, callback] of [...frames]) {
+            frames.delete(id)
+            callback(now)
+          }
+          expect(view.scrollLeft()).toBeGreaterThanOrEqual(previous)
+          previous = view.scrollLeft()
+        }
+        expect(view.scrollLeft()).toBeCloseTo(321, 0)
+        expect(frames.size).toBe(0)
+      }
+      finally {
+        view.dispose()
+        clock.mockRestore()
+        vi.unstubAllGlobals()
+      }
+    },
+  )
 })
