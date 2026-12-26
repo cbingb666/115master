@@ -25,6 +25,7 @@ import { fileStem } from '@115master/movie-source'
 import { buildDedupeQueryKey } from './recordBuilder.ts'
 import { createMediaScrapeScheduler, findMatchingSidecarNfo } from './scheduler.ts'
 import {
+  DEFAULT_GC_INTERVAL_MS,
   DEFAULT_MISSING_GRACE_MS,
   DEFAULT_ORPHAN_GRACE_MS,
 } from './types.ts'
@@ -111,6 +112,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
   const leaderLockKey = options.leaderLockKey ?? DEFAULT_LEADER_LOCK_KEY
   const missingGraceMs = options.missingGraceMs ?? DEFAULT_MISSING_GRACE_MS
   const orphanGraceMs = options.orphanGraceMs ?? DEFAULT_ORPHAN_GRACE_MS
+  const gcIntervalMs = Math.max(0, options.gcIntervalMs ?? DEFAULT_GC_INTERVAL_MS)
   const defaultSyncBatchSize = options.syncBatchSize ?? DEFAULT_SYNC_BATCH_SIZE
   const autoSyncOnChanges = options.autoSyncOnChanges ?? true
   const closeStoreOnDispose = options.closeStoreOnDispose ?? false
@@ -130,6 +132,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
   let snapshotRefreshInFlight: Promise<MediaLibrarySnapshot> | undefined
   let initInFlight: Promise<MediaLibrarySnapshot> | undefined
   let snapshotRefreshQueued: Promise<MediaLibrarySnapshot> | undefined
+  let gcInFlight: Promise<GcResult> | undefined
 
   const lifecycleController = new AbortController()
   let releaseLeader: (() => void) | undefined
@@ -217,6 +220,8 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       ...(errorInfo ? { error: errorInfo } : {}),
       policyVersion: currentPolicy.version,
       isLeader,
+      ...(settings.lastGcAtMs !== undefined ? { lastGcAtMs: settings.lastGcAtMs } : {}),
+      ...(settings.lastGcResult !== undefined ? { lastGcResult: settings.lastGcResult } : {}),
     }
     emitSnapshot(next)
     return next
@@ -627,6 +632,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     totalKnown = true
     lastSyncAtMs = clock.now()
     errorInfo = undefined
+    await runGcIfDue().catch(() => undefined)
     await refreshSnapshot()
 
     return {
@@ -905,6 +911,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       totalKnown = true
       lastSyncAtMs = clock.now()
       errorInfo = undefined
+      await runGcIfDue().catch(() => undefined)
       await refreshSnapshot()
 
       return {
@@ -961,10 +968,14 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
 
     if (settings.enabled) {
       ensureLeaderGuard()
-      if (!settings.backgroundPaused && isLeader)
+      if (!settings.backgroundPaused && isLeader) {
         await scheduler.loadPendingFromStore()
+        scheduler.kickBackground()
+      }
     }
 
+    if (settings.enabled && !settings.backgroundPaused && isLeader)
+      await runGcIfDue().catch(() => undefined)
     return await refreshSnapshot()
   }
 
@@ -992,6 +1003,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       return
     await ensureInitialized()
     settings = {
+      ...settings,
       key: 'config',
       enabled: true,
       backgroundPaused: false,
@@ -1063,12 +1075,44 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     await refreshSnapshot()
   }
 
+  async function executeGc(nowMs: number): Promise<GcResult> {
+    if (gcInFlight)
+      return gcInFlight
+    const run = (async (): Promise<GcResult> => {
+      const result = await store.gcMissingAndOrphans(nowMs, missingGraceMs, orphanGraceMs)
+      if (!disposed) {
+        settings = {
+          ...settings,
+          lastGcAtMs: nowMs,
+          lastGcResult: result,
+          updatedAtMs: clock.now(),
+        }
+        await store.saveSettings(settings)
+        await refreshSnapshot()
+      }
+      return result
+    })().finally(() => {
+      if (gcInFlight === run)
+        gcInFlight = undefined
+    })
+    gcInFlight = run
+    return run
+  }
+
   async function runGc(nowMs?: number): Promise<GcResult> {
     if (disposed)
       return { purgedBindings: 0, purgedOverrides: 0, markedOrphans: 0, purgedRecords: 0 }
-    const result = await store.gcMissingAndOrphans(nowMs ?? clock.now(), missingGraceMs, orphanGraceMs)
-    await refreshSnapshot()
-    return result
+    return executeGc(nowMs ?? clock.now())
+  }
+
+  async function runGcIfDue(): Promise<GcResult | undefined> {
+    if (disposed || !settings.enabled || !isLeader)
+      return undefined
+    const now = clock.now()
+    const lastGcAtMs = settings.lastGcAtMs
+    if (lastGcAtMs !== undefined && now - lastGcAtMs < gcIntervalMs)
+      return undefined
+    return executeGc(now)
   }
 
   async function resetDerivedState(resetOptions?: {
@@ -1433,6 +1477,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     resumeBackground,
     syncFromIndex,
     runGc,
+    runGcIfDue,
     resetDerivedState,
     setManualOverride,
     clearManualOverride,

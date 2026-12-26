@@ -12,6 +12,7 @@ export const MEDIA_LIBRARY_SCHEMA_VERSION = 2
 
 export const DEFAULT_MISSING_GRACE_MS = 7 * 24 * 60 * 60 * 1000
 export const DEFAULT_ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000
+export const DEFAULT_GC_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const DEFAULT_FILE_BACKOFF_SCHEDULE_MS: readonly number[] = Object.freeze([
   5 * 60 * 1000,
   30 * 60 * 1000,
@@ -222,6 +223,10 @@ export interface MediaLibrarySettingsRow {
   backgroundPaused: boolean
   policyVersion: number
   updatedAtMs: number
+  /** 上次自动/手动 GC 完成时间；用于主标签页节流调用 runGc */
+  lastGcAtMs?: number
+  /** 上次 GC 的结果摘要，供界面展示清理结果 */
+  lastGcResult?: GcResult
 }
 
 /** 按来源注入的可选扩展能力端口（侧车读取、OSHASH、媒体流探测） */
@@ -277,6 +282,9 @@ export interface MediaLibrarySnapshot {
   error?: LibraryErrorInfo
   policyVersion: number
   isLeader: boolean
+  /** 上次 GC 完成时间与结果摘要 */
+  lastGcAtMs?: number
+  lastGcResult?: GcResult
 }
 
 export interface AuditQuery {
@@ -483,6 +491,8 @@ export interface MediaLibraryEngineOptions {
   missingGraceMs?: number
   /** 无引用影片记录保留宽限期（毫秒），默认 24 小时 */
   orphanGraceMs?: number
+  /** 主标签页自动 GC 的最小间隔（毫秒），默认 24 小时 */
+  gcIntervalMs?: number
   /** 每次增量读取事件页大小，默认 500 */
   syncBatchSize?: number
   /** 是否自动订阅 indexReader.onChanges 增量推送，默认 true */
@@ -506,6 +516,8 @@ export interface MediaLibraryEngine {
   syncFromIndex: (sourceId: SourceId, options?: { signal?: AbortSignal, batchSize?: number }) => Promise<SyncFromIndexResult>
   /** 执行两阶段软删除与孤儿记录 GC */
   runGc: (nowMs?: number) => Promise<GcResult>
+  /** 仅主标签页且距上次 GC 超过节流间隔时执行 GC */
+  runGcIfDue: () => Promise<GcResult | undefined>
   /** 逻辑重建派生状态，默认保留 manual_overrides 与其锁定的 records 并零重扫重建绑定 */
   resetDerivedState: (options?: {
     keepManualOverrides?: boolean

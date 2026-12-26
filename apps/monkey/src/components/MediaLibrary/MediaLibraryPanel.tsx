@@ -1,5 +1,5 @@
 import type { DraftScopeFolder } from './MediaLibraryFolderPicker'
-import type { LibraryScope } from '@/mediaLibrary'
+import type { HostLibraryErrorInfo, LibraryScope } from '@/mediaLibrary'
 import { Button, SegmentedControl, useToast } from '@115master/ui'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -33,6 +33,41 @@ function formatEnableError(error: unknown): string {
   if (error instanceof Error && /[\u4E00-\u9FFF]/.test(error.message))
     return error.message
   return '开启影库失败，请稍后重试'
+}
+
+function describeLibraryError(error: HostLibraryErrorInfo | undefined) {
+  switch (error?.kind) {
+    case 'auth':
+      return {
+        title: '登录状态已失效',
+        description: error.message || '请重新登录后重试。',
+        action: '重新登录',
+      }
+    case 'captcha':
+      return {
+        title: '需要完成人机验证',
+        description: error.message || '请完成人机验证后重试。',
+        action: '去验证',
+      }
+    case 'rate_limit':
+      return {
+        title: '网盘请求过于频繁',
+        description: error.message || '请稍后重试。',
+        action: '稍后重试',
+      }
+    case 'folder_unavailable':
+      return {
+        title: '所选目录已不可用',
+        description: error.message || '原目录可能已被移动或删除，请重新选择扫描目录。',
+        action: '重新选择',
+      }
+    default:
+      return {
+        title: '暂时无法连接网盘',
+        description: error?.message || '请检查网络后重试。已匹配的影片仍可查看。',
+        action: '重试',
+      }
+  }
 }
 
 function formatUpdatedRelative(timestampMs: number | undefined): string {
@@ -258,6 +293,43 @@ export const MediaLibraryPanel = defineComponent({
       }
     }
 
+    async function handleErrorAction() {
+      if (actionPending.value)
+        return
+      const error = mediaLibrary.snapshot.error
+      if (error?.kind === 'folder_unavailable') {
+        syncDraftFromSnapshot()
+        openFolderPicker()
+        return
+      }
+      if (error?.kind === 'auth') {
+        actionPending.value = true
+        try {
+          const { showLogin } = await import('@/app/login')
+          await showLogin(error.message || '登录已过期，请重新登录。')
+        }
+        finally {
+          actionPending.value = false
+        }
+        return
+      }
+      if (error?.kind === 'captcha') {
+        actionPending.value = true
+        try {
+          const { openDrive115Captcha } = await import('@/utils/drive115Instance')
+          await openDrive115Captcha()
+        }
+        catch {
+          // 验证弹窗失败时保留当前错误提示，由用户重试
+        }
+        finally {
+          actionPending.value = false
+        }
+        return
+      }
+      await handleRetry()
+    }
+
     async function handlePause() {
       if (actionPending.value)
         return
@@ -421,6 +493,7 @@ export const MediaLibraryPanel = defineComponent({
       const showProgress = !isScanning && state !== 'ready' && state !== 'retrying' && snap.totalKnown && total > 0 && pct !== undefined
       const isEmptyReady = state === 'ready' && snap.counts.presentFiles === 0
       const isFolderError = state === 'error' && snap.error?.kind === 'folder_unavailable'
+      const errorMeta = describeLibraryError(snap.error)
       const scanCountText = discoveredVideos > 0
         ? totalHintVideos !== undefined && totalHintVideos > 0
           ? `已发现 ${formatCount(discoveredVideos)} / ${formatCount(totalHintVideos)} 个视频`
@@ -474,10 +547,8 @@ export const MediaLibraryPanel = defineComponent({
           return {
             icon: I.MEDIA_LIBRARY_WARN,
             iconClass: 'ml-state-icon ml-state-icon--warn',
-            title: isFolderError ? '所选目录已不可用' : '暂时无法连接网盘',
-            description: isFolderError
-              ? '原目录可能已被移动或删除，请重新选择扫描目录。'
-              : '请检查网络后重试。已匹配的影片仍可查看。',
+            title: errorMeta.title,
+            description: errorMeta.description,
           }
         }
         return {
@@ -577,9 +648,9 @@ export const MediaLibraryPanel = defineComponent({
                 class="mt-5 h-11 w-full rounded-xl font-semibold"
                 data-ml-retry-btn=""
                 disabled={actionPending.value}
-                onClick={handleRetry}
+                onClick={handleErrorAction}
               >
-                {isFolderError ? '重新选择' : '重试'}
+                {isFolderError ? '重新选择' : errorMeta.action}
               </Button>
             )}
 
