@@ -1808,9 +1808,14 @@ html[data-app-immersive] [data-app-task-entry] {
   padding: 4px 40px 14px;
   scroll-padding-right: 40px;
   scroll-padding-left: 40px;
-  scroll-snap-type: x proximity;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
+}
+
+@media (pointer: coarse) {
+  .lib-rail {
+    scroll-snap-type: x proximity;
+  }
 }
 
 .app-library-immersive .lib-rail {
@@ -1829,6 +1834,10 @@ html[data-app-immersive] [data-app-task-entry] {
 
 .lib-rail::-webkit-scrollbar {
   display: none;
+}
+
+.lib-rail.drag-scroll :is(.lib-pcard, .lib-cwcard, .lib-pcard__open) {
+  cursor: inherit;
 }
 
 .lib-rail > * {

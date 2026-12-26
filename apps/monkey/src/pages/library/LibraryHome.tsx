@@ -738,7 +738,6 @@ export default defineComponent({
                 films={continueWatching.value}
                 kind="landscape"
                 limit={LIBRARY_RAIL_PREVIEW_LIMIT}
-                dragScroll
                 onOpen={openFilm}
                 onPlay={playFilm}
                 onViewAll={openViewAll}

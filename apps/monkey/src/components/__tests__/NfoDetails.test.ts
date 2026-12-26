@@ -76,7 +76,7 @@ describe('nfo details related artwork strip', () => {
     dispatchPointer(window, 'pointerup', 180)
     expect(related.classList.contains('is-dragging')).toBe(false)
 
-    first.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    first.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
     expect(viewer.open).not.toHaveBeenCalled()
 
     now.mockReturnValue(1200)
