@@ -488,10 +488,7 @@ export default defineComponent({
                   aria-expanded={visit.value?.seriesOpen ?? false}
                   onClick={() => updateVisit({ seriesOpen: !visit.value?.seriesOpen })}
                 >
-                  <span>
-                    系列 ·
-                    {series.value.title}
-                  </span>
+                  <span>{`系列 · ${series.value.title}`}</span>
                   <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
                 </button>
                 <ul id={seriesId} hidden={!visit.value?.seriesOpen}>

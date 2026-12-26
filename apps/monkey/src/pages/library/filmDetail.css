@@ -224,6 +224,7 @@
   border: 0;
   background: white;
   color: #12141a;
+  box-shadow: none;
 }
 
 .lib-page--detail .lib-detail-body {
@@ -239,6 +240,7 @@
 }
 
 .lib-page--detail .lib-dt-series__toggle {
+  min-height: 40px;
   gap: 12px;
   padding: 0;
   border: 0;
@@ -359,6 +361,7 @@
     gap: 8px;
   }
   .lib-page--detail .lib-dt-actions .lib-btn {
+    font-size: 13px;
     min-height: 41px;
     height: 41px;
     gap: 5px;
@@ -531,5 +534,58 @@
 
   .lib-page--detail .lib-detail-more > button svg {
     transform: rotate(90deg);
+  }
+}
+
+.lib-page--detail .ver-list {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+.lib-page--detail :is(.lib-dt-files-head, .lib-stills) h2 {
+  color: var(--lib-ink);
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: normal;
+}
+
+.lib-page--detail .lib-dt-files-link {
+  min-height: 32px;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 13px;
+}
+
+.lib-page--detail .lib-sec-head__lead {
+  align-items: center;
+}
+
+@container film-detail (width <= 740px) {
+  .lib-page--detail .lib-toolbar__actions {
+    gap: 6px;
+  }
+  .lib-page--detail .lib-toolbar__actions > .lib-immersive,
+  .lib-page--detail .lib-detail-more > button.lib-icon-btn {
+    width: 36px;
+    min-width: 36px;
+    height: 44px;
+  }
+
+  .lib-page--detail .lib-dt-files-head h2 {
+    font-size: 18px;
+  }
+}
+
+@container film-detail (width <= 370px) {
+  .lib-page--detail .lib-dt-files-head {
+    gap: 4px;
+  }
+  .lib-page--detail .lib-dt-files-head h2 {
+    font-size: 16px;
+  }
+  .lib-page--detail .lib-dt-files-link {
+    font-size: 12px;
   }
 }

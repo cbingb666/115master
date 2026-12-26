@@ -256,10 +256,19 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
     return false
   }
 
-  /** 剧照可能在首次定位后才撑开详情页。用户已经滚动时不再干预。 */
+  // 返回详情时，剧照和任务入口先后就绪，浏览器可能多次夹紧 scrollTop。
+  // 只有实际的用户输入才应放弃这次尚未完成的恢复。
+  if (!grid) {
+    useEventListener(scroll, ['pointerdown', 'wheel', 'keydown'], () => {
+      restoredTop = undefined
+    }, { passive: true })
+  }
+
+  /** 剧照可能在首次定位后才撑开详情页。 */
+
   function realign() {
     const saved = visit.value?.position
-    if (scroll.value && saved && atRestoredPosition()) {
+    if (scroll.value && saved && restoredTop !== undefined && (!grid || atRestoredPosition())) {
       restoreTop(scroll.value, saved)
       restoredTop = scroll.value.scrollTop
     }
