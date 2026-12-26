@@ -488,6 +488,8 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       durationSec: 5400,
       vdi: 5,
       ptimeMs: nowMs,
+      starred: false,
+      labels: [],
     })
     expect(videoPage.nextCursor).toBe('nfo:0')
 

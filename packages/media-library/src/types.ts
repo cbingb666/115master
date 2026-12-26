@@ -356,6 +356,14 @@ export interface MediaVersionGroup {
   presentCount: number
 }
 
+export interface FolderBindingSummary {
+  parentNativeId: string
+  videoCount: number
+  matchedCount: number
+  pendingCount: number
+  mediaKeys: MediaKey[]
+}
+
 export interface GcResult {
   purgedBindings: number
   purgedOverrides: number
@@ -533,6 +541,10 @@ export interface MediaLibraryEngine {
   getRecentMatched: (limit?: number, sourceId?: SourceId) => Promise<RecentMatchedItem[]>
   getMediaVersions: (mediaKey: MediaKey) => Promise<MediaVersionGroup>
   listVersionGroups: (options?: { sourceId?: SourceId, includeMissing?: boolean }) => Promise<MediaVersionGroup[]>
+  /** 按目录聚合影库全部绑定，避免影库主页受审计分页上限截断 */
+  listFolderSummaries: (options?: { sourceId?: SourceId }) => Promise<FolderBindingSummary[]>
+
+  getLibraryOverview: (sourceId: SourceId) => Promise<{ groups: MediaVersionGroup[], folderSummaries: FolderBindingSummary[] }>
 
   dispose: () => void
 }

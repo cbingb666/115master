@@ -268,4 +268,65 @@ describe('library toolbar', () => {
     expect(view.root.querySelector('[data-action="open-prefs"]')).toBeNull()
     view.dispose()
   })
+
+  it('returns detail pages to their saved library path with filters intact', async () => {
+    const view = await mountToolbar({ mode: 'detail', title: '星际远航' })
+    await view.router.push({
+      path: '/library/film/douban%3A1',
+      query: { from: '/library?cat=movie&genre=%E7%A7%91%E5%B9%BB&sort=year' },
+    })
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="back-home"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.path).toBe('/library')
+    expect(view.router.currentRoute.value.query).toEqual({ cat: 'movie', genre: '科幻', sort: 'year' })
+    view.dispose()
+  })
+
+  it('hides the sort menu in fixed-order view-all rails', async () => {
+    for (const view of ['cw', 'top'] as const) {
+      const mounted = await mountToolbar({}, { view })
+      expect(mounted.root.querySelector('[data-action="lib-sort-menu"]')).toBeNull()
+      mounted.dispose()
+    }
+    const all = await mountToolbar({}, { view: 'all' })
+    expect(all.root.querySelector('[data-action="lib-sort-menu"]')).toBeTruthy()
+    all.dispose()
+  })
+
+  it('moves focus into the sort listbox and returns it on selection and Escape', async () => {
+    const view = await mountToolbar({}, { sort: 'rating' })
+    const sortButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
+    sortButton.focus()
+    sortButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    await settle()
+    const menu = view.root.querySelector<HTMLElement>('[data-listbox-menu]')!
+    expect(menu).toBeTruthy()
+    expect(document.activeElement?.getAttribute('data-val')).toBe('rating')
+
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    expect(document.activeElement?.getAttribute('data-val')).toBe('year')
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
+    expect(document.activeElement?.getAttribute('data-val')).toBe('title')
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))
+    expect(document.activeElement?.getAttribute('data-val')).toBe('added')
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))
+    expect(document.activeElement?.getAttribute('data-val')).toBe('title')
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await settle()
+    expect(view.router.currentRoute.value.query.sort).toBe('title')
+    expect(view.root.querySelector('[data-listbox-menu]')).toBeNull()
+    expect(document.activeElement).toBe(view.root.querySelector('[data-action="lib-sort-menu"]'))
+
+    const reopened = view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
+    reopened.click()
+    await settle()
+    expect(document.activeElement?.getAttribute('data-val')).toBe('title')
+    view.root.querySelector<HTMLElement>('[data-listbox-menu]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await settle()
+    expect(view.root.querySelector('[data-listbox-menu]')).toBeNull()
+    expect(document.activeElement).toBe(reopened)
+    view.dispose()
+  })
 })

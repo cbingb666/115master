@@ -103,8 +103,10 @@ const mocks = vi.hoisted(() => ({
   data: {
     initialized: true,
     loading: false,
+    refreshing: false,
+    error: '',
+    recentError: '',
     films: [] as LibraryFilm[],
-    audits: [],
     tagsById: {
       1: { id: '1', name: '科幻收藏', color: '#2670FC' },
     } as Record<string, { id: string, name: string, color: string }>,
@@ -115,6 +117,8 @@ const mocks = vi.hoisted(() => ({
     ensureFolderLabels: vi.fn(async () => {}),
     refresh: vi.fn(async () => {}),
     reloadFolderLabels: vi.fn(async () => {}),
+    refreshRecentNow: vi.fn(async () => {}),
+    setVersionStarred: vi.fn(),
     findFilm: vi.fn(),
     loadFilm: vi.fn(),
     ensureFilmLabels: vi.fn(async () => {}),
@@ -126,7 +130,9 @@ const mocks = vi.hoisted(() => ({
     starBatch: vi.fn(),
     moveBatch: vi.fn(),
     deleteBatch: vi.fn(),
+    lastOptions: undefined as unknown,
   },
+  storeData: null as (Record<string, unknown>) | null,
 }))
 
 vi.mock('@/mediaLibrary', async () => {
@@ -136,11 +142,16 @@ vi.mock('@/mediaLibrary', async () => {
 
 vi.mock('@/pages/library/store', async () => {
   const { reactive } = await import('vue')
-  return { useLibraryDataStore: () => reactive(mocks.data) }
+  const data = reactive(mocks.data)
+  mocks.storeData = data
+  return { useLibraryDataStore: () => data }
 })
 
 vi.mock('@/hooks/useDriveAction', () => ({
-  useDriveAction: () => mocks.driveActions,
+  useDriveAction: (options?: unknown) => {
+    mocks.driveActions.lastOptions = options
+    return mocks.driveActions
+  },
 }))
 
 async function settle() {
@@ -183,6 +194,10 @@ describe('library film detail page', () => {
     libraryUi.immersive = false
     libraryUi.onboardingPreview = false
     mocks.data.films = [filmA, filmB]
+    mocks.data.error = ''
+    mocks.data.loading = false
+    mocks.data.initialized = true
+    mocks.driveActions.lastOptions = undefined
     mocks.data.findFilm.mockImplementation((key: string) => mocks.data.films.find(film => film.mediaKey === key))
     mocks.data.loadFilm.mockImplementation(async (key: string) => mocks.data.films.find(film => film.mediaKey === key))
     document.body.replaceChildren()
@@ -274,7 +289,11 @@ describe('library film detail page', () => {
     await settle()
     view.root.querySelector<HTMLButtonElement>('[data-action="open-in-drive"]')!.click()
     await settle()
-    expect(view.router.currentRoute.value.fullPath).toBe('/drive/10')
+    expect(view.router.currentRoute.value.path).toBe('/drive/10')
+    expect(view.router.currentRoute.value.query).toMatchObject({
+      from: 'library',
+      return: '/library/film/douban%3A1',
+    })
     view.dispose()
   })
 
@@ -283,7 +302,7 @@ describe('library film detail page', () => {
     const related = view.root.querySelector('[data-rail-sec="related"]')!
     expect(related.textContent).toContain('相关影片')
     expect(related.textContent).toContain('潮汐来信')
-    related.querySelector<HTMLElement>('.lib-pcard')!.click()
+    related.querySelector<HTMLElement>('.lib-pcard__open')!.click()
     await settle()
     expect(view.router.currentRoute.value.name).toBe('library-film')
     expect((view.router.currentRoute.value.params as { mediaKey?: string }).mediaKey).toBe('douban:2')
@@ -369,6 +388,152 @@ describe('library film detail page', () => {
     buttons[0]!.click()
     await settle()
     expect(view.router.currentRoute.value.name).toBe('library')
+    view.dispose()
+  })
+
+  it('returns from related and missing details to the original filtered drive route', async () => {
+    const view = await mountDetail()
+    const origin = '/drive?panel=results&panelTab=matched&panelQ=星际'
+    await view.router.push({ name: 'library-film', params: { mediaKey: 'douban:1' }, query: { from: origin } })
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-rail-sec="related"] [data-action="open-film"]')!.click()
+    await settle()
+    expect(decodeURI(String(view.router.currentRoute.value.query.from))).toBe(origin)
+    view.root.querySelector<HTMLButtonElement>('[data-action="back-home"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.name).toBe('drive')
+    expect(view.router.currentRoute.value.query.panelQ).toBe('星际')
+
+    await view.router.push({ name: 'library-film', params: { mediaKey: 'missing' }, query: { from: origin } })
+    await settle()
+    const primary = [...view.root.querySelectorAll<HTMLButtonElement>('button')]
+      .find(button => button.textContent?.trim() === '返回影库')!
+    primary.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.panelTab).toBe('matched')
+    view.dispose()
+  })
+
+  it('shows a load failure instead of a missing-film message and retries the load', async () => {
+    mocks.data.films = []
+    mocks.data.error = '影库离线：无法读取本地数据'
+    const view = await mountDetail('/library/film/missing-film')
+    const empty = view.root.querySelector<HTMLElement>('[data-ui-empty][data-layout="page"]')!
+    expect(empty.querySelector('h1')?.textContent).toBe('影库数据加载失败')
+    expect(empty.querySelector('p')?.textContent).toContain('影库离线：无法读取本地数据')
+    expect(view.root.textContent).not.toContain('这部影片不在影库里')
+    const retry = [...empty.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('重试'))!
+    expect(retry).toBeTruthy()
+    retry.click()
+    expect(mocks.data.loadFilm).toHaveBeenCalledWith('missing-film')
+    view.dispose()
+  })
+
+  it('keeps showing the film with an error banner and retry while a refresh fails', async () => {
+    mocks.data.error = '刷新失败：标签目录不可用'
+    const view = await mountDetail()
+    const banner = view.root.querySelector<HTMLElement>('.lib-detail-body [data-app-lib-error-banner]')!
+    expect(banner.textContent).toContain('刷新失败：标签目录不可用')
+    expect(view.root.querySelector('.lib-dt-info h1')?.textContent).toBe('星际远航')
+    banner.querySelector<HTMLButtonElement>('[data-action="retry-library"]')!.click()
+    expect(mocks.data.refresh).toHaveBeenCalled()
+    view.dispose()
+  })
+
+  it('keeps the film usable when recent history fails and allows a retry from detail', async () => {
+    mocks.data.recentError = '暂时无法确认播放历史所属账号。'
+    try {
+      const view = await mountDetail()
+      const notice = view.root.querySelector<HTMLElement>('[data-app-lib-recent-error]')!
+      expect(notice.textContent).toContain('最近播放加载失败')
+      expect(view.root.querySelector('.lib-dt-info h1')?.textContent).toBe('星际远航')
+      notice.querySelector('button')!.click()
+      expect(mocks.data.refreshRecentNow).toHaveBeenCalled()
+      view.dispose()
+    }
+    finally {
+      mocks.data.recentError = ''
+    }
+  })
+
+  it('disables playback and locate for missing or pickCode-less versions and does not resume a fallback version', async () => {
+    const missing = makeVersion({ fileUid: 'uid-missing', fid: '400', pickCode: 'pick-missing', presence: 'missing' })
+    const noPick = makeVersion({ fileUid: 'uid-nopick', fid: '401', pickCode: undefined })
+    const unplayable: LibraryFilm = {
+      ...filmA,
+      mediaKey: 'douban:unplayable',
+      versions: [missing, noPick],
+      defaultVersion: missing,
+      progress: {
+        percent: 60,
+        seconds: 3600,
+        duration: 7200,
+        recent: {} as never,
+        version: noPick,
+      },
+    }
+    mocks.data.films = [unplayable]
+    const view = await mountDetail('/library/film/douban%3Aunplayable')
+    const play = view.root.querySelector<HTMLButtonElement>('[data-action="detail-play"]')!
+    expect(play.disabled).toBe(true)
+    expect(play.textContent).toBe('播放')
+    expect(play.getAttribute('title')).toBe('暂无可播放版本')
+    const locate = view.root.querySelector<HTMLButtonElement>('[data-action="locate"]')!
+    expect(locate.disabled).toBe(true)
+    const openFolder = view.root.querySelector<HTMLButtonElement>('[data-action="open-in-drive"]')!
+    expect(openFolder.disabled).toBe(false)
+    expect(view.root.querySelector('[data-app-detail-progress]')).toBeNull()
+
+    const rows = [...view.root.querySelectorAll<HTMLElement>('.ver-row')]
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.querySelector<HTMLButtonElement>('[data-action="play-file"]')!.disabled).toBe(true)
+    expect(rows[0]!.querySelector<HTMLButtonElement>('[data-action="play-file"]')!.getAttribute('title')).toBe('文件缺失')
+    expect(rows[0]!.querySelector<HTMLButtonElement>('[data-action="locate"]')!.disabled).toBe(true)
+    expect(rows[1]!.querySelector<HTMLButtonElement>('[data-action="play-file"]')!.disabled).toBe(true)
+    openFolder.click()
+    await settle()
+    expect(view.router.currentRoute.value.path).toBe('/drive/10')
+    expect(view.router.currentRoute.value.query.locate).toBeUndefined()
+    expect(rows[1]!.querySelector<HTMLButtonElement>('[data-action="play-file"]')!.getAttribute('title')).toBe('缺少播放地址')
+    expect(rows[1]!.querySelector<HTMLButtonElement>('[data-action="locate"]')!.disabled).toBe(true)
+    view.dispose()
+
+    const fallbackFilm: LibraryFilm = {
+      ...filmA,
+      mediaKey: 'douban:fallback',
+      versions: [missing, versionA],
+      defaultVersion: versionA,
+      progress: {
+        percent: 80,
+        seconds: 5760,
+        duration: 7200,
+        recent: {} as never,
+        version: missing,
+      },
+    }
+    mocks.data.films = [fallbackFilm]
+    const fallback = await mountDetail('/library/film/douban%3Afallback')
+    const fallbackPlay = fallback.root.querySelector<HTMLButtonElement>('[data-action="detail-play"]')!
+    expect(fallbackPlay.disabled).toBe(false)
+    expect(fallbackPlay.textContent).toBe('播放')
+    expect(fallback.root.querySelector('[data-app-detail-progress]')).toBeNull()
+    fallbackPlay.click()
+    await settle()
+    expect(fallback.router.currentRoute.value.name).toBe('video')
+    expect((fallback.router.currentRoute.value.params as { pickCode?: string }).pickCode).toBe('pick-a')
+    expect(fallback.router.currentRoute.value.query.t).toBeUndefined()
+    fallback.dispose()
+  })
+
+  it('preserves the library source path when opening related films and loads on activation', async () => {
+    const from = '/library?cat=movie&sort=year'
+    const view = await mountDetail(`/library/film/douban%3A1?from=${encodeURIComponent(from)}`)
+    expect(mocks.data.loadFilm).toHaveBeenCalledWith('douban:1')
+    view.root.querySelector<HTMLElement>('[data-rail-sec="related"] .lib-pcard__open')!.click()
+    await settle()
+    expect((view.router.currentRoute.value.params as { mediaKey?: string }).mediaKey).toBe('douban:2')
+    expect(view.router.currentRoute.value.query.from).toBe(from)
+    expect(mocks.data.loadFilm).toHaveBeenLastCalledWith('douban:2')
     view.dispose()
   })
 })

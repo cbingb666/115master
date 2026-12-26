@@ -89,11 +89,27 @@ describe('library playback routing', () => {
 
     push.mockClear()
     playLibraryVersion(router, film, makeVersion({ fileUid: 'uid-empty', pickCode: undefined }), true)
-    expect(push).toHaveBeenCalledWith({ name: 'video', params: { pickCode: 'pick-a' } })
+    expect(push).not.toHaveBeenCalled()
+
+    playLibraryVersion(router, film, makeVersion({ fileUid: 'uid-missing', pickCode: 'pick-x', presence: 'missing' }), true)
+    expect(push).not.toHaveBeenCalled()
 
     push.mockClear()
     playLibraryFilm(router, makeFilm({ versions: [], defaultVersion: undefined }), true)
     expect(push).not.toHaveBeenCalled()
+  })
+
+  it('falls back to a playable version without resuming a missing progress version', () => {
+    const missing = makeVersion({ fileUid: 'uid-missing', pickCode: 'pick-old', presence: 'missing' })
+    const primary = makeVersion({ fileUid: 'uid-1', pickCode: 'pick-a' })
+    const film = makeFilm({
+      versions: [missing, primary],
+      defaultVersion: primary,
+      progress: { percent: 50, seconds: 1800, duration: 3600, recent: {} as never, version: missing },
+    })
+    const { router, push } = makeRouter()
+    playLibraryFilm(router, film, true)
+    expect(push).toHaveBeenCalledWith({ name: 'video', params: { pickCode: 'pick-a' } })
   })
 
   it('prefers the progress version over the default version', () => {

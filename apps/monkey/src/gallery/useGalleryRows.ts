@@ -277,9 +277,14 @@ export function bindLibraryAwareResolve(
   ahead: boolean,
   parentDirNames: readonly string[] | undefined,
   foregroundGate?: ForegroundConcurrencyGate,
+  onMediaKey?: (mediaKey: string) => void,
 ) {
   if (!mediaLibrary?.isEnabled)
     return source.resolve.bind(source, video)
+  function fromRecord(record: Parameters<Sources['fromMediaRecord']>[0]) {
+    onMediaKey?.(record.mediaKey)
+    return source.fromMediaRecord(record)
+  }
   return async (ctx: Parameters<Sources['resolve']>[1], overrides?: Parameters<Sources['resolve']>[2]) => {
     const needsBadArtworkFallback = Boolean(overrides?.bad?.size || ctx.bad?.size)
     if (needsBadArtworkFallback)
@@ -289,7 +294,7 @@ export function bindLibraryAwareResolve(
     const local = await mediaLibrary.getLocalRecordForFile(fid)
     ctx.signal.throwIfAborted()
     if (local.record)
-      return source.fromMediaRecord(local.record)
+      return fromRecord(local.record)
 
     const sourceId = mediaLibrary.getCurrentSourceId()
       ?? (mediaLibrary.snapshot.uid ? createSourceId('115', mediaLibrary.snapshot.uid) : undefined)
@@ -304,7 +309,7 @@ export function bindLibraryAwareResolve(
         : await request()
       ctx.signal.throwIfAborted()
       if (fg?.record)
-        return source.fromMediaRecord(fg.record)
+        return fromRecord(fg.record)
       if (fg && (fg.hit === 'unmatched' || fg.allSourcesCooldown || fg.onlineCompleted || fg.hit === 'failed'))
         return mapTerminalForegroundToGalleryResult(fg)
     }
@@ -319,7 +324,11 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
   const preview = shallowRef<string>()
   const revoked = shallowRef(false)
   const enabled = computed(() => directory.active.value && !!permission.value.uid && permission.value.uid === directory.account.value)
-  const scope = computed(() => JSON.stringify([directory.version.value, permission.value.revision, mediaLibrary?.isEnabled ? 1 : 0]))
+  const scope = computed(() => JSON.stringify([
+    directory.version.value,
+    permission.value.revision,
+    mediaLibrary?.isEnabled ? 1 : 0,
+  ]))
   const paused = computed(() => directory.paused.value || !!preview.value)
   const signal = computed(() => AbortSignal.any([directory.signal.value, permission.value.signal]))
   watch(permission, next => revoked.value = store.active && next.revoked, { flush: 'sync' })
@@ -329,6 +338,32 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
       revoked.value = false
     }
   }, { flush: 'sync' })
+
+  const rowRevisions = shallowReactive(new Map<string, number>())
+  const rowMediaKeys = new Map<string, string>()
+  watch(scope, () => {
+    rowRevisions.clear()
+    rowMediaKeys.clear()
+  }, { flush: 'sync' })
+  const stopRecordUpdates = mediaLibrary?.onRecordUpdated(({ fid, mediaKey }) => {
+    if (!mediaLibrary.isEnabled || (!mediaKey && (!fid || !rowMediaKeys.has(fid))))
+      return
+    if (fid && !mediaKey)
+      rowMediaKeys.delete(fid)
+    const affected = new Set<string>()
+    if (fid && directory.items.value.some(file => getFilesItemId(file) === fid))
+      affected.add(fid)
+    if (mediaKey) {
+      for (const [id, key] of rowMediaKeys) {
+        if (key === mediaKey)
+          affected.add(id)
+      }
+    }
+    for (const id of affected)
+      rowRevisions.set(id, (rowRevisions.get(id) ?? 0) + 1)
+  })
+  if (stopRecordUpdates)
+    onScopeDispose(stopRecordUpdates)
 
   function canResolveFilm(cid: string) {
     if (mediaLibrary?.isEnabled)
@@ -350,6 +385,7 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
       const visibleParents = new Set<string>()
       const visible = directory.visible.value
       const rows = [...visible, ...directory.ahead.value].map((file, index): GalleryRow<GalleryMeta> => {
+        const id = getFilesItemId(file)
         const ahead = index >= visible.length
         const video = file.fc === 1 && file.iv === 1 ? file : undefined
         const cid = getFilesItemParent(file)
@@ -375,16 +411,25 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
           }
         }
         return {
-          id: getFilesItemId(file),
+          id,
           ahead,
           parentId: cid,
-          version: JSON.stringify([cid, file.n, file.sha, file.tu, file.s, file.pc, video?.play_long]),
+          version: JSON.stringify([
+            cid,
+            file.n,
+            file.sha,
+            file.tu,
+            file.s,
+            file.pc,
+            video?.play_long,
+            rowRevisions.get(id) ?? 0,
+          ]),
           hasCover: Boolean(file.u),
           pickCode: video?.pc,
           sha1: video?.sha,
           duration: video?.play_long,
           resolve: !ahead && video && source
-            ? bindLibraryAwareResolve(mediaLibrary, source, video, ahead, parentDirNames, foregroundGate)
+            ? bindLibraryAwareResolve(mediaLibrary, source, video, ahead, parentDirNames, foregroundGate, key => rowMediaKeys.set(id, key))
             : undefined,
         }
       })
