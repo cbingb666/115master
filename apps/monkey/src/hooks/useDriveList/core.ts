@@ -1,7 +1,8 @@
 import type { Api, Core, Share } from '@115master/drive115'
 import type { MaybeRefOrGetter, Ref } from 'vue'
+import type { ReadDrivePage } from './favoriteTimePages'
 import type { ImagePreviewSource } from './imagePreviewSource'
-import type { DriveListPage, DriveListRequest } from './queryCore'
+import type { DriveListOrder, DriveListPage, DriveListRequest } from './queryCore'
 import type { DriveMove } from '@/app/driveMoves'
 import type { DriveListClient } from '@/components/FileBroswer/runtime'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
@@ -11,6 +12,7 @@ import { computed, nextTick, onScopeDispose, shallowRef, toValue, watch } from '
 import { getFilesItemId } from '@/utils/filesItem'
 import { appLogger } from '@/utils/logger'
 import { encodeTagIds } from '@/utils/tagFilter'
+import { createFavoriteTimePages } from './favoriteTimePages'
 import { fetchDriveListPageWithClient, mergeDriveListPages } from './queryCore'
 
 export interface DriveListChange {
@@ -52,9 +54,11 @@ export interface UseDriveListOptions {
 
 export interface UseDriveListCoreOptions extends UseDriveListOptions {
   client: DriveListClient
+  scheduleFavoriteRead?: (task: (signal: AbortSignal) => Promise<DriveListPage>, signal: AbortSignal) => Promise<DriveListPage>
   createPreview?: (options: {
     request: DriveListRequest
     pages: DriveListPage[]
+    readPage?: ReadDrivePage
     startItem: Share.Entity.FilesItem
     onDispose: () => void
   }) => ImagePreviewSource
@@ -93,26 +97,30 @@ async function saveSort(
 export function useDriveListCore(options: UseDriveListCoreOptions) {
   const { client } = options
   const requested = shallowRef<{
-    order?: Share.Base.Sorter['o']
+    order?: DriveListOrder
     asc?: Share.Base.Sorter['asc']
     fcMix?: Share.Base.Sorter['fc_mix']
   }>({})
   const request = computed<DriveListRequest>((previous) => {
+    const area = toValue(options.source.area) || 'all'
+    const search = read(options.source.search, false)
+    const tags = encodeTagIds(read(options.filter?.tags, []))
+    const order = requested.value.order
     const current = {
-      area: toValue(options.source.area) || 'all',
+      area,
       cid: toValue(options.source.cid) || '0',
       page: Math.max(1, options.page.value),
       size: Math.max(1, options.size.value),
-      search: read(options.source.search, false),
+      search,
       keyword: read(options.filter?.keyword, '').trim(),
       suffix: read(options.filter?.suffix, ''),
       type: read(options.filter?.type, ''),
-      tags: encodeTagIds(read(options.filter?.tags, [])),
+      tags,
       fc: String(read(options.filter?.fc, '')),
       nf: read(options.filter?.nf, ''),
       date: read(options.filter?.date, ''),
       star: read(options.filter?.star, ''),
-      order: requested.value.order ?? '',
+      order: order === 'star_time' && (area !== 'star' || search || tags) ? '' : order ?? '',
       asc: requested.value.asc ?? 0,
       fcMix: requested.value.fcMix ?? 0,
     }
@@ -139,6 +147,22 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
   let task: Promise<boolean> = Promise.resolve(false)
   let repair: number | undefined
   const previews = new Set<ImagePreviewSource>()
+  let favoritePages: { query: Omit<DriveListRequest, 'page'>, read: ReadDrivePage } | undefined
+
+  function readFavoritePage(input: DriveListRequest) {
+    const { page: _page, ...query } = input
+    if (!favoritePages || !isEqual(query, favoritePages.query)) {
+      favoritePages = {
+        query,
+        read: createFavoriteTimePages(input.size, input.asc === 1 ? 1 : 0, input.fcMix === 1 ? 1 : 0, (page, signal) => {
+          const read = (active: AbortSignal) =>
+            fetchDriveListPageWithClient(client, { ...input, page }, active, { singleEndpoint: true })
+          return options.scheduleFavoriteRead ? options.scheduleFavoriteRead(read, signal) : read(signal)
+        }),
+      }
+    }
+    return favoritePages.read
+  }
 
   function disposePreviews() {
     previews.forEach(source => source.dispose())
@@ -160,7 +184,12 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
     return !!last && last.page * last.size < last.total
   })
   const total = computed(() => normalized.value?.total ?? 0)
-  const order = computed(() => normalized.value?.order ?? requested.value.order)
+  const order = computed(() => {
+    const current = normalized.value?.order
+    if (request.value.area === 'star' && current === 'star_time' && request.value.order !== current)
+      return undefined
+    return current ?? (request.value.order || undefined) as DriveListOrder
+  })
   const asc = computed(() => normalized.value?.asc ?? requested.value.asc)
   const fcMix = computed(() => normalized.value?.fcMix ?? requested.value.fcMix)
   const path = computed(() => normalized.value?.path ?? [])
@@ -172,6 +201,7 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
     const source = options.createPreview({
       request: { ...request.value, order: order.value ?? request.value.order, asc: asc.value ?? request.value.asc, fcMix: fcMix.value ?? request.value.fcMix },
       pages: mode.value === 'infinite' ? pages.value : page.value ? [page.value] : [],
+      readPage: request.value.order === 'star_time' ? readFavoritePage(request.value) : undefined,
       startItem,
       onDispose: () => previews.delete(source),
     })
@@ -180,6 +210,9 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
   }
 
   async function fetchPage(input: typeof request.value, signal: AbortSignal) {
+    if (input.order === 'star_time')
+      return readFavoritePage(input)(input.page, signal)
+    favoritePages = undefined
     const session = activation
     try {
       return await fetchDriveListPageWithClient(client, input, signal)
@@ -208,6 +241,12 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
     const current = reason === 'move'
       ? { ...request.value, order: order.value ?? request.value.order, asc: asc.value ?? request.value.asc, fcMix: fcMix.value ?? request.value.fcMix }
       : request.value
+    const favoriteTime = current.order === 'star_time'
+    if (!reset) {
+      favoritePages = undefined
+      if (favoriteTime)
+        from = 1
+    }
     const key = directoryKey(current)
     const revalidation = pendingRevalidations.get(key)
     if (revalidation)
@@ -235,7 +274,14 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
       const numbers = currentMode === 'infinite'
         ? reset || pages.value.length === 0 ? [1] : pages.value.map(value => value.page).filter(number => number >= from)
         : [current.page]
-      const result = await Promise.all(numbers.map(number => fetchPage({ ...current, page: number }, active.signal)))
+      const result: DriveListPage[] = []
+      if (favoriteTime) {
+        for (const number of numbers)
+          result.push(await fetchPage({ ...current, page: number }, active.signal))
+      }
+      else {
+        result.push(...await Promise.all(numbers.map(number => fetchPage({ ...current, page: number }, active.signal))))
+      }
       if (token !== generation || active.signal.aborted)
         return false
       const existing = new Map(items.value.map(item => [getFilesItemId(item), item]))
@@ -313,8 +359,9 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
       const uncertain = changes.some(change => (change.patch?.n !== undefined && !!origin.keyword)
         || (change.destination !== undefined && origin.cid !== '0' && (origin.search || !!origin.tags || origin.area === 'star')))
       const pending = loading.value || refreshing.value
-      const remoteSort = sorted && (incomplete || order.value === 'file_name' || order.value === 'user_otime')
+      const remoteSort = sorted && (origin.order === 'star_time' || incomplete || order.value === 'file_name' || order.value === 'user_otime')
       disposePreviews()
+      favoritePages = undefined
       generation++
       controller?.abort()
       moreController?.abort()
@@ -537,7 +584,7 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
   }
 
   async function changeSort(
-    order: Share.Base.Sorter['o'],
+    order: DriveListOrder,
     asc: Share.Base.Sorter['asc'],
     fcMix: Share.Base.Sorter['fc_mix'],
   ) {
@@ -547,7 +594,9 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
     const session = activation
     const intent = ++sortIntent
     const isCurrent = () => !disposed && enabled.value && session === activation && origin === request.value && intent === sortIntent
-    if (!origin.search && !origin.tags) {
+    if (order === 'star_time' && (origin.area !== 'star' || origin.search || origin.tags))
+      return false
+    if (order !== 'star_time' && !origin.search && !origin.tags) {
       try {
         await saveSort(client, {
           file_id: origin.cid,

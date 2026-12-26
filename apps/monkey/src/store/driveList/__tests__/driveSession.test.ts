@@ -76,7 +76,7 @@ beforeEach(() => {
     score: 0,
   }], 20)
   vi.mocked(drive115.file.getFilesWithFallback).mockResolvedValue(response)
-  vi.mocked(drive115.file.searchFiles).mockResolvedValue(response)
+  vi.mocked(drive115.file.searchFiles).mockResolvedValue({ ...response, order: 'file_name' })
   vi.mocked(drive115.file.setFilesOrder).mockResolvedValue({ state: true, code: 0, message: '' })
   vi.mocked(drive115.tag.getLabels).mockResolvedValue({ state: true, code: 0, message: '', data: { list: [] } })
 })

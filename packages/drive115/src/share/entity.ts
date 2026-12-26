@@ -53,6 +53,8 @@ export interface FileItemBase {
    * 100 原画
    */
   vdi?: number
+  /** 收藏时间，秒级时间戳。 */
+  star_time?: number | string
   /** 是否置顶 */
   is_top: number
   /** 标签 */

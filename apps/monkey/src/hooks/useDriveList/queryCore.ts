@@ -5,6 +5,8 @@ import { ALL_FILES_LABEL } from '@/constants'
 import { getFilesItemId } from '@/utils/filesItem'
 import { searchDate, searchIssue } from '@/utils/searchFilters'
 
+export type DriveListOrder = Api.FileApi.Res.Files['order']
+
 interface DriveListProfile {
   size: number
   order: string
@@ -33,7 +35,7 @@ export interface DriveListPage {
   path: Share.Entity.PathItem[]
   page: number
   size: number
-  order: Share.Base.Sorter['o']
+  order: DriveListOrder
   asc: Share.Base.Sorter['asc']
   fcMix: Share.Base.Sorter['fc_mix']
 }
@@ -86,11 +88,13 @@ function listParams(request: DriveListRequest): Api.FileApi.Req.GetFiles {
   return {
     ...pageParams(request),
     natsort: 1,
-    ...((request.order || request.asc || request.fcMix) && {
-      o: request.order as Share.Base.Sorter['o'],
-      asc: request.asc as Share.Base.Sorter['asc'],
-      fc_mix: request.fcMix as Share.Base.Sorter['fc_mix'],
-    }),
+    ...(request.order === 'star_time'
+      ? { asc: request.asc as Share.Base.Sorter['asc'], fc_mix: 1 as const }
+      : (request.order || request.asc || request.fcMix) && {
+          o: request.order as Share.Base.Sorter['o'],
+          asc: request.asc as Share.Base.Sorter['asc'],
+          fc_mix: request.fcMix as Share.Base.Sorter['fc_mix'],
+        }),
     ...(request.area === 'star' && { star: 1 as const }),
     ...(request.area === 'all' && request.star === '1' && { star: 1 as const, cur: 1 as const }),
     ...(request.suffix && { suffix: request.suffix }),

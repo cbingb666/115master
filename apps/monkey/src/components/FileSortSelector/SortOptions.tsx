@@ -1,10 +1,11 @@
 import type { Share } from '@115master/drive115'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { Sort } from './FileSortSelector.types'
+import type { DriveListOrder } from '@/hooks/useDriveList/queryCore'
 import { Switch } from '@115master/ui'
 import { defineComponent, useId } from 'vue'
 import { Icon } from '@/icons'
-import { SORT_OPTIONS } from './config'
+import { getSortOptions } from './config'
 
 interface SortChoice extends Pick<Sort, 'name' | 'typeIcon'> {
   value: string
@@ -73,9 +74,9 @@ export const SortChoices = defineComponent({
 const SortOptions = defineComponent({
   name: 'SortOptions',
   props: {
+    favorites: Boolean,
     order: {
-      type: String as PropType<Share.Base.Sorter['o']>,
-      required: true,
+      type: String as PropType<DriveListOrder>,
     },
     asc: {
       type: Number as PropType<Share.Base.Sorter['asc']>,
@@ -86,7 +87,7 @@ const SortOptions = defineComponent({
       required: true,
     },
     onSort: {
-      type: Function as PropType<(order: Share.Base.Sorter['o'], asc: Share.Base.Sorter['asc'], fc_mix: Share.Base.Sorter['fc_mix']) => void>,
+      type: Function as PropType<(order: DriveListOrder, asc: Share.Base.Sorter['asc'], fc_mix: Share.Base.Sorter['fc_mix']) => void>,
       required: true,
     },
   },
@@ -111,22 +112,24 @@ const SortOptions = defineComponent({
 
     return () => (
       <SortChoices
-        options={SORT_OPTIONS.map(option => ({
+        options={getSortOptions(props.favorites).map(option => ({
           ...option,
           value: `${option.order}-${option.asc}`,
           checked: active(option),
           select: () => handleSort(option),
         }))}
       >
-        <label class="hover:bg-base-content/5 flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 transition-colors ease-[var(--ui-ease-standard)]">
-          <span class="text-sm">目录置顶</span>
-          <Switch
-            size="sm"
-            modelValue={props.fc_mix === 0}
-            tabindex="0"
-            onUpdate:modelValue={handleFcMix}
-          />
-        </label>
+        {props.order !== 'star_time' && (
+          <label class="hover:bg-base-content/5 flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 transition-colors ease-[var(--ui-ease-standard)]">
+            <span class="text-sm">目录置顶</span>
+            <Switch
+              size="sm"
+              modelValue={props.fc_mix === 0}
+              tabindex="0"
+              onUpdate:modelValue={handleFcMix}
+            />
+          </label>
+        )}
       </SortChoices>
     )
   },
