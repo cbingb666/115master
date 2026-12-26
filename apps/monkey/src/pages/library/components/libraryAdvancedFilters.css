@@ -283,3 +283,19 @@
     height: 36px;
   }
 }
+.lib-advanced-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 52px;
+  border-top: 1px solid var(--filter-stroke);
+}
+.lib-advanced-select select {
+  max-width: 70%;
+  padding: 9px 5px;
+  background: var(--filter-paper);
+  color: var(--filter-ink);
+  text-align: right;
+  cursor: pointer;
+}

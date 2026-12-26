@@ -8,6 +8,9 @@ export const PROFILE_FIELDS = {
   date: '发行日期',
   year: '年份',
   topic: '资料标签',
+  category: '分类',
+  region: '地区',
+  score: '评分',
 } as const
 
 export type ProfileField = keyof typeof PROFILE_FIELDS
@@ -42,9 +45,16 @@ const fieldsByFilm: Record<Exclude<ProfileField, 'actor'>, (film: LibraryFilm) =
   date: film => [libraryReleaseDate(film.record?.releaseDate), film.year?.toString()],
   year: film => [film.year?.toString()],
   topic: film => film.recordTags,
+  category: film => [film.mediaType],
+  region: film => film.record?.countries ?? [],
+  score: film => ['9', '8', '7'].filter(value => (film.rating ?? 0) >= Number(value)),
 }
 
 export function profileValues(film: LibraryFilm, field: ProfileField): { value: string, label: string }[] {
+  if (field === 'category')
+    return [{ value: film.mediaType, label: ({ movie: '电影', tv: '电视剧', anime: '动漫', jav: '番号' })[film.mediaType] }]
+  if (field === 'score')
+    return fieldsByFilm.score(film).map(value => ({ value: value!, label: `${value} 分以上` }))
   if (field === 'actor') {
     return film.actors.filter(actor => actor.name.trim()).map(actor => ({
       value: libraryActorKey(actor),

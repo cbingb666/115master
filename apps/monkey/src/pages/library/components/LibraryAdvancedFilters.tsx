@@ -4,7 +4,7 @@ import type { AppModalService } from '@/app/modalAdapter'
 import { computed, ref } from 'vue'
 import { I, Icon } from '@/icons'
 import { matchesLibraryFilters } from '../model'
-import { LIBRARY_PROFILE_FIELDS, libraryProfileSearch, PROFILE_FIELDS, profileValues } from '../profileFilters'
+import { libraryProfileSearch, PROFILE_FIELDS, profileValues } from '../profileFilters'
 import './libraryAdvancedFilters.css'
 
 interface Selection {
@@ -39,7 +39,10 @@ export function openLibraryAdvancedFilters(options: {
   })
   const tag = ref(initial.tag)
   const genres = computed(() => [...new Set(scope.value.flatMap(film => film.genres))])
-  const fields: Field[] = [...LIBRARY_PROFILE_FIELDS.filter(field => field !== 'year' || category !== 'jav' || initial.refinements?.year?.length), 'tag']
+  const jav = category === 'jav'
+  const fields: Field[] = jav
+    ? ['actor', 'studio', 'series', 'number', 'date', 'topic', 'tag']
+    : [...(category === 'all' ? ['category'] as const : []), 'year', 'region', 'score', 'tag']
 
   function values(film: LibraryFilm, field: Field) {
     if (field === 'tag')
@@ -63,6 +66,10 @@ export function openLibraryAdvancedFilters(options: {
           else
             names.set(value, new Set([label]))
         }
+      }
+      if (field === 'score') {
+        for (const value of ['9', '8', '7'])
+          names.set(value, new Set([`${value} 分以上`]))
       }
       result.set(field, names)
     }
@@ -202,6 +209,31 @@ export function openLibraryAdvancedFilters(options: {
     })
   }
 
+  function renderSelect(field: Field) {
+    const options = [...choices.value.get(field)?.keys() ?? []]
+    if (field === 'year' || field === 'score')
+      options.sort((a, b) => Number(b) - Number(a))
+    return (
+      <label class="lib-advanced-select" key={field}>
+        {fieldLabels[field]}
+        <select
+          aria-label={fieldLabels[field]}
+          value={selected(field)[0] ?? ''}
+          onChange={(event) => {
+            const value = (event.currentTarget as HTMLSelectElement).value
+            if (field === 'tag')
+              tag.value = value || 'all'
+            else
+              draft.value = { ...draft.value, [field]: value ? [value] : undefined }
+          }}
+        >
+          <option value="">全部</option>
+          {options.map(value => <option key={value} value={value}>{display(field, value)}</option>)}
+        </select>
+      </label>
+    )
+  }
+
   const panel = modal.open({
     title: '筛选',
     confirmText: () => `查看 ${count.value} 部`,
@@ -245,13 +277,15 @@ export function openLibraryAdvancedFilters(options: {
             return <button type="button" key={genre} aria-pressed={on} onClick={() => setGenres(on ? draft.value.genres!.filter(value => value !== genre) : [...draft.value.genres ?? [], genre])}>{genre}</button>
           })}
         </div>
-        {fields.filter(field => choices.value.get(field)?.size || selected(field).length).map(field => (
-          <button type="button" class="lib-advanced-field" key={field} onClick={() => openField(field)}>
-            {fieldLabels[field]}
-            <span>{selected(field).map(value => display(field, value)).join('、') || '全部'}</span>
-            <Icon name={I.CHEVRON_RIGHT} size="xs" />
-          </button>
-        ))}
+        {jav
+          ? fields.filter(field => choices.value.get(field)?.size || selected(field).length).map(field => (
+              <button type="button" class="lib-advanced-field" key={field} onClick={() => openField(field)}>
+                {fieldLabels[field]}
+                <span>{selected(field).map(value => display(field, value)).join('、') || '全部'}</span>
+                <Icon name={I.CHEVRON_RIGHT} size="xs" />
+              </button>
+            ))
+          : fields.map(renderSelect)}
       </div>
     ),
   })

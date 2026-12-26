@@ -361,47 +361,31 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('shows the glass filter empty state with individually removable chips and restores the library', async () => {
+  it('clears search refinements independently before leaving an empty search', async () => {
     const view = await mountHome({ q: '不存在', cat: 'tv', genre: '悬疑', tag: '2' })
-    const empty = view.root.querySelector<HTMLElement>('.lib-empty-state')!
-    expect(empty).toBeTruthy()
-    expect(empty.querySelector('.empty-eyebrow')?.textContent).toBe('筛选结果')
-    expect(empty.querySelector('h3')?.textContent).toBe('没有符合条件的影片')
-    expect(empty.querySelector('.empty-art__icon')).toBeTruthy()
-    expect(empty.querySelectorAll('.empty-poster')).toHaveLength(3)
-    expect(empty.querySelector('.empty-actions .lib-btn--primary')?.textContent).toBe('清除筛选')
-    const chipKeys = [...empty.querySelectorAll<HTMLElement>('[data-chip]')].map(chip => chip.getAttribute('data-chip'))
-    expect(chipKeys).toEqual(['query', 'cat', 'genre', 'tag'])
-
-    empty.querySelector<HTMLElement>('[data-chip="query"]')!.click()
-    await settle()
-    expect(view.router.currentRoute.value.query.q).toBeUndefined()
-    expect(view.router.currentRoute.value.query.cat).toBe('tv')
-    expect(view.root.querySelector('.lib-empty-state')).toBeTruthy()
-    view.root.querySelector<HTMLElement>('[data-chip="cat"]')!.click()
-    await settle()
-    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
-    expect(view.router.currentRoute.value.query.genre).toBe('悬疑')
-    view.root.querySelector<HTMLElement>('[data-chip="tag"]')!.click()
+    expect(view.root.querySelector('.lib-list-empty h2')?.textContent).toBe('没有匹配的影片')
+    expect(view.root.querySelector('[data-chip="tag"]')?.textContent).toContain('剧情精选')
+    view.root.querySelector<HTMLButtonElement>('[data-chip="tag"]')!.click()
     await settle()
     expect(view.router.currentRoute.value.query.tag).toBeUndefined()
+    expect(view.router.currentRoute.value.query.q).toBe('不存在')
     expect(view.router.currentRoute.value.query.genre).toBe('悬疑')
-    expect(view.root.querySelector('.lib-empty-state')).toBeTruthy()
-    view.root.querySelector<HTMLElement>('[data-chip="genre"]')!.click()
+    view.root.querySelector<HTMLButtonElement>('.lib-list-empty__action')!.click()
     await settle()
     expect(view.router.currentRoute.value.query.genre).toBeUndefined()
-    expect(view.root.querySelector('.lib-empty-state')).toBeNull()
-    expect(view.root.querySelector('#rail-all .lib-pcard')).toBeTruthy()
+    expect(view.root.querySelector('.lib-list-empty__action')?.textContent).toBe('清空搜索')
+    view.root.querySelector<HTMLButtonElement>('.lib-list-empty__action')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.q).toBeUndefined()
     view.dispose()
   })
 
   it('clears refinements in the empty state without leaving the current category', async () => {
-    const view = await mountHome({ cat: 'tv' })
-    const empty = view.root.querySelector<HTMLElement>('.lib-empty-state')!
-    expect(empty).toBeTruthy()
-    expect(empty.querySelector('[data-action="back-home"]')).toBeNull()
-    expect(empty.querySelectorAll('.empty-actions button')).toHaveLength(1)
-    empty.querySelector<HTMLButtonElement>('.empty-actions [data-action="clear-filters"]')!.click()
+    const view = await mountHome({ cat: 'tv', genre: '悬疑' })
+    const empty = view.root.querySelector<HTMLElement>('.lib-list-empty')!
+    expect(empty.querySelectorAll('button')).toHaveLength(1)
+    expect(empty.querySelector('button')?.textContent).toBe('清空筛选')
+    empty.querySelector('button')!.click()
     await settle()
     expect(view.router.currentRoute.value.query.cat).toBe('tv')
     expect(view.router.currentRoute.value.query.genre).toBeUndefined()
@@ -481,81 +465,48 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('navigates categories directly and opens genre and tag dropdowns with counts', async () => {
+  it('navigates categories and filters the real cards using the visible genre choices', async () => {
     const view = await mountHome()
-    const categories = view.root.querySelector('nav[aria-label="影库分类"]')!
-    expect(categories.querySelector('[aria-current="page"]')?.getAttribute('data-category')).toBe('all')
-    categories.querySelector<HTMLButtonElement>('[data-category="tv"]')!.click()
+    const category = (key: string) => view.root.querySelector<HTMLButtonElement>(`nav [data-category="${key}"]`)!
+    expect(category('all').getAttribute('aria-current')).toBe('page')
+    category('tv').click()
     await settle()
-    expect(view.router.currentRoute.value.query.cat).toBe('tv')
-    expect(view.root.querySelector('nav [aria-current="page"]')?.getAttribute('data-category')).toBe('tv')
-    expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
-    const empty = view.root.querySelector<HTMLElement>('.lib-results .lib-empty-state')!
-    expect(empty.textContent).toContain('没有符合条件的影片')
-    expect(empty.querySelector('[data-chip="cat"]')?.textContent).toContain('分类：剧集')
-    expect(view.root.querySelector('.lib-flt-clear')).toBeTruthy()
-
-    view.root.querySelector<HTMLButtonElement>('.lib-flt-clear')!.click()
+    expect(category('tv').getAttribute('aria-current')).toBe('page')
+    expect(view.root.querySelector('.lib-result-head h2')?.textContent).toBe('电视剧')
+    expect(view.root.querySelector('[data-app-lib-empty] h2')?.textContent).toBe('没有匹配的影片')
+    view.root.querySelector<HTMLButtonElement>('.lib-list-empty__action')!.click()
     await settle()
-    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
-    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
-
-    view.root.querySelector<HTMLButtonElement>('[data-category="movie"]')!.click()
-    await settle()
-    view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="genre"]')!.click()
-    await settle()
-    const genrePop = view.root.querySelector<HTMLElement>('section.lib-filters [role="listbox"][aria-label="按类型筛选"]')!
-    expect(genrePop.querySelectorAll('[role="option"]').length).toBeGreaterThan(10)
-    expect(genrePop.querySelector('[data-val="科幻"]')?.textContent).toContain('1')
-    expect(genrePop.querySelector('[data-val="悬疑"]')?.textContent).toContain('0')
-    genrePop.querySelector<HTMLButtonElement>('[data-val="剧情"]')!.click()
+    expect(view.router.currentRoute.value.query.cat).toBe('movie')
+    const chips = [...view.root.querySelectorAll<HTMLButtonElement>('.lib-quick-genres button')]
+    expect(chips.map(button => button.textContent)).toContain('科幻')
+    chips.find(button => button.textContent === '剧情')!.click()
     await settle()
     expect(view.router.currentRoute.value.query.genre).toBe('剧情')
-    expect(view.root.querySelectorAll('.lib-pcard')).toHaveLength(1)
-    expect(view.root.querySelector('.lib-result-head')?.textContent).toContain('1 部')
-
-    view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="tag"]')!.click()
-    await settle()
-    const tagPop = view.root.querySelector<HTMLElement>('section.lib-filters [role="listbox"][aria-label="按 115 标签筛选"]')!
-    expect(tagPop.querySelector('[data-val="1"]')?.textContent).toContain('科幻收藏')
-    expect(tagPop.querySelector('[data-val="1"]')?.textContent).toContain('1')
-    expect(tagPop.querySelector('[data-val="2"]')?.textContent).toContain('剧情精选')
-    tagPop.querySelector<HTMLButtonElement>('[data-val="1"]')!.click()
-    await settle()
-    expect(view.router.currentRoute.value.query.tag).toBe('1')
-    expect(view.root.querySelector('section.lib-filters .lib-flt-btn.is-set')).toBeTruthy()
+    expect(view.root.querySelector('.lib-result-cnt')?.textContent).toBe('1 部')
+    expect(view.root.querySelector('.lib-pcard')?.getAttribute('data-film')).toBe(filmB.mediaKey)
     view.dispose()
   })
 
-  it('closes filter menus on Escape and outside click and collapses the hero when searching', async () => {
+  it('closes the sort menu and restores its source list after a catalog search', async () => {
     const view = await mountHome({ view: 'all' })
-    const genreButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="genre"]')!
-    genreButton.click()
+    const sort = view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
+    sort.click()
     await settle()
-    expect(view.root.querySelector('[role="listbox"][aria-label="按类型筛选"]')).toBeTruthy()
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(view.root.querySelector('[role="listbox"][aria-label="排序"]')).toBeTruthy()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await settle()
-    expect(view.root.querySelector('[role="listbox"][aria-label="按类型筛选"]')).toBeNull()
-
-    genreButton.click()
-    await settle()
-    expect(view.root.querySelector('[role="listbox"][aria-label="按类型筛选"]')).toBeTruthy()
-    document.body.click()
-    await settle()
-    expect(view.root.querySelector('[role="listbox"][aria-label="按类型筛选"]')).toBeNull()
-
+    expect(view.root.querySelector('[role="listbox"]')).toBeNull()
     const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
     setInput(input, '潮汐')
     await settle()
     expect(view.router.currentRoute.value.query.q).toBe('潮汐')
-    expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
-    expect(view.root.querySelector('.lib-results')?.textContent).toContain('搜索「潮汐」')
+    expect(view.root.querySelector('.lib-result-head h2')?.textContent).toBe('搜索结果')
     expect(view.root.querySelectorAll('.lib-pcard')).toHaveLength(1)
     expect(view.root.querySelector('.lib-pcard__title')?.textContent).toBe('潮汐来信')
     view.root.querySelector<HTMLButtonElement>('.lib-search__clear')!.click()
     await settle()
-    expect(view.router.currentRoute.value.query.q).toBeUndefined()
-    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
+    expect(view.router.currentRoute.value.query.view).toBe('all')
+    expect(view.root.querySelector('[data-app-lib-view-all="all"]')).toBeTruthy()
     view.dispose()
   })
 
@@ -711,11 +662,11 @@ describe('library home', () => {
   it('restores filter, sort and view-all state from the route query with filters taking precedence', async () => {
     const filtered = await mountHome({ q: '潮汐', cat: 'movie', genre: '剧情', tag: '2', sort: 'year', view: 'all' })
     expect(filtered.root.querySelector('[data-app-lib-view-all]')).toBeNull()
-    expect(filtered.root.querySelector('.lib-results')?.textContent).toContain('搜索「潮汐」')
+    expect(filtered.root.querySelector('.lib-results')?.textContent).toContain('搜索结果')
     expect(filtered.root.querySelectorAll('.lib-results .lib-pcard')).toHaveLength(1)
     expect(filtered.root.querySelector('.lib-pcard__title')?.textContent).toBe('潮汐来信')
     expect(filtered.root.querySelector('[data-app-lib-hero]')).toBeNull()
-    expect(filtered.root.querySelector('section.lib-filters .lib-flt-btn.is-set')).toBeTruthy()
+    expect(filtered.root.querySelector('[data-chip="tag"]')?.textContent).toContain('剧情精选')
     filtered.dispose()
 
     mocks.data.films = [filmA, filmB]
@@ -748,7 +699,6 @@ describe('library home', () => {
       for (const [key, value] of Object.entries(unrelated))
         expect(view.router.currentRoute.value.query[key]).toBe(value)
     }
-    const replace = vi.spyOn(view.router, 'replace')
     const push = vi.spyOn(view.router, 'push')
     expect(view.router.currentRoute.value.query.cat).toBe('tv')
     expectUnrelated()
@@ -761,37 +711,17 @@ describe('library home', () => {
     expect(view.router.currentRoute.value.query.cat).toBeUndefined()
     expectUnrelated()
 
-    replace.mockClear()
-    push.mockClear()
-    view.root.querySelector<HTMLButtonElement>('.lib-flt-clear')!.click()
+    view.root.querySelector<HTMLButtonElement>('.lib-search__clear')!.click()
     await settle()
-    expect(replace).toHaveBeenCalled()
-    expect(push).not.toHaveBeenCalled()
     expect(view.router.currentRoute.value.query.q).toBeUndefined()
-    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
-    expect(view.router.currentRoute.value.query.genre).toBeUndefined()
-    expect(view.router.currentRoute.value.query.tag).toBeUndefined()
-    expectUnrelated()
-
-    push.mockClear()
-    view.root.querySelector<HTMLButtonElement>('[data-category="tv"]')!.click()
-    await settle()
-    expect(push).toHaveBeenCalledTimes(1)
     expect(view.router.currentRoute.value.query.cat).toBe('tv')
     expectUnrelated()
-
-    view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="genre"]')!.click()
+    view.root.querySelector<HTMLButtonElement>('[data-category="movie"]')!.click()
     await settle()
-    view.root.querySelector<HTMLButtonElement>('[data-action="lib-genre"][data-val="剧情"]')!.click()
+    const genreButtons = [...view.root.querySelectorAll<HTMLButtonElement>('.lib-quick-genres button')]
+    genreButtons.find(button => button.textContent === '科幻')!.click()
     await settle()
-    expect(view.router.currentRoute.value.query.genre).toBe('剧情')
-    expectUnrelated()
-
-    view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="tag"]')!.click()
-    await settle()
-    view.root.querySelector<HTMLButtonElement>('[data-action="lib-tag"][data-val="2"]')!.click()
-    await settle()
-    expect(view.router.currentRoute.value.query.tag).toBe('2')
+    expect(view.router.currentRoute.value.query.genre).toBe('科幻')
     expectUnrelated()
 
     view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!.click()
@@ -801,7 +731,7 @@ describe('library home', () => {
     expect(view.router.currentRoute.value.query.sort).toBe('title')
     expectUnrelated()
 
-    view.root.querySelector<HTMLButtonElement>('.lib-flt-clear')!.click()
+    view.root.querySelector<HTMLButtonElement>('[data-category="all"]')!.click()
     await settle()
     expect(view.router.currentRoute.value.query.q).toBeUndefined()
     expect(view.router.currentRoute.value.query.cat).toBeUndefined()
@@ -834,7 +764,7 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('clears only filter values and the view-all rail from the route query', async () => {
+  it('clears list refinements while preserving the current search and unrelated route keys', async () => {
     const view = await mountHome({
       q: '潮汐',
       cat: 'movie',
@@ -849,16 +779,16 @@ describe('library home', () => {
     view.root.querySelector<HTMLButtonElement>('.lib-flt-clear')!.click()
     await settle()
     const query = view.router.currentRoute.value.query
-    expect(query.q).toBeUndefined()
-    expect(query.cat).toBeUndefined()
+    expect(query.q).toBe('潮汐')
+    expect(query.cat).toBe('movie')
     expect(query.genre).toBeUndefined()
     expect(query.tag).toBeUndefined()
-    expect(query.view).toBeUndefined()
+    expect(query.view).toBe('cw')
     expect(query.sort).toBe('year')
     expect(query.panel).toBe('library')
     expect(query.panelPage).toBe('2')
-    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
-    expect(view.root.querySelector('[data-rail-sec="all"] .lib-sec-head h2')?.textContent).toBe('全部影片')
+    expect(view.root.querySelector('.lib-result-head h2')?.textContent).toBe('搜索结果')
+    expect(view.root.querySelectorAll('.lib-pcard')).toHaveLength(1)
     view.dispose()
   })
 
@@ -886,7 +816,7 @@ describe('library home', () => {
     view.root.querySelector<HTMLButtonElement>('[data-action="rail-view-all"][data-rail="all"]')!.click()
     await vi.waitFor(() => expect(view.router.currentRoute.value.query.view).toBe('all'))
     await settle()
-    expect(view.root.querySelector('[data-app-lib-view-all="all"] .lib-result-head h2')?.textContent).toBe('全部影片')
+    expect(view.root.querySelector('[data-app-lib-view-all="all"] .lib-result-head h2')?.textContent).toBe('最近加入')
     view.root.querySelector<HTMLButtonElement>('[data-app-lib-view-all] [data-action="back-home"]')!.click()
     await vi.waitFor(() => expect(view.router.currentRoute.value.query.view).toBeUndefined())
     await settle()
@@ -1071,7 +1001,7 @@ describe('library home', () => {
       expect(mocks.data.ensureFolderLabels).toHaveBeenCalledWith(['10', '11', '12', '13', '14', '15', '16', '17'])
       expect(view.root.querySelector('[data-app-lib-labels-loading]')).toBeTruthy()
       expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
-      expect(view.root.querySelector<HTMLElement>('[data-action="lib-filter-menu"][data-menu="tag"]')?.textContent).toContain('加载中…')
+      expect(view.root.querySelector('[data-app-lib-labels-loading]')?.textContent).toContain('正在加载 115 标签')
 
       const ready: Record<string, 'ready'> = {}
       for (const cid of ['10', '11', '12', '13', '14', '15', '16', '17'])
@@ -1164,16 +1094,15 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('hides the sort menu in fixed-order continue-watching and top-rated view-all views', async () => {
-    for (const rail of ['cw', 'top'] as const) {
+  it('keeps continue-watching in playback order and exposes one sort control in other lists', async () => {
+    for (const rail of ['cw', 'top', 'all'] as const) {
       const view = await mountHome({ view: rail })
-      expect(view.root.querySelector('[data-app-lib-view-all]')).toBeTruthy()
-      expect(view.root.querySelector('[data-action="lib-sort-menu"]')).toBeNull()
+      const list = view.root.querySelector('[data-app-lib-view-all]')!
+      const count = rail === 'cw' ? 0 : 1
+      expect(list.querySelectorAll('[data-action="lib-sort-menu"]')).toHaveLength(count)
+      expect(view.root.querySelectorAll('[data-action="lib-sort-menu"]')).toHaveLength(count)
       view.dispose()
     }
-    const all = await mountHome({ view: 'all' })
-    expect(all.root.querySelector('[data-action="lib-sort-menu"]')).toBeTruthy()
-    all.dispose()
   })
 
   it('distinguishes load failures from an empty library and keeps stale films with a retry banner', async () => {
@@ -1283,42 +1212,42 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('supports arrow, Home/End, Enter and Escape keyboard navigation in filter menus', async () => {
+  it('supports arrow, Home/End, Enter and Escape keyboard navigation in the result sort menu', async () => {
     const view = await mountHome({ view: 'all' })
-    const trigger = view.root.querySelector<HTMLButtonElement>('[data-listbox-trigger][data-menu="genre"]')!
+    const trigger = view.root.querySelector<HTMLButtonElement>('[data-listbox-trigger][data-menu="sort"]')!
     trigger.focus()
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
     await settle()
     const menu = view.root.querySelector<HTMLElement>('[data-listbox-menu]')!
     expect(menu).toBeTruthy()
-    expect(document.activeElement?.getAttribute('data-val')).toBe('all')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('added')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
-    expect(document.activeElement?.getAttribute('data-val')).toBe('科幻')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('rating')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
-    expect(document.activeElement?.getAttribute('data-val')).toBe('惊悚')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('title')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
-    expect(document.activeElement?.getAttribute('data-val')).toBe('all')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('added')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))
-    expect(document.activeElement?.getAttribute('data-val')).toBe('惊悚')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('title')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))
-    expect(document.activeElement?.getAttribute('data-val')).toBe('all')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('added')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
-    expect(document.activeElement?.getAttribute('data-val')).toBe('科幻')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('rating')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     await settle()
-    expect(view.router.currentRoute.value.query.genre).toBe('科幻')
+    expect(view.router.currentRoute.value.query.sort).toBe('rating')
     expect(view.root.querySelector('[data-listbox-menu]')).toBeNull()
-    expect(document.activeElement).toBe(view.root.querySelector('[data-listbox-trigger][data-menu="genre"]'))
+    expect(document.activeElement).toBe(view.root.querySelector('[data-listbox-trigger][data-menu="sort"]'))
 
-    const genreTrigger = view.root.querySelector<HTMLButtonElement>('[data-listbox-trigger][data-menu="genre"]')!
-    genreTrigger.click()
+    const sortTrigger = view.root.querySelector<HTMLButtonElement>('[data-listbox-trigger][data-menu="sort"]')!
+    sortTrigger.click()
     await settle()
-    expect(document.activeElement?.getAttribute('data-val')).toBe('科幻')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('rating')
     view.root.querySelector<HTMLElement>('[data-listbox-menu]')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     await settle()
     expect(view.root.querySelector('[data-listbox-menu]')).toBeNull()
-    expect(document.activeElement).toBe(genreTrigger)
+    expect(document.activeElement).toBe(sortTrigger)
     view.dispose()
   })
 })

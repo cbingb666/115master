@@ -203,24 +203,28 @@ export default defineComponent({
       refinements: routeState.value.refinements,
     }))
     const sortedFilms = computed(() => sortLibraryFilms(data.films, sort.value))
-    const emptyPosters = computed(() => {
-      const films = sortedFilms.value.filter(film => film.posterUrl || film.backdropUrl)
-      return [0, 1, 2].map(index => films.length ? films[index % films.length] : undefined)
+    const highRated = computed(() => highRatedFilms(data.films))
+    const listSource = computed(() => {
+      if (favoritesView.value)
+        return data.films.filter(film => favoriteFiles.value.has(film.mediaKey))
+      if (viewAllRail.value === 'top')
+        return highRated.value
+      return categoryFilms.value
     })
-    const searchFilms = computed(() => filterLibraryFilms(data.films, {
-      query: query.value,
-      category: category.value,
-      genre: 'all',
-      tag: 'all',
-    }, 'added', data.tagsById))
+    const searchFilms = computed(() => query.value.trim()
+      ? filterLibraryFilms(listSource.value, {
+          query: query.value,
+          category: 'all',
+          genre: 'all',
+          tag: 'all',
+        }, 'added', data.tagsById)
+      : listSource.value)
     const quickGenres = computed(() => {
-      const films = query.value.trim() ? searchFilms.value : categoryFilms.value
+      const films = searchFilms.value
       const available = new Set(films.flatMap(film => film.genres))
       return [{ value: 'all', label: '全部' }, ...[...available].map(value => ({ value, label: value }))]
     })
-    const visibleFilms = computed(() => filterLibraryFilms(favoritesView.value
-      ? data.films.filter(film => favoriteFiles.value.has(film.mediaKey))
-      : data.films, {
+    const visibleFilms = computed(() => filterLibraryFilms(listSource.value, {
       query: query.value,
       category: category.value,
       genre: genre.value,
@@ -240,7 +244,6 @@ export default defineComponent({
       true,
     )
     const continueWatching = computed(() => continueWatchingFilms(data.films))
-    const highRated = computed(() => highRatedFilms(data.films))
     const showTopRail = computed(() => sort.value !== 'rating' && highRated.value.length > 0)
     const allRailTitle = computed(() => sort.value === 'added' ? '最近加入' : '全部影片')
     const viewAllTitle = computed(() => {
@@ -250,7 +253,7 @@ export default defineComponent({
         return '继续观看'
       if (viewAllRail.value === 'top')
         return '高分推荐'
-      return allRailTitle.value
+      return '最近加入'
     })
     const viewAllFilms = computed(() => {
       if (favoritesView.value)
@@ -258,7 +261,7 @@ export default defineComponent({
       if (viewAllRail.value === 'cw')
         return continueWatching.value
       if (viewAllRail.value === 'top')
-        return highRated.value
+        return sort.value === 'added' ? highRated.value : sortLibraryFilms(highRated.value, sort.value)
       if (viewAllRail.value === 'all')
         return sortedFilms.value
       return []
@@ -341,7 +344,7 @@ export default defineComponent({
     })
     const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
-    const categoryLabel = computed(() => categories.value.find(option => option.value === category.value)?.label ?? '全部')
+    const categoryLabel = computed(() => category.value === 'tv' ? '电视剧' : category.value === 'anime' ? '动漫' : categories.value.find(option => option.value === category.value)?.label ?? '全部')
     const genreLabel = computed(() => routeState.value.refinements?.genres?.length
       ? `已组合 ${routeState.value.refinements.genres.length} 项`
       : genre.value === 'all' ? '全部' : genre.value)
@@ -425,7 +428,7 @@ export default defineComponent({
     function pickFilter(menu: FilterMenu, value: string) {
       filterMenu.value = null
       const patch = menu === 'genre' ? { genre: value } : { tag: value }
-      void setLibraryRouteFilter(router, patch)
+      void setLibraryRouteFilter(router, patch, { keepView: true })
     }
 
     function renderFilterMenu(
@@ -498,23 +501,9 @@ export default defineComponent({
       )
     }
 
-    function activeFilterChips() {
+    const appliedChips = computed(() => {
       const chips: Array<{ key: string, label: string, clear: () => void }> = []
-      const trimmedQuery = query.value.trim()
-      if (trimmedQuery)
-        chips.push({ key: 'query', label: `搜索：${trimmedQuery}`, clear: () => { void setLibraryRouteFilter(router, { query: '' }) } })
-      if (category.value !== 'all')
-        chips.push({ key: 'cat', label: `分类：${categoryLabel.value}`, clear: () => { void setLibraryRouteFilter(router, { category: 'all' }) } })
       const refinements = routeState.value.refinements
-      for (const value of refinements?.genres ?? []) {
-        chips.push({
-          key: `genre:${value}`,
-          label: `题材：${value}`,
-          clear: () => void setLibraryRouteFilter(router, {
-            refinements: { ...refinements, genres: refinements?.genres?.filter(genre => genre !== value) },
-          }),
-        })
-      }
       for (const field of LIBRARY_PROFILE_FIELDS) {
         const values = refinements?.[field] ?? []
         if (!values.length)
@@ -528,18 +517,16 @@ export default defineComponent({
         chips.push({
           key: field,
           label: labels.join('、'),
-          clear: () => void setLibraryRouteFilter(router, { refinements: { ...refinements, [field]: undefined } }),
+          clear: () => void setLibraryRouteFilter(router, { refinements: { ...refinements, [field]: undefined } }, { keepView: true }),
         })
       }
-      if (genre.value !== 'all')
-        chips.push({ key: 'genre', label: `类型：${genreLabel.value}`, clear: () => { void setLibraryRouteFilter(router, { genre: 'all' }) } })
       if (tag.value !== 'all')
-        chips.push({ key: 'tag', label: `标签：${tagLabel.value}`, clear: () => { void setLibraryRouteFilter(router, { tag: 'all' }) } })
+        chips.push({ key: 'tag', label: tagLabel.value, clear: () => { void setLibraryRouteFilter(router, { tag: 'all' }, { keepView: true }) } })
       return chips
-    }
+    })
 
-    function renderFilterChips(advancedOnly = false) {
-      const chips = activeFilterChips().filter(chip => !advancedOnly || (chip.key !== 'query' && chip.key !== 'cat' && !chip.key.startsWith('genre')))
+    function renderFilterChips() {
+      const chips = appliedChips.value
       if (!chips.length)
         return
       return (
@@ -557,43 +544,39 @@ export default defineComponent({
               <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
             </button>
           ))}
-          {advancedOnly && <button type="button" class="lib-flt-clear" data-action="clear-filters" onClick={() => clearListRefinements()}>清空</button>}
+          <button type="button" class="lib-flt-clear" data-action="clear-filters" onClick={clearListRefinements}>清空</button>
         </div>
       )
     }
 
     function clearListRefinements() {
-      void setLibraryRouteFilter(router, { genre: 'all', tag: 'all', refinements: undefined }, { replace: true })
+      void setLibraryRouteFilter(router, { genre: 'all', tag: 'all', refinements: undefined }, { replace: true, keepView: true })
     }
 
     function renderEmptyState() {
+      const refined = genre.value !== 'all' || tag.value !== 'all' || Boolean(routeState.value.refinements)
+      const emptyFavorites = favoritesView.value && !listSource.value.length
+      const searching = Boolean(query.value.trim())
       return (
-        <div class="lib-empty-state" data-app-lib-empty="" data-empty-kind="filter">
-          <div class="empty-art" aria-hidden="true">
-            <div class="empty-art__glow" />
-            <div class="empty-art__cards">
-              {emptyPosters.value.map((film, index) => (
-                <span class={`empty-poster empty-poster--${index === 0 ? 'a' : index === 1 ? 'b' : 'c'}`} key={index}>
-                  {film && <FilmArtwork film={film} kind={film.posterUrl ? 'poster' : 'backdrop'} />}
-                </span>
-              ))}
-            </div>
-            <div class="empty-art__icon">
-              <Icon name={I.SEARCH_EMPTY} size="lg" aria-hidden="true" />
-            </div>
-          </div>
-          <div class="empty-copy">
-            <span class="empty-eyebrow">筛选结果</span>
-            <h3>没有符合条件的影片</h3>
-            <p>当前筛选条件下暂时没有匹配的影片。可以清除筛选，或换一个关键词再找找。</p>
-          </div>
-          {renderFilterChips()}
-          <div class="empty-actions">
-            <button type="button" class="lib-btn lib-btn--primary" data-action="clear-filters" onClick={() => void clearLibraryRouteFilters(router, true)}>
-              清除筛选
-            </button>
-          </div>
-        </div>
+        <section class="lib-list-empty" data-app-lib-empty="" data-empty-kind="filter">
+          <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
+          <h2>{emptyFavorites ? '还没有收藏' : '没有匹配的影片'}</h2>
+          <p>{emptyFavorites ? '在文件与版本的管理菜单中收藏影片。' : refined ? '可以清空筛选条件，再看看其他影片。' : '换个片名、演员或文件名试试。'}</p>
+          <button
+            type="button"
+            class="lib-list-empty__action"
+            onClick={() => {
+              if (refined)
+                clearListRefinements()
+              else if (searching)
+                void setLibraryRouteSearch(router, '')
+              else
+                void setLibraryRouteFilter(router, { category: 'movie' })
+            }}
+          >
+            {refined ? '清空筛选' : searching ? '清空搜索' : '浏览电影'}
+          </button>
+        </section>
       )
     }
 
@@ -601,14 +584,17 @@ export default defineComponent({
       const source = route.fullPath
       openLibraryAdvancedFilters({
         modal,
-        films: () => data.films,
+        films: () => listSource.value,
         labels: () => data.tagsById,
         query: query.value,
         category: category.value,
         initial: { genre: genre.value, tag: tag.value, refinements: routeState.value.refinements },
         apply: (selection) => {
-          if (route.fullPath === source)
-            void setLibraryRouteFilter(router, selection)
+          if (route.fullPath === source) {
+            void setLibraryRouteFilter(router, selection, { keepView: true }).then(() => {
+              filtersRef.value?.querySelector<HTMLButtonElement>('.lib-list-filter-trigger')?.focus({ preventScroll: true })
+            })
+          }
         },
       })
     }
@@ -711,7 +697,7 @@ export default defineComponent({
       const fields = routeState.value.refinements
       const selectedGenres = fields?.genres?.length ?? 0
       const badge = LIBRARY_PROFILE_FIELDS.filter(field => fields?.[field]?.length).length + Number(tag.value !== 'all') + (selectedGenres > 1 ? selectedGenres : 0)
-      const showTools = viewAllRail.value !== 'cw' && Boolean((search ? searchFilms.value.length : categoryFilms.value.length) || badge || genre.value !== 'all')
+      const showTools = viewAllRail.value !== 'cw' && Boolean(searchFilms.value.length || badge || selectedGenres || genre.value !== 'all')
       return (
         <section class={['lib-filters lib-list-filters', folded.value && !back && 'lib-list-filters--folded']} aria-label="影库筛选" ref={filtersRef}>
           <div class="lib-result-head">
@@ -742,8 +728,8 @@ export default defineComponent({
             {showTools && (
               <div class="lib-list-tools">
                 <LibrarySortMenu />
-                <button type="button" class="lib-list-filter-trigger" aria-haspopup="dialog" onClick={openAdvancedFilters}>
-                  <Icon name={I.FILTER} size="sm" />
+                <button type="button" class="lib-list-filter-trigger" aria-label={selectedGenres > 1 ? `筛选，已选题材 ${fields!.genres!.join('、')}` : badge ? `筛选，${badge} 项条件` : '筛选'} aria-haspopup="dialog" onClick={openAdvancedFilters}>
+                  <Icon name={I.LIBRARY_MANAGE} size="sm" />
                   <span>筛选</span>
                   {badge > 0 && <b>{badge}</b>}
                 </button>
@@ -756,7 +742,7 @@ export default defineComponent({
               {quickOverflow.value && <button type="button" data-menu="genre" aria-label="展开全部题材" onClick={openQuickGenres}><Icon name={I.EXPAND} size="sm" /></button>}
             </div>
           )}
-          {renderFilterChips(true)}
+          {renderFilterChips()}
         </section>
       )
     }
@@ -1061,18 +1047,7 @@ export default defineComponent({
             {renderListFilters()}
             {viewAllFilms.value.length
               ? renderGrid()
-              : (
-                  <div class="lib-empty-card">
-                    <p>
-                      {favoritesView.value
-                        ? labelsPending.value ? '正在读取收藏状态…' : '暂无已收藏的影片。'
-                        : '没有符合条件的影片。'}
-                    </p>
-                    <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="back-home" onClick={closeViewAll}>
-                      返回影库
-                    </button>
-                  </div>
-                )}
+              : renderEmptyState()}
           </section>
         )
       }

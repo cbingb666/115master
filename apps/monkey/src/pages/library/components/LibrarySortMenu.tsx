@@ -2,7 +2,7 @@ import { onClickOutside, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, nextTick, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { I, Icon } from '@/icons'
-import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from '../listboxKeyboard'
+import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown } from '../listboxKeyboard'
 import { LIBRARY_SORT_OPTIONS, librarySortLabel } from '../model'
 import { readLibraryRouteState, setLibraryRouteSort } from '../routeState'
 
@@ -64,12 +64,11 @@ export default defineComponent({
                 data-action="lib-sort"
                 data-val={option.value}
                 onClick={(event) => {
-                  const trigger = (event.currentTarget as HTMLElement)
-                    .closest<HTMLElement>('[data-listbox-root]')
-                    ?.querySelector<HTMLElement>('[data-listbox-trigger]')
-                  void setLibraryRouteSort(router, option.value)
+                  const scope = (event.currentTarget as HTMLElement).closest<HTMLElement>('[data-app-library-scroll]')
                   sortOpen.value = false
-                  restoreListboxTriggerSoon(trigger)
+                  void setLibraryRouteSort(router, option.value).then(() => {
+                    scope?.querySelector<HTMLButtonElement>('[data-menu="sort"]')?.focus({ preventScroll: true })
+                  })
                 }}
               >
                 <Icon name={I.APPLY} size="xs" aria-hidden="true" />

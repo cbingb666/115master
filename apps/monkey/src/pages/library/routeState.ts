@@ -130,7 +130,7 @@ function currentLibraryRouteState(router: Router): LibraryRouteState {
 export function setLibraryRouteFilter(
   router: Router,
   patch: Partial<Pick<LibraryRouteState, 'query' | 'category' | 'genre' | 'tag' | 'refinements'>>,
-  options: { replace?: boolean } = {},
+  options: { replace?: boolean, keepView?: boolean } = {},
 ): Promise<void> {
   const current = currentLibraryRouteState(router)
   const next: LibraryRouteState = {
@@ -139,7 +139,7 @@ export function setLibraryRouteFilter(
     ...(patch.genre !== undefined && !('refinements' in patch)
       ? { refinements: { ...current.refinements, genres: undefined, genreMatch: undefined } }
       : {}),
-    view: null,
+    view: options.keepView ? current.view : null,
   }
   return commitLibraryRoute(router, next, options.replace ? 'replace' : 'push')
 }
