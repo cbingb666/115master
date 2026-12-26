@@ -2,9 +2,10 @@ import type { SlotsType } from 'vue'
 import type { MenuItem } from './Menu.types'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { libraryVisitHistory } from '@/pages/library/visitHistory'
 import { FILE_MENU_CONFIG, LIBRARY_MENU_CONFIG } from './config'
 
 function scanPercentLabel(snapshot: {
@@ -42,6 +43,7 @@ const Menu = defineComponent({
   }>,
   setup: (props) => {
     const route = useRoute()
+    const libraryHistory = libraryVisitHistory(useRouter())
     const mediaLibrary = getActivePinia() ? useMediaLibraryStore() : undefined
 
     const libraryBadge = computed(() => {
@@ -99,8 +101,9 @@ const Menu = defineComponent({
     function renderLink(menu: MenuItem) {
       const active = isActive(menu)
       const badge = menu.id === 'library' ? libraryBadge.value : undefined
-      const target = menu.id === 'library' && badge?.tone === 'pending'
-        ? { path: '/library', query: { panel: 'results' } }
+      const showResults = badge?.tone === 'pending'
+      const target = menu.id === 'library'
+        ? (libraryHistory?.sidebarTarget(showResults) ?? (showResults ? { path: '/library', query: { panel: 'results' } } : menu.to))
         : menu.to
       return (
         <li key={menu.id}>

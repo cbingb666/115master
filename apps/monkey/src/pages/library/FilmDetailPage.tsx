@@ -19,6 +19,7 @@ import {
 import { playLibraryFilm, playLibraryVersion } from './playback'
 import { resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
 import { useLibraryDataStore } from './store'
+import { useLibraryPosition } from './useLibraryPosition'
 
 type FilmLookup
   = { status: 'loading' }
@@ -37,7 +38,6 @@ export default defineComponent({
     const route = useRoute()
     const router = useRouter()
     const data = useLibraryDataStore()
-    const scrollRef = ref<HTMLElement | null>(null)
 
     const mediaKey = computed(() => {
       const params = route.params
@@ -55,14 +55,13 @@ export default defineComponent({
       return lookup.value
     })
     const related = computed(() => film.value ? relatedFilms(film.value, data.films) : [])
+    const position = useLibraryPosition(() => detail.value.status !== 'loading')
 
-    watch([mediaKey, () => data.accountUid, retry], ([key, , attempt], [previousKey, , previousAttempt], onCleanup) => {
+    watch([mediaKey, () => data.accountUid, retry], ([key, , attempt], [, , previousAttempt], onCleanup) => {
       const controller = new AbortController()
       onCleanup(() => controller.abort())
       lookup.value = { status: 'loading' }
       reveal.value = !film.value
-      if (previousKey && key !== previousKey)
-        scrollRef.value?.scrollTo?.({ top: 0 })
       if (!key)
         return
 
@@ -379,7 +378,13 @@ export default defineComponent({
         <Main class="relative h-dvh min-h-0 overflow-hidden">
           <div class="lib-page lib-page--detail" data-app-library-detail="" data-film={current?.mediaKey}>
             <LibraryToolbar mode="detail" title={current?.title ?? '影片详情'} />
-            <div class="lib-page__scroll" ref={scrollRef} data-app-library-scroll="">
+            <div
+              key={position.scrollKey.value}
+              ref={position.scroll}
+              class="lib-page__scroll"
+              style={position.restoring.value ? { visibility: 'hidden' } : undefined}
+              data-app-library-scroll=""
+            >
               {state.status === 'ready'
                 ? renderFilm(state.film)
                 : state.status === 'loading'

@@ -37,6 +37,7 @@ import {
 } from './routeState'
 import { closeLibraryOnboardingPreview, libraryUi } from './state'
 import { useLibraryDataStore } from './store'
+import { useLibraryPosition } from './useLibraryPosition'
 
 type FilterMenu = 'cat' | 'genre' | 'tag'
 
@@ -61,8 +62,6 @@ export default defineComponent({
     const data = useLibraryDataStore()
     const filterMenu = ref<FilterMenu | null>(null)
     const filtersRef = ref<HTMLElement | null>(null)
-    const scrollRef = ref<HTMLElement | null>(null)
-    const resultLimit = ref(LIBRARY_GRID_PAGE_SIZE)
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
     const scanning = computed(() => {
       const snapshot = mediaLibrary.snapshot
@@ -224,11 +223,19 @@ export default defineComponent({
       return []
     })
     const activeGridFilms = computed(() => filtersActive.value ? visibleFilms.value : viewAllFilms.value)
-    const windowedFilms = computed(() => activeGridFilms.value.slice(0, resultLimit.value))
-    const hasMoreGrid = computed(() => activeGridFilms.value.length > windowedFilms.value.length)
-    const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
     const waitingForHistory = computed(() => !data.initialized && data.refreshing && !scanning.value
       && !filtersActive.value && (!viewAllRail.value || viewAllRail.value === 'cw'))
+    const position = useLibraryPosition(
+      () => !loadingHome.value && !waitingForHistory.value && (tag.value === 'all' || !labelsPending.value),
+      {
+        pageSize: LIBRARY_GRID_PAGE_SIZE,
+        films: () => activeGridFilms.value,
+        reloadUid: () => homeState.value.kind === 'films' ? mediaLibrary.snapshot.uid : undefined,
+      },
+    )
+    const windowedFilms = computed(() => activeGridFilms.value.slice(0, position.displayedLimit.value))
+    const hasMoreGrid = computed(() => activeGridFilms.value.length > windowedFilms.value.length)
+    const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
     const categoryLabel = computed(() => categories.value.find(option => option.value === category.value)?.label ?? '全部')
     const genreLabel = computed(() => genre.value === 'all' ? '全部' : genre.value)
@@ -261,59 +268,7 @@ export default defineComponent({
       }
     })
 
-    watch(
-      () => [routeState.value.query, routeState.value.category, routeState.value.genre, routeState.value.tag, routeState.value.sort, routeState.value.view].join('\u0000'),
-      () => {
-        resultLimit.value = LIBRARY_GRID_PAGE_SIZE
-      },
-    )
-
-    const scrollStorageKey = '115Master_library_home_scroll'
-    let scrollPath = route.fullPath
-    let restoredScroll = false
-
-    function saveScroll() {
-      const scroll = scrollRef.value
-      const uid = mediaLibrary.snapshot.uid
-      if (!scroll || !uid || homeState.value.kind !== 'films')
-        return
-      try {
-        sessionStorage.setItem(scrollStorageKey, JSON.stringify({
-          uid,
-          path: scrollPath,
-          top: scroll.scrollTop,
-          limit: resultLimit.value,
-        }))
-      }
-      catch {}
-    }
-
-    watch(() => route.fullPath, (path) => {
-      if (route.name === 'library')
-        scrollPath = path
-    })
-
-    watch([scrollRef, homeState, labelsPending, waitingForHistory], async () => {
-      const scroll = scrollRef.value
-      if (restoredScroll || !scroll || homeState.value.kind !== 'films' || waitingForHistory.value || (tag.value !== 'all' && labelsPending.value))
-        return
-      restoredScroll = true
-      try {
-        const position = JSON.parse(sessionStorage.getItem(scrollStorageKey) ?? 'null')
-        if (position?.uid !== mediaLibrary.snapshot.uid || position?.path !== scrollPath || !Number.isFinite(position?.top))
-          return
-        if (Number.isSafeInteger(position.limit) && position.limit > resultLimit.value) {
-          resultLimit.value = Math.min(position.limit, activeGridFilms.value.length)
-          await nextTick()
-        }
-        scroll.scrollTop = position.top
-      }
-      catch {}
-    }, { flush: 'post' })
-
-    useEventListener(window, 'pagehide', saveScroll)
     onBeforeUnmount(() => {
-      saveScroll()
       closeLibraryOnboardingPreview()
     })
 
@@ -358,7 +313,7 @@ export default defineComponent({
 
     function loadMoreResults() {
       if (hasMoreGrid.value)
-        resultLimit.value += LIBRARY_GRID_PAGE_SIZE
+        position.resultLimit.value += LIBRARY_GRID_PAGE_SIZE
     }
 
     function toggleFilterMenu(menu: FilterMenu) {
@@ -969,7 +924,12 @@ export default defineComponent({
                   )}
             </div>
           )}
-          <div class="lib-page__scroll" data-app-library-scroll="" ref={scrollRef}>
+          <div
+            ref={position.scroll}
+            class="lib-page__scroll"
+            style={position.restoring.value ? { visibility: 'hidden' } : undefined}
+            data-app-library-scroll=""
+          >
             {onboardingMode.value
               ? <LibraryOnboarding preview={onboardingPreview.value} />
               : (
@@ -979,7 +939,7 @@ export default defineComponent({
                       {scanning.value && renderScanBanner()}
                       {renderNotices()}
                       {renderFilters()}
-                      <div class={homeState.value.kind === 'films' && revealOnLoad && 'lib-home-reveal'}>{renderContent()}</div>
+                      <div key={position.scrollKey.value} class={homeState.value.kind === 'films' && revealOnLoad && 'lib-home-reveal'}>{renderContent()}</div>
                     </div>
                   </div>
                 )}

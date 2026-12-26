@@ -13,6 +13,8 @@ import {
 } from '@/gallery/preferences/order'
 import { provideGalleryPage } from '@/gallery/useGalleryRows'
 import { useRootFileScroll } from '@/hooks/useRootFileScroll'
+import { useMediaLibraryStore } from '@/mediaLibrary'
+import { createLibraryVisitHistory } from '@/pages/library/visitHistory'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { createDriveSession, driveStoreKey } from '@/store/driveList'
 import { useUserAqStore } from '@/store/userAq'
@@ -78,6 +80,7 @@ export default defineComponent({
   setup() {
     const router = useRouter()
     const history = createDriveHistory(router)
+    const libraryHistory = createLibraryVisitHistory(router)
     provideGalleryPage()
     const settings = useGallerySettings()
     provide(movieSourceOrderKey, () => settings.order)
@@ -88,9 +91,15 @@ export default defineComponent({
     const user = useUserAqStore()
     watch(() => user.state?.data.uid, (_, previous) => {
       if (previous)
-        history.discardAccountVisits()
+        discardAccountVisits()
     }, { flush: 'sync' })
-    watch(historySessionSignal, history.discardAccountVisits, { flush: 'sync' })
+    watch(historySessionSignal, discardAccountVisits, { flush: 'sync' })
+    function discardAccountVisits() {
+      history.discardAccountVisits()
+      libraryHistory.discardAccountVisits()
+    }
+    const library = useMediaLibraryStore()
+    watch(() => library.snapshot.uid, libraryHistory.discardAccountVisits, { flush: 'sync' })
     useRootFileScroll(() => history.current.value?.active.value === true)
     const stores = shallowReactive(new Map<number, DriveStore>())
     const fallback = createDriveSession(undefined, router)

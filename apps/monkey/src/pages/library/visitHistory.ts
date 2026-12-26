@@ -1,0 +1,164 @@
+import type { LocationQuery, RouteLocationNormalizedLoaded, Router } from 'vue-router'
+import { onScopeDispose, shallowRef } from 'vue'
+import { trackHistoryPosition } from '@/app/historyPosition'
+
+interface CardAnchor {
+  film: string
+  offset: number
+}
+
+export interface LibraryPosition {
+  top: number
+  anchor?: CardAnchor & { rail?: string }
+  rails: Record<string, { left: number, anchor?: CardAnchor }>
+  resultLimit?: number
+}
+
+interface Visit {
+  id: number
+  key: string
+  position?: LibraryPosition
+}
+
+interface Source {
+  index: number
+  visit: Visit
+  path: string
+}
+
+interface Navigation {
+  path: string
+  visit?: Visit
+  source?: Source
+}
+
+const listKeys = ['q', 'cat', 'genre', 'tag', 'sort', 'view'] as const
+
+function listQuery(query: LocationQuery) {
+  return Object.fromEntries(listKeys.flatMap(key => typeof query[key] === 'string' ? [[key, query[key]]] : []))
+}
+
+export function libraryVisitKey(route: Pick<RouteLocationNormalizedLoaded, 'path' | 'name' | 'query'>) {
+  return JSON.stringify([route.path, route.name === 'library' ? listQuery(route.query) : route.query.from])
+}
+
+const sessions = new WeakMap<Router, ReturnType<typeof createLibraryVisitHistory>>()
+
+export function libraryVisitHistory(router: Router) {
+  return sessions.get(router)
+}
+
+export function createLibraryVisitHistory(router: Router) {
+  const history = router.options.history
+  const startupPath = history.location
+  const records: Array<Navigation | undefined> = []
+  const active = shallowRef<Visit>()
+  let cursor = 0
+  let nextId = 0
+  let capture: (() => LibraryPosition | undefined) | undefined
+  let latestList: { visit: Visit, query: LocationQuery, source?: Source } | undefined
+  const { position, restore } = trackHistoryPosition(history, '115masterLibraryPosition', records, () => cursor)
+
+  function enter(to: RouteLocationNormalizedLoaded, from?: RouteLocationNormalizedLoaded) {
+    const target = position()
+    const previous = records[cursor]
+    const travelled = target !== cursor && records[target]?.path === to.fullPath
+    let record = travelled ? records[target] : undefined
+    if (!record) {
+      record = { path: to.fullPath }
+      const leaving = previous?.visit ? { index: cursor, visit: previous.visit, path: previous.path } : undefined
+      if (to.name === 'library' || to.name === 'library-film') {
+        const key = libraryVisitKey(to)
+        const sidebar = !records[target] && history.state.librarySidebar === true && to.name === 'library' ? latestList : undefined
+        record.visit = previous?.visit?.key === key
+          ? previous.visit
+          : { id: ++nextId, key, position: sidebar?.visit.key === key ? sidebar.visit.position : undefined }
+        if (to.name === 'library-film') {
+          record.source = to.query.from === leaving?.path && from?.name === 'library'
+            ? leaving
+            : previous?.source?.path === to.query.from && from?.name === 'library-film' ? previous?.source : undefined
+        }
+        else if (to.query.view) {
+          record.source = sidebar?.source
+          if (from?.name === 'library') {
+            if (!from.query.view)
+              record.source = leaving
+            else if (from.query.view === to.query.view)
+              record.source = previous?.source
+          }
+        }
+      }
+      else if (to.name === 'video') {
+        record.source = from?.name === 'video' ? previous?.source : history.state.libraryPlayback === true ? leaving : undefined
+      }
+      else if (to.name === 'drive' && to.query.from === 'library') {
+        record.source = to.query.return === leaving?.path && from?.name === 'library-film'
+          ? leaving
+          : from?.name === 'drive' && to.query.return === previous?.source?.path ? previous?.source : undefined
+      }
+    }
+    // afterEach 此时已确认导航，页面还保留这次访问的 DOM。
+    if (active.value && active.value !== record.visit) {
+      const snapshot = capture?.()
+      if (snapshot)
+        active.value.position = snapshot
+    }
+    if (to.name === 'library' && record.visit)
+      latestList = { visit: record.visit, query: listQuery(to.query), source: record.source }
+    records[target] = record
+    cursor = target
+    active.value = record.visit
+  }
+
+  function attach(read: () => LibraryPosition | undefined) {
+    capture = read
+    onScopeDispose(() => {
+      if (capture === read)
+        capture = undefined
+    })
+  }
+
+  function backToSource(path?: string) {
+    const source = records[cursor]?.source
+    if (!source || (path !== undefined && source.path !== path)
+      || source.index >= cursor || records[source.index]?.visit !== source.visit) {
+      return false
+    }
+    router.go(source.index - cursor)
+    return true
+  }
+
+  function sidebarTarget(showResults: boolean) {
+    const outsideLibrary = !active.value
+    return {
+      name: 'library' as const,
+      query: {
+        ...(outsideLibrary ? latestList?.query : undefined),
+        ...(showResults ? { panel: 'results' } : undefined),
+      },
+      state: { librarySidebar: outsideLibrary },
+    }
+  }
+
+  function discardAccountVisits() {
+    records.fill(undefined)
+    latestList = undefined
+    active.value = undefined
+    enter(router.currentRoute.value)
+  }
+
+  enter(router.currentRoute.value)
+  const remove = router.afterEach((to, from, failure) => {
+    if (!failure && history.location === to.fullPath)
+      enter(to, from)
+  })
+  const isStartupEntry = (path: string) => cursor === 0 && path === startupPath
+  const session = { active, attach, backToSource, sidebarTarget, discardAccountVisits, isStartupEntry }
+  sessions.set(router, session)
+  onScopeDispose(() => {
+    remove()
+    restore()
+    sessions.delete(router)
+  })
+  return session
+}
