@@ -3021,6 +3021,58 @@ html[data-app-immersive] [data-app-task-entry] {
   justify-content: center;
 }
 
+.lib-detail-skeleton .lib-dt-hero__bg {
+  background: color-mix(in oklab, var(--color-base-content) 6%, var(--color-base-100));
+}
+
+.lib-detail-skeleton .lib-dt-poster {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--color-base-content) 9%, var(--color-base-100));
+  box-shadow: none;
+}
+
+.lib-detail-skeleton .lib-dt-info {
+  width: 100%;
+}
+
+.lib-detail-skeleton__block {
+  display: block;
+  min-height: 12px;
+  max-width: 100%;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--color-base-content) 10%, var(--color-base-100));
+}
+
+.lib-detail-skeleton__block.rounded-full {
+  border-radius: 999px;
+}
+
+.lib-detail-skeleton__title {
+  width: min(62%, 420px);
+  height: clamp(32px, 4vw, 42px);
+  margin-top: 8px;
+}
+
+.lib-detail-skeleton .lib-dt-plot > span + span {
+  margin-top: 8px;
+}
+
+@variant motion-safe {
+  .lib-detail-reveal {
+    animation: lib-detail-reveal 300ms ease-out;
+  }
+}
+
+@keyframes lib-detail-reveal {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
 .drive-library-return {
   display: flex;
   align-items: center;

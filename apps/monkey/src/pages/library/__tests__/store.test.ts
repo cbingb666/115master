@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   media: {
     snapshot: null as unknown as HostMediaLibrarySnapshot,
     recordRevision: 0,
+    whenFilmIndexReady: vi.fn(async () => {}),
     listVersionGroups: vi.fn(async (): Promise<MediaVersionGroup[]> => []),
     queryAudit: vi.fn(async () => ({ rows: [], total: 0, counts: makeCounts() })),
     getIndexedEntries: vi.fn(async (uids: readonly string[]): Promise<IndexedEntry[]> => uids.map(uid => ({
@@ -145,6 +146,7 @@ describe('library data store refresh and folder metadata', () => {
     mediaLibrary = useMediaLibraryStore()
     mediaLibrary.snapshot = makeSnapshot()
     mediaLibrary.recordRevision = 0
+    mocks.media.whenFilmIndexReady.mockReset().mockResolvedValue(undefined)
     mediaLibrary.listVersionGroups = vi.fn(async () => makeGroups(false))
     mediaLibrary.getIndexedEntries = vi.fn(async (uids: readonly string[]) => uids.map(uid => ({
       uid,
@@ -165,6 +167,30 @@ describe('library data store refresh and folder metadata', () => {
   afterEach(() => {
     disposePinia(pinia)
     vi.useRealTimers()
+  })
+
+  it('waits for the account index before resolving a film deep link', async () => {
+    let openIndex!: () => void
+    mocks.media.whenFilmIndexReady.mockReturnValueOnce(new Promise<void>((resolve) => {
+      openIndex = resolve
+    }))
+    mediaLibrary.snapshot = makeSnapshot({ enabled: false })
+    const store = useLibraryDataStore()
+    const lookup = store.loadFilm('douban:a')
+    await nextTick()
+    expect(mediaLibrary.listVersionGroups).not.toHaveBeenCalled()
+
+    mediaLibrary.snapshot = makeSnapshot()
+    openIndex()
+    await expect(lookup).resolves.toMatchObject({ title: '影片甲' })
+    expect(mediaLibrary.listVersionGroups).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not confirm a missing film when the index read fails', async () => {
+    const store = useLibraryDataStore()
+    vi.mocked(mediaLibrary.listVersionGroups).mockRejectedValueOnce(new Error('本地索引不可用'))
+    await expect(store.loadFilm('douban:a')).rejects.toThrow('本地索引不可用')
+    await expect(store.loadFilm('douban:a', { retry: true })).resolves.toMatchObject({ title: '影片甲' })
   })
 
   it('reuses unchanged film objects and replaces only the changed film after a revision refresh', async () => {

@@ -226,6 +226,7 @@ interface AccountRuntime {
   coordinator: BrowserMediaLibraryCoordinator
   readyPromise: Promise<void>
   markReady: () => void
+  initializationError?: Error
   wasLeader: boolean
   initialOpenSyncTriggered: boolean
   broadcastRefreshTimer?: ReturnType<typeof setTimeout>
@@ -868,24 +869,31 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       nextRuntime.unsubscribePageHide = () => window.removeEventListener('pagehide', onPageHide)
     }
 
-    void libraryEngine.init().then(async (initial) => {
-      if (runtime !== nextRuntime)
+    void initializeRuntime(nextRuntime)
+  }
+
+  async function initializeRuntime(active: AccountRuntime) {
+    try {
+      const initial = await active.libraryEngine.init()
+      if (runtime !== active)
         return
-      writeStoredEnabledHint(uid, initial.enabled)
-      nextRuntime.wasLeader = initial.isLeader
-      restoreKnownStateFromExisting(nextRuntime, initial.counts)
-      publishSnapshot(nextRuntime, initial)
-      resolveReady()
-      if (initial.enabled) {
-        if (initial.isLeader && !nextRuntime.initialOpenSyncTriggered) {
-          nextRuntime.initialOpenSyncTriggered = true
-          if (browsing.autoMatchNewVideos.value)
-            void triggerIncrementalSync({ reason: 'open' })
-        }
+      active.initializationError = undefined
+      writeStoredEnabledHint(active.uid, initial.enabled)
+      active.wasLeader = initial.isLeader
+      restoreKnownStateFromExisting(active, initial.counts)
+      publishSnapshot(active, initial)
+      if (initial.enabled && initial.isLeader && !active.initialOpenSyncTriggered) {
+        active.initialOpenSyncTriggered = true
+        if (browsing.autoMatchNewVideos.value)
+          void triggerIncrementalSync({ reason: 'open' })
       }
-    }).catch(() => {
-      resolveReady()
-    })
+    }
+    catch (cause) {
+      active.initializationError = cause instanceof Error ? cause : new Error('影库索引初始化失败')
+    }
+    finally {
+      active.markReady()
+    }
   }
 
   watch(
@@ -1324,6 +1332,21 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     await runtime.readyPromise
   }
 
+  async function whenFilmIndexReady(options?: { retry?: boolean, signal?: AbortSignal }): Promise<void> {
+    const active = await waitForAccountRuntime()
+    options?.signal?.throwIfAborted()
+    if (!active)
+      throw new Error('暂时无法确认影库所属账号。')
+    await active.readyPromise
+    options?.signal?.throwIfAborted()
+    if (runtime !== active)
+      throw new Error('影库账号已切换，请重试。')
+    if (active.initializationError && options?.retry)
+      await initializeRuntime(active)
+    if (active.initializationError)
+      throw active.initializationError
+  }
+
   function onRecordUpdated(listener: (event: { fid?: string, fileUid?: FileUid, mediaKey?: string }) => void) {
     externalRecordListeners.add(listener)
     return () => {
@@ -1370,6 +1393,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     listSubfolders,
     getCurrentSourceId,
     whenReady,
+    whenFilmIndexReady,
     onRecordUpdated,
   }
 })
