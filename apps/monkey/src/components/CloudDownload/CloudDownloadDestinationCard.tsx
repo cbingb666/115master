@@ -1,16 +1,16 @@
 import type { Share } from '@115master/drive115'
-import type { PropType, SlotsType, VNodeChild } from 'vue'
+import type { PropType } from 'vue'
 import { FileName } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import LocationIcon from '@/components/LocationIcon/LocationIcon'
 import { I, Icon } from '@/icons'
 
-/** 站内外共用的离线下载保存位置卡片；缩略图通过 slot 注入以解耦站内演员头像库。 */
 const CloudDownloadDestinationCard = defineComponent({
   name: 'CloudDownloadDestinationCard',
 
   props: {
+    avatar: String,
     disabled: Boolean,
     path: {
       type: Array as PropType<Partial<Share.Entity.PathItem>[]>,
@@ -21,10 +21,7 @@ const CloudDownloadDestinationCard = defineComponent({
       required: true,
     },
   },
-  slots: Object as SlotsType<{
-    thumbnail?: (last: Partial<Share.Entity.PathItem>) => VNodeChild
-  }>,
-  setup(props, { slots }) {
+  setup(props) {
     const pathParts = computed(() => {
       const [restPath, lastPath] = [props.path.slice(0, -1), props.path[props.path.length - 1]]
       return {
@@ -45,12 +42,11 @@ const CloudDownloadDestinationCard = defineComponent({
         >
           <div class="flex size-10 shrink-0 items-center justify-center">
             {pathParts.value.lastPath && (
-              slots.thumbnail?.(pathParts.value.lastPath) ?? (
-                <LocationIcon
-                  icon={pathParts.value.lastPath.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER}
-                  size="lg"
-                />
-              )
+              <LocationIcon
+                avatar={props.avatar}
+                icon={pathParts.value.lastPath.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER}
+                size="lg"
+              />
             )}
           </div>
           <div class="flex min-w-0 flex-1 flex-col">
