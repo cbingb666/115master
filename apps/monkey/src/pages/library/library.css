@@ -3684,9 +3684,35 @@ html[data-app-immersive] [data-app-task-entry] {
     height: 168px;
   }
 
+  .lib-page--detail .lib-dt-series,
+  .lib-page--detail .lib-dt-files {
+    margin-inline-end: 48px;
+  }
+
+  .app-library-immersive .lib-page--detail .lib-dt-series,
+  .app-library-immersive .lib-page--detail .lib-dt-files,
+  .lib-dt-files-head .lib-sec-head__tools,
+  .ver-actions {
+    margin-inline-end: 0;
+  }
+
+  .lib-dt-files-head .lib-sec-head__tools {
+    width: auto;
+  }
+
   .ver-row {
-    flex-wrap: wrap;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0 10px;
+  }
+
+  .ver-actions {
+    grid-column: 2;
+  }
+
+  .ver-act {
+    min-height: 44px;
   }
 }
 

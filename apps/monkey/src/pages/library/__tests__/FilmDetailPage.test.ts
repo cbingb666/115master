@@ -355,7 +355,7 @@ describe('library film detail page', () => {
 
   it('keeps verified playback records and specs on their own files, including incomplete records', async () => {
     const versions = [
-      { ...versionA, fileName: '星际远航.4K.HDR.中文字幕.mkv', qualityTags: ['4K', 'HDR', '中字'] },
+      { ...versionA, fileName: '星际远航.4K.HDR.中文字幕.mkv', edition: '4K', qualityTags: ['4K', 'HDR', '中字'] },
       { ...versionB, durationSec: undefined },
       makeVersion({ fileUid: 'uid-unknown', fid: '350', pickCode: 'pick-unknown', qualityTags: ['中字'], fileName: '星际远航.内嵌音轨.mkv' }),
     ]
