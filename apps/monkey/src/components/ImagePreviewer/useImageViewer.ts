@@ -26,6 +26,7 @@ interface ImageStatus {
   position: string
   previousDisabled: boolean
   nextDisabled: boolean
+  hideNavigation?: boolean
   loading?: boolean
   originalStatus?: LightboxOriginalState['status']
   message?: string
@@ -54,7 +55,7 @@ export function useImageViewer() {
       if (!api || session.signal.aborted)
         return
       const container = api.element
-      const { itemId, name, position, originalStatus, loading, errorMessage, message, previousDisabled, nextDisabled, retry } = status(api.index)
+      const { itemId, name, position, originalStatus, loading, errorMessage, message, previousDisabled, nextDisabled, hideNavigation, retry } = status(api.index)
       const counter = container.querySelector<HTMLElement>('[data-app-image-position]')
       const qualityIcon = container.querySelector<HTMLElement>('[data-app-image-quality]')
       const detail = container.querySelector<HTMLElement>('[data-app-image-detail]')
@@ -128,10 +129,14 @@ export function useImageViewer() {
       }
       const previous = container.querySelector<HTMLButtonElement>('[data-app-image-previous]')
       const next = container.querySelector<HTMLButtonElement>('[data-app-image-next]')
-      if (previous)
+      if (previous) {
         previous.disabled = previousDisabled
-      if (next)
+        previous.hidden = !!hideNavigation
+      }
+      if (next) {
         next.disabled = nextDisabled
+        next.hidden = !!hideNavigation
+      }
     }
 
     function navigate(direction: -1 | 1) {

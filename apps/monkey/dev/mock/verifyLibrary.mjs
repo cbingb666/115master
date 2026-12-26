@@ -1738,3 +1738,145 @@ export async function verifyLibrary(page, _context, origin, capture) {
   await verifyPreferencesAndLifecycle(page, capture)
   await verifyMobilePreferencesScope(page, capture)
 }
+
+export async function verifyLibraryStills(page, origin, capture) {
+  await page.goto(`${origin}/#/library`)
+  const onboarding = page.locator('[data-app-library-onboarding]')
+  await onboarding.locator('[data-app-lib-onb-scope-choice] input[value="folders"]').click()
+  await onboarding.locator('[data-ml-folder-checkbox="100"]').click()
+  await onboarding.locator('[data-action="onb-enable"]').click()
+  const panel = page.locator('[data-media-library-panel]')
+  await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
+  await panel.locator('[data-ml-close-btn]').click()
+  await page.locator('#rail-all .lib-pcard[data-film="douban:mock_multi_format"]').waitFor()
+  const state = await page.context().storageState({ indexedDB: true })
+  const mobile = await page.context().browser().newContext({
+    storageState: state,
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  })
+  try {
+    await verifyStillsOnDevice(page, origin, false, capture)
+    const phone = await mobile.newPage()
+    await verifyStillsOnDevice(phone, origin, true, capture)
+  }
+  finally {
+    await mobile.close()
+  }
+}
+
+async function verifyStillsOnDevice(page, origin, touch, capture) {
+  const device = touch ? 'mobile' : 'desktop'
+  const multi = `${origin}/#/library/film/douban:mock_multi_format`
+  const corrupt = '**/mock-assets/films/tide.jpg'
+  const banner = '**/mock-assets/sample.webp'
+  const failImage = route => route.fulfill({ contentType: 'image/jpeg', body: 'broken image' })
+  await page.route(corrupt, failImage)
+  await page.route(banner, route =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="200"><rect width="1000" height="200"/></svg>',
+    }))
+
+  const bannerResponse = page.waitForResponse(response => response.url().endsWith('/mock-assets/sample.webp'))
+  await page.goto(multi)
+  await page.locator('.lib-dt-files').waitFor()
+  const section = page.getByRole('region', { name: '剧照', exact: true })
+  const track = section.locator('.lib-stills__track')
+  const buttons = track.getByRole('button')
+  await section.getByText('4 张', { exact: true }).waitFor()
+  await (await bannerResponse).finished()
+  assert.equal(await section.evaluate(el => el.nextElementSibling?.classList.contains('lib-dt-files')), true)
+  await track.scrollIntoViewIfNeeded()
+  await track.evaluate((el) => {
+    el.closest('[data-app-library-scroll]').scrollTop += 150
+  })
+  const box = await track.boundingBox()
+  assert.ok(box)
+  const y = box.y + box.height / 2
+  const x = box.x + Math.min(305, box.width - 10)
+  if (touch) {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (const offset of [30, 60, 90, 120]) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - offset, y }] })
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await cdp.detach()
+  }
+  else {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 120, y, { steps: 8 })
+    await page.mouse.up()
+  }
+  await page.waitForFunction(() => document.querySelector('.lib-stills__track')?.scrollLeft > 0)
+  const viewer = page.locator('.app-image-preview')
+  assert.equal(await viewer.count(), 0, '拖动或滑动时不应打开大图')
+  const selected = buttons.nth(touch ? 2 : 1)
+  await selected.scrollIntoViewIfNeeded()
+  await capture?.(`library-stills-${device}`, page)
+
+  const coordinates = () => track.evaluate(el => [
+    el.closest('[data-app-library-scroll]').scrollTop,
+    el.scrollLeft,
+  ])
+  const before = await coordinates()
+  assert.ok(before.every(value => value > 0), '从纵向、横向均已滚动的位置打开')
+
+  const pictures = await buttons.locator('img').evaluateAll(images => images.map(img => img.src))
+  const shown = viewer.locator('[data-app-image-position]')
+  async function expectPicture(index) {
+    await page.waitForFunction(({ src, position }) => {
+      const lightbox = document.querySelector('.app-image-preview')
+      const active = lightbox?.querySelector('.ui-lightbox-image__content')
+      return active?.src === src && lightbox?.querySelector('[data-app-image-position]')?.textContent === position
+    }, { src: pictures[index], position: `${index + 1}/4` })
+  }
+  const start = touch ? 2 : 1
+  await (touch ? selected.tap() : selected.click())
+  await expectPicture(start)
+  await capture?.(`library-stills-viewer-${device}`, page)
+  const move = direction => touch
+    ? viewer.locator(direction > 0 ? '[data-app-image-next]' : '[data-app-image-previous]').tap()
+    : page.keyboard.press(direction > 0 ? 'ArrowRight' : 'ArrowLeft')
+  await move(1)
+  await expectPicture(start + 1)
+  await move(-1)
+  await expectPicture(start)
+  await move(-1)
+  await expectPicture(start - 1)
+
+  if (touch)
+    await viewer.getByRole('button', { name: 'Close', exact: true }).tap()
+  else
+    await page.keyboard.press('Escape')
+  await viewer.waitFor({ state: 'detached' })
+  assert.deepEqual(await coordinates(), before)
+  assert.equal(await selected.evaluate(el => el === document.activeElement), true)
+
+  await page.goto(`${origin}/#/library/film/douban:mock_interstellar`)
+  await section.getByText('1 张', { exact: true }).waitFor()
+  assert.equal(await section.locator('.lib-rail-nav').count(), 0)
+  await buttons.first().click()
+  await viewer.waitFor()
+  assert.equal(await shown.textContent(), '1/1')
+  assert.equal(await viewer.locator('[data-app-image-next]').isVisible(), false)
+  assert.equal(await viewer.locator('[data-app-image-previous]').isVisible(), false)
+  await page.keyboard.press('Escape')
+  await viewer.waitFor({ state: 'detached' })
+
+  await page.goto(`${origin}/#/library/film/douban:mock_orbital_chronicle`)
+  await page.locator('.lib-dt-files').waitFor()
+  assert.equal(await section.count(), 0)
+
+  await page.route(/\/mock-assets\/films\/(?:dawn|orbit|planet4|planet5)\.jpg$/, failImage)
+  const finished = page.waitForResponse(response => response.url().endsWith('/mock-assets/sample.png'))
+  await page.goto(multi)
+  await page.locator('.lib-dt-files').waitFor()
+  await (await finished).finished()
+  assert.equal(await section.count(), 0)
+  console.log(`剧照 ${device} 通过，关闭前后坐标 ${JSON.stringify(before)}。`)
+}

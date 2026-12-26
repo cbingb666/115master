@@ -5,6 +5,7 @@ import { Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
 import FilmCover from './components/FilmCover'
 import FilmDetailSkeleton from './components/FilmDetailSkeleton'
+import FilmStills from './components/FilmStills'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
 import VersionCard from './components/VersionCard'
@@ -381,6 +382,7 @@ export default defineComponent({
                 </ul>
               </div>
             )}
+            {!!current.record?.stills?.length && <FilmStills film={current} />}
             <section class="lib-dt-files">
               <div class="lib-sec-head lib-dt-files-head">
                 <div class="lib-sec-head__lead">

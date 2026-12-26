@@ -6,7 +6,7 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
-import { verifyLibrary } from './verifyLibrary.mjs'
+import { verifyLibrary, verifyLibraryStills } from './verifyLibrary.mjs'
 import { verifyRecent } from './verifyRecent.mjs'
 
 async function readDelivery(context, page) {
@@ -1071,7 +1071,7 @@ async function main() {
     },
   })
   const scenario = values.case
-  const scenarios = ['all', 'organize-files', 'preview-media', 'preferences', 'shortcut-sort', 'recent-playback', 'library']
+  const scenarios = ['all', 'organize-files', 'preview-media', 'preferences', 'shortcut-sort', 'recent-playback', 'library', 'library-stills']
   if (positionals.length > 1 || !scenarios.includes(scenario))
     throw new Error(`用法：verify:mock [URL] [--case ${scenarios.join('|')}] [--output-dir PATH]`)
 
@@ -1090,7 +1090,7 @@ async function main() {
         external.add(`${request.method()} ${url.origin}${url.pathname}`)
     })
     page.on('pageerror', error => errors.push(error.message))
-    const capture = values['output-dir'] ? name => captureState(page, output, name) : undefined
+    const capture = values['output-dir'] ? (name, target = page) => captureState(target, output, name) : undefined
 
     switch (scenario) {
       case 'recent-playback':
@@ -1112,6 +1112,9 @@ async function main() {
         break
       case 'library':
         await verifyLibrary(page, context, origin, capture)
+        break
+      case 'library-stills':
+        await verifyLibraryStills(page, origin, capture)
         break
       default:
         await verifyAll(page, context, origin, capture)

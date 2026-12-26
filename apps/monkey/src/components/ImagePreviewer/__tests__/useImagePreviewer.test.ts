@@ -124,6 +124,25 @@ describe('图片预览', () => {
     expect(document.querySelector('[data-app-image-detail] button')).toBeNull()
   })
 
+  it('前一张剧照失效时按图片身份打开并继续切换', async () => {
+    const pictures: GalleryPicture[] = ['a', 'b', 'c'].map(id => ({ id, src: `blob:${id}` }))
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures }), () => '海岸'))!
+    const trigger = document.body.appendChild(document.createElement('button'))
+    gallery.fail(pictures[0]!)
+    gallery.openById('b', trigger)
+    expect(find('.ui-lightbox-image__content').getAttribute('src')).toBe('blob:b')
+    gallery.fail(pictures[1]!)
+    await nextTick()
+    expect(find('.ui-lightbox-image__content').getAttribute('src')).toBe('blob:c')
+    expect(find('[data-app-image-position]').textContent).toBe('1/1')
+    expect(find<HTMLButtonElement>('[data-app-image-next]').hidden).toBe(true)
+    expect(find<HTMLButtonElement>('[data-app-image-previous]').hidden).toBe(true)
+    gallery.fail(pictures[2]!)
+    await nextTick()
+    expect(document.querySelector('.app-image-preview')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
   it('本片图集插入新帧时保留当前图，来源撤销时关闭并还焦', async () => {
     const first = { id: 'frame-a', src: 'blob:frame-a', seconds: 20 }
     const second = { id: 'frame-b', src: 'blob:frame-b', seconds: 30 }
