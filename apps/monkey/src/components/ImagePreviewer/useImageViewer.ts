@@ -132,6 +132,10 @@ export function useImageViewer() {
       }
       const previous = container.querySelector<HTMLButtonElement>('[data-app-image-previous]')
       const next = container.querySelector<HTMLButtonElement>('[data-app-image-next]')
+      if (((previousDisabled || hideNavigation) && previous?.matches(':focus'))
+        || ((nextDisabled || hideNavigation) && next?.matches(':focus'))) {
+        container.focus({ preventScroll: true })
+      }
       if (previous) {
         previous.disabled = previousDisabled
         previous.hidden = !!hideNavigation
