@@ -610,8 +610,8 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
   }
 
   function isCategoryOrderDefault(category: ScrapableMediaCategory) {
-    const current = categoryOrders.value[category]
-    const fallback = DEFAULT_CATEGORY_SOURCE_ORDERS[category]
+    const current = categorySources.value[category].available
+    const fallback = DEFAULT_CATEGORY_SOURCE_ORDERS[category].filter(id => current.includes(id))
     return current.length === fallback.length && current.every((id, index) => id === fallback[index])
   }
 
@@ -692,15 +692,21 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     available.value = configuredSites()
     const previous = permission.value.preferences
     const previousEnabled = categoryEnabled.value
-    let nextOrders = categoryOrders.value
-    let nextSites = previous.sites
-    let nextEnabled = previousEnabled
+    let stored: ReturnType<typeof readSelection>
+    try {
+      if (uid.value && changed.some(name => keySources.has(name)))
+        stored = readSelection(uid.value)
+    }
+    catch {}
+    let nextOrders = stored ? resolveStoredCategoryOrders(stored) : categoryOrders.value
+    let nextSites = stored?.sites ?? previous.sites
+    let nextEnabled = stored ? resolveStoredCategoryEnabled(stored, nextOrders) : previousEnabled
     for (const name of changed) {
       const nextSite = available.value.find(site => site.name === name && supportedSite(site))
       if (keySources.has(name)) {
         if (nextSite) {
           const wasAuthorized = nextSites.some(site => site.name === name)
-          const firstConfiguration = !previouslyConfigured.has(name)
+          const firstConfiguration = !wasAuthorized && !previouslyConfigured.has(name)
           if (wasAuthorized || firstConfiguration)
             nextSites = [...nextSites.filter(site => site.name !== name), nextSite]
           if (firstConfiguration) {
@@ -725,14 +731,15 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
       nextSites,
       nextOrders,
       nextEnabled,
-      previous.nfo,
-      displayOrder.value,
+      stored?.nfo ?? previous.nfo,
+      stored?.displayOrder ?? displayOrder.value,
       (permission.value.policyVersion ?? 0) + 1,
     )
     if (uid.value && (
       !isEqual(next.preferences.sites, previous.sites)
       || !isEqual(next.preferences.categoryEnabled, previousEnabled)
       || !isEqual(nextOrders, categoryOrders.value)
+      || next.preferences.nfo !== previous.nfo
     )) {
       save(uid.value, next)
       replace(next)

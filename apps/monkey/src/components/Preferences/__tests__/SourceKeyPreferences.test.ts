@@ -11,6 +11,7 @@ import { hostMovieService } from '@/adapters/movieSource'
 import { createLocalizedModalService } from '@/app/modal'
 import GM_VALUE_KEY from '@/constants/gm.value.key'
 import { useGallerySettings } from '@/gallery/preferences'
+import { key } from '@/gallery/preferences/order'
 import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
 import { readThePornDB } from '@/preferences/thePornDB'
 import { getEffectiveTmdbConfig, saveTmdb, tmdbConfigId } from '@/preferences/tmdb'
@@ -184,4 +185,19 @@ it('appends a first key in applicable categories and keeps independent order aft
   saveTmdb(undefined, 'fixture-third-key')
   expect(settings.categoryEnabled.movie.slice(-1)).toEqual(['TMDB'])
   expect(settings.categoryEnabled.tv_episode).toContain('TMDB')
+})
+
+it('keeps category changes already committed by another tab while verification is pending', () => {
+  const settings = useGallerySettings(pinia)
+  saveTmdb(undefined, 'fixture-first-key')
+
+  const selectionKey = key('101')
+  const selection = JSON.parse(localStorage.getItem(selectionKey)!)
+  selection.categoryOrders.movie = ['TMDB', 'IMDb', 'Douban', 'Cinemeta', 'Bangumi', 'JustWatch']
+  selection.categoryEnabled.tv_episode = selection.categoryEnabled.tv_episode.filter((id: string) => id !== 'TMDB')
+  localStorage.setItem(selectionKey, JSON.stringify(selection))
+
+  saveTmdb(tmdbConfigId(), 'fixture-replacement')
+  expect(settings.categoryEnabled.movie.slice(0, 2)).toEqual(['TMDB', 'IMDb'])
+  expect(settings.categoryEnabled.tv_episode).not.toContain('TMDB')
 })
