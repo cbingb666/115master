@@ -67,6 +67,8 @@ export function resolveFileIcon(data: FileIconData, context: FileIconContext): R
     case 'gallery':
       return { type: 'local', kind: fileKind(data) }
     case 'location':
+      if (!folder)
+        return icon(I.FILE_ARCHIVE)
       return icon(data.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER)
     case 'torrent-source':
       return icon(I.DOCUMENT)

@@ -51,6 +51,7 @@ it.each([
   ['listing', { fc: 1, ico: 'ico' }, { type: 'icon', name: 'custom:image-file' }],
   ['offsite-gallery', { fc: 0, ico: '' }, { type: 'icon', name: 'custom:folder' }],
   ['trash', { fc: 1, n: 'image.HEIC' }, { type: 'icon', name: 'custom:image-file' }],
+  ['location', { fc: 1, n: 'example.zip' }, { type: 'icon', name: 'ion:archive-outline' }],
   ['upload', { fc: 1, n: 'scene.mkv' }, { type: 'icon', name: 'ion:document-text-outline' }],
   ['drag', { fc: 1, ico: 'ico' }, { type: 'icon', name: 'ion:document-text-outline' }],
   ['drag', { fc: 1, ico: 'ogg' }, { type: 'icon', name: 'ion:musical-note' }],

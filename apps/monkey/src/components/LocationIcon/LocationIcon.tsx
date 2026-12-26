@@ -13,13 +13,14 @@ export default defineComponent({
   props: {
     icon: String as PropType<IconValue>,
     cid: String,
+    archive: Boolean,
     avatar: String,
     size: { type: String as PropType<keyof typeof sizes>, default: 'md' },
   },
   setup(props) {
     const icon = () => props.icon
       ? <Icon name={props.icon} size={props.size} />
-      : <FileIcon data={{ fc: 0, cid: props.cid }} context="location" size={props.size} />
+      : <FileIcon data={{ fc: props.archive ? 1 : 0, cid: props.cid }} context="location" size={props.size} />
     return () => (
       <span aria-hidden="true" class={['block shrink-0', sizes[props.size]]}>
         {props.avatar
