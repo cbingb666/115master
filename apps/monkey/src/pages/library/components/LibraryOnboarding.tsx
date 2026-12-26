@@ -20,7 +20,13 @@ function formatScopeError(error: unknown): string {
 }
 
 function toScopeFolders(draft: readonly DraftScopeFolder[]) {
-  return draft.map(({ cid, name, path }) => ({ cid, name, ...(path ? { path } : {}) }))
+  return draft.map(({ cid, name, path, ancestorIds, pathSegments }) => ({
+    cid,
+    name,
+    ...(path ? { path } : {}),
+    ...(ancestorIds ? { ancestorIds } : {}),
+    ...(pathSegments?.length ? { pathSegments } : {}),
+  }))
 }
 
 export default defineComponent({
@@ -82,12 +88,13 @@ export default defineComponent({
         : { mode: 'folders', folders: toScopeFolders(folders.value) }
     }
 
-    async function startLibrary() {
+    async function startLibrary(event?: MouseEvent) {
       if (starting.value || scopeInvalid.value)
         return
       starting.value = true
       startError.value = ''
-      mediaLibrary.openPanel('home')
+      const trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
+      mediaLibrary.openPanel('home', trigger)
       try {
         await mediaLibrary.enable(buildScope())
       }
@@ -287,7 +294,7 @@ export default defineComponent({
                       data-action="onb-enable"
                       disabled={scopeInvalid.value}
                       loading={starting.value}
-                      onClick={() => void startLibrary()}
+                      onClick={(event: MouseEvent) => void startLibrary(event)}
                     >
                       开启影库
                     </Button>

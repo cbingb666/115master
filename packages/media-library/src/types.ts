@@ -321,6 +321,8 @@ export interface AuditRow {
   overrideMode?: ManualOverride['mode']
   retryCount: number
   retryNotBeforeMs?: number
+  /** 已进入失败重试队列（等待重新匹配） */
+  pendingRetry?: boolean
 }
 
 export interface AuditQueryResult {

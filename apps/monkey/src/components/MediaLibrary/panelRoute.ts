@@ -194,12 +194,14 @@ function resetAuditState(auditState: MediaLibraryAuditQueryState): void {
 export function useMediaLibraryPanelRoute(
   mediaLibrary: MediaLibraryPanelRouteStore,
   auditState: MediaLibraryAuditQueryState,
+  onPanelBack?: () => void,
 ): void {
   const route = useRoute()
   const router = useRouter()
   let applyingRoute = false
   let syncingToRoute = false
   let syncQueued = false
+  let panelPath: string | undefined
   let expectedNavigation: { path: string, hash: string, query: LocationQueryRaw } | undefined
 
   function applyRouteState(query: LocationQuery) {
@@ -207,13 +209,24 @@ export function useMediaLibraryPanelRoute(
     try {
       const parsed = parsePanelRouteState(query)
       if (parsed.panel) {
-        if (!mediaLibrary.panelOpen)
+        if (!mediaLibrary.panelOpen) {
           mediaLibrary.openPanel(parsed.panel)
-        else if (mediaLibrary.panelView !== parsed.panel)
-          mediaLibrary.setPanelView(parsed.panel)
+          panelPath = route.path
+        }
+        else {
+          panelPath ??= route.path
+          if (mediaLibrary.panelView !== parsed.panel)
+            mediaLibrary.setPanelView(parsed.panel)
+        }
       }
       else if (mediaLibrary.panelOpen) {
-        mediaLibrary.closePanel()
+        if ((panelPath === undefined || panelPath === route.path) && mediaLibrary.panelView !== 'home' && onPanelBack) {
+          onPanelBack()
+        }
+        else {
+          mediaLibrary.closePanel()
+          panelPath = undefined
+        }
       }
 
       let auditChanged = false
@@ -288,6 +301,16 @@ export function useMediaLibraryPanelRoute(
     }
     syncStateToRoute()
   }
+
+  watch(
+    () => mediaLibrary.panelOpen,
+    (open) => {
+      if (open)
+        panelPath ??= route.path
+      else
+        panelPath = undefined
+    },
+  )
 
   watch(
     () => [

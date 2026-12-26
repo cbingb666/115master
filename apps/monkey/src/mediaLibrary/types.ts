@@ -9,6 +9,10 @@ export interface LibraryScopeFolder {
   name: string
   /** 可选上级路径展示文本，用于区分同名目录 */
   path?: string
+  /** 从根到父级的祖先 cid 链（不含根与自身），用于准确判断父子包含关系 */
+  ancestorIds?: string[]
+  /** 从根到自身的目录名分段（含自身），路径回退时避免分隔符歧义 */
+  pathSegments?: string[]
 }
 
 export interface LibraryScope {
@@ -74,10 +78,18 @@ export function normalizeLibraryScope(scope?: LibraryScope): LibraryScope {
     const cid = folder.cid?.trim()
     if (!cid || cid === '0')
       continue
+    const ancestorIds = Array.isArray(folder.ancestorIds)
+      ? folder.ancestorIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : undefined
+    const pathSegments = Array.isArray(folder.pathSegments)
+      ? folder.pathSegments.filter((part): part is string => typeof part === 'string')
+      : undefined
     deduped.set(cid, {
       cid,
       name: folder.name?.trim() || cid,
       ...(folder.path ? { path: folder.path } : {}),
+      ...(ancestorIds ? { ancestorIds } : {}),
+      ...(pathSegments && pathSegments.length ? { pathSegments } : {}),
     })
   }
   const folders = [...deduped.values()]

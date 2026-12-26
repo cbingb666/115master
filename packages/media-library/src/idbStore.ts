@@ -18,6 +18,7 @@ import type {
 import {
   adjustBindingCounts,
   buildAuditRow,
+  buildAuditSearchText,
   buildRecentMatchedFromBindings,
   cloneOverride,
   cloneRecord,
@@ -1080,16 +1081,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       const recordMap = await this.fetchRecordsByKeys(tx, keys)
       finalFiltered = filtered.filter((binding) => {
         const record = binding.mediaKey ? recordMap.get(binding.mediaKey) : undefined
-        const hay = [
-          binding.fileSnapshot.name,
-          binding.fileSnapshot.path ?? '',
-          binding.parsedIdentity.title ?? '',
-          binding.parsedIdentity.javCode ?? '',
-          record?.title ?? '',
-          binding.failureReason ?? '',
-          binding.edition ?? '',
-        ].join(' ').toLowerCase()
-        return hay.includes(keyword)
+        return buildAuditSearchText(binding, record).includes(keyword)
       })
     }
 

@@ -296,6 +296,26 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
   })
 
+  it('coalesces repeated enable clicks into one pending task and exposes enabling state', async () => {
+    testCtx.permissionState.uid = undefined
+    const { useGallerySettings } = await import('@/gallery/preferences')
+    const { useMediaLibraryStore } = await import('../store')
+    const gallerySettings = useGallerySettings()
+    const store = useMediaLibraryStore()
+    const first = store.enable({ mode: 'all', folders: [] })
+    const second = store.enable({ mode: 'all', folders: [] })
+    expect(store.enabling).toBe(true)
+    await new Promise<void>(resolve => setTimeout(resolve, 0))
+    expect(testCtx.state.refreshAccount).toHaveBeenCalledTimes(1)
+    expect(store.snapshot.enabled).toBe(false)
+
+    gallerySettings.permission.uid = '1001'
+    await Promise.all([first, second])
+    expect(store.enabling).toBe(false)
+    expect(store.snapshot.enabled).toBe(true)
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+  })
+
   it('refreshes account info on click and starts scanning once a previously failed uid resolves', async () => {
     testCtx.permissionState.uid = undefined
     const { useGallerySettings } = await import('@/gallery/preferences')
@@ -349,7 +369,7 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     }
   })
 
-  it('rejects updateScope when the full rescan fails and exposes the host error', async () => {
+  it('commits scope before a background rescan and exposes rescan failures without rejecting', async () => {
     const { useMediaLibraryStore } = await import('../store')
     const store = useMediaLibraryStore()
     await store.whenReady()
@@ -357,9 +377,46 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
     const driveError = () => new Error('网盘暂时不可用')
     testCtx.state.driveErrors.push(driveError(), driveError(), driveError())
-    await expect(store.updateScope({ mode: 'folders', folders: [{ cid: '100', name: '电影' }] })).rejects.toThrow('网盘暂时不可用')
-    expect(store.snapshot.error?.message).toBe('网盘暂时不可用')
+    const scope = { mode: 'folders' as const, folders: [{ cid: '100', name: '电影' }] }
+
+    await expect(store.updateScope(scope)).resolves.toBeUndefined()
+    expect(store.snapshot.scope).toEqual(scope)
+    expect(JSON.parse(localStorage.getItem('115Master_media_library_scope_1001') ?? 'null')).toEqual(scope)
+
+    await vi.waitFor(() => expect(store.snapshot.error?.message).toBe('网盘暂时不可用'), { timeout: 5000 })
     expect(store.snapshot.indexPhase).toBe('error')
+    expect(store.snapshot.scope).toEqual(scope)
+    expect(JSON.parse(localStorage.getItem('115Master_media_library_scope_1001') ?? 'null')).toEqual(scope)
+
+    testCtx.state.driveErrors = []
+    await expect(store.updateScope(scope)).resolves.toBeUndefined()
+    await vi.waitFor(() => expect(store.snapshot.error).toBeUndefined(), { timeout: 5000 })
+    await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('idle'), { timeout: 5000 })
+    expect(store.snapshot.scope).toEqual(scope)
+  })
+
+  it('rejects updateScope without changing the current scope when persisting settings fails', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable({ mode: 'all', folders: [] })
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    const storedBefore = localStorage.getItem('115Master_media_library_scope_1001')
+    const syncScopesBefore = testCtx.state.syncScopesCalls
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('QuotaExceededError')
+    })
+    try {
+      await expect(store.updateScope({ mode: 'folders', folders: [{ cid: '100', name: '电影' }] }))
+        .rejects
+        .toThrow('保存扫描范围失败，请检查浏览器存储空间后重试')
+    }
+    finally {
+      setItemSpy.mockRestore()
+    }
+    expect(store.snapshot.scope).toEqual({ mode: 'all', folders: [] })
+    expect(localStorage.getItem('115Master_media_library_scope_1001')).toBe(storedBefore)
+    expect(testCtx.state.syncScopesCalls).toBe(syncScopesBefore)
   })
 
   it('starts scanning when enable is clicked while mount initialization is still reading settings', async () => {
@@ -1249,6 +1306,25 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       releaseFiles()
       testCtx.state.filesGate = undefined
     }
+  })
+
+  it('updates the progress denominator after an incremental delta discovers new videos', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    expect(store.snapshot.progressTotal).toBe(2)
+
+    const nowSec = Math.floor(Date.now() / 1000)
+    testCtx.mockDriveFiles.set('1001', [
+      makeFileItem('200', '星际穿越.2014.4K.mkv', '100'),
+      makeFileItem('201', '沙丘2.2024.1080P.mkv', '100'),
+      makeFileItem('202', '新片.2025.mkv', '100', nowSec),
+    ])
+    await store.triggerIncrementalSync({ reason: 'manual' })
+    await vi.waitFor(() => expect(store.snapshot.counts.presentFiles).toBe(3))
+    expect(store.snapshot.progressTotal).toBe(3)
   })
 
   it('cancels and waits for in-flight foreground scrapes before clearing so late results cannot write back', async () => {

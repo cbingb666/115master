@@ -2,7 +2,7 @@
 import type { AuditQuery, AuditQueryResult, AuditRow, RecentMatchedItem } from '@115master/media-library'
 import type { ToastService } from '@115master/ui'
 import type { Router } from 'vue-router'
-import type { HostMediaLibrarySnapshot } from '@/mediaLibrary'
+import type { HostMediaLibrarySnapshot, LibraryScope } from '@/mediaLibrary'
 import { createFileUid, createSourceId } from '@115master/file-index'
 import { toastServiceKey } from '@115master/ui'
 import { createPinia, setActivePinia } from 'pinia'
@@ -16,14 +16,14 @@ const mockState = {
   recentMatched: [] as RecentMatchedItem[],
   auditResult: null as unknown as AuditQueryResult,
   subfolders: new Map<string, Array<{ cid: string, parentId: string, name: string }>>(),
-  enable: vi.fn(async () => {}),
+  enable: vi.fn(async (_scope?: LibraryScope) => {}),
   disable: vi.fn(async () => {}),
   updateScope: vi.fn(async () => {}),
   pauseBackground: vi.fn(async () => {}),
   resumeBackground: vi.fn(async () => {}),
   triggerIncrementalSync: vi.fn(async () => {}),
-  retryItems: vi.fn(async () => {}),
-  retryAllFailed: vi.fn(async () => {}),
+  retryItems: vi.fn(async () => 1),
+  retryAllFailed: vi.fn(async () => 1),
   clearLibraryData: vi.fn(async () => {}),
   openPreferences: vi.fn(),
   queryAudit: vi.fn(async (query: AuditQuery) => {
@@ -152,6 +152,7 @@ vi.mock('@/mediaLibrary', async () => {
     const recentMatched = shallowRef<RecentMatchedItem[]>(mockState.recentMatched)
     const panelOpen = shallowRef(false)
     const panelView = shallowRef<'home' | 'scope' | 'pick' | 'results'>('home')
+    const enabling = shallowRef(false)
     const returnFocusTarget = shallowRef<HTMLElement | null>(null)
     const recordRevision = shallowRef(0)
 
@@ -166,6 +167,7 @@ vi.mock('@/mediaLibrary', async () => {
       snapshot,
       recentMatched,
       panelOpen,
+      enabling,
       panelView,
       returnFocusTarget,
       recordRevision,
@@ -185,7 +187,15 @@ vi.mock('@/mediaLibrary', async () => {
       setPanelView(view: 'home' | 'scope' | 'pick' | 'results') {
         panelView.value = view
       },
-      enable: mockState.enable,
+      enable: async (scope?: LibraryScope) => {
+        enabling.value = true
+        try {
+          return await mockState.enable(scope)
+        }
+        finally {
+          enabling.value = false
+        }
+      },
       disable: mockState.disable,
       updateScope: mockState.updateScope,
       pauseBackground: mockState.pauseBackground,
@@ -289,6 +299,7 @@ describe('mediaLibrary UI components', () => {
   afterEach(() => {
     unmount?.()
     host.remove()
+    vi.unstubAllGlobals()
   })
 
   async function mountBoth(initialPath = '/') {
@@ -368,7 +379,7 @@ describe('mediaLibrary UI components', () => {
     await nextTick()
     expect(mockState.enable).toHaveBeenCalledWith({
       mode: 'folders',
-      folders: [{ cid: '10', name: '电影', path: '电影' }],
+      folders: [{ cid: '10', name: '电影', path: '电影', ancestorIds: [], pathSegments: ['电影'] }],
     })
   })
 
@@ -380,18 +391,16 @@ describe('mediaLibrary UI components', () => {
 
     const pending = createDeferred<void>()
     mockState.enable.mockImplementationOnce(() => pending.promise)
-    const btn = host.querySelector<HTMLButtonElement>('[data-ml-enable-btn]')!
-    btn.click()
+    host.querySelector<HTMLButtonElement>('[data-ml-enable-btn]')!.click()
     await nextTick()
 
-    expect(btn.disabled).toBe(true)
-    expect(btn.getAttribute('aria-busy')).toBe('true')
-    expect(btn.querySelector('.loading')).toBeTruthy()
+    expect(host.querySelector('[data-ml-view="enabling"]')?.textContent).toContain('正在开启影库')
+    expect(host.querySelector('[data-ml-view="first"]')).toBeNull()
 
     pending.reject(new Error('账号信息尚未就绪，请稍后重试'))
     await vi.waitFor(() => expect(host.querySelector('[data-ml-enable-error]')?.textContent).toBe('账号信息尚未就绪，请稍后重试'))
-    expect(btn.disabled).toBe(false)
-    expect(btn.getAttribute('aria-busy')).toBeNull()
+    expect(host.querySelector('[data-ml-view="enabling"]')).toBeNull()
+    expect(host.querySelector<HTMLButtonElement>('[data-ml-enable-btn]')!.disabled).toBe(false)
 
     // 切换扫描范围时清除旧错误；非中文技术错误以通用提示兜底
     host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="folders"]')!.click()
@@ -431,8 +440,8 @@ describe('mediaLibrary UI components', () => {
     const retryBtn = host.querySelector<HTMLButtonElement>('[data-ml-retry-failed]')!
     expect(retryBtn).toBeTruthy()
     retryBtn.click()
-    await nextTick()
-    expect(mockState.retryAllFailed).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(mockState.retryAllFailed).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(mockState.toastInfo).toHaveBeenCalledWith('已重新加入匹配队列 1 项'))
   })
 
   it('renders in-flight results during frequent updates but never shows a previous filter', async () => {
@@ -1454,7 +1463,7 @@ describe('mediaLibrary UI components', () => {
     expect(search.value).toBe('')
   })
 
-  it('pushes history when opening, replaces on subview changes, and lets Back close the panel', async () => {
+  it('pushes history when opening, replaces on subview changes, steps Back to home, and then closes the panel', async () => {
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth('/library?q=keep')
     const store = useMediaLibraryStore()
@@ -1471,6 +1480,11 @@ describe('mediaLibrary UI components', () => {
 
     host.querySelector<HTMLButtonElement>('[data-ml-results-btn]')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'keep', panel: 'results' }))
+
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'keep', panel: 'home' }))
+    await vi.waitFor(() => expect(store.panelView).toBe('home'))
+    expect(store.panelOpen).toBe(true)
 
     router.back()
     await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'keep' }))
@@ -1689,5 +1703,435 @@ describe('mediaLibrary UI components', () => {
       offset: 0,
       limit: 200,
     }))
+  })
+
+  it('returns focus to the trigger after closing the panel', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const trigger = document.createElement('button')
+    trigger.textContent = '扫描与匹配'
+    document.body.appendChild(trigger)
+    trigger.focus()
+    const store = useMediaLibraryStore()
+
+    store.openPanel('home', trigger)
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector('[data-media-library-panel]')))
+
+    host.querySelector<HTMLButtonElement>('[data-ml-close-btn]')!.click()
+    await nextTick()
+    expect(store.panelOpen).toBe(false)
+    expect(store.returnFocusTarget).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    trigger.remove()
+  })
+
+  it('applies a scope change immediately and passes through async update errors from home', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: makeCounts({ totalFiles: 2, presentFiles: 2, matched: 2, processed: 2 }),
+      lastSyncAt: Date.now(),
+    })
+    const updating = createDeferred<void>()
+    mockState.updateScope.mockImplementationOnce(() => updating.promise)
+    store.openPanel('scope')
+    await nextTick()
+
+    host.querySelector<HTMLButtonElement>('[data-ml-apply-scope-btn]')!.click()
+    await nextTick()
+    expect(mockState.updateScope).toHaveBeenCalledWith({ mode: 'all', folders: [] })
+    expect(store.panelView).toBe('home')
+    expect(host.querySelector('[data-ml-view="scope"]')).toBeNull()
+    expect(host.querySelector('[data-ml-view="ready"]')).toBeTruthy()
+
+    updating.reject(new Error('所选目录已不可用，请重新选择目录。'))
+    await vi.waitFor(() => expect(mockState.toastError).toHaveBeenCalledWith('所选目录已不可用，请重新选择目录。'))
+  })
+
+  it('drops unavailable folders from the draft when reopening the picker from a folder error', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      scope: {
+        mode: 'folders',
+        folders: [
+          { cid: '10', name: '电影', path: '电影' },
+          { cid: '20', name: '剧集', path: '剧集' },
+        ],
+      },
+      counts: makeCounts({ totalFiles: 2, presentFiles: 2, processed: 2 }),
+      lastSyncAt: Date.now(),
+      error: { kind: 'folder_unavailable', message: '所选目录已不可用', unavailableFolderIds: ['10'] },
+    })
+    store.openPanel('home')
+    await nextTick()
+    expect(host.querySelector('[data-ml-view="error"]')?.textContent).toContain('所选目录已不可用')
+
+    host.querySelector<HTMLButtonElement>('[data-ml-retry-btn]')!.click()
+    await vi.waitFor(() => expect(host.querySelector('[data-media-library-folder-picker]')).toBeTruthy())
+    expect(mockState.toastInfo).toHaveBeenCalledWith('已移除不可用目录：电影')
+    expect(host.querySelector('[data-ml-selected-count]')?.textContent).toBe('已选 1 个目录')
+    expect(host.querySelector('[data-ml-folder-chip="20"]')).toBeTruthy()
+    expect(host.querySelector('[data-ml-folder-chip="10"]')).toBeNull()
+  })
+
+  it('keeps same-named folders in separate branches selectable and labels chips by full path', async () => {
+    mockState.subfolders = new Map([
+      ['0', [
+        { cid: '10', parentId: '0', name: '电影' },
+        { cid: '20', parentId: '0', name: '剧集' },
+      ]],
+      ['10', []],
+      ['20', [{ cid: '21', parentId: '20', name: '电影' }]],
+      ['21', []],
+    ])
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    useMediaLibraryStore().openPanel('home')
+    await nextTick()
+    host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="folders"]')!.click()
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-folder-row="10"]')).toBeTruthy())
+
+    host.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="10"]')!.click()
+    await nextTick()
+    expect(host.querySelector('[data-ml-selected-count]')?.textContent).toBe('已选 1 个目录')
+
+    host.querySelector<HTMLButtonElement>('[data-ml-folder-enter="20"]')!.click()
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-folder-checkbox="21"]')).toBeTruthy())
+    const sameName = host.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="21"]')!
+    expect(sameName.disabled).toBe(false)
+    expect(sameName.checked).toBe(false)
+    sameName.click()
+    await nextTick()
+    expect(host.querySelector('[data-ml-selected-count]')?.textContent).toBe('已选 2 个目录')
+    expect(host.querySelector('[data-ml-folder-chip="10"]')?.textContent).toContain('电影')
+    expect(host.querySelector('[data-ml-folder-chip="21"]')?.textContent).toContain('剧集 / 电影')
+  })
+
+  it('keeps folder row selection and drilling as separate 44px touch targets', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    useMediaLibraryStore().openPanel('home')
+    await nextTick()
+    host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="folders"]')!.click()
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-folder-row="10"]')).toBeTruthy())
+
+    const rowLabel = host.querySelector<HTMLElement>('[data-ml-folder-select="10"]')!
+    const enter = host.querySelector<HTMLButtonElement>('[data-ml-folder-enter="10"]')!
+    expect(rowLabel.className).toContain('min-h-11')
+    expect(enter.className).toContain('min-h-11')
+    expect(enter.className).toContain('min-w-11')
+    expect(enter.getAttribute('aria-label')).toBe('进入 电影')
+
+    rowLabel.click()
+    await nextTick()
+    expect(host.querySelector('[data-ml-selected-count]')?.textContent).toBe('已选 1 个目录')
+
+    enter.click()
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-folder-row="11"]')).toBeTruthy())
+    expect(host.querySelector('[data-ml-selected-count]')?.textContent).toBe('已选 1 个目录')
+    expect(host.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="11"]')!.checked).toBe(true)
+  })
+
+  it('fills the folder picker draft from a deep link and restores it when going back', async () => {
+    mockState.snapshot = makeSnapshot({
+      enabled: false,
+      scope: { mode: 'folders', folders: [{ cid: '10', name: '电影', path: '电影' }] },
+    })
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth('/library?panel=pick')
+    const store = useMediaLibraryStore()
+    expect(store.panelView).toBe('pick')
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-folder-row="10"]')).toBeTruthy())
+    expect(host.querySelector('[data-ml-selected-count]')?.textContent).toBe('已选 1 个目录')
+    expect(host.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="10"]')!.checked).toBe(true)
+
+    host.querySelector<HTMLButtonElement>('[data-ml-back-btn]')!.click()
+    await nextTick()
+    expect(store.panelView).toBe('home')
+    expect(host.querySelector('[data-ml-pick-folders]')?.textContent).toContain('电影')
+  })
+
+  it('marks the panel as a modal dialog with inert background and trapped focus on narrow screens', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }))
+    const app = createApp({
+      render: () => h('div', [
+        h('button', { id: 'background-action' }, '背景操作'),
+        h(MediaLibraryPanel),
+      ]),
+    })
+    app.use(pinia)
+    app.use(router)
+    app.provide(toastServiceKey, { info: mockState.toastInfo, error: mockState.toastError } as unknown as ToastService)
+    app.mount(host)
+    await router.push('/')
+    await router.isReady()
+    unmount = () => app.unmount()
+    const store = (await import('@/mediaLibrary')).useMediaLibraryStore()
+
+    store.openPanel('home')
+    await nextTick()
+    await nextTick()
+    const panel = host.querySelector<HTMLElement>('[data-media-library-panel]')!
+    const background = host.querySelector<HTMLElement>('#background-action')!
+    expect(panel.getAttribute('role')).toBe('dialog')
+    expect(panel.getAttribute('aria-modal')).toBe('true')
+    expect(panel.getAttribute('data-ml-modal')).toBe('true')
+    expect(background.hasAttribute('inert')).toBe(true)
+
+    const focusables = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+      .filter(element => !element.hasAttribute('inert'))
+    expect(focusables.length).toBeGreaterThan(1)
+    focusables[focusables.length - 1]!.focus()
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    window.dispatchEvent(tab)
+    expect(tab.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(focusables[0])
+
+    focusables[0]!.focus()
+    const shiftTab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
+    window.dispatchEvent(shiftTab)
+    expect(shiftTab.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(focusables[focusables.length - 1])
+
+    store.closePanel()
+    await nextTick()
+    await nextTick()
+    expect(background.hasAttribute('inert')).toBe(false)
+  })
+
+  it('moves focus to the panel heading and announces view changes', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: makeCounts({ totalFiles: 3, presentFiles: 3, matched: 1, unmatched: 1, failed: 1, processed: 3 }),
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('home')
+    await nextTick()
+
+    host.querySelector<HTMLButtonElement>('[data-ml-results-btn]')!.click()
+    await nextTick()
+    const title = host.querySelector<HTMLElement>('#app-media-library-panel-title')!
+    expect(title.textContent).toBe('匹配记录')
+    expect(title.getAttribute('tabindex')).toBe('-1')
+    await vi.waitFor(() => expect(document.activeElement).toBe(title))
+    expect(host.querySelector('.sr-only[role="status"][aria-live="polite"]')?.textContent).toBe('匹配记录')
+
+    host.querySelector<HTMLButtonElement>('[data-ml-back-btn]')!.click()
+    await nextTick()
+    expect(title.textContent).toBe('扫描与匹配')
+    await vi.waitFor(() => expect(document.activeElement).toBe(title))
+    expect(host.querySelector('.sr-only[role="status"][aria-live="polite"]')?.textContent).toBe('扫描与匹配')
+  })
+
+  it('treats backdrop and outside clicks as back on desktop and closes from home', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: makeCounts({ totalFiles: 3, presentFiles: 3, matched: 1, unmatched: 1, failed: 1, processed: 3 }),
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+
+    const title = host.querySelector<HTMLElement>('#app-media-library-panel-title')!
+    title.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    title.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await nextTick()
+    expect(store.panelOpen).toBe(true)
+    expect(store.panelView).toBe('results')
+
+    host.querySelector<HTMLElement>('[data-ml-backdrop]')!.click()
+    await nextTick()
+    expect(store.panelView).toBe('home')
+    expect(store.panelOpen).toBe(true)
+
+    const outside = document.createElement('button')
+    document.body.appendChild(outside)
+    outside.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    outside.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await nextTick()
+    expect(store.panelOpen).toBe(false)
+    outside.remove()
+  })
+
+  it('clears search with Escape without leaving the results view', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: makeCounts({ totalFiles: 3, presentFiles: 3, matched: 1, unmatched: 1, failed: 1, processed: 3 }),
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+    const search = host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!
+    search.value = '星际'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
+
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    search.dispatchEvent(escape)
+    expect(escape.defaultPrevented).toBe(true)
+    await vi.waitFor(() => expect(search.value).toBe(''))
+    expect(store.panelView).toBe('results')
+    expect(store.panelOpen).toBe(true)
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+  })
+
+  it('distinguishes queued retries, scheduled auto retries and plain failures in audit rows', async () => {
+    const now = new Date()
+    const scheduledAt = new Date(now.getTime() + 5 * 60_000)
+    const expectedTime = `${String(scheduledAt.getHours()).padStart(2, '0')}:${String(scheduledAt.getMinutes()).padStart(2, '0')}`
+    mockState.auditResult = {
+      rows: [
+        makeAuditRow('1', { status: 'failed', fileName: '排队.mkv', pendingRetry: true, failureReason: '网络超时' }),
+        makeAuditRow('2', { status: 'failed', fileName: '等待.mkv', retryNotBeforeMs: scheduledAt.getTime(), failureReason: '余额不足' }),
+        makeAuditRow('3', { status: 'failed', fileName: '普通.mkv', failureReason: '站点维护' }),
+      ],
+      total: 3,
+      counts: makeCounts({ totalFiles: 3, presentFiles: 3, failed: 3, processed: 3, pendingRetry: 1, retrying: 2 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts, lastSyncAt: Date.now() })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+
+    expect(host.querySelector('[data-ml-audit-row="1"]')?.textContent).toContain('已排队重试')
+    expect(host.querySelector('[data-ml-audit-row="1"]')?.textContent).not.toContain('网络超时')
+    expect(host.querySelector('[data-ml-audit-row="1"]')?.querySelector('[title]')?.getAttribute('title')).toBe('失败原因：网络超时')
+    expect(host.querySelector('[data-ml-retry-row="1"]')).toBeNull()
+    expect(host.querySelector('[data-ml-audit-row="2"]')?.textContent).toContain(`等待自动重试 · 预计 ${expectedTime}`)
+    expect(host.querySelector('[data-ml-retry-row="2"]')?.textContent?.trim()).toBe('立即重试')
+    expect(host.querySelector('[data-ml-audit-row="3"]')?.textContent).toContain('失败 · 站点维护')
+    expect(host.querySelector('[data-ml-retry-row="3"]')?.textContent?.trim()).toBe('重试')
+    const retryingCount = host.querySelector('[data-ml-audit-retry-count]')!
+    expect(retryingCount.textContent).toBe('· 2 重试中')
+    expect(retryingCount.getAttribute('title')).toBe('其中 2 项等待自动重试')
+  })
+
+  it('shows a retryable error block instead of stale rows when loading audit records fails', async () => {
+    mockState.queryAudit.mockRejectedValueOnce(new Error('读取匹配记录失败'))
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: makeCounts({ totalFiles: 3, presentFiles: 3, matched: 1, unmatched: 1, failed: 1, processed: 3 }),
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-error]')?.textContent).toContain('读取匹配记录失败'))
+    expect(host.querySelector('[data-ml-audit-error]')?.getAttribute('role')).toBe('alert')
+    expect(host.querySelector('nav[aria-label="匹配记录分页"]')).toBeNull()
+    expect(host.querySelectorAll('[data-ml-audit-row]')).toHaveLength(0)
+
+    host.querySelector<HTMLButtonElement>('[data-ml-audit-retry-query]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+    expect(host.querySelector('[data-ml-audit-error]')).toBeNull()
+  })
+
+  it('opens pending issues with the failed tab, empty search and first page', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: makeCounts({ totalFiles: 3, presentFiles: 3, matched: 1, unmatched: 1, failed: 1, processed: 3 }),
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+    const search = host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!
+    search.value = '庆余年'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
+    host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="matched"]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
+
+    store.setPanelView('home')
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('[data-ml-issue-strip]')!.click()
+    await nextTick()
+    expect(store.panelView).toBe('results')
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.checked).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!.value).toBe('')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
+    expect(host.querySelector('[data-ml-audit-row="3"]')).toBeTruthy()
+    const lastQuery = mockState.queryAudit.mock.calls[mockState.queryAudit.mock.calls.length - 1]?.[0] as AuditQuery
+    expect(lastQuery).toMatchObject({ status: 'failed', offset: 0 })
+    expect(lastQuery.keyword).toBeUndefined()
+  })
+
+  it('retries only the failed rows matching the current search and reports failures', async () => {
+    const failedRows = [
+      makeAuditRow('3', { status: 'failed', fileName: '星际穿越.2014.4K.mkv', matchedTitle: '星际穿越', failureReason: '网络超时' }),
+      makeAuditRow('4', { status: 'failed', fileName: '沙丘.2024.mkv', matchedTitle: '沙丘', failureReason: '网络超时' }),
+    ]
+    mockState.auditResult = {
+      rows: failedRows,
+      total: failedRows.length,
+      counts: makeCounts({ totalFiles: 2, presentFiles: 2, failed: 2, processed: 2 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts, lastSyncAt: Date.now() })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(2))
+    host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(2))
+    const search = host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!
+    search.value = '星际'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
+    expect(host.querySelector('[data-ml-retry-failed]')?.textContent).toContain('重试失败项（1 项）')
+
+    const retryBtn = host.querySelector<HTMLButtonElement>('[data-ml-retry-failed]')!
+    retryBtn.click()
+    await vi.waitFor(() => expect(mockState.retryItems).toHaveBeenCalledWith([failedRows[0]!.fileUid]))
+    expect(mockState.retryAllFailed).not.toHaveBeenCalled()
+    expect(mockState.queryAudit).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'failed',
+      keyword: '星际',
+      offset: 0,
+      limit: 1,
+    }))
+    await vi.waitFor(() => expect(mockState.toastInfo).toHaveBeenCalledWith('已重新加入匹配队列 1 项'))
+
+    await vi.waitFor(() => expect(retryBtn.disabled).toBe(false))
+    mockState.retryItems.mockRejectedValueOnce(new Error('failed'))
+    retryBtn.click()
+    await vi.waitFor(() => expect(mockState.toastError).toHaveBeenCalledWith('重试失败，请稍后再试'))
+    await vi.waitFor(() => expect(retryBtn.disabled).toBe(false))
   })
 })

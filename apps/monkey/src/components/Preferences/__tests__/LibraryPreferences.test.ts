@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
     : []),
   closePreferencesDialog: vi.fn(),
   selectPreferenceSection: vi.fn(),
+  scopeSubpage: null as { value: boolean } | null,
   toast: {
     success: vi.fn(),
     error: vi.fn(),
@@ -103,10 +104,18 @@ vi.mock('@/hooks/useBrowsingPreferences', async () => {
   }
 })
 
-vi.mock('@/components/Preferences/dialog', () => ({
-  closePreferencesDialog: state.closePreferencesDialog,
-  selectPreferenceSection: state.selectPreferenceSection,
-}))
+vi.mock('@/components/Preferences/dialog', async () => {
+  const { ref } = await import('vue')
+  const scopeSubpage = ref(false)
+  state.scopeSubpage = scopeSubpage
+  return {
+    closePreferencesDialog: state.closePreferencesDialog,
+    selectPreferenceSection: state.selectPreferenceSection,
+    useLibraryScopeSubpage: () => scopeSubpage,
+    openLibraryScopeSubpage: () => { scopeSubpage.value = true },
+    closeLibraryScopeSubpage: () => { scopeSubpage.value = false },
+  }
+})
 
 const apps: ReturnType<typeof createApp>[] = []
 const dialogMethods = (['showModal', 'close'] as const).map(name => ({
@@ -158,6 +167,8 @@ beforeEach(() => {
   libraryUi.onboardingPreview = false
   libraryUi.immersive = false
   state.autoMatch = true
+  if (state.scopeSubpage)
+    state.scopeSubpage.value = false
   state.updateScope.mockImplementation(async (scope) => {
     state.snapshotRef!.scope = scope
   })
@@ -291,13 +302,21 @@ describe('library preferences', () => {
     expect(state.toast.success).not.toHaveBeenCalledWith('扫描范围已保存')
     expect(state.updateScope).toHaveBeenCalledWith({
       mode: 'folders',
-      folders: [{ cid: '100', name: '视频与字幕', path: '视频与字幕' }],
+      folders: [{ cid: '100', name: '视频与字幕', path: '视频与字幕', ancestorIds: [], pathSegments: ['视频与字幕'] }],
     })
     expect(root.querySelector('[data-pref-scope-title]')?.textContent).toBe('扫描范围')
-    expect(root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!.disabled).toBe(true)
+    expect(state.scopeSubpage?.value).toBe(true)
+    const pendingSave = root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!
+    expect(pendingSave.disabled).toBe(true)
+    expect(pendingSave.getAttribute('aria-busy')).toBe('true')
+    pendingSave.click()
+    await nextTick()
+    expect(state.updateScope).toHaveBeenCalledTimes(1)
     updating.resolve()
     await vi.waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存'))
     await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录'))
+    expect(state.scopeSubpage?.value).toBe(false)
+    await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-action="pref-scope-open"]')))
     expect(state.toast.error).not.toHaveBeenCalled()
 
     root.querySelector<HTMLButtonElement>('[data-action="pref-scope-open"]')!.click()
@@ -417,6 +436,42 @@ describe('library preferences', () => {
     root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!.click()
     await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录'))
     expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存')
+    expect(state.scopeSubpage?.value).toBe(false)
+    await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-action="pref-scope-open"]')))
+  })
+
+  it('keeps the saved scope and surfaces background rescan failures through the overview error path', async () => {
+    const root = await openPrefs({ scope: { mode: 'all', folders: [] } })
+    root.querySelector<HTMLButtonElement>('[data-action="pref-scope-open"]')!.click()
+    await nextTick()
+    root.querySelector<HTMLInputElement>('[data-pref-scope-mode] input[value="folders"]')!.click()
+    await nextTick()
+    await vi.waitFor(() => expect(root.querySelector('[data-ml-folder-checkbox="100"]')).toBeTruthy())
+    root.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="100"]')!.click()
+    await nextTick()
+
+    const updating = createDeferred<void>()
+    state.updateScope.mockImplementationOnce((scope) => {
+      state.snapshotRef!.scope = scope
+      return updating.promise
+    })
+    root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!.click()
+    await nextTick()
+    expect(root.querySelector('[data-pref-library-scope]')).toBeTruthy()
+    updating.resolve()
+    await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录'))
+    expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存')
+
+    state.snapshotRef!.error = { kind: 'network', message: '网盘暂时不可用，请稍后重试。' }
+    state.snapshotRef!.indexPhase = 'error'
+    await nextTick()
+    expect(root.querySelector('[data-pref-scope-error]')).toBeNull()
+    expect(root.querySelector('[data-pref-library-error]')?.textContent).toContain('网盘暂时不可用，请稍后重试。')
+    expect(state.toast.error).not.toHaveBeenCalled()
+    expect(state.snapshotRef!.scope).toEqual({
+      mode: 'folders',
+      folders: [{ cid: '100', name: '视频与字幕', path: '视频与字幕', ancestorIds: [], pathSegments: ['视频与字幕'] }],
+    })
   })
 
   it('shows host sync errors in the overview with retry and scope adjustment actions', async () => {

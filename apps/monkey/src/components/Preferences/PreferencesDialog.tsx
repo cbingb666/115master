@@ -3,9 +3,11 @@ import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, provide, shallowRef } from 'vue'
 import { I, Icon } from '@/icons'
 import {
+  closeLibraryScopeSubpage,
   closePreferencesDialog,
   resetPreferencesDialog,
   selectPreferenceSection,
+  useLibraryScopeSubpage,
   usePreferencesDialogState,
 } from './dialog'
 import PreferencesContent from './PreferencesContent'
@@ -19,20 +21,35 @@ export const PreferencesDialog = defineComponent({
     const state = usePreferencesDialogState()
     const desktop = useMediaQuery('(min-width: 640px)')
     const headerSearchElement = shallowRef<HTMLElement | null>(null)
+    const scopeSubpage = useLibraryScopeSubpage()
     const isShortcuts = computed(() => state.section.value?.[0] === 'player' && state.section.value[1] === 'shortcuts')
+    const inScopeSubpage = computed(() => state.section.value?.[0] === 'library' && scopeSubpage.value)
     provide(PreferencesSearchTargetKey, computed(() => desktop.value && isShortcuts.value ? headerSearchElement.value : null))
     const title = computed(() => {
       if (desktop.value || state.section.value === null)
         return '偏好设置'
+      if (inScopeSubpage.value)
+        return '扫描范围'
       return preferenceSectionLabel(state.section.value)
     })
     const parent = computed(() => state.section.value === null
       ? null
       : parentPreferenceSection(state.section.value))
     const canGoBack = computed(() => !desktop.value && state.section.value !== null)
-    const backLabel = computed(() => `返回${parent.value === null ? '偏好设置' : preferenceSectionLabel(parent.value)}`)
-    const pageKey = computed(() => desktop.value ? 'desktop' : (state.section.value?.join('/') ?? 'root'))
-    const depth = computed(() => desktop.value ? 0 : (state.section.value?.length ?? 0))
+    const backLabel = computed(() => inScopeSubpage.value
+      ? '返回影库'
+      : `返回${parent.value === null ? '偏好设置' : preferenceSectionLabel(parent.value)}`)
+    const pageKey = computed(() => desktop.value
+      ? 'desktop'
+      : (state.section.value?.join('/') ?? 'root'))
+    const depth = computed(() => desktop.value ? 0 : (state.section.value?.length ?? 0) + (inScopeSubpage.value ? 1 : 0))
+
+    function goBack() {
+      if (inScopeSubpage.value)
+        closeLibraryScopeSubpage()
+      else
+        selectPreferenceSection(parent.value)
+    }
 
     function update(value: boolean) {
       if (!value)
@@ -56,7 +73,7 @@ export const PreferencesDialog = defineComponent({
         canGoBack={canGoBack.value}
         backLabel={backLabel.value}
         closeLabel="关闭偏好设置"
-        onBack={() => selectPreferenceSection(parent.value)}
+        onBack={goBack}
         onDismiss={closePreferencesDialog}
       >
         <div class="relative flex min-h-0 flex-1 flex-col sm:h-full">
@@ -97,6 +114,13 @@ export const PreferencesDialog = defineComponent({
         label={title.value}
         size="lg"
         inset={false}
+        closeOnEscape={!inScopeSubpage.value}
+        onKeydown={(event: KeyboardEvent) => {
+          if (event.key === 'Escape' && inScopeSubpage.value) {
+            event.preventDefault()
+            closeLibraryScopeSubpage()
+          }
+        }}
         onUpdate:open={update}
         onClosed={closed}
       >

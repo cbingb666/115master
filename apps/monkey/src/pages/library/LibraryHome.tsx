@@ -441,7 +441,7 @@ export default defineComponent({
             <i style={percent !== undefined ? { width: `${percent}%` } : undefined} />
           </span>
           <div class="lib-banner__actions">
-            <button type="button" class="lib-banner__btn" onClick={() => mediaLibrary.openPanel('home')}>
+            <button type="button" class="lib-banner__btn" onClick={(event: MouseEvent) => mediaLibrary.openPanel('home', event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined)}>
               查看进度
             </button>
           </div>
@@ -769,7 +769,7 @@ export default defineComponent({
             <div class="lib-empty-card" data-app-lib-empty="" data-empty-kind="library">
               <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
               <p>{scanning.value ? '正在扫描网盘，匹配到的影片会实时出现。' : '还没有匹配到影片。可以重新扫描或查看匹配记录。'}</p>
-              <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" onClick={() => mediaLibrary.openPanel(scanning.value ? 'home' : 'results')}>
+              <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" onClick={(event: MouseEvent) => mediaLibrary.openPanel(scanning.value ? 'home' : 'results', event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined)}>
                 {scanning.value ? '查看扫描进度' : '打开影库面板'}
               </button>
             </div>

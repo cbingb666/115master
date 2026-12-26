@@ -16,6 +16,7 @@ import type {
   RecentMatchedItem,
 } from './types.ts'
 import { extractQualityTags, identifyMedia } from '@115master/movie-code'
+import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
 import { buildDedupeQueryKey, normalizeDedupeText } from './recordBuilder.ts'
 
 export function createSystemClock(): LibraryClockPort {
@@ -351,7 +352,39 @@ export function buildAuditRow(
     ...(override ? { overrideMode: override.mode } : {}),
     retryCount: binding.retryCount,
     ...(binding.retryNotBeforeMs !== undefined ? { retryNotBeforeMs: binding.retryNotBeforeMs } : {}),
+    ...(binding.pendingRetry ? { pendingRetry: true } : {}),
   }
+}
+
+function appendSourceSearchTerms(terms: string[], raw: string | undefined): void {
+  const source = raw?.trim()
+  if (!source)
+    return
+  terms.push(source)
+  if (isMovieSourceId(source)) {
+    const displayName = getMovieSourceMeta(source).name
+    if (displayName && displayName !== source)
+      terms.push(displayName)
+  }
+}
+
+export function buildAuditSearchText(
+  binding: Pick<MediaBinding, 'fileSnapshot' | 'parsedIdentity' | 'failureReason' | 'edition' | 'matchedSource'>,
+  record?: Pick<MediaRecordRow, 'title' | 'sources'>,
+): string {
+  const terms = [
+    binding.fileSnapshot.name,
+    binding.fileSnapshot.path ?? '',
+    binding.parsedIdentity.title ?? '',
+    binding.parsedIdentity.javCode ?? '',
+    record?.title ?? '',
+    binding.failureReason ?? '',
+    binding.edition ?? '',
+  ]
+  appendSourceSearchTerms(terms, binding.matchedSource)
+  for (const source of record?.sources ?? [])
+    appendSourceSearchTerms(terms, source)
+  return terms.join(' ').toLowerCase()
 }
 
 export function buildAuditRowsAndFilter(
@@ -380,19 +413,8 @@ export function buildAuditRowsAndFilter(
     const record = binding.mediaKey ? recordLookup(binding.mediaKey) : undefined
     const override = overrideLookup(binding.fileUid)
 
-    if (keyword) {
-      const hay = [
-        binding.fileSnapshot.name,
-        binding.fileSnapshot.path ?? '',
-        binding.parsedIdentity.title ?? '',
-        binding.parsedIdentity.javCode ?? '',
-        record?.title ?? '',
-        binding.failureReason ?? '',
-        binding.edition ?? '',
-      ].join(' ').toLowerCase()
-      if (!hay.includes(keyword))
-        continue
-    }
+    if (keyword && !buildAuditSearchText(binding, record).includes(keyword))
+      continue
 
     filtered.push(buildAuditRow(binding, record, override))
   }

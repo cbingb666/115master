@@ -1279,6 +1279,10 @@ async function verifyRecordsAndRetry(page, capture) {
   await issue.waitFor()
   await issue.click()
   await panel.getByRole('heading', { name: '匹配记录', exact: true }).waitFor()
+  await panel.locator('[data-ml-audit-tabs] input[value="failed"]').waitFor()
+  assert.equal(await panel.locator('[data-ml-audit-tabs] input[value="failed"]').isChecked(), true, '待处理条应直接落到失败筛选')
+  await page.waitForFunction(() => document.querySelectorAll('[data-ml-audit-row]').length === 1, undefined, { timeout: 15_000 })
+  await panel.locator('[data-ml-audit-tabs] input[value="all"]').click()
   await panel.locator('[data-ml-audit-count="matched"]').waitFor()
   await page.waitForFunction(() => document.querySelectorAll('[data-ml-audit-row]').length === 11, undefined, { timeout: 15_000 })
   assert.equal((await panel.locator('[data-ml-audit-count="matched"]').textContent() ?? '').trim(), '9')
@@ -1353,6 +1357,102 @@ async function verifyRecordsAndRetry(page, capture) {
   process.stdout.write('v4 扫描面板待处理条、匹配记录搜索/重试与未匹配定位通过。\n')
 }
 
+async function verifyPanelOverlayAndOutsideClick(page, capture) {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const panel = page.locator('[data-media-library-panel]')
+  const scanButton = page.locator('[data-app-library-toolbar] [data-action="open-panel"]')
+  const measurePage = selector => page.evaluate((target) => {
+    const pageElement = document.querySelector(target)
+    const main = document.querySelector('main')
+    const rect = pageElement.getBoundingClientRect()
+    return {
+      paddingRight: main ? getComputedStyle(main).paddingRight : '',
+      left: Math.round(rect.left),
+      right: Math.round(rect.right),
+      width: Math.round(rect.width),
+    }
+  }, selector)
+
+  await page.locator('[data-app-library-home]').waitFor()
+  const homeBefore = await measurePage('[data-app-library-home]')
+  await scanButton.click()
+  await panel.waitFor()
+  await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
+  assert.equal(await panel.getAttribute('role'), 'region', '宽屏面板应为非模态区域')
+  const homeDuring = await measurePage('[data-app-library-home]')
+  assert.deepEqual(homeDuring, homeBefore, '宽屏打开扫描面板不应让影库首页让位')
+  await capture?.('library-wide-home-panel')
+  await page.evaluate(() => {
+    const target = document.querySelector('[data-app-lib-hero] .lib-hero__syn')
+    target.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  })
+  await panel.waitFor({ state: 'hidden' })
+
+  await page.locator('[data-action="hero-detail"]').click()
+  await page.waitForURL(/#\/library\/film\//)
+  await page.locator('[data-app-library-detail]').waitFor()
+  const detailBefore = await measurePage('[data-app-library-detail]')
+  await scanButton.click()
+  await panel.waitFor()
+  await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
+  const detailDuring = await measurePage('[data-app-library-detail]')
+  assert.deepEqual(detailDuring, detailBefore, '宽屏打开扫描面板不应让影库详情让位')
+  await capture?.('library-wide-detail-panel')
+  await page.evaluate(() => {
+    const target = document.querySelector('[data-app-library-detail] .lib-dt-info h1')
+    target.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  })
+  await panel.waitFor({ state: 'hidden' })
+
+  await page.locator('[data-action="back-home"]').click()
+  await page.waitForURL(/#\/library$/)
+  await page.locator('[data-app-library-home]').waitFor()
+  process.stdout.write('宽屏影库首页与详情不让位、点击面板外关闭通过。\n')
+}
+
+async function verifyMobilePreferencesScope(page, capture) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: '打开菜单', exact: true }).click()
+  const menu = page.getByRole('dialog', { name: '导航菜单', exact: true })
+  await menu.waitFor()
+  await menu.locator('[data-ui-mobile-sider] button[aria-label="偏好设置"]').click()
+  const settings = page.locator('dialog[open]').filter({ has: page.locator('[data-pref-library]') })
+  await settings.waitFor()
+  const prefsRoot = settings.locator('[data-pref-library]')
+  assert.equal(await prefsRoot.locator('[data-pref-library-scope-summary]').textContent(), '整个网盘')
+  await prefsRoot.locator('[data-action="pref-scope-open"]').click()
+  const scopePage = settings.locator('[data-pref-library-scope]')
+  await scopePage.waitFor()
+  assert.equal(await scopePage.locator('[data-action="pref-scope-back"]').count(), 0, '窄屏子页不显示页内返回')
+  await settings.getByRole('button', { name: '返回影库', exact: true }).waitFor()
+  await page.waitForFunction(() => document.activeElement?.matches('[data-pref-scope-title]'))
+
+  await scopePage.locator('[data-pref-scope-mode] input[value="folders"]').click()
+  const checkbox = scopePage.locator('[data-ml-folder-checkbox="100"]')
+  await checkbox.waitFor()
+  await checkbox.click()
+  await scopePage.locator('[data-action="pref-scope-save"]').click()
+  await waitForToast(page, '扫描范围已保存')
+  await prefsRoot.waitFor()
+  assert.equal(await prefsRoot.locator('[data-pref-library-scope-summary]').textContent(), '已选 1 个目录')
+  await page.waitForFunction(() => document.activeElement?.matches('[data-action="pref-scope-open"]'))
+  await capture?.('library-mobile-prefs-scope-saved')
+
+  await prefsRoot.locator('[data-action="pref-scope-open"]').click()
+  await scopePage.waitFor()
+  await scopePage.locator('[data-pref-scope-mode] input[value="all"]').click()
+  await settings.getByRole('button', { name: '返回影库', exact: true }).click()
+  await prefsRoot.waitFor()
+  assert.equal(await prefsRoot.locator('[data-pref-library-scope-summary]').textContent(), '已选 1 个目录', '窄屏顶部返回不应保存草稿')
+  await page.waitForFunction(() => document.activeElement?.matches('[data-action="pref-scope-open"]'))
+  await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
+  await settings.waitFor({ state: 'hidden' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  process.stdout.write('窄屏偏好设置扫描范围保存回焦与顶部返回取消通过。\n')
+}
+
 async function verifyPreferencesAndLifecycle(page, capture) {
   const settings = page.getByRole('dialog', { name: '偏好设置', exact: true })
   const nav = settings.getByRole('navigation', { name: '偏好设置分类' })
@@ -1403,6 +1503,7 @@ async function verifyPreferencesAndLifecycle(page, capture) {
   await waitForToast(page, '扫描范围已保存')
   await prefsRoot.waitFor()
   assert.equal(await scopeSummary.textContent(), '整个网盘')
+  await page.waitForFunction(() => document.activeElement?.matches('[data-action="pref-scope-open"]'))
   await page.waitForTimeout(250)
   await waitScanSettled()
 
@@ -1414,10 +1515,37 @@ async function verifyPreferencesAndLifecycle(page, capture) {
 
   scopePage = await openScopeSubpage()
   await selectMovieFolder(scopePage)
+  await page.evaluate(() => {
+    const scopePrefix = '115Master_media_library_scope_'
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (String(key).startsWith(scopePrefix)) {
+        Storage.prototype.setItem = original
+        throw new DOMException('QuotaExceededError', 'QuotaExceededError')
+      }
+      return original.call(this, key, value)
+    }
+  })
+  await scopePage.locator('[data-action="pref-scope-save"]').click()
+  await scopePage.locator('[data-pref-scope-error]').waitFor()
+  assert.equal(await scopePage.locator('[data-pref-scope-error]').textContent(), '保存扫描范围失败，请检查浏览器存储空间后重试', '范围写入失败应留在子页并明确提示')
+  assert.equal(await scopePage.locator('[data-pref-scope-title]').textContent(), '扫描范围')
+  assert.equal(await scopePage.locator('[data-pref-scope-mode] input[value="folders"]').isChecked(), true, '写入失败应保留范围选择')
+  assert.equal(await scopePage.locator('[data-ml-folder-checkbox="100"]').isChecked(), true, '写入失败应保留目录选择')
+  assert.match(await scopePage.locator('[data-action="pref-scope-save"]').textContent() ?? '', /重试保存/)
+  assert.equal(await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(item => item.startsWith('115Master_media_library_scope_'))
+    return key ? JSON.parse(localStorage.getItem(key) ?? 'null')?.mode : null
+  }), 'all', '写入失败不应覆盖原扫描范围')
   await scopePage.locator('[data-action="pref-scope-save"]').click()
   await waitForToast(page, '扫描范围已保存')
   await prefsRoot.waitFor()
   assert.equal(await scopeSummary.textContent(), '已选 1 个目录')
+  await page.waitForFunction(() => document.activeElement?.matches('[data-action="pref-scope-open"]'))
+  assert.equal(await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(item => item.startsWith('115Master_media_library_scope_'))
+    return key ? JSON.parse(localStorage.getItem(key) ?? 'null')?.folders?.[0]?.cid : null
+  }), '100', '重试保存后应持久化新范围')
   await page.waitForTimeout(250)
   await waitScanSettled()
 
@@ -1544,5 +1672,7 @@ export async function verifyLibrary(page, _context, origin, capture) {
   await verifyThemeFollowsGlobal(page, capture)
   await verifyDetailAndLocate(page, origin, capture)
   await verifyRecordsAndRetry(page, capture)
+  await verifyPanelOverlayAndOutsideClick(page, capture)
   await verifyPreferencesAndLifecycle(page, capture)
+  await verifyMobilePreferencesScope(page, capture)
 }

@@ -72,6 +72,11 @@ export default defineComponent({
       returnFromLibraryDetail(router, route.query.from)
     }
 
+    function openScanPanel(event?: MouseEvent) {
+      const trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
+      mediaLibrary.openPanel('home', trigger)
+    }
+
     function closeSort() {
       sortOpen.value = false
     }
@@ -170,7 +175,7 @@ export default defineComponent({
           aria-expanded={mediaLibrary.panelOpen}
           aria-controls={mediaLibrary.panelOpen ? 'app-media-library-panel' : undefined}
           title={scanTitle.value}
-          onClick={event => mediaLibrary.openPanel('home', event.currentTarget as HTMLElement)}
+          onClick={(event: MouseEvent) => openScanPanel(event)}
         >
           <span>扫描管理</span>
           <span

@@ -113,14 +113,15 @@ function readStoredScope(uid: string): LibraryScope {
   }
 }
 
-function writeStoredScope(uid: string, scope: LibraryScope): void {
+function writeStoredScope(uid: string, scope: LibraryScope): boolean {
   if (!uid || typeof localStorage === 'undefined')
-    return
+    return false
   try {
     localStorage.setItem(`${SCOPE_STORAGE_PREFIX}${uid}`, JSON.stringify(normalizeLibraryScope(scope)))
+    return true
   }
   catch {
-    // Ignore storage quota or private mode errors
+    return false
   }
 }
 
@@ -260,6 +261,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const panelOpen = shallowRef(false)
   const panelView = shallowRef<MediaLibraryPanelView>('home')
   const returnFocusTarget = shallowRef<HTMLElement | null>(null)
+  const enabling = shallowRef(false)
   const recordRevision = shallowRef(0)
   const lastUpdatedFid = shallowRef<string | undefined>()
 
@@ -544,11 +546,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
       const syncedSnapshot = active.libraryEngine.getSnapshot()
       active.totalKnown = true
-      if (options.mode === 'full' || active.progressTotal === undefined) {
-        active.progressTotal = syncedSnapshot.counts.presentFiles > 0
-          ? syncedSnapshot.counts.presentFiles
-          : undefined
-      }
+      active.progressTotal = syncedSnapshot.counts.presentFiles > 0
+        ? syncedSnapshot.counts.presentFiles
+        : undefined
       active.scanDiscoveredVideos = 0
       active.scanTotalHintVideos = undefined
       active.lastSyncAtMs = Date.now()
@@ -1005,20 +1005,35 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     return runtime
   }
 
-  async function enable(scope?: LibraryScope) {
-    const active = await waitForAccountRuntime()
-    if (!active)
-      throw new Error('账号信息尚未就绪，请稍后重试')
-    if (scope) {
-      active.scope = normalizeLibraryScope(scope)
-      writeStoredScope(active.uid, active.scope)
-    }
-    await active.libraryEngine.enable()
-    if (runtime !== active)
-      return
-    writeStoredEnabledHint(active.uid, true)
-    publishSnapshot(active)
-    await runIndexSync(active, { mode: 'full' })
+  let enableTask: Promise<void> | null = null
+
+  function enable(scope?: LibraryScope): Promise<void> {
+    if (enableTask)
+      return enableTask
+    enabling.value = true
+    const task = (async () => {
+      try {
+        const active = await waitForAccountRuntime()
+        if (!active)
+          throw new Error('账号信息尚未就绪，请稍后重试')
+        if (scope) {
+          active.scope = normalizeLibraryScope(scope)
+          writeStoredScope(active.uid, active.scope)
+        }
+        await active.libraryEngine.enable()
+        if (runtime !== active)
+          return
+        writeStoredEnabledHint(active.uid, true)
+        publishSnapshot(active)
+        await runIndexSync(active, { mode: 'full' })
+      }
+      finally {
+        enableTask = null
+        enabling.value = false
+      }
+    })()
+    enableTask = task
+    return task
   }
 
   async function disable() {
@@ -1042,8 +1057,10 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const active = await waitForAccountRuntime()
     if (!active)
       throw new Error('账号信息尚未就绪，请稍后重试')
-    active.scope = normalizeLibraryScope(scope)
-    writeStoredScope(active.uid, active.scope)
+    const nextScope = normalizeLibraryScope(scope)
+    if (!writeStoredScope(active.uid, nextScope))
+      throw new Error('保存扫描范围失败，请检查浏览器存储空间后重试')
+    active.scope = nextScope
     active.totalKnown = false
     active.progressTotal = undefined
     active.scanDiscoveredVideos = 0
@@ -1051,9 +1068,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     publishSnapshot(active)
     active.coordinator.broadcast({ type: 'state-changed', totalKnown: false })
     if (active.libraryEngine.getSnapshot().enabled) {
-      await runIndexSync(active, { mode: 'full', forcePrune: true })
-      if (runtime === active && active.hostError)
-        throw new Error(active.hostError.message || '更新扫描范围失败，请稍后重试')
+      // Scope persistence is already committed; full rescan continues in the
+      // background and reports failures through hostError/indexPhase.
+      void runIndexSync(active, { mode: 'full', forcePrune: true }).catch(() => {})
     }
   }
 
@@ -1101,29 +1118,31 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     await runIndexSync(active, { mode: options?.force ? 'full' : 'delta' })
   }
 
-  async function retryItems(fidsOrUids: readonly string[]) {
+  async function retryItems(fidsOrUids: readonly string[]): Promise<number> {
     if (!runtime || !fidsOrUids.length)
-      return
+      return 0
     const active = runtime
     const uids: FileUid[] = fidsOrUids.map(raw =>
       raw.includes('::') ? (raw as FileUid) : createFileUid(active.sourceId, raw),
     )
-    await active.libraryEngine.retryItems(uids)
+    const count = await active.libraryEngine.retryItems(uids)
     if (runtime !== active)
-      return
+      return 0
     publishSnapshot(active)
     active.coordinator.broadcast({ type: 'retry-requested' })
+    return count
   }
 
-  async function retryAllFailed() {
+  async function retryAllFailed(): Promise<number> {
     if (!runtime)
-      return
+      return 0
     const active = runtime
-    await active.libraryEngine.retryAllFailed()
+    const count = await active.libraryEngine.retryAllFailed()
     if (runtime !== active)
-      return
+      return 0
     publishSnapshot(active)
     active.coordinator.broadcast({ type: 'retry-requested' })
+    return count
   }
 
   async function clearLibraryData() {
@@ -1318,6 +1337,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     panelOpen,
     panelView,
     returnFocusTarget,
+    enabling,
     recordRevision,
     lastUpdatedFid,
     displayState,
