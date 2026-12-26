@@ -524,7 +524,7 @@ const Drive = defineComponent({
       const target = event.composedPath()[0]
       if (!store.active || !preview || modalActive.value || event.defaultPrevented || isUnresolvedShortcut(event)
         || (target instanceof Element && target.closest('[data-ui-popup], [data-subtitle-preview]'))
-        || (isEditableElement(target) && event.key !== 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey)) {
+        || (isEditableElement(target) && event.key !== 'Escape')) {
         return
       }
       const closeAction = preview.kind === 'nfo' ? 'closeNfo' : 'closeSubtitle'

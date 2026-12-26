@@ -357,11 +357,13 @@ const SubtitlePreview = defineComponent({
         return
 
       const target = event.composedPath()[0]
+      const editable = isEditableElement(target)
+      const findKey = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f'
       const match = matchAction(event, keyBindings.value, {
-        findSubtitle: mode.value === 'cues' && cues.value.length ? openSearch : undefined,
+        findSubtitle: (!editable || findKey) && mode.value === 'cues' && cues.value.length ? openSearch : undefined,
         nextMatch: searchOpen.value && target === searchInput.value?.element ? () => moveMatch(1) : undefined,
         previousMatch: searchOpen.value && target === searchInput.value?.element ? () => moveMatch(-1) : undefined,
-        closeSubtitle: !isEditableElement(target) || event.key === 'Escape' || event.ctrlKey || event.metaKey || event.altKey
+        closeSubtitle: !editable || event.key === 'Escape'
           ? () => searchOpen.value ? closeSearch() : emit('close')
           : undefined,
       })
