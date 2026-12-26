@@ -65,6 +65,17 @@ const CategorySources = defineComponent({
       sort.start(index, event)
     }
 
+    function openMoveMenu(source: Name, event: MouseEvent) {
+      menu.value = { source, anchor: event.currentTarget as HTMLButtonElement }
+    }
+
+    function finishDrag(source: Name, event: PointerEvent) {
+      const tapped = event.pointerType === 'touch' && sort.phase.value === 'pending'
+      sort.drop(event)
+      if (tapped)
+        openMoveMenu(source, event)
+    }
+
     function toggle(id: Name, on: boolean) {
       const result = settings.toggleCategorySource(category, id, on)
       error.value = result.saved ? '' : '保存失败，请重试。'
@@ -107,11 +118,11 @@ const CategorySources = defineComponent({
                   aria-expanded={menu.value?.source === id}
                   onClick={(event) => {
                     if (!sort.phase.value)
-                      menu.value = menu.value?.source === id ? undefined : { source: id, anchor: event.currentTarget as HTMLButtonElement }
+                      openMoveMenu(id, event)
                   }}
                   onPointerdown={event => startDrag(index, event)}
                   onPointermove={sort.move}
-                  onPointerup={sort.drop}
+                  onPointerup={event => finishDrag(id, event)}
                   onPointercancel={sort.cancel}
                   onLostpointercapture={sort.cancel}
                   onKeydown={event => reorder(event, index)}

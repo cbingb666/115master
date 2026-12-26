@@ -71,7 +71,8 @@ export const PreferencesDialog = defineComponent({
       const pane = scrollPane(page)
       if (pane)
         pane.scrollTop = position?.scrollTop ?? 0
-      const target = page.querySelector<HTMLElement>(position?.selector ?? selector ?? '[data-pref-default-focus]')
+      const targetSelector = position?.selector ?? selector
+      const target = targetSelector ? page.querySelector<HTMLElement>(targetSelector) : undefined
       const focus = target ?? page
       focus.focus({ preventScroll: Boolean(position) || !selector })
     }
@@ -195,7 +196,7 @@ export const PreferencesDialog = defineComponent({
 
     return () => (
       <Dialog
-        class={['app-preferences-dialog', isShortcuts.value && 'app-preferences-dialog--shortcuts']}
+        class={['app-preferences-dialog', isShortcuts.value && 'app-preferences-dialog--shortcuts', inLibrary.value && 'app-preferences-dialog--library']}
         open={state.visible.value}
         label={desktop.value ? '偏好设置' : title.value}
         size="lg"

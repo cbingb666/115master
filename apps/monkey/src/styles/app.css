@@ -272,6 +272,10 @@
       --app-preferences-height: 92dvh;
     }
 
+    .app-preferences-dialog--library {
+      --app-preferences-height: calc(100dvh - 1rem);
+    }
+
     .app-preferences-dialog .ui-navigation-stack__header {
       min-height: calc(3.5rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top));
       padding-block-start: calc(var(--ui-dialog-handle-size) + env(safe-area-inset-top));
@@ -282,11 +286,17 @@
     }
 
     .app-preferences-dialog .app-library-preferences-stack .ui-navigation-stack__leading .ui-button {
-      background-image: radial-gradient(
-        circle,
-        color-mix(in oklab, var(--color-base-content) 8%, transparent) 1rem,
-        transparent calc(1rem + 1px)
-      );
+      position: relative;
+      isolation: isolate;
+    }
+
+    .app-preferences-dialog .app-library-preferences-stack .ui-navigation-stack__leading .ui-button::before {
+      position: absolute;
+      z-index: -1;
+      inset: 0.375rem;
+      border-radius: 50%;
+      background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+      content: '';
     }
 
     .app-preferences-dialog .ui-navigation-stack__content > .ui-navigation-stack__page {

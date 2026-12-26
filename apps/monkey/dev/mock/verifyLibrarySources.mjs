@@ -7,7 +7,14 @@ export async function verifyLibrarySources(page, origin, capture, { touch = fals
   const dialog = page.locator('dialog.app-preferences-dialog[open]')
   const nav = dialog.getByRole('navigation', { name: '偏好设置分类' })
   const click = locator => touch ? locator.tap() : locator.click()
-  const snap = name => capture?.(`source-${touch ? 'touch' : 'desktop'}-${theme}-${name}`, page)
+  async function snap(name) {
+    if (!capture)
+      return
+    await page.waitForFunction(() => !document.querySelector(
+      '.ui-navigation-stack__page[class*="-active"], .ui-navigation-stack__title[class*="-active"], dialog[data-ui-modal-state="opening"]',
+    ))
+    await capture(`source-${touch ? 'touch' : 'desktop'}-${theme}-${name}`, page)
+  }
   const button = (name, root = dialog) => root.getByRole('button', { name, exact: true })
   const link = route => dialog.locator(`[data-pref-link="${route}"]`)
   const row = dialog.locator('[data-action="pref-goto-sources"]')
