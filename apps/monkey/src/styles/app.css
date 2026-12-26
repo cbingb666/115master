@@ -292,7 +292,7 @@
 
     .app-preferences-dialog .app-library-preferences-stack .ui-navigation-stack__leading .ui-button::before {
       position: absolute;
-      z-index: -1;
+      z-index: var(--ui-z-under);
       inset: 0.375rem;
       border-radius: 50%;
       background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
