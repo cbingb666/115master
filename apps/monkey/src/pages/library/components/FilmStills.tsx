@@ -1,7 +1,7 @@
 import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import { useReducedMotion } from '@115master/ui'
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { useResizeObserver } from '@vueuse/core'
 import { defineComponent, shallowRef, watch } from 'vue'
 import { pictureLabel, useFilmGallery } from '@/components/ImagePreviewer/useFilmGallery'
 import { useDragScroll } from '@/hooks/useDragScroll'
@@ -20,8 +20,6 @@ export default defineComponent({
     const { pictures: ready, signal, settled } = useLibraryStills(() => props.film.record)
     const section = shallowRef<HTMLElement>()
     const track = shallowRef<HTMLElement>()
-    const floatingControls = shallowRef<HTMLElement[]>([])
-    const rightInset = shallowRef(0)
     const edges = shallowRef({ previous: false, next: false })
     const { pictures, openById, fail } = useFilmGallery(
       () => ({ pictures: ready.value, signal: signal.value }),
@@ -30,59 +28,32 @@ export default defineComponent({
     useDragScroll(track, { ignoreInteractive: false })
     const reducedMotion = useReducedMotion()
 
-    function updateEdges() {
-      const el = track.value
-      if (el) {
-        edges.value = {
-          previous: el.scrollLeft > 1,
-          next: el.scrollWidth - el.clientWidth - el.scrollLeft > 1,
-        }
-      }
-    }
-
-    useResizeObserver(track, updateEdges)
     let restoring = props.restoreLeft > 0
-    watch([pictures, track, rightInset, settled], () => {
+    function updateTrack() {
       const el = track.value
-      if (el && restoring) {
+      if (!el)
+        return
+      if (restoring) {
         el.scrollLeft = props.restoreLeft
         restoring = !settled.value && el.scrollLeft < props.restoreLeft
       }
-      updateEdges()
-    }, { flush: 'post' })
+      const previous = el.scrollLeft > 1
+      const next = el.scrollWidth - el.clientWidth - el.scrollLeft > 1
+      if (previous !== edges.value.previous || next !== edges.value.next)
+        edges.value = { previous, next }
+    }
+
+    useResizeObserver(track, updateTrack)
+    watch([pictures, track, settled], updateTrack, { flush: 'post' })
 
     function keepCurrentPosition() {
       restoring = false
     }
 
-    /** 悬浮任务入口可能因上传失败提示而变宽，按实际边界给整条剧照和翻页按钮留位。 */
-    function updateInset() {
-      const bounds = section.value?.getBoundingClientRect()
-      if (!bounds)
-        return
-      let inset = 0
-      for (const control of floatingControls.value) {
-        const rect = control.getBoundingClientRect()
-        if (rect.width && rect.right > bounds.left && rect.left < bounds.right && rect.right > window.innerWidth / 2 && getComputedStyle(control).position === 'fixed')
-          inset = Math.max(inset, Math.ceil(bounds.right - rect.left + 8))
-      }
-      rightInset.value = inset
-    }
-
-    function measureControls() {
-      const el = section.value
-      floatingControls.value = el
-        ? Array.from(document.querySelectorAll<HTMLElement>('[data-app-task-entry], [data-app-mobile-sider-trigger]'))
-        : []
-      updateInset()
-    }
     watch(section, (el) => {
-      measureControls()
       if (el)
         emit('ready')
     }, { flush: 'post' })
-    useResizeObserver(() => [section.value, ...floatingControls.value], updateInset)
-    useEventListener('resize', measureControls)
 
     function scroll(direction: -1 | 1) {
       keepCurrentPosition()
@@ -94,7 +65,7 @@ export default defineComponent({
     }
 
     return () => pictures.value.length > 0 && (
-      <section ref={section} class="lib-stills" style={{ paddingRight: `${rightInset.value}px` }} aria-label="剧照">
+      <section ref={section} class="lib-stills" aria-label="剧照">
         <div class="lib-sec-head">
           <div class="lib-sec-head__lead">
             <h2>剧照</h2>
@@ -116,7 +87,7 @@ export default defineComponent({
           class="lib-stills__track"
           data-rail-id="stills"
           data-ui-scrollbar-hidden=""
-          onScroll={updateEdges}
+          onScroll={updateTrack}
           onPointerdown={keepCurrentPosition}
           onWheel={keepCurrentPosition}
           onKeydown={keepCurrentPosition}

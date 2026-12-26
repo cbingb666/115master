@@ -329,7 +329,7 @@ describe('library film detail page', () => {
     const choose = (fileUid: string) => view.root.querySelector<HTMLButtonElement>(`[data-file-uid="${fileUid}"] .ver-select`)!.click()
     choose(versionB.fileUid)
     await settle()
-    expect(primary().textContent).toBe('播放')
+    expect(primary().textContent).toBe('立即播放')
     expect(view.root.querySelector('[data-app-detail-progress]')).toBeNull()
     view.root.querySelector<HTMLButtonElement>('.lib-dt-actions [data-action="locate"]')!.click()
     await settle()
@@ -393,7 +393,7 @@ describe('library film detail page', () => {
     await settle()
     rows[2]!.querySelector<HTMLButtonElement>('.ver-select')!.click()
     await settle()
-    expect(play().textContent).toBe('播放')
+    expect(play().textContent).toBe('立即播放')
     view.dispose()
   })
 
@@ -780,7 +780,7 @@ describe('library film detail page', () => {
     const fallback = await mountDetail('/library/film/douban%3Afallback')
     const fallbackPlay = fallback.root.querySelector<HTMLButtonElement>('[data-action="detail-play"]')!
     expect(fallbackPlay.disabled).toBe(false)
-    expect(fallbackPlay.textContent).toBe('播放')
+    expect(fallbackPlay.textContent).toBe('立即播放')
     expect(fallback.root.querySelector('[data-app-detail-progress]')).toBeNull()
     fallbackPlay.click()
     await settle()

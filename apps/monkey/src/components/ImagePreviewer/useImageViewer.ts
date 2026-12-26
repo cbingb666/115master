@@ -223,7 +223,15 @@ export function useImageViewer() {
       },
       onReady(readyApi) {
         api = readyApi
-        modal.open({ close: () => readyApi.close(), element: readyApi.element })
+        const element = readyApi.element
+        modal.open({
+          close: () => readyApi.close(),
+          element,
+          focus: () => {
+            if (!element.matches(':focus-within'))
+              element.focus({ preventScroll: true })
+          },
+        })
         for (const column of readyApi.element.querySelectorAll('.ui-lightbox__toolbar-group'))
           column.classList.add('ui-surface-overlay')
         installNavigation(readyApi.element)

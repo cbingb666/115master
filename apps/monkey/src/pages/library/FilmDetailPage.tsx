@@ -43,7 +43,7 @@ interface FilmDetailVisit {
 
 const PLAY_LABEL = {
   unavailable: '播放',
-  unwatched: '播放',
+  unwatched: '立即播放',
   resume: '继续播放',
   finished: '重新播放',
 } as const
@@ -237,6 +237,7 @@ export default defineComponent({
           }}
         >
           {label}
+          <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
         </button>
       )
     }
@@ -294,7 +295,7 @@ export default defineComponent({
       const jav = current.mediaType === 'jav'
       const plotExpandable = jav && (current.plot?.length ?? 0) > 120
       const showKicker = Boolean(metadata.code || current.categoryLabel !== '番号' || metadata.titles.length)
-      const episode = detailEpisode(version)
+      const selection = detailEpisode(version) || (current.versions.length > 1 ? version?.fileName : undefined)
       return (
         <div key={current.mediaKey} class={reveal.value ? 'lib-detail-reveal' : undefined}>
           <section class="lib-dt-hero" data-app-film-detail="">
@@ -304,7 +305,7 @@ export default defineComponent({
               <div class="lib-dt-poster">
                 <FilmCover film={current} eager />
               </div>
-              <div class={['lib-dt-info', !showKicker && 'no-kicker']}>
+              <div class={['lib-dt-info', jav && 'lib-dt-info--profile', !showKicker && 'no-kicker']}>
                 {showKicker && (
                   <div class="lib-dt-kicker">
                     <span>
@@ -313,7 +314,7 @@ export default defineComponent({
                     </span>
                   </div>
                 )}
-                <h1>{metadata.title}</h1>
+                <h1 tabindex="-1">{metadata.title}</h1>
                 <div class="lib-dt-meta">
                   {metadata.date && <span>{metadata.date}</span>}
                   {runtime && (
@@ -359,7 +360,7 @@ export default defineComponent({
                     )}
                     {metadata.actors.length > 0 && (
                       <>
-                        <dt>主演</dt>
+                        <dt>{jav ? '演员' : '主演'}</dt>
                         <dd>
                           {jav
                             ? (
@@ -396,25 +397,9 @@ export default defineComponent({
                     )}
                   </dl>
                 )}
-                {episode && (
-                  <p class="lib-dt-episode">
-                    当前选择 ·
-                    {episode}
-                  </p>
-                )}
-                <div class="lib-dt-actions">
-                  <div class="lib-dt-play">
-                    <button
-                      type="button"
-                      class="lib-btn lib-btn--primary lib-btn--lg"
-                      data-action="detail-play"
-                      disabled={play.status === 'unavailable'}
-                      title={play.status === 'unavailable' ? '当前文件无法播放' : undefined}
-                      onClick={() => version && playVersion(version)}
-                    >
-                      <Icon name={I.PLAY} size="sm" aria-hidden="true" />
-                      {PLAY_LABEL[play.status]}
-                    </button>
+                {(selection || play.status === 'finished' || play.status === 'resume') && (
+                  <div class="lib-dt-episode">
+                    {selection}
                     {play.status === 'finished' && <span class="lib-dt-play__progress">已看完</span>}
                     {play.status === 'resume' && play.percent !== undefined && (
                       <div class="lib-dt-play__progress" data-app-detail-progress="">
@@ -423,6 +408,19 @@ export default defineComponent({
                       </div>
                     )}
                   </div>
+                )}
+                <div class="lib-dt-actions">
+                  <button
+                    type="button"
+                    class="lib-btn lib-btn--primary lib-btn--lg"
+                    data-action="detail-play"
+                    disabled={play.status === 'unavailable'}
+                    title={play.status === 'unavailable' ? '当前文件无法播放' : undefined}
+                    onClick={() => version && playVersion(version)}
+                  >
+                    <Icon name={I.PLAY} size="sm" aria-hidden="true" />
+                    {PLAY_LABEL[play.status]}
+                  </button>
                   <button
                     type="button"
                     class="lib-btn lib-btn--ghost lib-btn--lg"

@@ -35,3 +35,402 @@
 .lib-dt-seasons [aria-pressed='true'] {
   border-color: currentColor;
 }
+
+.lib-page--detail {
+  container: film-detail / inline-size;
+}
+
+.lib-page--detail .lib-page__scroll {
+  --detail-pad: clamp(30px, 4.5cqw, 116px);
+  --detail-end: max(var(--detail-pad), var(--lib-task-inline-inset, 0px));
+
+  font:
+    14px/1.5 Inter,
+    'PingFang SC',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+    sans-serif;
+  overflow-anchor: none;
+}
+
+.lib-page--detail [data-app-film-detail] {
+  display: block;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: #12141d;
+  color: white;
+}
+
+.lib-page--detail .lib-dt-hero__bg {
+  inset: 0 0 0 29%;
+  background-position: center 35%;
+  mask-image: linear-gradient(90deg, transparent, black 50%);
+}
+
+.lib-page--detail [data-app-film-detail] .lib-dt-hero__shade {
+  background:
+    linear-gradient(90deg, #10121bf9, #10131eee 33%, #111522ae 51%, #0909150f 75%),
+    linear-gradient(0deg, #11141a55, transparent 32%);
+  mask-image: none;
+}
+
+.lib-page--detail .lib-dt-hero__content {
+  max-width: none;
+  min-height: clamp(372px, 32cqw, 520px);
+  flex-flow: row nowrap;
+  align-items: center;
+  gap: clamp(26px, 3cqw, 57px);
+  padding: 36px var(--detail-pad) 42px;
+}
+
+.lib-page--detail .lib-dt-poster {
+  width: clamp(168px, 15.5cqw, 264px);
+  height: auto;
+  aspect-ratio: 2 / 3;
+  border: 0;
+  border-radius: 11px;
+  box-shadow: 0 12px 44px #0004;
+}
+
+.lib-page--detail .lib-dt-info {
+  width: min(43%, 510px);
+  flex: none;
+  padding: 0;
+}
+
+.lib-page--detail .lib-dt-kicker {
+  color: #e4e3ec;
+  font: 500 13px/1.4 system-ui;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.lib-page--detail .lib-dt-info h1 {
+  margin: 6px 0 8px;
+  color: white;
+  font:
+    700 clamp(38px, 3.3cqw, 70px)/1.35 'Songti SC',
+    'Noto Serif CJK SC',
+    serif;
+  letter-spacing: 0.035em;
+  text-shadow: none;
+  text-wrap: pretty;
+}
+
+.lib-page--detail .lib-dt-meta {
+  gap: 5px 10px;
+  margin: 0;
+  color: #e2e2ed;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.lib-page--detail .lib-dt-dot {
+  background: currentColor;
+  opacity: 0.58;
+}
+
+.lib-page--detail .lib-dt-rate {
+  color: inherit;
+  font-weight: inherit;
+}
+
+.lib-page--detail .lib-dt-plot {
+  display: block;
+  max-width: 26em;
+  margin: 15px 0 0;
+  color: white;
+  font-size: 14px;
+  line-height: 1.85;
+  text-wrap: balance;
+}
+
+.lib-dt-info--profile .lib-dt-plot:not(.is-expanded) {
+  display: -webkit-box;
+}
+
+.lib-page--detail .lib-dt-credits {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 14px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+  color: #e8e9ed;
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.lib-page--detail .lib-dt-credits dt {
+  margin: 0;
+  color: #b1b3c1;
+}
+
+.lib-page--detail .lib-dt-credits dd {
+  color: inherit;
+}
+
+.lib-dt-info--profile .lib-dt-credit-links {
+  gap: 0 14px;
+}
+
+.lib-dt-info--profile .lib-dt-credit-links button,
+.lib-dt-info--profile .lib-dt-more {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  color: white;
+  text-decoration: none;
+}
+
+.lib-dt-info--profile .lib-dt-credit-links button:hover,
+.lib-dt-info--profile .lib-dt-more:hover {
+  color: #c6dfff;
+  text-decoration: underline;
+}
+
+.lib-page--detail .lib-dt-episode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 13px;
+  color: white;
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.lib-page--detail .lib-dt-play__progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #e4e6ee;
+}
+
+.lib-page--detail .lib-dt-actions {
+  gap: 8px 12px;
+  margin-top: 18px;
+}
+
+.lib-page--detail .lib-dt-actions .lib-btn {
+  min-height: 44px;
+  gap: 9px;
+  padding-inline: 23px;
+  border: 1px solid #ffffff3d;
+  border-radius: 100px;
+  background: #ffffff16;
+  color: white;
+  font-size: 14px;
+}
+
+.lib-page--detail .lib-dt-actions .lib-btn--primary {
+  border: 0;
+  background: white;
+  color: #12141a;
+}
+
+.lib-page--detail .lib-detail-body {
+  max-width: none;
+  padding: 0 var(--detail-end) max(64px, var(--lib-task-scroll-inset, 0px)) var(--detail-pad);
+}
+
+.lib-page--detail .lib-detail-body .lib-dt-series {
+  max-width: none;
+  margin: 10px 0 0;
+  padding: 2px 0 10px;
+  border-bottom: 1px solid var(--lib-hairline);
+}
+
+.lib-page--detail .lib-dt-series__toggle {
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.lib-page--detail .lib-dt-series ul:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0;
+  border: 0;
+  background: transparent;
+}
+
+.lib-page--detail .lib-dt-series li {
+  border: 0;
+}
+
+.lib-page--detail .lib-dt-series li > * {
+  min-height: 40px;
+  gap: 12px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--lib-panel);
+  font-size: 14px;
+}
+
+.lib-page--detail .lib-detail-body .lib-dt-files {
+  margin: 25px 0 0;
+}
+
+.lib-page--detail .lib-dt-files-head {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 12px;
+}
+
+.lib-page--detail .lib-dt-files-head .lib-sec-head__tools,
+.lib-page--detail .ver-actions {
+  margin-inline-end: 0;
+}
+
+.lib-page--detail .ver-actions {
+  opacity: 1;
+}
+
+.lib-page--detail .ver-act {
+  min-height: 40px;
+}
+
+.lib-page--detail .lib-detail-related {
+  margin-top: 26px;
+}
+
+@container film-detail (width <= 990px) {
+  .lib-page--detail .lib-dt-poster {
+    width: 146px;
+  }
+  .lib-page--detail .lib-dt-hero__bg {
+    inset-inline-start: 39%;
+  }
+}
+
+@container film-detail (width <= 740px) {
+  .lib-page--detail .lib-page__scroll {
+    --detail-pad: 16px;
+  }
+  .lib-page--detail .lib-dt-poster {
+    display: none;
+  }
+  .lib-page--detail .lib-dt-hero__bg {
+    inset: 0 0 auto;
+    height: 260px;
+    mask-image: none;
+  }
+  .lib-page--detail [data-app-film-detail] .lib-dt-hero__shade {
+    background: linear-gradient(
+      0deg,
+      #13151e,
+      #13151e calc(100% - 264px),
+      #13151ec9 calc(100% - 199px),
+      transparent calc(100% - 85px)
+    );
+  }
+  .lib-page--detail .lib-dt-hero__content {
+    min-height: 0;
+    padding: 151px var(--detail-end) 24px var(--detail-pad);
+  }
+  .lib-page--detail .lib-dt-info {
+    width: 100%;
+  }
+  .lib-page--detail .lib-dt-kicker {
+    font-size: 11px;
+  }
+  .lib-page--detail .lib-dt-info h1 {
+    margin-top: 4px;
+    font-size: clamp(27px, 8cqw, 36px);
+    line-height: 46px;
+  }
+  .lib-page--detail .lib-dt-meta {
+    gap: 4px 6px;
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .lib-page--detail .lib-dt-plot {
+    line-height: 25px;
+  }
+  .lib-page--detail .lib-dt-credits {
+    margin-top: 11px;
+    font-size: 12.5px;
+    line-height: 24px;
+  }
+  .lib-page--detail .lib-dt-actions {
+    gap: 8px;
+  }
+  .lib-page--detail .lib-dt-actions .lib-btn {
+    min-height: 41px;
+    height: 41px;
+    gap: 5px;
+    padding-inline: 12px;
+  }
+  .lib-page--detail .lib-detail-body .lib-dt-series {
+    margin-top: 4px;
+    padding-bottom: 4px;
+  }
+  .lib-page--detail .lib-detail-body .lib-dt-files {
+    margin-top: 18px;
+  }
+  .lib-page--detail .ver-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0 9px;
+  }
+  .lib-page--detail .ver-name {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .lib-page--detail .ver-select b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+  }
+  .lib-page--detail .ver-meta__path {
+    flex-basis: 100%;
+  }
+  .lib-page--detail .ver-meta__dot {
+    display: none;
+  }
+  .lib-page--detail .ver-actions {
+    grid-column: 2;
+    justify-self: start;
+    gap: 3px;
+  }
+  .lib-page--detail .ver-act {
+    min-height: 44px;
+    padding-inline: 6px;
+  }
+}
+
+@container film-detail (width <= 365px) {
+  .lib-page--detail .lib-page__scroll {
+    --detail-pad: 13px;
+  }
+  .lib-page--detail .lib-dt-meta {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .lib-page--detail .lib-dt-actions .lib-btn {
+    gap: 4px;
+    padding-inline: 9px;
+  }
+  .lib-page--detail .lib-dt-plot {
+    text-wrap: pretty;
+  }
+}
+
+@media (pointer: coarse) {
+  .lib-dt-info--profile .lib-dt-credit-links button,
+  .lib-dt-info--profile .lib-dt-more {
+    min-height: 40px;
+  }
+}
