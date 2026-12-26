@@ -138,6 +138,25 @@ export async function findBangumiMedia(
   signal: AbortSignal,
   options: BangumiClientOptions,
 ): Promise<MovieSourceResult | undefined> {
+  const id = query.category === 'anime' ? query.animeIds?.bangumi : undefined
+  if (id && /^[1-9]\d{0,9}$/.test(id)) {
+    const response = await options.transport(`${BANGUMI_API_ORIGIN}/v0/subjects/${id}`, {
+      headers: { 'Accept': 'application/json', 'User-Agent': options.userAgent ?? DEFAULT_BANGUMI_USER_AGENT },
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-cache',
+      signal,
+    })
+    signal.throwIfAborted()
+    if (response.status === 404)
+      return undefined
+    if (!response.ok)
+      throw toProviderHttpError('Bangumi', response)
+    const detail = subjectSchema.safeParse(await response.json().catch(() => null))
+    return detail.success && detail.data.id === Number(id) && detail.data.type === 2
+      ? toResult(detail.data, query.category, query)
+      : undefined
+  }
   const keywords = [query.title.trim(), query.altTitle?.trim()].filter((value, index, arr): value is string => Boolean(value) && arr.indexOf(value) === index)
   if (!keywords.length)
     return undefined

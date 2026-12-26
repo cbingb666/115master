@@ -20,9 +20,9 @@ import {
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
 const ANILIST_SEARCH_QUERY = `
-query SearchAnime($search: String!) {
+query SearchAnime($search: String, $id: Int) {
   Page(perPage: 5) {
-    media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
+    media(search: $search, id: $id, type: ANIME, sort: SEARCH_MATCH) {
       id
       format
       title {
@@ -185,11 +185,14 @@ export async function findAniListAnime(
   if (query.category !== 'anime')
     return undefined
 
+  const id = query.animeIds?.anilist
   /** AniList 不支持简中搜索：优先英文/罗马音副标题，若主标题不含英文/日文假名则跳过无效请求 */
   const scriptCandidates = [query.altTitle?.trim(), query.title.trim()].flatMap(text =>
     text && (/[a-z]/i.test(text) || /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) ? [text] : [],
   )
-  const candidates = scriptCandidates.filter((text, index, arr) => arr.indexOf(text) === index)
+  const candidates = id && /^[1-9]\d{0,8}$/.test(id)
+    ? [{ id: Number(id) }]
+    : [...new Set(scriptCandidates)].map(search => ({ search }))
   if (!candidates.length)
     return undefined
 
@@ -202,7 +205,7 @@ export async function findAniListAnime(
       },
       body: JSON.stringify({
         query: ANILIST_SEARCH_QUERY,
-        variables: { search: candidate },
+        variables: candidate,
       }),
       credentials: 'omit',
       redirect: 'error',
@@ -234,7 +237,7 @@ export async function findAniListAnime(
     if (!media.length)
       continue
 
-    const matched = pickBestAnime(media, query)
+    const matched = 'id' in candidate ? media.find(item => item.id === candidate.id) : pickBestAnime(media, query)
     if (matched)
       return toResult(matched, query)
   }

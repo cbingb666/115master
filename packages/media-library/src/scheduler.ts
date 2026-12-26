@@ -1109,7 +1109,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     priority: ScrapePriority,
     signal: AbortSignal,
     parentDirNames?: readonly string[],
-  ): Promise<ForegroundLookupResult & { cooldownSleepMs?: number, nextRetryAtMs?: number, failureReason?: string }> {
+  ): Promise<ForegroundLookupResult & { cooldownSleepMs?: number, nextRetryAtMs?: number, pendingTitleIdentity?: boolean }> {
     const startedAt = clock.now()
     const policy = getPolicy()
     const binding = cloneBinding(initialBinding)
@@ -1278,93 +1278,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     }
 
     const canDedupeInFlight = Boolean(dedupeKey) && !matchingNfo && !injectOshash && override?.mode !== 'custom_query'
-    if (canDedupeInFlight && dedupeKey) {
-      const active = inFlightByDedupeKey.get(dedupeKey)
-      if (active && active.policyVersion === policy.version && !active.controller.signal.aborted) {
-        const shared = await awaitSharedRun(active, signal)
-        const elapsedMs = Math.max(shared.outcome.elapsedMs ?? 0, Math.max(0, clock.now() - startedAt))
-        if (shared.outcome.status === 'matched' && shared.record) {
-          const settled = await settleBindingWithRecord(
-            binding,
-            shared.record,
-            shared.outcome.matchedSource,
-            elapsedMs,
-            policy.version,
-            true,
-            initialOverrideLockedAtMs,
-          )
-          if (settled.stale) {
-            const pinnedRecord = settled.override?.mode === 'pinned_media'
-              ? await store.getRecord(settled.override.mediaKey)
-              : undefined
-            return {
-              hit: 'local',
-              binding: settled.binding,
-              ...(pinnedRecord ? { record: pinnedRecord } : {}),
-              elapsedMs,
-            }
-          }
-          return { hit: 'scraped', binding: settled.binding, record: shared.record, elapsedMs }
-        }
-        if (shared.outcome.status === 'failed' && shared.outcome.allSourcesCooldown) {
-          const sleepMs = Math.max(
-            MIN_COOLDOWN_SLEEP_MS,
-            Math.min(MAX_COOLDOWN_SLEEP_MS, shared.outcome.retryAfterMs ?? DEFAULT_COOLDOWN_SLEEP_MS),
-          )
-          const retryAtMs = clock.now() + sleepMs
-          const settled = await settleBindingCooldown(
-            binding,
-            shared.outcome.failureReason,
-            retryAtMs,
-            elapsedMs,
-            policy.version,
-            shared.outcome.matchedSource,
-            initialOverrideLockedAtMs,
-          )
-          const shouldReschedule = !settled.stale
-            || (settled.binding.status !== 'matched' && settled.binding.status !== 'unmatched')
-          return {
-            hit: 'failed',
-            binding: settled.binding,
-            elapsedMs,
-            failureReason: shared.outcome.failureReason,
-            allSourcesCooldown: true,
-            retryAfterMs: sleepMs,
-            onlineCompleted: true,
-            ...(shouldReschedule ? { cooldownSleepMs: sleepMs, nextRetryAtMs: retryAtMs } : {}),
-          }
-        }
-        if (shared.outcome.status === 'failed') {
-          const { binding: settled, nextRetryAtMs } = await settleBindingFailedWithBackoff(
-            binding,
-            shared.outcome.matchedSource,
-            shared.outcome.failureReason,
-            elapsedMs,
-            policy.version,
-            initialOverrideLockedAtMs,
-            { isQueueTimeout: shared.outcome.errorCode === 'queue_timeout' },
-          )
-          return {
-            hit: 'failed',
-            binding: settled,
-            elapsedMs,
-            failureReason: settled.failureReason,
-            onlineCompleted: true,
-            nextRetryAtMs,
-          }
-        }
-        const unmatchedReason = shared.outcome.status === 'unmatched' ? shared.outcome.failureReason : undefined
-        const settled = await settleBindingUnmatched(binding, unmatchedReason, elapsedMs, policy.version, initialOverrideLockedAtMs)
-        return {
-          hit: 'unmatched',
-          binding: settled.binding,
-          elapsedMs,
-          failureReason: settled.binding.failureReason,
-          onlineCompleted: true,
-        }
-      }
-    }
-
     const buildInput = (): ScrapeInput => {
       const input: ScrapeInput = {
         identity,
@@ -1444,40 +1357,44 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return input
     }
 
-    const executeOnline = async (runSignal: AbortSignal): Promise<{ outcome: ScrapeOutcome, record?: MediaRecordRow }> => {
+    const recordForOutcome = async (outcome: ScrapeOutcome): Promise<MediaRecordRow | undefined> => {
+      if (outcome.status !== 'matched')
+        return undefined
+      const now = clock.now()
+      const record = buildMediaRecordFromResult(binding, outcome.result, now)
+      const existingRecord = await store.getRecord(record.mediaKey)
+      return existingRecord ? buildMediaRecordFromResult(binding, outcome.result, now, existingRecord) : record
+    }
+
+    const executeOnline = async (runSignal: AbortSignal) => {
       const outcome = await scraper.scrapeOne({
         input: buildInput(),
         policy,
         priority,
         signal: runSignal,
+        deferTitleIdentity: true,
       })
-
-      if (outcome.status === 'matched') {
-        const now = clock.now()
-        const tempRecord = buildMediaRecordFromResult(binding, outcome.result, now)
-        const existingRecord = await store.getRecord(tempRecord.mediaKey)
-        const record = existingRecord
-          ? buildMediaRecordFromResult(binding, outcome.result, now, existingRecord)
-          : tempRecord
-        return { outcome, record }
-      }
-      return { outcome }
+      return { outcome, record: await recordForOutcome(outcome) }
     }
 
     let runResult: { outcome: ScrapeOutcome, record?: MediaRecordRow }
     if (canDedupeInFlight && dedupeKey) {
-      const sharedController = new AbortController()
-      const sharedEntry: SharedDedupeRun = {
-        policyVersion: policy.version,
-        controller: sharedController,
-        subscribers: new Set<AbortSignal>(),
-        promise: executeOnline(sharedController.signal).finally(() => {
-          if (inFlightByDedupeKey.get(dedupeKey) === sharedEntry)
-            inFlightByDedupeKey.delete(dedupeKey)
-        }),
+      let sharedEntry = inFlightByDedupeKey.get(dedupeKey)
+      if (!sharedEntry || sharedEntry.policyVersion !== policy.version || sharedEntry.controller.signal.aborted) {
+        const controller = new AbortController()
+        const entry: SharedDedupeRun = {
+          policyVersion: policy.version,
+          controller,
+          subscribers: new Set<AbortSignal>(),
+          promise: executeOnline(controller.signal).finally(() => {
+            if (inFlightByDedupeKey.get(dedupeKey) === entry)
+              inFlightByDedupeKey.delete(dedupeKey)
+          }),
+        }
+        void entry.promise.catch(() => {})
+        inFlightByDedupeKey.set(dedupeKey, entry)
+        sharedEntry = entry
       }
-      void sharedEntry.promise.catch(() => {})
-      inFlightByDedupeKey.set(dedupeKey, sharedEntry)
       runResult = await awaitSharedRun(sharedEntry, signal)
     }
     else {
@@ -1485,8 +1402,23 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     }
 
     signal.throwIfAborted()
-    const { outcome, record } = runResult
-    const elapsedMs = outcome.elapsedMs ?? Math.max(0, clock.now() - startedAt)
+    let { outcome, record } = runResult
+    if (outcome.status === 'unmatched' && outcome.completeTitleIdentity) {
+      if (priority < 2) {
+        return {
+          hit: 'unmatched',
+          binding,
+          elapsedMs: Math.max(outcome.elapsedMs, clock.now() - startedAt),
+          failureReason: outcome.failureReason,
+          onlineCompleted: true,
+          pendingTitleIdentity: true,
+        }
+      }
+      outcome = await outcome.completeTitleIdentity(signal)
+      signal.throwIfAborted()
+      record = await recordForOutcome(outcome)
+    }
+    const elapsedMs = Math.max(outcome.elapsedMs, clock.now() - startedAt)
 
     if (outcome.status === 'matched' && record) {
       const settled = await settleBindingWithRecord(
@@ -2100,6 +2032,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           timeoutController.signal,
           reqOptions?.parentDirNames,
         )
+        if (result.pendingTitleIdentity && !activeBgTasks.has(storedBinding.fileUid))
+          restoreQueuedItem()
         if (result.hit === 'failed') {
           const retryAtMs = result.nextRetryAtMs
             ?? (result.retryAfterMs !== undefined ? clock.now() + result.retryAfterMs : undefined)

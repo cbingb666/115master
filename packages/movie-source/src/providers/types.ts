@@ -12,6 +12,7 @@ export interface MediaLookupQuery {
   season?: number
   episode?: number
   explicitIds?: ExplicitMediaIds
+  animeIds?: { bangumi?: string, anilist?: string }
 }
 
 export interface ProviderLookupQuery {

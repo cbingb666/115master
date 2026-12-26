@@ -1,0 +1,16 @@
+[
+  {
+    "source": "bangumi-data",
+    "version": "0.3.242",
+    "file": "bangumi-data-0.3.242.json.gz",
+    "bytes": 528319,
+    "sha256": "7a1c876fcbc42da2d716ec6d06870a57b2269f749027ed9802d94ca9ad71c52c"
+  },
+  {
+    "source": "anime-offline-database",
+    "version": "2026-27",
+    "file": "anime-offline-database-2026-27.json.gz",
+    "bytes": 2875629,
+    "sha256": "4147e3bf0c46df0105a026acffb6cbab72479d3d95bb20fba3b4f0bc43628ea9"
+  }
+]
