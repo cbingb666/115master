@@ -959,30 +959,6 @@ export const MediaLibraryPanel = defineComponent({
             </button>
           </div>
 
-          {state === 'ready' && mediaLibrary.recentMatched.length > 0 && (
-            <div class="mt-6" data-ml-recent-matched="">
-              <div class="ui-text-muted mb-2.5 text-[13px] font-medium">最近匹配</div>
-              <div class="grid grid-cols-3 gap-2.5">
-                {mediaLibrary.recentMatched.slice(0, 3).map(item => (
-                  <div key={item.mediaKey} class="ml-recent-poster" title={item.title}>
-                    {item.poster?.url && (
-                      <img
-                        src={item.poster.url}
-                        alt=""
-                        class="absolute inset-0 size-full object-cover"
-                        loading="lazy"
-                      />
-                    )}
-                    <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
-                    <span class="ui-z-raised relative line-clamp-2 text-[11px] leading-tight font-semibold text-white">
-                      {item.title}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           <p class="ui-text-muted mt-6 text-center text-xs leading-relaxed" data-ml-prefs-hint="">
             关闭或清空影库在
             {' '}

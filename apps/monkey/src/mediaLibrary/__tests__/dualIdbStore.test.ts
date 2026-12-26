@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Drive115, Share } from '@115master/drive115'
 import type { FileIndexStore, SourceId } from '@115master/file-index'
-import type { LibraryCounts, MediaLibraryStore, RecentMatchedItem } from '@115master/media-library'
+import type { LibraryCounts, MediaLibraryStore } from '@115master/media-library'
 import type { ScraperEngine } from '@115master/movie-source'
 import { createMemoryFileIndexStore } from '@115master/file-index'
 import { createMemoryMediaLibraryStore } from '@115master/media-library'
@@ -746,14 +746,13 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
 
     await store.clearLibraryData()
     expect(store.snapshot.totalKnown).toBe(false)
-    expect(store.recentMatched).toEqual([])
 
     gallerySettings.permission.uid = undefined
     await expect(store.whenReady()).resolves.toBeUndefined()
     expect(store.snapshot.uid).toBe('')
   })
 
-  it('debounces burst BroadcastChannel updates and resets totalKnown + recentMatched on remote cleared broadcast', async () => {
+  it('debounces burst BroadcastChannel updates and resets totalKnown on remote cleared broadcast', async () => {
     const channelListeners = new Map<string, Set<(event: { data: unknown }) => void>>()
     class FakeBroadcastChannel {
       name: string
@@ -810,11 +809,9 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
 
       await libraryStore.resetDerivedState({ keepManualOverrides: false })
       remoteChannel.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'cleared' })
-      expect(store.recentMatched).toEqual([])
       await vi.advanceTimersByTimeAsync(130)
       expect(store.snapshot.counts.totalFiles).toBe(0)
       expect(store.snapshot.totalKnown).toBe(false)
-      expect(store.recentMatched).toEqual([])
 
       remoteChannel.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'policy-updated' })
       await vi.advanceTimersByTimeAsync(130)
@@ -890,47 +887,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     expect(store.snapshot.uid).toBe('')
   })
 
-  it('ignores stale recentMatched responses when a newer panel refresh resolves first', async () => {
-    const { useMediaLibraryStore } = await import('../store')
-    const store = useMediaLibraryStore()
-    await store.whenReady()
-    await store.enable()
-    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
-    const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
-    const resolvers: Array<(items: RecentMatchedItem[]) => void> = []
-    const getRecentSpy = vi.spyOn(libraryStore, 'getRecentMatched').mockImplementation(() =>
-      new Promise<RecentMatchedItem[]>((resolve) => {
-        resolvers.push(resolve)
-      }),
-    )
-    try {
-      vi.useFakeTimers()
-      store.openPanel('home')
-      await vi.advanceTimersByTimeAsync(130)
-      expect(resolvers).toHaveLength(1)
-
-      store.setPanelView('home')
-      await vi.advanceTimersByTimeAsync(130)
-      expect(resolvers).toHaveLength(2)
-
-      const newer = [{ mediaKey: 'k-new', title: '新片' }] as unknown as RecentMatchedItem[]
-      const older = [{ mediaKey: 'k-old', title: '旧片' }] as unknown as RecentMatchedItem[]
-      resolvers[1]!(newer)
-      for (let i = 0; i < 5; i += 1)
-        await Promise.resolve()
-      expect(store.recentMatched).toEqual(newer)
-
-      resolvers[0]!(older)
-      for (let i = 0; i < 5; i += 1)
-        await Promise.resolve()
-      expect(store.recentMatched).toEqual(newer)
-    }
-    finally {
-      getRecentSpy.mockRestore()
-      vi.useRealTimers()
-    }
-  })
-
   it('serializes follower broadcast refreshes so a late stale snapshot cannot overwrite a remote clear', async () => {
     const { FakeBroadcastChannel } = installFakeBroadcastChannel()
     try {
@@ -987,7 +943,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
         expect(store.snapshot.counts.totalFiles).toBe(0)
         expect(store.snapshot.counts.matched).toBe(0)
         expect(store.snapshot.totalKnown).toBe(false)
-        expect(store.recentMatched).toEqual([])
       }
       finally {
         getCountsSpy.mockRestore()
