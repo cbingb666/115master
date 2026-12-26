@@ -262,19 +262,21 @@ async function verifyHomeContent(page, origin, capture) {
     return {
       rateText: rate?.textContent?.replace(/\s+/g, ''),
       rateOpacity: rate ? getComputedStyle(rate).opacity : '',
-      rateInsideArt: Boolean(rateRect && artRect && rateRect.top >= artRect.top && rateRect.right <= artRect.right),
+      rateBelowArt: Boolean(rateRect && artRect && rateRect.top >= artRect.bottom),
       metaText: meta?.textContent ?? '',
-      lineClamp: titleStyle.webkitLineClamp,
+      whiteSpace: titleStyle.whiteSpace,
+      textOverflow: titleStyle.textOverflow,
       lineHeight: Number.parseFloat(titleStyle.lineHeight),
       titleHeight: title.getBoundingClientRect().height,
     }
   })
-  assert.match(posterMetrics.rateText ?? '', /^\d\.\d分$/, '海报右上角应显示评分章')
+  assert.match(posterMetrics.rateText ?? '', /^\d\.\d分$/, '海报信息应显示评分')
   assert.equal(posterMetrics.rateOpacity, '1', '评分章应始终可见')
-  assert.equal(posterMetrics.rateInsideArt, true, '评分章应固定在海报内右上角')
+  assert.equal(posterMetrics.rateBelowArt, true, '评分应放在封面下方的信息栏')
   assert.equal(posterMetrics.metaText.includes('分'), false, '单行 meta 不应再混入评分')
-  assert.equal(posterMetrics.lineClamp, '2', '海报标题应限制两行')
-  assert.ok(posterMetrics.titleHeight <= posterMetrics.lineHeight * 2 + 1, '海报标题高度应保持两行以内')
+  assert.equal(posterMetrics.whiteSpace, 'nowrap', '海报标题应保持单行')
+  assert.equal(posterMetrics.textOverflow, 'ellipsis', '长片名应支持省略显示')
+  assert.ok(posterMetrics.titleHeight <= posterMetrics.lineHeight + 1, '海报标题高度应保持单行')
   const cwCard = page.locator('#rail-cw .lib-cwcard').first()
   await cwCard.waitFor()
   assert.match(await cwCard.locator('.lib-cwcard__meta').textContent() ?? '', /已看 3%/)
@@ -1768,9 +1770,7 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   await section.getByText('4 张', { exact: true }).waitFor()
   await (await bannerResponse).finished()
   assert.equal(await section.evaluate(el => el.nextElementSibling?.classList.contains('lib-dt-files')), true)
-  const dockSelector = touch
-    ? '[data-app-task-entry] button, [data-ui-mobile-sider-trigger]'
-    : '[data-app-task-entry] button'
+  const dockSelector = '[data-app-task-entry] button'
   const dock = page.locator(dockSelector).filter({ visible: true })
   await dock.last().waitFor()
   await track.evaluate((el, selector) => {
@@ -1785,7 +1785,7 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   const box = await track.boundingBox()
   assert.ok(box)
   const controlBoxes = await Promise.all((await dock.all()).map(control => control.boundingBox()))
-  assert.equal(controlBoxes.length, 2)
+  assert.equal(controlBoxes.length, touch ? 1 : 2)
   for (const control of controlBoxes) {
     assert.ok(control)
     assert.ok(control.y < box.y + box.height && box.y < control.y + control.height, '剧照须实测与原遮挡按钮在同一纵向区间')
