@@ -95,7 +95,10 @@ function listParams(request: DriveListRequest): Api.FileApi.Req.GetFiles {
           asc: request.asc as Share.Base.Sorter['asc'],
           fc_mix: request.fcMix as Share.Base.Sorter['fc_mix'],
         }),
-    ...(request.area === 'star' && { star: 1 as const }),
+    ...(request.area === 'star' && {
+      star: 1 as const,
+      ...(request.order && request.order !== 'star_time' && { custom_order: 1 as const }),
+    }),
     ...(request.area === 'all' && request.star === '1' && { star: 1 as const, cur: 1 as const }),
     ...(request.suffix && { suffix: request.suffix }),
     ...(request.type && { type: Number(request.type) }),

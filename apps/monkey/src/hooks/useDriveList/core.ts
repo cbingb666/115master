@@ -105,7 +105,8 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
     const area = toValue(options.source.area) || 'all'
     const search = read(options.source.search, false)
     const tags = encodeTagIds(read(options.filter?.tags, []))
-    const order = requested.value.order
+    const favorite = area === 'star' && !search && !tags
+    const order = requested.value.order ?? (favorite ? 'star_time' : '')
     const current = {
       area,
       cid: toValue(options.source.cid) || '0',
@@ -120,7 +121,7 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
       nf: read(options.filter?.nf, ''),
       date: read(options.filter?.date, ''),
       star: read(options.filter?.star, ''),
-      order: order === 'star_time' && (area !== 'star' || search || tags) ? '' : order ?? '',
+      order: order === 'star_time' && !favorite ? '' : order,
       asc: requested.value.asc ?? 0,
       fcMix: requested.value.fcMix ?? 0,
     }
@@ -140,6 +141,7 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
   let moreController: AbortController | undefined
   let generation = 0
   let activation = 0
+  const favoriteVisit = shallowRef(0)
   let sortIntent = 0
   let disposed = false
   const stale = shallowRef<number>()
@@ -185,12 +187,16 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
   })
   const total = computed(() => normalized.value?.total ?? 0)
   const order = computed(() => {
+    if (request.value.area === 'star' && request.value.order)
+      return request.value.order as DriveListOrder
     const current = normalized.value?.order
     if (request.value.area === 'star' && current === 'star_time' && request.value.order !== current)
       return undefined
     return current ?? (request.value.order || undefined) as DriveListOrder
   })
-  const asc = computed(() => normalized.value?.asc ?? requested.value.asc)
+  const asc = computed(() => request.value.area === 'star' && request.value.order
+    ? request.value.asc as Share.Base.Sorter['asc']
+    : normalized.value?.asc ?? requested.value.asc)
   const fcMix = computed(() => normalized.value?.fcMix ?? requested.value.fcMix)
   const path = computed(() => normalized.value?.path ?? [])
   const pageCount = computed(() => Math.ceil(total.value / options.size.value))
@@ -596,7 +602,7 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
     const isCurrent = () => !disposed && enabled.value && session === activation && origin === request.value && intent === sortIntent
     if (order === 'star_time' && (origin.area !== 'star' || origin.search || origin.tags))
       return false
-    if (order !== 'star_time' && !origin.search && !origin.tags) {
+    if (origin.area !== 'star' && order !== 'star_time' && !origin.search && !origin.tags) {
       try {
         await saveSort(client, {
           file_id: origin.cid,
@@ -624,6 +630,13 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
 
   watch(enabled, (value) => {
     if (value) {
+      if (request.value.area === 'star') {
+        requested.value = {}
+        favoritePages = undefined
+        options.page.value = 1
+        favoriteVisit.value++
+        return
+      }
       if (pendingRevalidations.has(directoryKey(request.value)))
         void refresh()
       return
@@ -671,7 +684,7 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
     },
     { flush: 'sync' },
   )
-  watch([request, mode], () => {
+  watch([request, mode, favoriteVisit], () => {
     if (enabled.value)
       task = load(true)
   }, { immediate: true })

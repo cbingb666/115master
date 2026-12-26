@@ -28,7 +28,7 @@
 
 用 `--case organize-files` 单独验证新建、重命名、回收站还原和移动。用 `--case preview-media` 单独验证图片、NFO、字幕预览及播放器。指定 `--output-dir PATH` 可将场景截图和 ARIA 快照保存到该目录。
 
-收藏页模拟实际接口的置顶组与普通组。显式选择收藏时间排序时，列表与图片翻页沿用同一个查询内的归并顺序，分页读取复用图片预览请求队列。边界、同秒与切换回归可运行 `pnpm --filter @115master/monkey exec vitest run src/hooks/useDriveList/__tests__/favoriteTimeSort.test.ts`。
+收藏页模拟实际接口的置顶组与普通组。每次进入收藏页默认使用「最近收藏」。按收藏时间排序时，列表与图片翻页沿用同一个查询内的归并顺序，分页读取复用图片预览请求队列。边界、同秒与切换回归可运行 `pnpm --filter @115master/monkey exec vitest run src/hooks/useDriveList/__tests__/favoriteTimeSort.test.ts`。
 
 在 `视频与字幕` 下的 `多格式样例` 中打开 `潮汐来信.nfo`，可查看影片详情、放大同目录海报和剧照，或切换到原文。打开 `发行说明.NFO` 可以检查纯文本预览。
 

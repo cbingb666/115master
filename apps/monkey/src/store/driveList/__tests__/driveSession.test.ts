@@ -20,6 +20,7 @@ vi.mock('@/utils/drive115Instance', () => ({
   drive115: {
     file: {
       getFilesWithFallback: vi.fn(),
+      getFiles: vi.fn(),
       searchFiles: vi.fn(),
       setFilesOrder: vi.fn(),
     },
@@ -72,10 +73,12 @@ beforeEach(() => {
     iv: 0,
     ico: 'txt',
     is_top: 0,
+    star_time: 1,
     u: '',
     score: 0,
   }], 20)
   vi.mocked(drive115.file.getFilesWithFallback).mockResolvedValue(response)
+  vi.mocked(drive115.file.getFiles).mockResolvedValue({ ...response, count: response.data.length, is_asc: 0, order: 'star_time' })
   vi.mocked(drive115.file.searchFiles).mockResolvedValue({ ...response, order: 'file_name' })
   vi.mocked(drive115.file.setFilesOrder).mockResolvedValue({ state: true, code: 0, message: '' })
   vi.mocked(drive115.tag.getLabels).mockResolvedValue({ state: true, code: 0, message: '', data: { list: [] } })

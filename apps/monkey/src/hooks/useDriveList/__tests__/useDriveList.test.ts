@@ -660,7 +660,9 @@ describe('useDriveList', () => {
     { area: 'all', tags: [], star: '1', patch: { m: 0 as const } },
     { area: 'all', tags: ['a'], star: '', patch: { fl: [] } },
   ])('更新后退出当前筛选：$area / $tags', async ({ area, tags, star, patch }) => {
-    const response = filesRes([{ ...item('1'), m: 1 }, item('2')])
+    const response = filesRes([{ ...item('1'), m: 1, star_time: 2 }, { ...item('2'), star_time: 1 }])
+    if (area === 'star')
+      vi.mocked(file.getFiles).mockResolvedValueOnce({ ...response, order: 'star_time' })
     vi.mocked(file.getFilesWithFallback).mockResolvedValue(response)
     vi.mocked(file.searchFiles).mockResolvedValue(response as never)
     const list = scope.run(() => useDriveList({
@@ -682,6 +684,8 @@ describe('useDriveList', () => {
   ])('移动条目按视图归属更新：$area', async ({ area, search, expected }) => {
     vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('1')]))
     vi.mocked(file.searchFiles).mockResolvedValue(filesRes([item('1')]) as never)
+    if (area === 'star')
+      vi.mocked(file.getFiles).mockResolvedValueOnce({ ...filesRes([{ ...item('1'), star_time: 1 }]), order: 'star_time' })
     const list = scope.run(() => useDriveList({
       source: { area, cid: '0', search },
       page: ref(1),

@@ -9,13 +9,15 @@ function favorite(fid: string, star_time: number, is_top = 0) {
 
 function setup(records: Share.Entity.FilesItem[], mode: 'pagination' | 'infinite' = 'pagination') {
   const getFiles = vi.fn(async (params: Api.FileApi.Req.GetFiles) => {
-    const sorted = [...records].sort((a, b) => (b.is_top - a.is_top)
-      || ((Number(a.star_time) - Number(b.star_time)) * (params.asc === 1 ? 1 : -1)))
+    const sorted = [...records].sort((a, b) => params.o === 'file_name'
+      ? a.n.localeCompare(b.n)
+      : (b.is_top - a.is_top)
+        || ((Number(a.star_time) - Number(b.star_time)) * (params.asc === 1 ? 1 : -1)))
     return {
       state: true as const,
       count: records.length,
       data: sorted.slice(params.offset, params.offset + params.limit),
-      order: 'star_time' as const,
+      order: params.o ?? 'star_time' as const,
       is_asc: params.asc ?? 0,
     }
   })
@@ -26,11 +28,13 @@ function setup(records: Share.Entity.FilesItem[], mode: 'pagination' | 'infinite
     setFilesOrder: vi.fn(),
   } as unknown as Parameters<typeof useDriveListCore>[0]['client']
   const area = ref('star')
+  const active = ref(true)
   const type = ref('')
   const page = ref(1)
   const view = effectScope()
   const list = view.run(() => useDriveListCore({
     client,
+    active,
     source: { area, cid: '0' },
     filter: { type },
     page,
@@ -38,7 +42,7 @@ function setup(records: Share.Entity.FilesItem[], mode: 'pagination' | 'infinite
     mode,
   }))!
   const ids = () => list.items.value.map(item => item.fc === 1 ? item.fid : item.cid)
-  return { list, getFiles, client, area, type, page, ids, stop: () => view.stop() }
+  return { list, getFiles, client, area, active, type, page, ids, stop: () => view.stop() }
 }
 
 describe('收藏时间排序', () => {
@@ -60,14 +64,12 @@ describe('收藏时间排序', () => {
   ])('按全局收藏时间翻页（asc=$asc），同秒稳定并保留置顶标记', async ({ asc, expected }) => {
     const { list, getFiles, client, ids, stop } = setup(records)
     try {
-      await vi.waitFor(() => expect(ids()).toEqual(['a', 'b']))
-      expect(list.order.value).toBeUndefined()
-      getFiles.mockClear()
-
+      await vi.waitFor(() => expect(ids()).toEqual(['f', 'a']))
+      expect(list.order.value).toBe('star_time')
       expect(await list.changeSort('star_time', asc, 0)).toBe(true)
       expect(ids()).toEqual(expected[0])
-      expect(getFiles.mock.calls.length).toBeLessThan(expected.length)
-      expect(getFiles.mock.calls.every(([params]) =>
+      expect(getFiles.mock.calls.filter(([params]) => params.asc === asc).length).toBeLessThan(expected.length)
+      expect(getFiles.mock.calls.filter(([params]) => params.asc === asc).every(([params]) =>
         params.star === 1 && params.asc === asc && params.fc_mix === 1 && !('o' in params),
       )).toBe(true)
       expect(client.setFilesOrder).not.toHaveBeenCalled()
@@ -104,7 +106,7 @@ describe('收藏时间排序', () => {
   it('切换方向时取消旧请求，忽略迟到的响应', async () => {
     const { list, getFiles, ids, stop } = setup(records)
     try {
-      await vi.waitFor(() => expect(ids()).toEqual(['a', 'b']))
+      await vi.waitFor(() => expect(ids()).toEqual(['f', 'a']))
       const original = getFiles.getMockImplementation()!
       let finish!: () => void
       getFiles.mockImplementationOnce(params => new Promise((resolve) => {
@@ -113,13 +115,40 @@ describe('收藏时间排序', () => {
         }
       }))
 
-      const descending = list.changeSort('star_time', 0, 0)
+      const ascending = list.changeSort('star_time', 1, 0)
       await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
-      expect(await list.changeSort('star_time', 1, 0)).toBe(true)
-      expect(ids()).toEqual(['i', 'e'])
+      expect(await list.changeSort('star_time', 0, 0)).toBe(true)
+      expect(ids()).toEqual(['f', 'a'])
       finish()
-      expect(await descending).toBe(false)
-      expect(ids()).toEqual(['i', 'e'])
+      expect(await ascending).toBe(false)
+      expect(ids()).toEqual(['f', 'a'])
+    }
+    finally {
+      stop()
+    }
+  })
+
+  it('进入和恢复收藏页时从最近收藏开始，其他排序仅用于本次访问', async () => {
+    const { list, active, page, getFiles, client, ids, stop } = setup(records)
+    try {
+      expect(list.order.value).toBe('star_time')
+      expect(list.asc.value).toBe(0)
+      await vi.waitFor(() => expect(ids()).toEqual(['f', 'a']))
+      expect(getFiles).toHaveBeenNthCalledWith(1, expect.objectContaining({ star: 1, asc: 0, offset: 0 }), expect.anything())
+      expect(await list.changeSort('file_name', 1, 1)).toBe(true)
+      expect(client.getFilesWithFallback).toHaveBeenLastCalledWith(
+        expect.objectContaining({ o: 'file_name', custom_order: 1, star: 1 }),
+        expect.anything(),
+      )
+      expect(client.setFilesOrder).not.toHaveBeenCalled()
+      list.changePage(2)
+      await vi.waitFor(() => expect(ids()).toEqual(['c', 'd']))
+      active.value = false
+      active.value = true
+      expect(page.value).toBe(1)
+      expect(list.order.value).toBe('star_time')
+      expect(list.asc.value).toBe(0)
+      await vi.waitFor(() => expect(ids()).toEqual(['f', 'a']))
     }
     finally {
       stop()
