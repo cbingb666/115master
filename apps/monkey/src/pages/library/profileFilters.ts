@@ -39,7 +39,7 @@ const fieldsByFilm: Record<Exclude<ProfileField, 'actor'>, (film: LibraryFilm) =
   studio: film => [film.record?.studio],
   series: film => [film.record?.seriesName],
   number: film => [film.code],
-  date: film => [libraryReleaseDate(film.record?.releaseDate)],
+  date: film => [libraryReleaseDate(film.record?.releaseDate), film.year?.toString()],
   year: film => [film.year?.toString()],
   topic: film => film.recordTags,
 }

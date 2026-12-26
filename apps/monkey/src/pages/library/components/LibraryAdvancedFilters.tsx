@@ -1,9 +1,9 @@
 import type { LibraryFileLabel, LibraryFilm } from '../model'
 import type { LibraryRefinements, ProfileField } from '../profileFilters'
 import type { AppModalService } from '@/app/modalAdapter'
-import { Button, Input } from '@115master/ui'
 import { computed, ref } from 'vue'
-import { genreOptions, matchesLibraryFilters, tagOptions } from '../model'
+import { I, Icon } from '@/icons'
+import { matchesLibraryFilters } from '../model'
 import { LIBRARY_PROFILE_FIELDS, libraryProfileSearch, PROFILE_FIELDS, profileValues } from '../profileFilters'
 import './libraryAdvancedFilters.css'
 
@@ -13,21 +13,9 @@ interface Selection {
   refinements?: LibraryRefinements
 }
 
-type Field = ProfileField | 'genres' | 'tag'
-const fieldLabels = { ...PROFILE_FIELDS, genres: '题材', tag: '115 标签' }
-
-function peopleLabel(value: string, label: string, ambiguous: boolean) {
-  if (value.startsWith('name:'))
-    return `${label}（按姓名）`
-  if (ambiguous) {
-    try {
-      const link = new URL(value.slice(4))
-      return `${label}（${link.hostname}${link.pathname}）`
-    }
-    catch {}
-  }
-  return label
-}
+type Field = ProfileField | 'tag'
+const fieldLabels = { ...PROFILE_FIELDS, number: '编号', tag: '115 标签' }
+const collator = new Intl.Collator('zh-CN', { numeric: true })
 
 export function openLibraryAdvancedFilters(options: {
   modal: AppModalService
@@ -38,132 +26,200 @@ export function openLibraryAdvancedFilters(options: {
   initial: Selection
   apply: (selection: Selection) => void
 }) {
-  const { modal, query, category } = options
-  const scope = computed(() => options.films().filter(film => category === 'all' || film.mediaType === category))
-  const initial = options.initial
+  const { modal, query, category, initial } = options
+  const scope = computed(() => options.films().filter(film => matchesLibraryFilters(film, {
+    query,
+    category,
+    genre: 'all',
+    tag: 'all',
+  }, options.labels())))
   const draft = ref<LibraryRefinements>({
     ...initial.refinements,
     ...(initial.genre === 'all' ? {} : { genres: [initial.genre] }),
   })
   const tag = ref(initial.tag)
-  const fields: Field[] = ['genres', ...LIBRARY_PROFILE_FIELDS, 'tag']
+  const genres = computed(() => [...new Set(scope.value.flatMap(film => film.genres))])
+  const fields: Field[] = [...LIBRARY_PROFILE_FIELDS.filter(field => field !== 'year' || category !== 'jav' || initial.refinements?.year?.length), 'tag']
 
-  function groups(field: Field): Map<string, Set<string>> {
-    if (field === 'genres' || field === 'tag') {
-      const entries = field === 'genres' ? genreOptions(scope.value) : tagOptions(scope.value, options.labels())
-      return new Map(entries.filter(option => option.value !== 'all' && option.count > 0)
-        .map(option => [option.value, new Set([option.label])]))
+  function values(film: LibraryFilm, field: Field) {
+    if (field === 'tag')
+      return film.labelIds.map(value => ({ value, label: options.labels()[value]?.name ?? value }))
+    if (field === 'number' && film.code) {
+      const prefix = film.code.match(/^([a-z]+)-/i)?.[1]
+      return [...(prefix ? [{ value: `prefix:${prefix.toLowerCase()}`, label: prefix.toUpperCase() }] : []), { value: film.code, label: film.code }]
     }
-
-    const result = new Map<string, Set<string>>()
-    for (const film of scope.value) {
-      for (const { value, label } of profileValues(film, field)) {
-        const names = result.get(value) ?? new Set<string>()
-        names.add(label)
-        result.set(value, names)
-      }
-    }
-    return result
+    return profileValues(film, field)
   }
 
-  const choices = computed(() => Object.fromEntries(fields.map(field => [field, groups(field)])) as Record<Field, Map<string, Set<string>>>)
-  const collator = new Intl.Collator('zh-CN', { numeric: true })
-  function count(refinements: LibraryRefinements, fileTag: string) {
+  const choices = computed(() => {
+    const result = new Map<Field, Map<string, Set<string>>>()
+    for (const field of fields) {
+      const names = new Map<string, Set<string>>()
+      for (const film of scope.value) {
+        for (const { value, label } of values(film, field)) {
+          const group = names.get(value)
+          if (group)
+            group.add(label)
+          else
+            names.set(value, new Set([label]))
+        }
+      }
+      result.set(field, names)
+    }
+    return result
+  })
+
+  function display(field: Field, value: string) {
+    const names = [...(choices.value.get(field)?.get(value) ?? [])]
+    if (!names.length)
+      return field === 'actor' ? '所选演员' : value
+    if (field !== 'actor')
+      return names[0]!
+    const [first, ...also] = names
+    const label = first + (also.length ? `（${also.join('、')}）` : '')
+    if (value.startsWith('name:'))
+      return `${label} · 按姓名`
+    const ambiguous = [...(choices.value.get('actor')?.values() ?? [])].filter(group => group.has(first!)).length > 1
+    if (!also.length && ambiguous) {
+      const film = scope.value.find(film => profileValues(film, 'actor').some(actor => actor.value === value))
+      return `${label} · ${film?.code || film?.title || '人物链接'}`
+    }
+    return label
+  }
+
+  function matching(refinements: LibraryRefinements, fileTag: string) {
     return scope.value.filter(film => matchesLibraryFilters(film, {
-      query,
-      category,
+      query: '',
+      category: 'all',
       genre: 'all',
       tag: fileTag,
       refinements,
-    }, options.labels())).length
+    }))
   }
 
+  const count = computed(() => matching(draft.value, tag.value).length)
   function selected(field: Field): string[] {
-    if (field === 'tag')
-      return tag.value === 'all' ? [] : [tag.value]
-    return draft.value[field] ?? []
+    return field === 'tag' ? tag.value === 'all' ? [] : [tag.value] : draft.value[field] ?? []
+  }
+
+  function setGenres(next: string[]) {
+    draft.value = { ...draft.value, genres: next, genreMatch: next.length > 1 ? draft.value.genreMatch : undefined }
   }
 
   function openField(field: Field) {
     const selection = ref([...selected(field)])
     const term = ref('')
-    const results = computed(() => {
-      const normalized = libraryProfileSearch(term.value)
-      const entries = [...choices.value[field]].filter(([, names]) => !normalized
-        || [...names].some(name => libraryProfileSearch(name).includes(normalized)))
-      const namesCount = new Map<string, number>()
-      for (const names of choices.value[field].values()) {
-        for (const name of names)
-          namesCount.set(name, (namesCount.get(name) ?? 0) + 1)
-      }
-      const items = entries.map(([value, names]) => {
-        const name = [...names].join(' / ')
-        return {
-          value,
-          label: field === 'actor' ? peopleLabel(value, name, [...names].some(label => (namesCount.get(label) ?? 0) > 1)) : name,
-        }
-      }).sort((a, b) => collator.compare(a.label, b.label))
-      if (field !== 'number')
-        return items
-
-      const prefixes = new Set(selection.value.filter(value => value.startsWith('prefix:')))
-      if (/^[a-z][a-z0-9]*$/.test(normalized)
-        && items.some(item => libraryProfileSearch(item.value).startsWith(normalized))
-        && !items.some(item => libraryProfileSearch(item.value) === normalized)) {
-        prefixes.add(`prefix:${normalized}`)
-      }
-      return [
-        ...[...prefixes].map(value => ({ value, label: `前缀 ${value.slice(7).toUpperCase()}` })),
-        ...items,
-      ]
-    })
     const candidate = computed(() => field === 'tag'
       ? { refinements: draft.value, tag: selection.value[0] ?? 'all' }
       : { refinements: { ...draft.value, [field]: selection.value }, tag: tag.value })
-    modal.open({
-      title: fieldLabels[field],
-      keepPreviousVisible: true,
+    const current = computed(() => matching(candidate.value.refinements, candidate.value.tag))
+    const counts = computed(() => {
+      const films = field === 'actor' && selection.value.length
+        ? current.value
+        : matching({ ...draft.value, [field]: undefined }, field === 'tag' ? 'all' : tag.value)
+      const result = new Map<string, number>()
+      for (const film of films) {
+        for (const value of new Set(values(film, field).map(option => option.value)))
+          result.set(value, (result.get(value) ?? 0) + 1)
+      }
+      return result
+    })
+    const items = computed(() => {
+      const result = [...(choices.value.get(field)?.keys() ?? [])].map(value => ({ value, label: display(field, value) }))
+      if (field === 'number')
+        result.sort((a, b) => Number(b.value.startsWith('prefix:')) - Number(a.value.startsWith('prefix:')) || collator.compare(a.label, b.label))
+      if (field === 'date')
+        result.sort((a, b) => a.value.length - b.value.length || b.value.localeCompare(a.value))
+      return result
+    })
+    const visible = computed(() => items.value.filter(item => libraryProfileSearch(item.label).includes(libraryProfileSearch(term.value))))
+    function commit() {
+      draft.value = candidate.value.refinements
+      tag.value = candidate.value.tag
+    }
+    const picker = modal.open({
+      title: () => (
+        <>
+          {fieldLabels[field]}
+          {field === 'actor' && <small class="lib-advanced-hint">共同出演</small>}
+        </>
+      ),
+      initialFocus: '.lib-advanced-query input',
       confirmOnEnter: false,
-      confirmText: () => `完成（${count(candidate.value.refinements, candidate.value.tag)} 部）`,
+      immersive: false,
+      confirmText: () => `完成 · ${current.value.length} 部`,
       cancelText: '取消',
-      onConfirm: () => {
-        draft.value = candidate.value.refinements
-        tag.value = candidate.value.tag
-        if ((draft.value.genres?.length ?? 0) < 2)
-          delete draft.value.genreMatch
-      },
+      onConfirm: commit,
+      actions: () => <button type="button" disabled={!selection.value.length} onClick={() => selection.value = []}>清除</button>,
+      headerActions: () => <button type="button" class="lib-advanced-close" aria-label="关闭" onClick={() => picker.close()}><Icon name={I.CLOSE} size="sm" /></button>,
       content: () => (
         <div class="lib-advanced-picker">
-          <Input aria-label={`查找${fieldLabels[field]}`} placeholder={`查找${fieldLabels[field]}`} modelValue={term.value} onUpdate:modelValue={value => term.value = String(value)} />
-          <div class="lib-advanced-choices">
-            {results.value.map(({ value, label }) => (
-              <label key={value}>
-                <input
-                  type="checkbox"
-                  checked={selection.value.includes(value)}
-                  onChange={(event) => {
-                    const checked = (event.currentTarget as HTMLInputElement).checked
-                    if (checked)
-                      selection.value = field === 'tag' ? [value] : [...selection.value, value]
-                    else
-                      selection.value = selection.value.filter(item => item !== value)
+          <label class="lib-advanced-query">
+            <Icon name={I.SEARCH} size="sm" />
+            <input type="search" aria-label={`查找${fieldLabels[field]}`} autocomplete="off" placeholder={`查找${fieldLabels[field]}${field === 'actor' ? '或别名' : field === 'number' ? '或前缀' : field === 'date' ? '或年份' : ''}`} value={term.value} onInput={event => term.value = (event.currentTarget as HTMLInputElement).value} />
+            {term.value && (
+              <button
+                type="button"
+                aria-label="清空查找"
+                onClick={(event) => {
+                  const input = (event.currentTarget as HTMLElement).closest('label')?.querySelector('input')
+                  term.value = ''
+                  input?.focus()
+                }}
+              >
+                <Icon name={I.CLOSE} size="sm" />
+              </button>
+            )}
+          </label>
+          <div class="lib-advanced-choices" key={term.value}>
+            {visible.value.map(({ value, label }) => {
+              const on = selection.value.includes(value)
+              return (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={on}
+                  onClick={() => {
+                    if (field === 'actor') {
+                      selection.value = on ? selection.value.filter(item => item !== value) : [...selection.value, value]
+                    }
+                    else {
+                      selection.value = on ? [] : [value]
+                      commit()
+                      picker.close()
+                    }
                   }}
-                />
-                <span>{label}</span>
-              </label>
-            ))}
-            {!results.value.length && <p>没有匹配项</p>}
+                >
+                  <span>{label}</span>
+                  {on ? <Icon name={I.APPLY} size="sm" /> : <small>{counts.value.get(value) ?? 0}</small>}
+                </button>
+              )
+            })}
+            {!visible.value.length && <p>没有匹配项</p>}
           </div>
         </div>
       ),
     })
   }
 
-  return modal.open({
-    title: '高级筛选',
-    confirmText: () => `查看 ${count(draft.value, tag.value)} 部`,
+  const panel = modal.open({
+    title: '筛选',
+    confirmText: () => `查看 ${count.value} 部`,
     cancelText: '取消',
     confirmOnEnter: false,
+    immersive: false,
+    headerActions: () => <button type="button" class="lib-advanced-close" aria-label="关闭" onClick={() => panel.close()}><Icon name={I.CLOSE} size="sm" /></button>,
+    actions: () => (
+      <button
+        type="button"
+        onClick={() => {
+          draft.value = {}
+          tag.value = 'all'
+        }}
+      >
+        全部重置
+      </button>
+    ),
     onConfirm: () => {
       const { genres, ...other } = draft.value
       options.apply(genres?.length === 1
@@ -171,38 +227,33 @@ export function openLibraryAdvancedFilters(options: {
         : { genre: 'all', tag: tag.value, refinements: draft.value })
     },
     content: () => (
-      <div class="lib-advanced-picker">
-        <div class="lib-advanced-fields">
-          {fields.filter(field => choices.value[field].size || selected(field).length).map(field => (
-            <Button key={field} variant="soft" onClick={() => openField(field)}>
-              {fieldLabels[field]}
-              {selected(field).length ? `（${selected(field).length}）` : ''}
-            </Button>
-          ))}
+      <div class="lib-advanced-fields">
+        <div class="lib-advanced-genre-head">
+          <b>题材</b>
+          <small>可多选</small>
+          {(draft.value.genres?.length ?? 0) > 1 && (
+            <div class="lib-advanced-match" role="group" aria-label="题材匹配方式">
+              <button type="button" aria-pressed={!draft.value.genreMatch} onClick={() => delete draft.value.genreMatch}>符合任一</button>
+              <button type="button" aria-pressed={draft.value.genreMatch === 'all'} onClick={() => draft.value.genreMatch = 'all'}>同时符合</button>
+            </div>
+          )}
         </div>
-        {(draft.value.genres?.length ?? 0) > 1 && (
-          <fieldset class="lib-advanced-match">
-            <legend>题材匹配</legend>
-            <label>
-              <input type="radio" name="lib-genre-match" checked={!draft.value.genreMatch} onChange={() => delete draft.value.genreMatch} />
-              符合任一
-            </label>
-            <label>
-              <input type="radio" name="lib-genre-match" checked={draft.value.genreMatch === 'all'} onChange={() => draft.value.genreMatch = 'all'} />
-              同时符合
-            </label>
-          </fieldset>
-        )}
-        <Button
-          variant="ghost"
-          onClick={() => {
-            draft.value = {}
-            tag.value = 'all'
-          }}
-        >
-          重置筛选
-        </Button>
+        <div class="lib-advanced-genres">
+          <button type="button" aria-pressed={!draft.value.genres?.length} onClick={() => setGenres([])}>全部</button>
+          {genres.value.map((genre) => {
+            const on = draft.value.genres?.includes(genre) ?? false
+            return <button type="button" key={genre} aria-pressed={on} onClick={() => setGenres(on ? draft.value.genres!.filter(value => value !== genre) : [...draft.value.genres ?? [], genre])}>{genre}</button>
+          })}
+        </div>
+        {fields.filter(field => choices.value.get(field)?.size || selected(field).length).map(field => (
+          <button type="button" class="lib-advanced-field" key={field} onClick={() => openField(field)}>
+            {fieldLabels[field]}
+            <span>{selected(field).map(value => display(field, value)).join('、') || '全部'}</span>
+            <Icon name={I.CHEVRON_RIGHT} size="xs" />
+          </button>
+        ))}
       </div>
     ),
   })
+  return panel
 }
