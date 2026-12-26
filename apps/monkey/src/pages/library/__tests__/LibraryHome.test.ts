@@ -228,16 +228,14 @@ function dispatchPointer(
   target: EventTarget,
   type: string,
   clientX: number,
-  options: { button?: number, pointerType?: string, pointerId?: number } = {},
 ) {
   const event = new MouseEvent(type, {
     bubbles: true,
     cancelable: true,
     clientX,
-    button: options.button ?? 0,
   })
-  Object.defineProperty(event, 'pointerType', { value: options.pointerType ?? 'mouse' })
-  Object.defineProperty(event, 'pointerId', { value: options.pointerId ?? 1 })
+  Object.defineProperty(event, 'pointerType', { value: 'mouse' })
+  Object.defineProperty(event, 'pointerId', { value: 1 })
   target.dispatchEvent(event)
   return event
 }
@@ -394,89 +392,33 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('drags only the continue-watching rail and keeps other rails and clicks intact', async () => {
+  it('drags the home rails from film buttons without activating them', async () => {
     const view = await mountHome()
-    const cw = view.root.querySelector<HTMLElement>('#rail-cw')!
-    const all = view.root.querySelector<HTMLElement>('#rail-all')!
-    expect(cw.classList.contains('drag-scroll')).toBe(true)
-    expect(cw.getAttribute('data-drag')).toBe('true')
-    expect(all.classList.contains('drag-scroll')).toBe(false)
-    expect(all.getAttribute('data-drag')).toBe('false')
+    const startRoute = view.router.currentRoute.value.fullPath
 
-    Object.defineProperty(cw, 'scrollWidth', { configurable: true, value: 900 })
-    Object.defineProperty(cw, 'clientWidth', { configurable: true, value: 300 })
-    Object.defineProperty(all, 'scrollWidth', { configurable: true, value: 900 })
-    Object.defineProperty(all, 'clientWidth', { configurable: true, value: 300 })
-    let cwScroll = 120
-    let allScroll = 60
-    Object.defineProperty(cw, 'scrollLeft', {
-      configurable: true,
-      get: () => cwScroll,
-      set: (value) => {
-        cwScroll = value
-      },
-    })
-    Object.defineProperty(all, 'scrollLeft', {
-      configurable: true,
-      get: () => allScroll,
-      set: (value) => {
-        allScroll = value
-      },
-    })
+    for (const id of ['cw', 'all', 'top']) {
+      const track = view.root.querySelector<HTMLElement>(`#rail-${id}`)!
+      Object.defineProperty(track, 'scrollWidth', { value: 900 })
+      Object.defineProperty(track, 'clientWidth', { value: 300 })
+      const card = track.querySelector<HTMLElement>('[data-action="open-film"]')!
+      const play = track.querySelector<HTMLElement>('[data-action="play-film"]')!
+      const click = vi.fn()
+      card.addEventListener('click', click)
+      play.addEventListener('click', click)
 
-    let cwClicks = 0
-    let allClicks = 0
-    const cwCard = cw.querySelector<HTMLElement>('.lib-cwcard')!
-    const allCard = all.querySelector<HTMLElement>('.lib-pcard')!
-    cwCard.addEventListener('click', () => {
-      cwClicks += 1
-    })
-    allCard.addEventListener('click', () => {
-      allClicks += 1
-    })
-    const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+      for (const [button, delta] of [[card, 45], [play, 12]] as const) {
+        const start = track.scrollLeft
+        dispatchPointer(button, 'pointerdown', 200)
+        dispatchPointer(window, 'pointermove', 200 - delta)
+        expect(track.scrollLeft).toBe(start + delta)
+        dispatchPointer(window, 'pointerup', 200 - delta)
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+        expect(click).not.toHaveBeenCalled()
+      }
+    }
 
-    dispatchPointer(cwCard, 'pointerdown', 300)
-    dispatchPointer(window, 'pointermove', 260)
-    expect(cwScroll).toBe(160)
-    expect(cw.classList.contains('is-dragging')).toBe(true)
-    expect(document.body.classList.contains('is-drag-scrolling')).toBe(true)
-    dispatchPointer(window, 'pointerup', 260)
-    expect(cw.classList.contains('is-dragging')).toBe(false)
-    expect(document.body.classList.contains('is-drag-scrolling')).toBe(false)
-    cwCard.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-    expect(cwClicks).toBe(0)
-
-    now.mockReturnValue(1200)
-    cwCard.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-    expect(cwClicks).toBe(1)
-
-    dispatchPointer(cwCard, 'pointerdown', 300)
-    dispatchPointer(window, 'pointermove', 297)
-    dispatchPointer(window, 'pointerup', 297)
-    expect(cwScroll).toBe(160)
-    cwCard.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-    expect(cwClicks).toBe(2)
-
-    const play = cw.querySelector<HTMLElement>('.lib-card-play')!
-    dispatchPointer(play, 'pointerdown', 300)
-    dispatchPointer(window, 'pointermove', 220)
-    dispatchPointer(window, 'pointerup', 220)
-    expect(cwScroll).toBe(160)
-
-    dispatchPointer(cwCard, 'pointerdown', 300, { button: 2 })
-    dispatchPointer(window, 'pointermove', 220)
-    dispatchPointer(window, 'pointerup', 220)
-    expect(cwScroll).toBe(160)
-
-    dispatchPointer(allCard, 'pointerdown', 300)
-    dispatchPointer(window, 'pointermove', 260)
-    dispatchPointer(window, 'pointerup', 260)
-    expect(allScroll).toBe(60)
-    expect(all.classList.contains('is-dragging')).toBe(false)
-    allCard.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-    expect(allClicks).toBe(1)
-    now.mockRestore()
+    await settle()
+    expect(view.router.currentRoute.value.fullPath).toBe(startRoute)
     view.dispose()
   })
 

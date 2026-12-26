@@ -14,7 +14,6 @@ export default defineComponent({
     films: { type: Array as PropType<LibraryFilm[]>, required: true },
     kind: { type: String as PropType<'poster' | 'landscape'>, default: 'poster' },
     limit: { type: Number, default: 20 },
-    dragScroll: Boolean,
     onOpen: { type: Function as PropType<(film: LibraryFilm) => void>, required: true },
     onPlay: { type: Function as PropType<(film: LibraryFilm) => void>, default: undefined },
     onViewAll: { type: Function as PropType<(railId: string) => void>, default: undefined },
@@ -30,7 +29,7 @@ export default defineComponent({
     const canScrollRight = ref(false)
     let resizeObserver: ResizeObserver | undefined
 
-    useDragScroll(track, { enabled: () => props.dragScroll })
+    const stopInertia = useDragScroll(track, { ignoreInteractive: false, inertia: true })
 
     function updateScrollState() {
       const el = track.value
@@ -49,6 +48,7 @@ export default defineComponent({
     function scroll(direction: -1 | 1) {
       if ((direction < 0 && !canScrollLeft.value) || (direction > 0 && !canScrollRight.value))
         return
+      stopInertia()
       track.value?.scrollBy({ left: direction * Math.min(620, Math.max(260, track.value.clientWidth * 0.72)), behavior: 'smooth' })
       updateScrollState()
     }
@@ -146,11 +146,10 @@ export default defineComponent({
             class={[
               'lib-rail',
               props.kind === 'landscape' && 'lib-rail--landscape',
-              props.dragScroll && 'drag-scroll',
+              overflowing.value && 'drag-scroll',
             ]}
             id={`rail-${props.railId}`}
             data-rail-id={props.railId}
-            data-drag={props.dragScroll ? 'true' : 'false'}
             ref={track}
           >
             {visibleFilms.value.map(film => props.kind === 'landscape'

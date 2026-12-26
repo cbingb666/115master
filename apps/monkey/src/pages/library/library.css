@@ -1823,7 +1823,14 @@ html[data-app-immersive] [data-app-task-entry] {
 .lib-rail-sec,
 .lib-grid-sec {
   position: relative;
+}
+
+.lib-grid-sec {
   margin-bottom: 32px;
+}
+
+.lib-rail-sec {
+  margin-bottom: 16px;
 }
 
 .lib-sec-head {
@@ -1950,13 +1957,17 @@ html[data-app-immersive] [data-app-task-entry] {
   display: flex;
   gap: 16px;
   overflow-x: auto;
-  margin: -4px -40px -14px;
-  padding: 4px 40px 14px;
+  margin: -4px -40px 0;
+  padding: 4px 40px 24px;
   scroll-padding-right: 40px;
   scroll-padding-left: 40px;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
   overscroll-behavior-x: contain;
+}
+
+@media not (any-pointer: fine) {
+  .lib-rail {
+    scroll-snap-type: x proximity;
+  }
 }
 
 .app-library-immersive .lib-rail {
@@ -1968,13 +1979,12 @@ html[data-app-immersive] [data-app-task-entry] {
   scroll-padding-left: 44px;
 }
 
-.lib-rail[data-rail-id='cw'] {
-  margin-bottom: -56px;
-  padding-bottom: 56px;
+.lib-rail.drag-scroll :is(.lib-pcard, .lib-cwcard, .lib-pcard__open) {
+  cursor: inherit;
 }
 
-.lib-rail::-webkit-scrollbar {
-  display: none;
+.lib-rail.is-rail-moving :is(.lib-cwcard, .lib-cwcard__art img, .lib-pcard__art, .lib-pcard__art img) {
+  transition: none;
 }
 
 .lib-rail > * {
@@ -2065,12 +2075,12 @@ html[data-app-immersive] [data-app-task-entry] {
   pointer-events: none;
 }
 
-.lib-pcard:hover .lib-pcard__art {
+.lib-pcard:hover:not(:where(.is-rail-moving *)) .lib-pcard__art {
   box-shadow: var(--lib-poster-shadow-hover);
   transform: translateY(-4px);
 }
 
-.lib-pcard:hover .lib-pcard__art img {
+.lib-pcard:hover:not(:where(.is-rail-moving *)) .lib-pcard__art img {
   transform: scale(1.035);
 }
 
@@ -2213,9 +2223,9 @@ html[data-app-immersive] [data-app-task-entry] {
   margin-left: 1px;
 }
 
-.lib-pcard:hover .lib-card-play,
+.lib-pcard:hover:not(:where(.is-rail-moving *)) .lib-card-play,
 .lib-pcard:focus-within .lib-card-play,
-.lib-cwcard:hover .lib-card-play,
+.lib-cwcard:hover:not(:where(.is-rail-moving *)) .lib-card-play,
 .lib-cwcard:focus-within .lib-card-play,
 .lib-card-play:focus-visible {
   opacity: 1;
@@ -2249,7 +2259,7 @@ html[data-app-immersive] [data-app-task-entry] {
     background 170ms ease;
 }
 
-.lib-cwcard:hover {
+.lib-cwcard:hover:not(:where(.is-rail-moving *)) {
   border-color: var(--lib-surface-border-hover);
   background: var(--lib-surface-hover);
   box-shadow: var(--lib-surface-shadow-hover);
@@ -2283,7 +2293,7 @@ html[data-app-immersive] [data-app-task-entry] {
   opacity: 1;
 }
 
-.lib-cwcard:hover .lib-cwcard__art img {
+.lib-cwcard:hover:not(:where(.is-rail-moving *)) .lib-cwcard__art img {
   transform: scale(1.035);
 }
 
