@@ -702,6 +702,152 @@ html[data-app-immersive] [data-app-task-entry] {
   min-height: 100%;
 }
 
+.lib-loading-hero,
+.lib-home-ready .lib-hero:has(.lib-hero-art-pending) {
+  background:
+    radial-gradient(ellipse at 80% 0%, color-mix(in oklab, var(--color-primary) 12%, transparent), transparent 75%),
+    linear-gradient(180deg, var(--lib-hero-fallback), transparent);
+}
+
+.lib-loading-hero .lib-hero__body {
+  width: min(100%, 640px);
+}
+
+.lib-loading-title {
+  width: 42%;
+  height: clamp(32px, 4vw, 52px);
+  margin: 14px 0 16px;
+}
+
+.lib-loading-meta,
+.lib-loading-copy {
+  width: 69%;
+  height: 12px;
+  margin-bottom: 20px;
+}
+
+.lib-loading-copy {
+  width: 95%;
+  margin-bottom: 10px;
+}
+
+.lib-loading-copy--short {
+  width: 47%;
+}
+
+.lib-loading-action {
+  width: 110px;
+  height: 40px;
+  border-radius: 24px;
+}
+
+.lib-loading-pick {
+  width: 118px;
+  height: 70px;
+  border-radius: 12px;
+}
+
+.lib-loading-inline {
+  margin: 0 0 18px;
+}
+
+.lib-loading-rail-title {
+  width: 104px;
+  height: 30px;
+}
+
+.lib-loading-card {
+  pointer-events: none;
+}
+
+.lib-loading-card.lib-cwcard {
+  box-shadow: none;
+}
+
+.lib-loading-card .lib-cwcard__info {
+  min-height: 78px;
+}
+
+.lib-loading-card .lib-cwcard__art {
+  border-radius: 0;
+}
+
+.lib-loading-card :is(.lib-pcard__art, .lib-cwcard__art) {
+  background: var(--ui-loading-surface);
+  box-shadow: none;
+}
+
+.lib-loading-card-title {
+  width: 56%;
+  height: 15px;
+  margin-bottom: 5px;
+}
+
+.lib-loading-card-meta {
+  width: 80%;
+  height: 10px;
+}
+
+.lib-refresh-note {
+  position: absolute;
+  z-index: var(--ui-z-elevated);
+  inset: 76px 16px auto auto;
+  max-width: calc(100% - 32px);
+  padding: 7px 12px;
+  border: 1px solid var(--lib-hairline);
+  border-radius: 18px;
+  background: var(--color-base-100);
+  box-shadow: var(--lib-glass-shadow);
+  font-size: 13px;
+}
+
+.lib-refresh-note [data-app-lib-error-banner] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lib-refresh-note [data-app-lib-error-banner] > span {
+  overflow-wrap: anywhere;
+}
+
+.lib-refresh-note button {
+  flex: none;
+}
+
+.lib-catalog-result {
+  min-height: 320px;
+  justify-content: center;
+}
+
+.lib-catalog-result h2 {
+  margin: 0;
+  color: var(--color-base-content);
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.lib-home-reveal {
+  animation: lib-home-reveal 220ms var(--ui-ease-standard) both;
+}
+
+.lib-home-ready :is(.lib-hero__bg, .lib-hero__ambient) {
+  transition: opacity 240ms var(--ui-ease-standard);
+}
+
+.lib-hero-art-pending {
+  opacity: 0;
+}
+
+@keyframes lib-home-reveal {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .lib-content {
   position: relative;
   z-index: var(--ui-z-cover);
@@ -1905,10 +2051,13 @@ html[data-app-immersive] [data-app-task-entry] {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 420ms ease;
+  opacity: 0;
+  transition:
+    transform 420ms ease,
+    opacity 220ms ease;
 }
 
-.lib-pcard__art::after {
+.lib-pcard__art:has(img.is-loaded)::after {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, rgb(0 0 0 / 16%) 0%, transparent 26%, transparent 66%, rgb(0 0 0 / 42%) 100%);
@@ -2123,7 +2272,15 @@ html[data-app-immersive] [data-app-task-entry] {
   height: 100%;
   object-fit: cover;
   object-position: center 45%;
-  transition: transform 420ms ease;
+  opacity: 0;
+  transition:
+    transform 420ms ease,
+    opacity 220ms ease;
+}
+
+.lib-pcard__art img.is-loaded,
+.lib-cwcard__art img.is-loaded {
+  opacity: 1;
 }
 
 .lib-cwcard:hover .lib-cwcard__art img {
@@ -3304,6 +3461,15 @@ html[data-app-immersive] [data-app-task-entry] {
     justify-content: flex-end;
   }
 
+  .lib-loading-pick {
+    width: 56px;
+    height: 34px;
+  }
+
+  .lib-refresh-note {
+    inset-block-start: 116px;
+  }
+
   .lib-empty-state {
     min-height: 400px;
     padding: 30px 16px 34px;
@@ -3394,6 +3560,13 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 @variant motion-reduce {
+  [data-app-library-home] .ui-skeleton::after,
+  [data-app-library-home] .ui-loading-ring,
+  .lib-home-reveal {
+    animation: none;
+  }
+
+  .lib-home-ready :is(.lib-hero__bg, .lib-hero__ambient),
   .lib-tb-dot.is-busy,
   .lib-banner__bar.is-indeterminate i {
     animation-duration: 2.4s;
