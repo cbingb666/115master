@@ -581,6 +581,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       const actual = current?.[kind]
       if (!current || current.mediaType !== 'jav' || current.ids.javCode !== previous.ids.javCode
         || current.scrapedAtMs !== previous.scrapedAtMs || current.updatedAtMs !== previous.updatedAtMs
+        || current.detailUrl !== previous.detailUrl || current.sources[0] !== previous.sources[0]
         || expected?.url !== actual?.url || expected?.source !== actual?.source || expected?.referer !== actual?.referer
         || (actual?.url === artwork.url && actual.source === artwork.source && actual.referer === artwork.referer)) {
         await complete

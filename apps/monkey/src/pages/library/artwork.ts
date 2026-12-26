@@ -309,7 +309,18 @@ export function useLibraryArtwork(
     if (current.mediaType !== 'jav')
       return JSON.stringify([current.mediaKey, kind === 'backdrop' ? current.backdropUrl || current.posterUrl : current.posterUrl])
     const record = current.record
-    return JSON.stringify([current.mediaKey, undefined, record && [record.updatedAtMs, record.poster, record.backdrop]])
+    return JSON.stringify([
+      current.mediaKey,
+      current.code,
+      current.versions.find(version => version.presence === 'present')?.sourceId,
+      record?.ids.javCode,
+      record?.scrapedAtMs,
+      record?.updatedAtMs,
+      record?.detailUrl,
+      record?.sources[0],
+      record?.poster,
+      record?.backdrop,
+    ])
   }
   watch([key, visible, historySessionSignal], ([identity, inView], _, onCleanup) => {
     pending.value = false
