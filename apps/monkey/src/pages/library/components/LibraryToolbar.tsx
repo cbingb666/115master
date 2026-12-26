@@ -14,6 +14,7 @@ import { libraryUi, toggleLibraryImmersive } from '../state'
 export default defineComponent({
   name: 'LibraryToolbar',
   props: {
+    pending: Boolean,
     mode: {
       type: String as () => 'home' | 'detail' | 'onboarding',
       default: 'home',
@@ -175,6 +176,7 @@ export default defineComponent({
           aria-expanded={mediaLibrary.panelOpen}
           aria-controls={mediaLibrary.panelOpen ? 'app-media-library-panel' : undefined}
           title={scanTitle.value}
+          disabled={props.pending}
           onClick={(event: MouseEvent) => openScanPanel(event)}
         >
           <span>扫描管理</span>
@@ -244,7 +246,7 @@ export default defineComponent({
             </span>
           )}
         </HeaderStart>
-        {props.mode === 'home' && enabled.value && (
+        {props.mode === 'home' && (enabled.value || props.pending) && (
           <label class="lib-search">
             <Icon name={I.SEARCH} size="sm" class="lib-search__icon" aria-hidden="true" />
             <input
@@ -272,9 +274,9 @@ export default defineComponent({
         {props.mode !== 'onboarding' && (
           <HeaderEnd class="lib-toolbar__end">
             <div class="lib-toolbar__actions">
-              {props.mode === 'home' && enabled.value && showSort.value && renderSort()}
+              {props.mode === 'home' && (enabled.value || props.pending) && showSort.value && renderSort()}
               {renderImmersive()}
-              {enabled.value && renderScan()}
+              {(enabled.value || props.pending) && renderScan()}
               {libraryUi.immersive && renderGear()}
             </div>
           </HeaderEnd>

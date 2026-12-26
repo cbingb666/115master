@@ -50,6 +50,8 @@ import { normalizeLibraryScope } from './types'
 
 export type MediaLibraryPanelView = 'home' | 'scope' | 'pick' | 'results'
 
+type LocalCatalogStatus = { kind: 'loading' | 'ready' } | { kind: 'failed', message: string }
+
 const OPEN_SYNC_MIN_INTERVAL_MS = 2 * 60 * 1000
 /** 首次点击开启时账号信息可能仍在异步加载，最多等待该时长后明确报错，而不能静默丢弃点击 */
 const ACCOUNT_RUNTIME_WAIT_MS = 10_000
@@ -265,6 +267,12 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const enabling = shallowRef(false)
   const recordRevision = shallowRef(0)
   const lastUpdatedFid = shallowRef<string | undefined>()
+  const catalogInit = shallowRef<LocalCatalogStatus>({ kind: 'loading' })
+  const localCatalog = computed<LocalCatalogStatus>(() => {
+    if (snapshot.value.uid || userAq.isLoading)
+      return catalogInit.value
+    return { kind: 'failed', message: '暂时无法确认影库所属账号。' }
+  })
 
   let runtime: AccountRuntime | null = null
   let recentRefreshTimer: ReturnType<typeof setTimeout> | undefined
@@ -587,6 +595,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   function mountEngineForAccount(uid: string | undefined) {
     teardownRuntime()
+    catalogInit.value = { kind: 'loading' }
     if (!uid) {
       snapshot.value = createEmptySnapshot('')
       panelOpen.value = false
@@ -873,6 +882,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   async function initializeRuntime(active: AccountRuntime) {
+    catalogInit.value = { kind: 'loading' }
     try {
       const initial = await active.libraryEngine.init()
       if (runtime !== active)
@@ -882,6 +892,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       active.wasLeader = initial.isLeader
       restoreKnownStateFromExisting(active, initial.counts)
       publishSnapshot(active, initial)
+      catalogInit.value = { kind: 'ready' }
       if (initial.enabled && initial.isLeader && !active.initialOpenSyncTriggered) {
         active.initialOpenSyncTriggered = true
         if (browsing.autoMatchNewVideos.value)
@@ -890,10 +901,22 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
     catch (cause) {
       active.initializationError = cause instanceof Error ? cause : new Error('影库索引初始化失败')
+      if (runtime === active)
+        catalogInit.value = { kind: 'failed', message: '暂时无法读取本地影库索引。' }
     }
     finally {
       active.markReady()
     }
+  }
+
+  async function retryLocalCatalog() {
+    if (localCatalog.value.kind !== 'failed')
+      return
+    if (!runtime) {
+      await userAq.execute()
+      return
+    }
+    await initializeRuntime(runtime)
   }
 
   watch(
@@ -1363,6 +1386,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     enabling,
     recordRevision,
     lastUpdatedFid,
+    localCatalog,
+    retryLocalCatalog,
     displayState,
     percent,
     isEnabled,

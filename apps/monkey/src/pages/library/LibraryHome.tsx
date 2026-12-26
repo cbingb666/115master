@@ -1,4 +1,5 @@
 import type { LibraryFilm } from './model'
+import { Loading, Skeleton } from '@115master/ui'
 import { onClickOutside, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, Transition, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -60,6 +61,7 @@ export default defineComponent({
     const data = useLibraryDataStore()
     const filterMenu = ref<FilterMenu | null>(null)
     const filtersRef = ref<HTMLElement | null>(null)
+    const scrollRef = ref<HTMLElement | null>(null)
     const resultLimit = ref(LIBRARY_GRID_PAGE_SIZE)
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
     const scanning = computed(() => {
@@ -115,12 +117,52 @@ export default defineComponent({
     const sort = computed(() => routeState.value.sort)
     const viewAllRail = computed(() => routeState.value.view)
 
-    onMounted(() => {
-      void data.ensureLoaded()
-    })
+    onMounted(data.openHome)
 
     const onboardingPreview = computed(() => enabled.value && libraryUi.onboardingPreview)
-    const onboardingMode = computed(() => !enabled.value || onboardingPreview.value)
+    const homeState = computed(() => {
+      const catalog = mediaLibrary.localCatalog
+      if (catalog.kind === 'loading')
+        return { kind: 'loading' } as const
+      if (catalog.kind === 'failed')
+        return catalog
+      if (!enabled.value || onboardingPreview.value)
+        return { kind: 'onboarding' } as const
+      if (data.films.length)
+        return { kind: 'films' } as const
+      if (data.error && !data.indexReading)
+        return { kind: 'failed', message: data.error } as const
+      if (scanning.value)
+        return { kind: 'matching' } as const
+      if (data.indexPending)
+        return { kind: 'loading' } as const
+
+      const { counts, error, backgroundPaused } = mediaLibrary.snapshot
+      if (error)
+        return { kind: 'waiting', title: '影库同步遇到问题', description: error.message } as const
+      if (counts.presentFiles === 0) {
+        return {
+          kind: 'empty',
+          title: '影库里还没有视频',
+          description: '所选目录中暂无已入库的视频。添加视频后可在扫描管理中同步。',
+        } as const
+      }
+      if (counts.unmatched === counts.presentFiles) {
+        return {
+          kind: 'unmatched',
+          title: '还没有匹配到影片',
+          description: `已读取 ${counts.unmatched} 个视频。可在扫描管理中手动匹配。`,
+        } as const
+      }
+      return {
+        kind: 'waiting',
+        title: backgroundPaused ? '后台匹配已暂停' : '暂时没有可显示的影片',
+        description: '可在扫描管理中查看待处理的视频和匹配记录。',
+      } as const
+    })
+    const onboardingMode = computed(() => homeState.value.kind === 'onboarding')
+    const loadingHome = computed(() => homeState.value.kind === 'loading')
+    const revealOnLoad = !data.films.length
     const scanPercent = computed(() => matchingPercent(mediaLibrary.snapshot, mediaLibrary.percent))
     const filtersActive = computed(() => hasActiveLibraryFilter({
       query: query.value,
@@ -143,7 +185,24 @@ export default defineComponent({
     }, sort.value, data.tagsById))
     const heroList = computed(() => heroCandidates(data.films, 3))
     const activeHero = computed(() => heroList.value.find(film => film.mediaKey === libraryUi.heroId) ?? heroList.value[0])
-    const showHero = computed(() => !scanning.value && !filtersActive.value && !viewAllRail.value && heroList.value.length > 0)
+    const showHero = computed(() => homeState.value.kind === 'films' && !scanning.value && !filtersActive.value && !viewAllRail.value && heroList.value.length > 0)
+    const loadingHero = computed(() => loadingHome.value && !viewAllRail.value && !hasActiveLibraryFilter(routeState.value))
+    const heroArt = computed(() => showHero.value ? activeHero.value?.backdropUrl || activeHero.value?.posterUrl : undefined)
+    const loadedHeroArt = ref<string>()
+    watch(heroArt, (url, _, onCleanup) => {
+      if (!url)
+        return
+      const image = new Image()
+      let current = true
+      onCleanup(() => {
+        current = false
+      })
+      image.onload = () => {
+        if (current)
+          loadedHeroArt.value = url
+      }
+      image.src = url
+    }, { immediate: true })
     const continueWatching = computed(() => continueWatchingFilms(data.films))
     const highRated = computed(() => highRatedFilms(data.films))
     const showTopRail = computed(() => sort.value !== 'rating' && highRated.value.length > 0)
@@ -167,7 +226,9 @@ export default defineComponent({
     const activeGridFilms = computed(() => filtersActive.value ? visibleFilms.value : viewAllFilms.value)
     const windowedFilms = computed(() => activeGridFilms.value.slice(0, resultLimit.value))
     const hasMoreGrid = computed(() => activeGridFilms.value.length > windowedFilms.value.length)
-    const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value)
+    const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
+    const waitingForHistory = computed(() => !data.initialized && data.refreshing && !scanning.value
+      && !filtersActive.value && (!viewAllRail.value || viewAllRail.value === 'cw'))
 
     const categoryLabel = computed(() => categories.value.find(option => option.value === category.value)?.label ?? '全部')
     const genreLabel = computed(() => genre.value === 'all' ? '全部' : genre.value)
@@ -207,7 +268,52 @@ export default defineComponent({
       },
     )
 
+    const scrollStorageKey = '115Master_library_home_scroll'
+    let scrollPath = route.fullPath
+    let restoredScroll = false
+
+    function saveScroll() {
+      const scroll = scrollRef.value
+      const uid = mediaLibrary.snapshot.uid
+      if (!scroll || !uid || homeState.value.kind !== 'films')
+        return
+      try {
+        sessionStorage.setItem(scrollStorageKey, JSON.stringify({
+          uid,
+          path: scrollPath,
+          top: scroll.scrollTop,
+          limit: resultLimit.value,
+        }))
+      }
+      catch {}
+    }
+
+    watch(() => route.fullPath, (path) => {
+      if (route.name === 'library')
+        scrollPath = path
+    })
+
+    watch([scrollRef, homeState, labelsPending, waitingForHistory], async () => {
+      const scroll = scrollRef.value
+      if (restoredScroll || !scroll || homeState.value.kind !== 'films' || waitingForHistory.value || (tag.value !== 'all' && labelsPending.value))
+        return
+      restoredScroll = true
+      try {
+        const position = JSON.parse(sessionStorage.getItem(scrollStorageKey) ?? 'null')
+        if (position?.uid !== mediaLibrary.snapshot.uid || position?.path !== scrollPath || !Number.isFinite(position?.top))
+          return
+        if (Number.isSafeInteger(position.limit) && position.limit > resultLimit.value) {
+          resultLimit.value = Math.min(position.limit, activeGridFilms.value.length)
+          await nextTick()
+        }
+        scroll.scrollTop = position.top
+      }
+      catch {}
+    }, { flush: 'post' })
+
+    useEventListener(window, 'pagehide', saveScroll)
     onBeforeUnmount(() => {
+      saveScroll()
       closeLibraryOnboardingPreview()
     })
 
@@ -449,6 +555,56 @@ export default defineComponent({
       )
     }
 
+    function renderLoadingHero() {
+      return (
+        <div class="hero-wrap">
+          <section class="lib-hero lib-loading-hero">
+            <div class="lib-hero__body">
+              <Loading label="正在加载影库…" />
+              <Skeleton class="lib-loading-title" />
+              <Skeleton class="lib-loading-meta" shape="line" />
+              <Skeleton class="lib-loading-copy" shape="line" />
+              <Skeleton class="lib-loading-copy lib-loading-copy--short" shape="line" />
+              <div class="lib-hero__actions" aria-hidden="true">
+                <Skeleton class="lib-loading-action" />
+                <Skeleton class="lib-loading-action" />
+              </div>
+            </div>
+            <div class="lib-hero__picks" aria-hidden="true">
+              {[0, 1, 2].map(slot => <Skeleton class="lib-loading-pick" key={slot} />)}
+            </div>
+          </section>
+        </div>
+      )
+    }
+
+    function renderLoadingCards(kind: 'rail' | 'landscape' | 'grid') {
+      const landscape = kind === 'landscape'
+      const cards = (landscape ? [0] : [0, 1, 2, 3, 4, 5, 6]).map(slot => (
+        <div class={landscape ? 'lib-cwcard lib-loading-card' : 'lib-pcard lib-loading-card'} key={slot}>
+          <Skeleton class={landscape ? 'lib-cwcard__art' : 'lib-pcard__art'} />
+          <div class={landscape ? 'lib-cwcard__info' : 'lib-pcard__info'}>
+            <Skeleton shape="line" class="lib-loading-card-title" />
+            <Skeleton shape="line" class="lib-loading-card-meta" />
+          </div>
+        </div>
+      ))
+      if (kind === 'grid') {
+        return (
+          <section class="lib-results" aria-hidden="true" inert>
+            <div class="lib-result-head"><Skeleton shape="line" class="lib-loading-rail-title" /></div>
+            <div class="lib-poster-grid">{cards}</div>
+          </section>
+        )
+      }
+      return (
+        <section class="lib-rail-sec" aria-hidden="true" inert>
+          <div class="lib-sec-head"><Skeleton shape="line" class="lib-loading-rail-title" /></div>
+          <div class={['lib-rail', landscape && 'lib-rail--landscape']}>{cards}</div>
+        </section>
+      )
+    }
+
     function heroAmbientStyle(film: LibraryFilm) {
       const palette = heroPalette(film)
       const backdrop = film.backdropUrl || film.posterUrl
@@ -467,12 +623,12 @@ export default defineComponent({
       if (!showHero.value || !film)
         return null
       return (
-        <div class="hero-wrap">
+        <div class={['hero-wrap lib-home-ready', revealOnLoad && 'lib-home-reveal']}>
           {renderHero(film)}
           <Transition name="lib-hero-crossfade">
             <div
               key={film.mediaKey}
-              class="lib-hero__ambient"
+              class={['lib-hero__ambient', heroArt.value !== loadedHeroArt.value && 'lib-hero-art-pending']}
               style={heroAmbientStyle(film)}
               aria-hidden="true"
             />
@@ -492,7 +648,7 @@ export default defineComponent({
           <Transition name="lib-hero-crossfade">
             <div
               key={film.mediaKey}
-              class="lib-hero__bg"
+              class={['lib-hero__bg', Boolean(backdrop) && backdrop !== loadedHeroArt.value && 'lib-hero-art-pending']}
               style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined}
               aria-hidden="true"
             />
@@ -616,19 +772,6 @@ export default defineComponent({
     function renderNotices() {
       return (
         <>
-          {data.error && data.films.length > 0 && (
-            <div class="lib-banner lib-banner--error" data-app-lib-error-banner="">
-              <div class="lib-banner__main">
-                <span class="lib-banner__title">影库刷新失败</span>
-                <span class="lib-banner__meta">{data.error}</span>
-              </div>
-              <div class="lib-banner__actions">
-                <button type="button" class="lib-banner__btn" data-action="retry-library" onClick={() => void data.refresh()}>
-                  重试
-                </button>
-              </div>
-            </div>
-          )}
           {labelsFailed.value && (
             <div class="lib-banner lib-banner--error" role="status" data-app-lib-labels-error="">
               <div class="lib-banner__main">
@@ -657,30 +800,76 @@ export default defineComponent({
       )
     }
 
-    function renderErrorCard() {
+    function renderLibraryResult() {
+      const state = homeState.value
+      if (state.kind === 'loading') {
+        return (
+          <>
+            {loadingHero.value
+              ? (
+                  <>
+                    {renderLoadingCards('landscape')}
+                    {renderLoadingCards('rail')}
+                  </>
+                )
+              : (
+                  <>
+                    <Loading class="lib-loading-inline" label="正在加载影库…" />
+                    {renderLoadingCards('grid')}
+                  </>
+                )}
+          </>
+        )
+      }
+      if (state.kind === 'matching') {
+        return (
+          <div class="lib-empty-card lib-catalog-result">
+            <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
+            <h2>正在后台匹配影片</h2>
+            <p>正在查找海报与简介，匹配到的影片会陆续显示在这里。</p>
+          </div>
+        )
+      }
+      if (state.kind === 'failed') {
+        return (
+          <div class="lib-empty-card lib-empty-card--error lib-catalog-result" data-app-lib-error="" role="status">
+            <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
+            <h2>影库读取失败</h2>
+            <p>{state.message}</p>
+            <button type="button" class="lib-btn lib-btn--primary lib-btn--sm" data-action="retry-library" onClick={data.retryHome}>
+              重试
+            </button>
+          </div>
+        )
+      }
+      if (state.kind !== 'empty' && state.kind !== 'unmatched' && state.kind !== 'waiting')
+        return null
       return (
-        <div class="lib-empty-card lib-empty-card--error" data-app-lib-error="">
+        <div class="lib-empty-card lib-catalog-result" data-app-lib-empty="" data-empty-kind={state.kind}>
           <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
-          <p>{data.error || '影库数据加载失败'}</p>
-          <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="retry-library" onClick={() => void data.refresh()}>
-            重试
-          </button>
+          <h2>{state.title}</h2>
+          <p>{state.description}</p>
+          {state.kind !== 'empty' && (
+            <button type="button" class="lib-btn lib-btn--primary lib-btn--sm" onClick={(event: MouseEvent) => mediaLibrary.openPanel(state.kind === 'unmatched' ? 'results' : 'home', event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined)}>
+              打开扫描管理
+            </button>
+          )}
         </div>
       )
     }
 
     function renderContent() {
-      if (!data.initialized && data.loading) {
+      if (homeState.value.kind !== 'films')
+        return renderLibraryResult()
+      if (waitingForHistory.value) {
         return (
-          <div class="lib-empty-card">
-            <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
-            <p>正在加载影库…</p>
-          </div>
+          <>
+            {viewAllRail.value ? renderLoadingCards('grid') : renderLoadingCards('landscape')}
+            {!viewAllRail.value && renderLoadingCards('rail')}
+          </>
         )
       }
-      if (data.error && !data.films.length)
-        return renderErrorCard()
-      if (tag.value !== 'all' && labelsPending.value) {
+      if (tag.value !== 'all' && labelsPending.value && !visibleFilms.value.length) {
         return (
           <div class="lib-empty-card" data-app-lib-labels-loading="">
             <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
@@ -727,52 +916,38 @@ export default defineComponent({
           </section>
         )
       }
-      const hasFilms = sortedFilms.value.length > 0
       return (
         <>
-          {hasFilms && (
-            <>
-              <LibraryRail
-                railId="cw"
-                title="继续观看"
-                films={continueWatching.value}
-                kind="landscape"
-                limit={LIBRARY_RAIL_PREVIEW_LIMIT}
-                dragScroll
-                onOpen={openFilm}
-                onPlay={playFilm}
-                onViewAll={openViewAll}
-              />
-              <LibraryRail
-                railId="all"
-                title={allRailTitle.value}
-                films={sortedFilms.value}
-                limit={LIBRARY_RAIL_PREVIEW_LIMIT}
-                onOpen={openFilm}
-                onPlay={playFilm}
-                onViewAll={openViewAll}
-              />
-              {showTopRail.value && (
-                <LibraryRail
-                  railId="top"
-                  title="高分推荐"
-                  films={highRated.value}
-                  limit={LIBRARY_RAIL_PREVIEW_LIMIT}
-                  onOpen={openFilm}
-                  onPlay={playFilm}
-                  onViewAll={openViewAll}
-                />
-              )}
-            </>
-          )}
-          {!hasFilms && (
-            <div class="lib-empty-card" data-app-lib-empty="" data-empty-kind="library">
-              <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
-              <p>{scanning.value ? '正在扫描网盘，匹配到的影片会实时出现。' : '还没有匹配到影片。可以重新扫描或查看匹配记录。'}</p>
-              <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" onClick={(event: MouseEvent) => mediaLibrary.openPanel(scanning.value ? 'home' : 'results', event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined)}>
-                {scanning.value ? '查看扫描进度' : '打开影库面板'}
-              </button>
-            </div>
+          <LibraryRail
+            railId="cw"
+            title="继续观看"
+            films={continueWatching.value}
+            kind="landscape"
+            limit={LIBRARY_RAIL_PREVIEW_LIMIT}
+            dragScroll
+            onOpen={openFilm}
+            onPlay={playFilm}
+            onViewAll={openViewAll}
+          />
+          <LibraryRail
+            railId="all"
+            title={allRailTitle.value}
+            films={sortedFilms.value}
+            limit={LIBRARY_RAIL_PREVIEW_LIMIT}
+            onOpen={openFilm}
+            onPlay={playFilm}
+            onViewAll={openViewAll}
+          />
+          {showTopRail.value && (
+            <LibraryRail
+              railId="top"
+              title="高分推荐"
+              films={highRated.value}
+              limit={LIBRARY_RAIL_PREVIEW_LIMIT}
+              onOpen={openFilm}
+              onPlay={playFilm}
+              onViewAll={openViewAll}
+            />
           )}
         </>
       )
@@ -781,18 +956,30 @@ export default defineComponent({
     return () => (
       <Main class="relative h-dvh min-h-0 overflow-hidden">
         <div class={['lib-page', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
-          <LibraryToolbar mode={onboardingMode.value ? 'onboarding' : 'home'} />
-          <div class="lib-page__scroll" data-app-library-scroll="">
+          <LibraryToolbar mode={onboardingMode.value ? 'onboarding' : 'home'} pending={loadingHome.value && !enabled.value} />
+          {homeState.value.kind === 'films' && (data.indexReading || data.error) && (
+            <div class="lib-refresh-note" data-app-lib-refresh="">
+              {data.indexReading
+                ? <Loading label="正在刷新影库…" size="xs" />
+                : (
+                    <div data-app-lib-error-banner="" role="status">
+                      <span title={data.error}>{`影库刷新失败：${data.error}`}</span>
+                      <button type="button" class="lib-banner__btn" data-action="retry-library" onClick={data.retryHome}>重试</button>
+                    </div>
+                  )}
+            </div>
+          )}
+          <div class="lib-page__scroll" data-app-library-scroll="" ref={scrollRef}>
             {onboardingMode.value
               ? <LibraryOnboarding preview={onboardingPreview.value} />
               : (
                   <div class="lib-page__body">
-                    {renderHeroArea()}
+                    {loadingHero.value ? renderLoadingHero() : renderHeroArea()}
                     <div class="lib-content">
                       {scanning.value && renderScanBanner()}
                       {renderNotices()}
                       {renderFilters()}
-                      {renderContent()}
+                      <div class={homeState.value.kind === 'films' && revealOnLoad && 'lib-home-reveal'}>{renderContent()}</div>
                     </div>
                   </div>
                 )}

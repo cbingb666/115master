@@ -24,12 +24,20 @@ interface RefreshOptions {
   reuseRecent?: boolean
 }
 
+interface LibraryIndexRead {
+  uid: string
+  revision: string
+  groups: MediaVersionGroup[]
+  entries: IndexedEntry[]
+}
+
 export const useLibraryDataStore = defineStore('libraryData', () => {
   const mediaLibrary = useMediaLibraryStore()
   const tagStore = useTagStore()
 
-  const groups = shallowRef<MediaVersionGroup[]>([])
-  const entries = shallowRef<IndexedEntry[]>([])
+  const index = shallowRef<LibraryIndexRead>()
+  const groups = computed(() => index.value?.groups ?? [])
+  const entries = computed(() => index.value?.entries ?? [])
   const recent = shallowRef<RecentItem[]>([])
   const folderLabels = ref<Record<string, LibraryFileLabel[]>>({})
   const writtenLabels = ref<Record<string, LibraryFileLabel[]>>({})
@@ -43,7 +51,28 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   const error = ref('')
   const recentError = ref('')
   const accountUid = computed(() => mediaLibrary.snapshot.uid)
-  const cacheUid = ref<string>()
+  const indexRevision = computed(() => {
+    const snapshot = mediaLibrary.snapshot
+    return JSON.stringify([
+      snapshot.uid,
+      snapshot.enabled,
+      snapshot.scope.mode,
+      snapshot.scope.folders.map(folder => folder.cid).sort(),
+      snapshot.counts.presentFiles,
+      snapshot.counts.matched,
+      snapshot.counts.unmatched,
+      snapshot.counts.failed,
+      snapshot.counts.pending,
+      snapshot.counts.pendingRetry,
+      snapshot.counts.retrying,
+      isScanning(),
+      snapshot.lastSyncAtMs,
+      snapshot.policyVersion,
+      mediaLibrary.recordRevision,
+    ])
+  })
+  const indexReading = ref(false)
+  const indexPending = computed(() => indexReading.value || index.value?.revision !== indexRevision.value)
 
   let refreshSeq = 0
   let indexRefresh: Promise<void> | undefined
@@ -110,9 +139,8 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     metadataSession.abort()
     metadataSession = new AbortController()
     labelBatchStopped = false
-    cacheUid.value = undefined
-    groups.value = []
-    entries.value = []
+    index.value = undefined
+    indexReading.value = false
     recent.value = []
     folderLabels.value = {}
     writtenLabels.value = {}
@@ -198,45 +226,59 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       initialized.value = true
       return
     }
+    const isCurrent = () => seq === refreshSeq && accountUid.value === uid && mediaLibrary.snapshot.enabled
     refreshing.value = true
+    indexReading.value = true
     if (!initialized.value)
       loading.value = true
+    if (!tagStore.tags.length && !tagStore.loading)
+      void tagStore.load().catch(() => {})
     try {
-      if (!tagStore.tags.length && !tagStore.loading)
-        void tagStore.load().catch(() => {})
-      const rawGroups = await mediaLibrary.listVersionGroups()
-      if (seq !== refreshSeq || accountUid.value !== uid)
-        return
-      const fileUids = rawGroups.flatMap(group => group.versions.map(version => version.fileUid))
-      const indexed = await mediaLibrary.getIndexedEntries(fileUids)
-      if (seq !== refreshSeq || accountUid.value !== uid)
-        return
-      groups.value = rawGroups
-      entries.value = indexed
-      cacheUid.value = uid
-      const snapshot = mediaLibrary.snapshot
-      const settled = !snapshot.syncing
-        && snapshot.counts.pending === 0
-        && snapshot.counts.pendingRetry === 0
-      if (!options?.reuseRecent && settled && (rawGroups.length > 0 || snapshot.counts.matched > 0))
-        await loadRecent(seq)
-      else if (options?.forceRecent && snapshot.enabled)
-        await loadRecent(seq)
-      if (seq === refreshSeq)
-        error.value = ''
-    }
-    catch (cause) {
-      if (seq === refreshSeq)
-        error.value = cause instanceof Error ? cause.message : '影库数据加载失败'
+      while (isCurrent()) {
+        const revision = indexRevision.value
+        try {
+          const rawGroups = await mediaLibrary.listVersionGroups()
+          if (!isCurrent())
+            return
+          const fileUids = rawGroups.flatMap(group => group.versions.map(version => version.fileUid))
+          const indexed = await mediaLibrary.getIndexedEntries(fileUids)
+          if (!isCurrent())
+            return
+          if (revision !== indexRevision.value)
+            continue
+          index.value = { uid, revision, groups: rawGroups, entries: indexed }
+          error.value = ''
+          indexReading.value = false
+          const snapshot = mediaLibrary.snapshot
+          const settled = !snapshot.syncing
+            && snapshot.counts.pending === 0
+            && snapshot.counts.pendingRetry === 0
+          if (!options?.reuseRecent && settled && (rawGroups.length > 0 || snapshot.counts.matched > 0))
+            await loadRecent(seq)
+          else if (options?.forceRecent && snapshot.enabled)
+            await loadRecent(seq)
+          return
+        }
+        catch (cause) {
+          if (!isCurrent())
+            return
+          if (revision !== indexRevision.value)
+            continue
+          error.value = cause instanceof Error ? cause.message : '影库数据加载失败'
+          return
+        }
+      }
     }
     finally {
       if (seq === refreshSeq) {
+        indexReading.value = false
         loading.value = false
         refreshing.value = false
         initialized.value = true
         if (refreshQueued) {
           refreshQueued = false
-          scheduleRefresh()
+          if (index.value?.revision !== indexRevision.value && !error.value)
+            scheduleRefresh()
         }
       }
     }
@@ -270,12 +312,28 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   }
 
   async function ensureLoaded() {
+    if (mediaLibrary.localCatalog.kind !== 'ready')
+      return
     if (!mediaLibrary.snapshot.enabled) {
       initialized.value = true
       return
     }
-    if (!initialized.value)
+    if (!initialized.value && !refreshing.value)
       await refresh()
+  }
+
+  function openHome() {
+    if (mediaLibrary.localCatalog.kind !== 'ready' || !mediaLibrary.snapshot.enabled || refreshing.value || error.value)
+      return
+    cancelScheduled()
+    void refresh({ reuseRecent: initialized.value })
+  }
+
+  function retryHome() {
+    if (mediaLibrary.localCatalog.kind === 'failed')
+      void mediaLibrary.retryLocalCatalog()
+    else if (!indexReading.value)
+      void refresh()
   }
 
   function scheduleRecentRefresh() {
@@ -467,7 +525,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   }
 
   function findFilm(mediaKey: string): LibraryFilm | undefined {
-    if (cacheUid.value === accountUid.value)
+    if (index.value?.uid === accountUid.value)
       return films.value.find(film => film.mediaKey === mediaKey)
   }
 
@@ -490,30 +548,17 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     return findFilm(mediaKey)
   }
 
+  watch(() => mediaLibrary.snapshot.uid, () => {
+    cancelScheduled()
+    clearData()
+    initialized.value = false
+  }, { flush: 'sync' })
+
   watch(
+    [indexRevision, () => mediaLibrary.localCatalog.kind],
     () => {
-      const snapshot = mediaLibrary.snapshot
-      return [
-        snapshot.uid,
-        snapshot.enabled,
-        snapshot.scope.mode,
-        snapshot.scope.folders.map(folder => folder.cid).join(','),
-        snapshot.counts.matched,
-        snapshot.counts.unmatched,
-        snapshot.counts.failed,
-        snapshot.counts.pending,
-        snapshot.counts.pendingRetry,
-        snapshot.lastSyncAtMs ?? 0,
-        snapshot.policyVersion ?? 0,
-        mediaLibrary.recordRevision,
-      ].join('|')
-    },
-    (state, previous) => {
-      if (state.split('|')[0] !== previous?.split('|')[0]) {
-        cancelScheduled()
-        clearData()
-        initialized.value = false
-      }
+      if (mediaLibrary.localCatalog.kind !== 'ready')
+        return
       if (!mediaLibrary.snapshot.enabled) {
         cancelScheduled()
         clearData()
@@ -524,16 +569,6 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
         void (indexRefresh ?? refresh())
       else
         scheduleRefresh()
-    },
-    { flush: 'post' },
-  )
-
-  watch(
-    () => isScanning(),
-    (scanning, previous) => {
-      if (!previous || scanning || !initialized.value || !mediaLibrary.snapshot.enabled)
-        return
-      scheduleRefresh(REFRESH_DEBOUNCE_MS)
     },
     { flush: 'post' },
   )
@@ -553,12 +588,16 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     loading,
     initialized,
     refreshing,
+    indexReading,
+    indexPending,
     error,
     recentError,
     accountUid,
     films,
     tagsById,
     refresh,
+    openHome,
+    retryHome,
     ensureLoaded,
     refreshRecentNow,
     ensureFolderName,

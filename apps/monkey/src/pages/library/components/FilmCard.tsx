@@ -4,10 +4,9 @@ import { defineComponent, withMemo } from 'vue'
 import { I, Icon } from '@/icons'
 import { filmDisplayTitle, formatRating, remainingMinutes, resolveLibraryPlayback } from '../model'
 
-function imageFallback(event: Event) {
+function revealArtwork(event: Event) {
   const image = event.currentTarget as HTMLImageElement | null
-  if (image)
-    image.style.opacity = '0'
+  image?.classList.add('is-loaded')
 }
 
 function filmMeta(film: LibraryFilm): string {
@@ -62,11 +61,12 @@ export const FilmPosterCard = defineComponent({
               <span class="lib-pcard__art">
                 {film.posterUrl && (
                   <img
+                    key={film.posterUrl}
                     src={film.posterUrl}
                     alt=""
                     loading="lazy"
                     decoding="async"
-                    onError={imageFallback}
+                    onLoad={revealArtwork}
                   />
                 )}
                 {film.versions.length > 1 && (
@@ -155,7 +155,7 @@ export const FilmLandscapeCard = defineComponent({
             <span class="lib-cwcard__media">
               <span class="lib-cwcard__art">
                 {image && (
-                  <img src={image} alt="" loading="lazy" decoding="async" onError={imageFallback} />
+                  <img key={image} src={image} alt="" loading="lazy" decoding="async" onLoad={revealArtwork} />
                 )}
                 <span class="lib-cwcard__shade" aria-hidden="true" />
               </span>

@@ -5,7 +5,7 @@ import type { HostMediaLibrarySnapshot } from '@/mediaLibrary'
 import type { RecentItem } from '@/pages/recent/model'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { nextTick, reactive } from 'vue'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { historyAccount, verifyHistoryAccount } from '@/pages/video/data/historyAccount'
 import { useLibraryDataStore } from '../store'
@@ -13,6 +13,7 @@ import { useLibraryDataStore } from '../store'
 const mocks = vi.hoisted(() => ({
   media: {
     snapshot: null as unknown as HostMediaLibrarySnapshot,
+    localCatalog: { kind: 'ready' } as ReturnType<typeof useMediaLibraryStore>['localCatalog'],
     recordRevision: 0,
     whenFilmIndexReady: vi.fn(async () => {}),
     listVersionGroups: vi.fn(async (): Promise<MediaVersionGroup[]> => []),
@@ -145,6 +146,7 @@ describe('library data store refresh and folder metadata', () => {
     setActivePinia(pinia)
     mediaLibrary = useMediaLibraryStore()
     mediaLibrary.snapshot = makeSnapshot()
+    reactive(mocks.media).localCatalog = { kind: 'ready' }
     mediaLibrary.recordRevision = 0
     mocks.media.whenFilmIndexReady.mockReset().mockResolvedValue(undefined)
     mediaLibrary.listVersionGroups = vi.fn(async () => makeGroups(false))
@@ -305,6 +307,7 @@ describe('library data store recovery, labels and recent progress', () => {
     setActivePinia(pinia)
     mediaLibrary = useMediaLibraryStore()
     mediaLibrary.snapshot = makeSnapshot()
+    reactive(mocks.media).localCatalog = { kind: 'ready' }
     mediaLibrary.recordRevision = 0
     mocks.media.listVersionGroups = vi.fn(async () => makeGroups(false))
     mediaLibrary.queryAudit = vi.fn(async () => ({ rows: [], total: 0, counts: makeCounts({ matched: 2, processed: 2 }) }))
@@ -388,6 +391,89 @@ describe('library data store recovery, labels and recent progress', () => {
     await store.refresh()
     expect(store.error).toBe('')
     expect(store.films.find(film => film.mediaKey === 'douban:a')?.title).toBe('影片甲修订')
+  })
+
+  it('waits for the account index and publishes groups only with their indexed entries', async () => {
+    mediaLibrary.snapshot = makeSnapshot({ enabled: false })
+    reactive(mocks.media).localCatalog = { kind: 'loading' }
+    const store = useLibraryDataStore()
+    store.openHome()
+    expect(store.indexPending).toBe(true)
+    expect(mediaLibrary.listVersionGroups).not.toHaveBeenCalled()
+
+    let resolveEntries!: (entries: IndexedEntry[]) => void
+    const entries = await mediaLibrary.getIndexedEntries(makeGroups().flatMap(group => group.versions.map(version => version.fileUid)))
+    mediaLibrary.getIndexedEntries = vi.fn(() => new Promise<IndexedEntry[]>((resolve) => {
+      resolveEntries = resolve
+    }))
+    mediaLibrary.snapshot = makeSnapshot()
+    reactive(mocks.media).localCatalog = { kind: 'ready' }
+    await vi.waitFor(() => expect(mediaLibrary.getIndexedEntries).toHaveBeenCalled())
+    expect(store.indexPending).toBe(true)
+    expect(store.films).toHaveLength(0)
+    resolveEntries(entries)
+    await vi.waitFor(() => expect(store.indexPending).toBe(false))
+    expect(store.films[0]?.versions[0]?.pickCode).toBe('pick-drive::1')
+  })
+
+  it('keeps an empty read pending when the catalog changes mid-read', async () => {
+    const store = useLibraryDataStore()
+    let resolveGroups!: (groups: MediaVersionGroup[]) => void
+    let resolveUpdatedGroups!: (groups: MediaVersionGroup[]) => void
+    mediaLibrary.listVersionGroups = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveGroups = resolve
+      }))
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveUpdatedGroups = resolve
+      }))
+    mediaLibrary.snapshot = makeSnapshot({ counts: makeCounts() })
+    const initialRead = store.ensureLoaded()
+    await nextTick()
+    mediaLibrary.snapshot = makeSnapshot()
+    await nextTick()
+    resolveGroups([])
+    await vi.waitFor(() => expect(mediaLibrary.listVersionGroups).toHaveBeenCalledTimes(2))
+    expect(store.indexPending).toBe(true)
+    expect(store.films).toHaveLength(0)
+    resolveUpdatedGroups(makeGroups())
+    await initialRead
+    expect(store.indexPending).toBe(false)
+    expect(store.films).toHaveLength(2)
+  })
+
+  it.each(['partial', 'failed'])('keeps the last complete films while an obsolete read is %s', async (result) => {
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    const previousFilms = store.films
+    let finishRead!: () => void
+    let finishUpdatedRead!: () => void
+    mediaLibrary.listVersionGroups = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve, reject) => {
+        finishRead = () => {
+          if (result === 'partial')
+            resolve(makeGroups(true).slice(0, 1))
+          else
+            reject(new Error('过期读取失败'))
+        }
+      }))
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        finishUpdatedRead = () => resolve(makeGroups(true))
+      }))
+
+    const pending = store.refresh()
+    mediaLibrary.recordRevision += 1
+    await nextTick()
+    finishRead()
+    await vi.waitFor(() => expect(mediaLibrary.listVersionGroups).toHaveBeenCalledTimes(2))
+    expect(store.indexReading).toBe(true)
+    expect(store.error).toBe('')
+    expect(store.films).toBe(previousFilms)
+
+    finishUpdatedRead()
+    await pending
+    expect(store.indexPending).toBe(false)
+    expect(store.films.map(film => film.title)).toEqual(['影片甲修订', '影片乙'])
   })
 
   it('reports recent-playback failures without blocking the library and clears the warning on retry', async () => {
