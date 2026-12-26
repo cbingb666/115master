@@ -1,5 +1,5 @@
 const geometry = {
-  main: 'h-2 rounded-full',
+  main: 'h-1 rounded-full group-data-[hovering=true]/timeline:h-1.5',
   immersive: 'h-1 rounded-none',
   pip: 'h-(--x-player-pip-progress-size) rounded-full',
   card: 'h-full rounded-full',
