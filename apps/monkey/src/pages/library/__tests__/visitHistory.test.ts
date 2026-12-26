@@ -67,7 +67,7 @@ describe('library visit history', () => {
     })
   })
 
-  it('returns from profile results to the same detail visit after sorting and filter changes', async () => {
+  it.each(['in-page return', 'browser back'])('restores the detail and original list after profile edits via %s', async (method) => {
     await withLibrary(async (router, visits) => {
       const list = router.currentRoute.value.fullPath
       await router.push(libraryFilmTarget('jav:one', list, '42'))
@@ -85,9 +85,15 @@ describe('library visit history', () => {
         refinements: { actor: ['name:夏川'] },
       })
       const returned = navigation(router)
-      returnFromLibraryProfile(router, router.currentRoute.value.query.profileFrom)
+      if (method === 'in-page return')
+        returnFromLibraryProfile(router, router.currentRoute.value.query.profileFrom)
+      else
+        router.back()
       expect(await returned).toBe(detail)
       expect(visits.active.value).toBe(visit)
+      const prior = navigation(router)
+      router.back()
+      expect(await prior).toBe(list)
     })
   })
 

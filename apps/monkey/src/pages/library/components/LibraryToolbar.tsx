@@ -1,6 +1,6 @@
 import { Header, HeaderEnd, HeaderStart } from '@115master/ui'
 import { onClickOutside, useEventListener, useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent, inject, nextTick, ref } from 'vue'
+import { computed, defineComponent, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { usePreferencesDialog } from '@/components/Preferences/dialog'
@@ -17,6 +17,7 @@ export default defineComponent({
   props: {
     pending: Boolean,
     featured: Boolean,
+    scroll: HTMLElement,
     mode: {
       type: String as () => 'home' | 'detail' | 'onboarding',
       default: 'home',
@@ -32,15 +33,17 @@ export default defineComponent({
     const mediaLibrary = useMediaLibraryStore()
     const openPreferences = usePreferencesDialog()
     const sortOpen = ref(false)
-    const header = ref<HTMLElement>()
     const scrolled = ref(false)
     const navigation = inject(mobileNavigationKey, undefined)
     const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
     const detailMenu = ref(false)
 
-    useEventListener(() => header.value?.closest('.lib-page')?.querySelector('[data-app-library-scroll]'), 'scroll', (event) => {
-      scrolled.value = (event.currentTarget as HTMLElement).scrollTop > 12
-    }, { passive: true })
+    function updateScrolled() {
+      scrolled.value = (props.scroll?.scrollTop ?? 0) > 12
+    }
+
+    watch(() => props.scroll, updateScrolled)
+    useEventListener(() => props.scroll, 'scroll', updateScrolled, { passive: true })
     const sortWrapRef = ref<HTMLElement | null>(null)
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
@@ -235,7 +238,6 @@ export default defineComponent({
         data-scrolled={scrolled.value ? '' : undefined}
         data-library-nav-gutter={collapsed.value && !libraryUi.immersive && !routeState.value.query && props.mode !== 'detail' ? '' : undefined}
       >
-        <span ref={header} hidden />
         <HeaderStart>
           {props.mode === 'detail'
             ? (

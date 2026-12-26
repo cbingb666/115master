@@ -316,6 +316,7 @@ export default defineComponent({
     useResizeObserver([position.scroll, gridRef], checkMore)
     watchPostEffect(checkMore)
 
+    const pinFilters = computed(() => filtersActive.value || Boolean(viewAllRail.value))
     const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
     const categoryLabel = computed(() => categories.value.find(option => option.value === category.value)?.label ?? '全部')
@@ -588,9 +589,9 @@ export default defineComponent({
       })
     }
 
-    function renderFilters() {
+    function renderFilters(pinned = false) {
       return (
-        <section class="lib-filters" aria-label="影库筛选" ref={filtersRef}>
+        <section class={['lib-filters', pinned && 'lib-filters--pinned']} aria-label="影库筛选" ref={filtersRef}>
           <nav class="lib-flt-row lib-category-nav" aria-label="影库分类">
             {categories.value.map(option => (
               <button
@@ -608,7 +609,7 @@ export default defineComponent({
               </button>
             ))}
           </nav>
-          <div class="lib-flt-row" role="group" aria-label="快捷题材">
+          <div class="lib-flt-row lib-quick-genres" role="group" aria-label="快捷题材">
             {quickGenres.value.map((option) => {
               const active = option.value === genre.value && !routeState.value.refinements?.genres?.length
               return (
@@ -1045,7 +1046,12 @@ export default defineComponent({
     return () => (
       <Main class="relative h-dvh min-h-0 overflow-hidden">
         <div class={['lib-page', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
-          <LibraryToolbar featured={showHero.value} mode={onboardingMode.value ? 'onboarding' : 'home'} pending={loadingHome.value && !enabled.value} />
+          <LibraryToolbar
+            featured={showHero.value}
+            mode={onboardingMode.value ? 'onboarding' : 'home'}
+            pending={loadingHome.value && !enabled.value}
+            scroll={position.scroll.value ?? undefined}
+          />
           {homeState.value.kind === 'films' && (data.indexReading || data.error) && requestedBatch.value === undefined && (
             <div class="lib-refresh-note" data-app-lib-refresh="">
               {data.indexReading
@@ -1072,7 +1078,7 @@ export default defineComponent({
                     <div class="lib-content">
                       {scanning.value && renderScanBanner()}
                       {renderNotices()}
-                      {renderFilters()}
+                      {renderFilters(pinFilters.value)}
                       <div key={position.scrollKey.value} class={homeState.value.kind === 'films' && revealOnLoad && 'lib-home-reveal'}>{renderContent()}</div>
                     </div>
                   </div>

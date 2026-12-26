@@ -109,3 +109,36 @@ html [data-app-library-mobile-nav] {
     min-height: 44px;
   }
 }
+
+.lib-filters--pinned {
+  position: sticky;
+  top: 0;
+  margin: 0 0 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--lib-hairline);
+  background: var(--color-base-200);
+}
+
+.lib-filters--pinned :is(.lib-category-nav, .lib-quick-genres) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.lib-filters--pinned :is(.lib-category-nav, .lib-quick-genres) .lib-flt-btn {
+  flex: none;
+}
+
+.lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filters--pinned {
+  padding-block: 4px;
+}
+
+.lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filters--pinned .lib-flt-row + .lib-flt-row {
+  margin-block-start: 4px;
+}
+
+@media (pointer: fine) {
+  .lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filters--pinned .lib-flt-btn {
+    height: 30px;
+  }
+}

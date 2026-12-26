@@ -566,7 +566,7 @@ export default defineComponent({
       return (
         <Main class="relative h-dvh min-h-0 overflow-hidden">
           <div class="lib-page lib-page--detail" data-app-library-detail="" data-film={current?.mediaKey}>
-            <LibraryToolbar mode="detail" title={current?.title ?? '影片详情'} />
+            <LibraryToolbar scroll={position.scroll.value ?? undefined} mode="detail" title={current?.title ?? '影片详情'} />
             <div
               key={position.scrollKey.value}
               ref={position.scroll}

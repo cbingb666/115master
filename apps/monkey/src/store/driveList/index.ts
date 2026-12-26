@@ -267,7 +267,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     if (active.value)
       return
     const affected = new Set(ids)
-    if (nav.area === 'star' || query.star.value === '1' || items.value.some(item => affected.has(getFilesItemId(item))))
+    if (nav.area.value === 'star' || query.star.value === '1' || items.value.some(item => affected.has(getFilesItemId(item))))
       return list.beginMutation()(ids.map(id => ({ id, patch: { m: starred ? 1 : 0 } })))
   }
 

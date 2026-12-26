@@ -117,7 +117,7 @@ async function commitLibraryRoute(router: Router, state: LibraryRouteState, mode
   const route = router.currentRoute.value
   const query = buildLibraryRouteQuery(route.query, state)
   const location = { path: route.path, query, hash: route.hash }
-  const navigation = mode === 'replace' ? router.replace(location) : router.push(location)
+  const navigation = mode === 'replace' || route.query.profileFrom ? router.replace(location) : router.push(location)
   await navigation.then(() => undefined, () => undefined)
 }
 
