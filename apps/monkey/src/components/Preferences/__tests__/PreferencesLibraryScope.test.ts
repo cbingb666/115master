@@ -225,6 +225,8 @@ describe('library scope subpage inside preferences dialog', () => {
     usePreferencesDialog()(['library'])
     const root = await mountPreferencesDialog()
     const dialog = await findByRole(root, 'dialog', { name: '影库' })
+    const pane = dialog.querySelector<HTMLElement>('.ui-navigation-stack__content')!
+    pane.scrollTop = 60
     dialog.querySelector<HTMLButtonElement>('[data-action="pref-scope-open"]')!.click()
     await nextTick()
     await nextTick()
@@ -243,12 +245,14 @@ describe('library scope subpage inside preferences dialog', () => {
     await nextTick()
     expect(root.querySelector('[data-pref-scope-hint]')).toBeNull()
 
+    pane.scrollTop = 400
     back.click()
     await nextTick()
     expect(usePreferencesDialogState().section.value?.[1] === 'scope').toBe(false)
     await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('整个网盘'))
     expect(root.querySelector<HTMLDialogElement>('dialog[data-ui-modal-root]')?.open).toBe(true)
     await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-action="pref-scope-open"]')))
+    expect(pane.scrollTop).toBe(60)
 
     const open = root.querySelector<HTMLButtonElement>('[data-action="pref-scope-open"]')!
     open.click()

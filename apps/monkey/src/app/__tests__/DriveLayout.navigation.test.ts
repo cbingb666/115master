@@ -139,6 +139,49 @@ it('切换文件夹时保留侧栏节点和滚动位置', async () => {
   expect(sider.scrollTop).toBe(120)
 })
 
+it('逐级返回父目录时保留每层滚动位置，浏览器仍可前进到子目录', async () => {
+  const path = [{ cid: '0', name: '根目录' }, { cid: '42', name: '父目录' }, { cid: '55', name: '子目录' }]
+  api.getFilesWithFallback.mockImplementation(({ cid }) => Promise.resolve({
+    state: true,
+    data: [],
+    count: 0,
+    path: path.slice(0, path.findIndex(item => item.cid === cid) + 1),
+  }))
+  const root = await mount('/drive/0')
+  const scroll = () => root.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-app-drive-scroll]')!
+  const up = async () => {
+    const button = await vi.waitFor(() => getByRole(root, 'button', { name: '返回上一级' }))
+    button.click()
+  }
+  scroll().scrollTop = 320
+  await router.push('/drive/42')
+  await vi.waitFor(() => expect(scroll().scrollTop).toBe(0))
+  scroll().scrollTop = 180
+  await router.push('/drive/55')
+  await up()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/42'))
+  expect(scroll().scrollTop).toBe(180)
+  await up()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/0'))
+  expect(scroll().scrollTop).toBe(320)
+  router.forward()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/42'))
+})
+
+it('从收藏打开子目录时，返回上一级应打开真实父目录', async () => {
+  api.getFilesWithFallback.mockResolvedValue({
+    state: true,
+    data: [],
+    count: 0,
+    path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '父目录' }, { cid: '55', name: '子目录' }],
+  })
+  const root = await mount('/drive/star')
+  await router.push('/drive/55')
+  const button = await vi.waitFor(() => getByRole(root, 'button', { name: '返回上一级' }))
+  button.click()
+  await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/drive/42'))
+})
+
 it('翻页请求期间保持分页器可见，返回后更新页码', async () => {
   localStorage.setItem('115Master_file_page_size', '1')
   const result = { state: true, data: [], count: 3, path: [] }
