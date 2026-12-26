@@ -38,7 +38,6 @@ const mocks = vi.hoisted(() => ({
     applyVersionLabels: vi.fn(),
     ensureFolderLabels: vi.fn(async () => {}),
     refresh: vi.fn(async () => {}),
-    setVersionStarred: vi.fn(),
   },
   media: {
     invalidateFolderLabels: vi.fn(),
@@ -119,10 +118,6 @@ describe('library version card actions', () => {
     vi.clearAllMocks()
     mocks.actions.starBatch.mockResolvedValue(true)
     mocks.actions.lastOptions = undefined
-    mocks.data.setVersionStarred.mockImplementation((_uid: string, starred: boolean) => {
-      // tests update the reactive version via closures when needed
-      void starred
-    })
     Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => null })
     HTMLElement.prototype.scrollIntoView = () => {}
     document.body.replaceChildren()
@@ -176,34 +171,29 @@ describe('library version card actions', () => {
     view.dispose()
   })
 
-  it('initializes the star menu label from the version and writes successful toggles back', async () => {
+  it('sends only the selected version and follows the shared favorite state', async () => {
     const view = await mountCard({ starred: true })
-    mocks.data.setVersionStarred.mockImplementation((_uid: string, starred: boolean) => {
-      view.version.starred = starred
-    })
     await openMenu()
     expect(menuItem('star').textContent).toContain('取消收藏')
     menuItem('star').click()
     await settle()
-    expect(mocks.actions.starBatch.mock.calls[0]?.[0]?.[0]?.m).toBe(1)
-    expect(mocks.data.setVersionStarred).toHaveBeenCalledWith('uid-1', false)
-    expect(view.version.starred).toBe(false)
+    expect(mocks.actions.starBatch.mock.calls[0]?.[0]).toMatchObject([{ fid: '100', m: 1 }])
+    view.version.starred = false
 
     await openMenu()
     expect(menuItem('star').textContent).toContain('收藏')
     expect(menuItem('star').textContent).not.toContain('取消收藏')
     menuItem('star').click()
     await settle()
-    expect(mocks.actions.starBatch.mock.calls[1]?.[0]?.[0]?.m).toBe(0)
-    expect(mocks.data.setVersionStarred).toHaveBeenLastCalledWith('uid-1', true)
+    expect(mocks.actions.starBatch.mock.calls[1]?.[0]).toMatchObject([{ fid: '100', m: 0 }])
 
     mocks.actions.starBatch.mockResolvedValueOnce(false)
-    mocks.data.setVersionStarred.mockClear()
     view.version.starred = false
     await openMenu()
     menuItem('star').click()
     await settle()
-    expect(mocks.data.setVersionStarred).not.toHaveBeenCalled()
+    await openMenu()
+    expect(menuItem('star').textContent).toBe('收藏')
     view.dispose()
   })
 

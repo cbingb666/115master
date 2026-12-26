@@ -3,6 +3,7 @@ import type { InjectionKey, Ref } from 'vue'
 import type { Router } from 'vue-router'
 import type { DriveEntry } from '@/app/driveHistory'
 import type { DriveRatings } from '@/app/driveRatings'
+import type { DriveStars } from '@/app/driveStars'
 import type { DriveView } from '@/gallery/useDriveView'
 import { useStorage } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
@@ -262,6 +263,14 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
       return list.beginMutation()(ids.map(id => ({ id, patch: { score } })))
   }
 
+  function applyStars({ ids, starred }: DriveStars) {
+    if (active.value)
+      return
+    const affected = new Set(ids)
+    if (nav.area.value === 'star' || query.star.value === '1' || items.value.some(item => affected.has(getFilesItemId(item))))
+      return list.beginMutation()(ids.map(id => ({ id, patch: { m: starred ? 1 : 0 } })))
+  }
+
   watch(items, (items) => {
     if (!selection.count.value)
       return
@@ -337,6 +346,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     clearFilters,
     beginMutation,
     applyRating,
+    applyStars,
     applyMove: list.applyMove,
     beginMove: list.beginMutation,
   }

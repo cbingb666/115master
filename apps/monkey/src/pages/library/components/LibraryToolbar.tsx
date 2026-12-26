@@ -1,9 +1,10 @@
 import { Header, HeaderEnd, HeaderStart } from '@115master/ui'
-import { onClickOutside, useEventListener } from '@vueuse/core'
-import { computed, defineComponent, nextTick, ref } from 'vue'
+import { onClickOutside, useEventListener, useMediaQuery } from '@vueuse/core'
+import { computed, defineComponent, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { usePreferencesDialog } from '@/components/Preferences/dialog'
+import { mobileNavigationKey } from '@/components/Sider/mobileNavigation'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from '../listboxKeyboard'
@@ -15,6 +16,9 @@ export default defineComponent({
   name: 'LibraryToolbar',
   props: {
     pending: Boolean,
+    featured: Boolean,
+    scroll: HTMLElement,
+    restoreTop: Number,
     mode: {
       type: String as () => 'home' | 'detail' | 'onboarding',
       default: 'home',
@@ -30,6 +34,18 @@ export default defineComponent({
     const mediaLibrary = useMediaLibraryStore()
     const openPreferences = usePreferencesDialog()
     const sortOpen = ref(false)
+    const scrollTop = ref(0)
+    const scrolled = computed(() => (props.restoreTop ?? scrollTop.value) > 12)
+    const navigation = inject(mobileNavigationKey, undefined)
+    const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
+    const detailMenu = ref(false)
+
+    function updateScrollTop() {
+      scrollTop.value = props.scroll?.scrollTop ?? 0
+    }
+
+    watch([() => props.scroll, () => props.restoreTop], updateScrollTop)
+    useEventListener(() => props.scroll, 'scroll', updateScrollTop, { passive: true })
     const sortWrapRef = ref<HTMLElement | null>(null)
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
@@ -87,8 +103,10 @@ export default defineComponent({
 
     onClickOutside(sortWrapRef, closeSort)
     useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && sortOpen.value)
-        closeSort()
+      if (event.key !== 'Escape' || event.defaultPrevented)
+        return
+      closeSort()
+      detailMenu.value = false
     })
 
     function renderSort() {
@@ -163,7 +181,7 @@ export default defineComponent({
           title={libraryUi.immersive ? '退出沉浸模式：恢复侧栏' : '进入沉浸模式：隐藏侧栏，整屏逛影库'}
           onClick={toggleLibraryImmersive}
         >
-          <Icon name={I.LIBRARY_IMMERSIVE} size="sm" aria-hidden="true" />
+          <Icon name={libraryUi.immersive ? I.LIBRARY_EXIT_IMMERSIVE : I.LIBRARY_IMMERSIVE} size="sm" aria-hidden="true" />
           <span>沉浸</span>
         </button>
       )
@@ -214,7 +232,14 @@ export default defineComponent({
     }
 
     return () => (
-      <Header class="lib-toolbar" data-app-library-toolbar="" data-mode={props.mode}>
+      <Header
+        class="lib-toolbar"
+        data-app-library-toolbar=""
+        data-mode={props.mode}
+        data-featured={props.featured ? '' : undefined}
+        data-scrolled={scrolled.value ? '' : undefined}
+        data-library-nav-gutter={collapsed.value && !libraryUi.immersive && !routeState.value.query && props.mode !== 'detail' ? '' : undefined}
+      >
         <HeaderStart>
           {props.mode === 'detail'
             ? (
@@ -227,7 +252,7 @@ export default defineComponent({
                     title={backLabel.value}
                     onClick={goHome}
                   >
-                    <Icon name={I.MEDIA_LIBRARY} size="sm" class="lib-pill__icon" aria-hidden="true" />
+                    <Icon name={collapsed.value ? I.CHEVRON_LEFT : I.MEDIA_LIBRARY} size="sm" class="lib-pill__icon" aria-hidden="true" />
                     <span>{seriesReturn.value ? '上一部影片' : '影库'}</span>
                     <Icon name={I.CHEVRON_RIGHT} size="xs" class="lib-pill__chev" aria-hidden="true" />
                   </button>
@@ -278,9 +303,31 @@ export default defineComponent({
           <HeaderEnd class="lib-toolbar__end">
             <div class="lib-toolbar__actions">
               {props.mode === 'home' && (enabled.value || props.pending) && showSort.value && renderSort()}
-              {renderImmersive()}
-              {(enabled.value || props.pending) && renderScan()}
-              {libraryUi.immersive && renderGear()}
+              {props.mode === 'detail' && collapsed.value && navigation && !libraryUi.immersive
+                ? (
+                    <div class="lib-flt lib-detail-more">
+                      <button type="button" class="lib-icon-btn" aria-label="更多选项" aria-expanded={detailMenu.value} onClick={() => detailMenu.value = !detailMenu.value}>
+                        <Icon name={I.MORE} size="md" aria-hidden="true" />
+                      </button>
+                      {detailMenu.value && (
+                        <div class="lib-flt-pop lib-flt-pop--right">
+                          <button type="button" class="lib-flt-opt" onClick={() => navigation.value = true}>
+                            <Icon name={I.MENU} size="sm" aria-hidden="true" />
+                            导航菜单
+                          </button>
+                          {renderImmersive()}
+                          {(enabled.value || props.pending) && renderScan()}
+                        </div>
+                      )}
+                    </div>
+                  )
+                : (
+                    <>
+                      {renderImmersive()}
+                      {(enabled.value || props.pending) && renderScan()}
+                      {libraryUi.immersive && renderGear()}
+                    </>
+                  )}
             </div>
           </HeaderEnd>
         )}

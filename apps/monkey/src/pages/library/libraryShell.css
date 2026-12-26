@@ -1,0 +1,111 @@
+[data-app-library-shell][data-library-spill]:not(.app-library-immersive) [data-app-sider] {
+  background:
+    linear-gradient(
+      color-mix(in oklab, var(--color-base-200) 82%, transparent),
+      color-mix(in oklab, var(--color-base-200) 89%, transparent)
+    ),
+    var(--lib-sider-art) left clamp(-160px, var(--lib-sider-art-offset), 0px) / auto calc(100% + 160px) no-repeat,
+    var(--color-base-200);
+}
+
+html [data-app-library-mobile-nav] {
+  inset: max(0.5rem, env(safe-area-inset-top)) auto auto max(0.5rem, env(safe-area-inset-left));
+}
+
+[data-app-library-shell] .lib-toolbar[data-library-nav-gutter] .ui-header__content {
+  padding-inline-start: calc(3.75rem + env(safe-area-inset-left));
+}
+
+[data-app-library-shell] .lib-toolbar[data-featured] {
+  margin-bottom: -60px;
+}
+
+[data-app-library-shell] .lib-toolbar[data-featured]:not([data-scrolled]) {
+  border-bottom-color: transparent;
+  background: linear-gradient(to bottom, var(--color-base-200), transparent);
+  backdrop-filter: none;
+}
+
+[data-app-library-shell] .lib-toolbar[data-scrolled]:not([data-featured]) .ui-header__content {
+  min-height: 48px;
+  padding-block: 4px;
+}
+
+[data-app-library-shell] .lib-toolbar[data-scrolled]:not([data-featured]) {
+  min-height: 48px;
+}
+
+[data-app-library-shell] .lib-detail-more .lib-flt-opt {
+  min-height: 44px;
+}
+
+[data-app-library-shell] .lib-hero {
+  touch-action: pan-y pinch-zoom;
+}
+
+[data-app-library-shell] .lib-page__scroll {
+  scroll-padding-bottom: max(var(--lib-task-scroll-inset, 0px), 1rem);
+}
+
+[data-app-library-shell][data-library-task-visible] .lib-page__body {
+  padding-bottom: var(--lib-task-scroll-inset);
+}
+
+[data-app-library-shell][data-library-task-visible] :is(.lib-pcard, .lib-cwcard) .lib-card-play {
+  right: auto;
+  left: 10px;
+}
+
+@media (max-width: 1180px) {
+  [data-app-library-shell] .lib-hero[data-app-lib-hero] {
+    flex-wrap: wrap;
+    align-content: end;
+  }
+
+  [data-app-library-shell] .lib-hero[data-app-lib-hero] .lib-hero__body {
+    width: 100%;
+    padding-bottom: 12px;
+  }
+
+  [data-app-library-shell] .lib-hero .lib-hero__picks {
+    position: relative;
+    inset: auto;
+    display: flex;
+    margin: 0 18px 26px;
+  }
+
+  [data-app-library-shell] .lib-hero-pick {
+    width: clamp(60px, 20vw, 96px);
+    height: clamp(44px, 11vw, 56px);
+  }
+}
+
+@media (max-width: 680px) {
+  [data-app-library-shell] .lib-toolbar[data-featured] {
+    margin-bottom: -100px;
+  }
+
+  [data-app-library-shell] .lib-toolbar[data-scrolled]:not([data-featured]) .ui-header__content {
+    min-height: 0;
+    row-gap: 2px;
+    padding-block: 2px;
+  }
+
+  [data-app-library-shell] .lib-hero[data-app-lib-hero] .lib-hero__body {
+    padding-top: 104px;
+  }
+
+  [data-app-library-shell] .lib-pill {
+    height: 44px;
+  }
+
+  [data-app-library-shell] .lib-pill__back > :is(span, .lib-pill__chev) {
+    display: none;
+  }
+
+  [data-app-library-shell] .lib-pill__back,
+  [data-app-library-shell] .lib-detail-more > .lib-icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

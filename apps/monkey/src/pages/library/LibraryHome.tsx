@@ -16,6 +16,8 @@ import { useMediaLibraryStore } from '@/mediaLibrary'
 import { useLibraryArtwork } from './artwork'
 import FilmArtwork from './components/FilmArtwork'
 import { FilmPosterCard } from './components/FilmCard'
+import { openLibraryAdvancedFilters } from './components/LibraryAdvancedFilters'
+import LibraryHero from './components/LibraryHero'
 import LibraryOnboarding from './components/LibraryOnboarding'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
@@ -23,32 +25,31 @@ import { heroPalette } from './heroPalette'
 import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from './listboxKeyboard'
 import {
   continueWatchingFilms,
-  filmDisplayTitle,
   filterLibraryFilms,
-  formatRating,
-  formatRuntime,
   categoryOptions as getCategoryOptions,
   genreOptions as getGenreOptions,
   tagOptions as getTagOptions,
   hasActiveLibraryFilter,
   heroCandidates,
   highRatedFilms,
-  resolveLibraryPlayback,
   sortLibraryFilms,
 } from './model'
-import { playLibraryFilm } from './playback'
+import { playLibraryFilm, playLibraryVersion } from './playback'
+import { LIBRARY_PROFILE_FIELDS, PROFILE_FIELDS, profileValues } from './profileFilters'
 import {
   clearLibraryRouteFilters,
   closeLibraryRouteViewAll,
+  libraryFilmTarget,
   openLibraryRouteViewAll,
   readLibraryRouteState,
+  returnFromLibraryProfile,
   setLibraryRouteFilter,
 } from './routeState'
 import { closeLibraryOnboardingPreview, libraryUi } from './state'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
 
-type FilterMenu = 'cat' | 'genre' | 'tag'
+type FilterMenu = 'genre' | 'tag'
 
 export const LIBRARY_RAIL_PREVIEW_LIMIT = 20
 
@@ -83,11 +84,14 @@ export default defineComponent({
       )
     })
     const routeState = computed(() => readLibraryRouteState(route))
+    const viewAllRail = computed(() => routeState.value.view)
+    const favoritesView = computed(() => viewAllRail.value === 'favorites')
     const filmFolderCids = computed(() => {
       const cids = new Set<string>()
       for (const film of data.films) {
         for (const version of film.versions) {
-          if (!data.needsFolderLabels(version))
+          const needsStar = favoritesView.value && version.presence === 'present' && version.starred === undefined
+          if (!needsStar && !data.needsFolderLabels(version))
             continue
           const cid = version.parentNativeId || '0'
           if (cid)
@@ -105,16 +109,29 @@ export default defineComponent({
       })
     })
     const categories = computed(() => getCategoryOptions(data.films))
-    const genres = computed(() => getGenreOptions(data.films))
+    const category = computed(() => routeState.value.category)
+    const genre = computed(() => {
+      const value = routeState.value.genre
+      return value !== 'all' && getGenreOptions(data.films).some(option => option.value === value) ? value : 'all'
+    })
+    const categoryFilms = computed(() => category.value === 'all'
+      ? data.films
+      : data.films.filter(film => film.mediaType === category.value))
+    const genres = computed(() => getGenreOptions(categoryFilms.value))
+    const quickGenres = computed(() => {
+      const active = genre.value
+      const available = genres.value.filter(option => option.value !== 'all' && option.count > 0)
+      if (active !== 'all' && !available.slice(0, 5).some(option => option.value === active)) {
+        const selected = available.find(option => option.value === active)
+        if (selected)
+          return [genres.value[0]!, ...available.slice(0, 4), selected]
+      }
+      return [genres.value[0]!, ...available.slice(0, 5)]
+    })
     const tags = computed(() => getTagOptions(data.films, data.tagsById))
     const labelsFailed = computed(() => filmFolderCids.value
       .some(cid => data.labelFolderStates[cid] === 'error'))
     const query = computed(() => routeState.value.query)
-    const category = computed(() => routeState.value.category)
-    const genre = computed(() => {
-      const value = routeState.value.genre
-      return value !== 'all' && genres.value.some(option => option.value === value) ? value : 'all'
-    })
     const tag = computed(() => {
       const value = routeState.value.tag
       if (value === 'all')
@@ -124,7 +141,11 @@ export default defineComponent({
       return labelsPending.value || labelsFailed.value || scanning.value || !data.initialized ? value : 'all'
     })
     const sort = computed(() => routeState.value.sort)
-    const viewAllRail = computed(() => routeState.value.view)
+    const favoriteFiles = computed(() => new Map(data.films.flatMap((film) => {
+      const starred = film.versions.filter(version => version.presence === 'present' && version.starred === true)
+      const version = starred.find(version => version.fileUid === film.defaultVersion?.fileUid) ?? starred[0]
+      return version ? [[film.mediaKey, version] as const] : []
+    })))
 
     onMounted(data.openHome)
 
@@ -173,22 +194,27 @@ export default defineComponent({
     const loadingHome = computed(() => homeState.value.kind === 'loading')
     const revealOnLoad = !data.films.length
     const scanPercent = computed(() => matchingPercent(mediaLibrary.snapshot, mediaLibrary.percent))
-    const filtersActive = computed(() => hasActiveLibraryFilter({
+    const profileSource = computed(() => typeof route.query.profileFrom === 'string' ? route.query.profileFrom : undefined)
+    const filtersActive = computed(() => Boolean(profileSource.value) || hasActiveLibraryFilter({
       query: query.value,
       category: category.value,
       genre: genre.value,
       tag: tag.value,
+      refinements: routeState.value.refinements,
     }))
     const sortedFilms = computed(() => sortLibraryFilms(data.films, sort.value))
     const emptyPosters = computed(() => {
       const films = sortedFilms.value.filter(film => film.posterUrl || film.backdropUrl)
       return [0, 1, 2].map(index => films.length ? films[index % films.length] : undefined)
     })
-    const visibleFilms = computed(() => filterLibraryFilms(data.films, {
+    const visibleFilms = computed(() => filterLibraryFilms(favoritesView.value
+      ? data.films.filter(film => favoriteFiles.value.has(film.mediaKey))
+      : data.films, {
       query: query.value,
       category: category.value,
       genre: genre.value,
       tag: tag.value,
+      refinements: routeState.value.refinements,
     }, sort.value, data.tagsById))
     const heroList = computed(() => heroCandidates(data.films, 3))
     const activeHero = computed(() => heroList.value.find(film => film.mediaKey === libraryUi.heroId) ?? heroList.value[0])
@@ -207,6 +233,8 @@ export default defineComponent({
     const showTopRail = computed(() => sort.value !== 'rating' && highRated.value.length > 0)
     const allRailTitle = computed(() => sort.value === 'added' ? '最近加入' : '全部影片')
     const viewAllTitle = computed(() => {
+      if (favoritesView.value)
+        return '收藏'
       if (viewAllRail.value === 'cw')
         return '继续观看'
       if (viewAllRail.value === 'top')
@@ -214,6 +242,8 @@ export default defineComponent({
       return allRailTitle.value
     })
     const viewAllFilms = computed(() => {
+      if (favoritesView.value)
+        return visibleFilms.value
       if (viewAllRail.value === 'cw')
         return continueWatching.value
       if (viewAllRail.value === 'top')
@@ -226,7 +256,7 @@ export default defineComponent({
     const waitingForHistory = computed(() => !data.initialized && data.refreshing && !scanning.value
       && !filtersActive.value && (!viewAllRail.value || viewAllRail.value === 'cw'))
     const position = useLibraryPosition(
-      () => !loadingHome.value && !waitingForHistory.value && (tag.value === 'all' || !labelsPending.value),
+      () => !loadingHome.value && !waitingForHistory.value && ((!favoritesView.value && tag.value === 'all') || !labelsPending.value),
       {
         active: () => !!viewAllRail.value || filtersActive.value,
         mode: useDriveListMode(),
@@ -286,10 +316,23 @@ export default defineComponent({
     useResizeObserver([position.scroll, gridRef], checkMore)
     watchPostEffect(checkMore)
 
+    const toolbarElement = computed(() => position.scroll.value?.parentElement?.querySelector<HTMLElement>('[data-app-library-toolbar]'))
+    const filterTop = ref(0)
+    const filterHeight = ref(0)
+    useResizeObserver([position.scroll, filtersRef, toolbarElement], () => {
+      const scroll = position.scroll.value
+      const header = toolbarElement.value
+      if (!scroll || !header)
+        return
+      filterTop.value = Math.max(0, header.getBoundingClientRect().bottom - scroll.getBoundingClientRect().top)
+      filterHeight.value = filtersRef.value?.offsetHeight ?? 0
+    })
     const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
     const categoryLabel = computed(() => categories.value.find(option => option.value === category.value)?.label ?? '全部')
-    const genreLabel = computed(() => genre.value === 'all' ? '全部' : genre.value)
+    const genreLabel = computed(() => routeState.value.refinements?.genres?.length
+      ? `已组合 ${routeState.value.refinements.genres.length} 项`
+      : genre.value === 'all' ? '全部' : genre.value)
     const tagLabel = computed(() => {
       if (tag.value === 'all')
         return '全部'
@@ -340,15 +383,16 @@ export default defineComponent({
     )
 
     function openFilm(film: LibraryFilm) {
-      void router.push({
-        name: 'library-film',
-        params: { mediaKey: film.mediaKey },
-        query: { from: route.fullPath },
-      }).catch(() => {})
+      const fileUid = favoritesView.value ? favoriteFiles.value.get(film.mediaKey)?.fileUid : undefined
+      void router.push(libraryFilmTarget(film.mediaKey, route.fullPath, fileUid)).catch(() => {})
     }
 
     function playFilm(film: LibraryFilm) {
-      playLibraryFilm(router, film, true)
+      const version = favoritesView.value ? favoriteFiles.value.get(film.mediaKey) : undefined
+      if (version)
+        playLibraryVersion(router, film, version, true)
+      else
+        playLibraryFilm(router, film, true)
     }
 
     function openViewAll(railId: string) {
@@ -368,11 +412,7 @@ export default defineComponent({
 
     function pickFilter(menu: FilterMenu, value: string) {
       filterMenu.value = null
-      const patch = menu === 'cat'
-        ? { category: value }
-        : menu === 'genre'
-          ? { genre: value }
-          : { tag: value }
+      const patch = menu === 'genre' ? { genre: value } : { tag: value }
       void setLibraryRouteFilter(router, patch)
     }
 
@@ -453,6 +493,35 @@ export default defineComponent({
         chips.push({ key: 'query', label: `搜索：${trimmedQuery}`, clear: () => { void setLibraryRouteFilter(router, { query: '' }) } })
       if (category.value !== 'all')
         chips.push({ key: 'cat', label: `分类：${categoryLabel.value}`, clear: () => { void setLibraryRouteFilter(router, { category: 'all' }) } })
+      const refinements = routeState.value.refinements
+      for (const value of refinements?.genres ?? []) {
+        chips.push({
+          key: `genre:${value}`,
+          label: `题材：${value}`,
+          clear: () => void setLibraryRouteFilter(router, {
+            refinements: { ...refinements, genres: refinements?.genres?.filter(genre => genre !== value) },
+          }),
+        })
+      }
+      for (const field of LIBRARY_PROFILE_FIELDS) {
+        const values = refinements?.[field] ?? []
+        if (!values.length)
+          continue
+        const names = new Map<string, string>()
+        for (const film of categoryFilms.value) {
+          for (const option of profileValues(film, field))
+            names.set(option.value, option.label)
+        }
+        for (const value of values) {
+          chips.push({
+            key: `${field}:${value}`,
+            label: `${PROFILE_FIELDS[field]}：${names.get(value) ?? (field === 'actor' ? '所选演员' : value.replace(/^prefix:/, '前缀 '))}`,
+            clear: () => void setLibraryRouteFilter(router, {
+              refinements: { ...refinements, [field]: values.filter(item => item !== value) },
+            }),
+          })
+        }
+      }
       if (genre.value !== 'all')
         chips.push({ key: 'genre', label: `类型：${genreLabel.value}`, clear: () => { void setLibraryRouteFilter(router, { genre: 'all' }) } })
       if (tag.value !== 'all')
@@ -460,8 +529,30 @@ export default defineComponent({
       return chips
     }
 
-    function renderEmptyState() {
+    function renderFilterChips() {
       const chips = activeFilterChips()
+      if (!chips.length)
+        return
+      return (
+        <div class="empty-chips lib-applied-filters" aria-label="当前筛选条件">
+          {chips.map(chip => (
+            <button
+              type="button"
+              key={chip.key}
+              class="empty-chip"
+              data-action="lib-chip-clear"
+              data-chip={chip.key}
+              onClick={chip.clear}
+            >
+              {chip.label}
+              <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      )
+    }
+
+    function renderEmptyState() {
       return (
         <div class="lib-empty-state" data-app-lib-empty="" data-empty-kind="filter">
           <div class="empty-art" aria-hidden="true">
@@ -482,25 +573,9 @@ export default defineComponent({
             <h3>没有符合条件的影片</h3>
             <p>当前筛选条件下暂时没有匹配的影片。可以清除筛选，或换一个关键词再找找。</p>
           </div>
-          {chips.length > 0 && (
-            <div class="empty-chips" aria-label="当前筛选条件">
-              {chips.map(chip => (
-                <button
-                  type="button"
-                  key={chip.key}
-                  class="empty-chip"
-                  data-action="lib-chip-clear"
-                  data-chip={chip.key}
-                  onClick={chip.clear}
-                >
-                  {chip.label}
-                  <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          )}
+          {renderFilterChips()}
           <div class="empty-actions">
-            <button type="button" class="lib-btn lib-btn--primary" data-action="clear-filters" onClick={() => void clearLibraryRouteFilters(router)}>
+            <button type="button" class="lib-btn lib-btn--primary" data-action="clear-filters" onClick={() => void clearLibraryRouteFilters(router, true)}>
               清除筛选
             </button>
           </div>
@@ -508,13 +583,74 @@ export default defineComponent({
       )
     }
 
+    function openAdvancedFilters() {
+      const source = route.fullPath
+      openLibraryAdvancedFilters({
+        modal,
+        films: () => data.films,
+        labels: () => data.tagsById,
+        query: query.value,
+        category: category.value,
+        initial: { genre: genre.value, tag: tag.value, refinements: routeState.value.refinements },
+        apply: (selection) => {
+          if (route.fullPath === source)
+            void setLibraryRouteFilter(router, selection)
+        },
+      })
+    }
+
     function renderFilters() {
       return (
         <section class="lib-filters" aria-label="影库筛选" ref={filtersRef}>
-          <div class="lib-flt-row">
-            {renderFilterMenu('cat', '分类', categoryLabel.value, category.value !== 'all', category.value, categories.value, '按分类筛选')}
-            {renderFilterMenu('genre', '类型', genreLabel.value, genre.value !== 'all', genre.value, genres.value, '按类型筛选')}
+          <nav class="lib-flt-row lib-category-nav" aria-label="影库分类">
+            {categories.value.map(option => (
+              <button
+                type="button"
+                key={option.value}
+                class={['lib-flt-btn', option.value === category.value && 'is-set']}
+                aria-current={option.value === category.value ? 'page' : undefined}
+                data-category={option.value}
+                onClick={() => {
+                  filterMenu.value = null
+                  void setLibraryRouteFilter(router, { category: option.value })
+                }}
+              >
+                {option.value === 'all' ? '全部分类' : option.label}
+              </button>
+            ))}
+          </nav>
+          <div class="lib-flt-row lib-quick-genres" role="group" aria-label="快捷题材">
+            {quickGenres.value.map((option) => {
+              const active = option.value === genre.value && !routeState.value.refinements?.genres?.length
+              return (
+                <button
+                  type="button"
+                  key={option.value}
+                  class={['lib-flt-btn', active && 'is-set']}
+                  aria-pressed={active}
+                  onClick={() => pickFilter('genre', option.value)}
+                >
+                  {option.value === 'all' ? '全部题材' : option.label}
+                </button>
+              )
+            })}
+          </div>
+          <div class="lib-flt-row lib-filter-actions">
+            {renderFilterMenu('genre', '更多题材', genreLabel.value, genre.value !== 'all', genre.value, genres.value, '按类型筛选')}
             {renderFilterMenu('tag', '115 标签', tagLabel.value, tag.value !== 'all', tag.value, tags.value, '按 115 标签筛选')}
+            <button type="button" class="lib-flt-btn" aria-haspopup="dialog" onClick={openAdvancedFilters}>
+              <Icon name={I.FILTER} size="xs" aria-hidden="true" />
+              高级筛选
+            </button>
+            <button
+              type="button"
+              class="lib-flt-btn"
+              aria-pressed={favoritesView.value}
+              onClick={() => favoritesView.value ? closeViewAll() : void openLibraryRouteViewAll(router, 'favorites')}
+            >
+              <Icon name={I.BOOKMARK} size="xs" aria-hidden="true" />
+              收藏
+            </button>
             {filtersActive.value && (
               <span class="lib-flt-tail">
                 <button type="button" class="lib-flt-clear" data-action="clear-filters" onClick={() => void clearLibraryRouteFilters(router)}>
@@ -619,13 +755,30 @@ export default defineComponent({
       }
     }
 
+    function setHeroElement(element: HTMLElement | undefined) {
+      heroElement.value = element
+    }
+
+    function selectHero(key: string) {
+      libraryUi.heroId = key
+    }
+
     function renderHeroArea() {
       const film = activeHero.value
       if (!showHero.value || !film)
         return null
       return (
         <div class={['hero-wrap lib-home-ready', revealOnLoad && 'lib-home-reveal']}>
-          {renderHero(film)}
+          <LibraryHero
+            film={film}
+            picks={heroList.value}
+            backdrop={heroArt.value}
+            pending={heroPending.value}
+            onElement={setHeroElement}
+            onOpen={openFilm}
+            onPlay={playFilm}
+            onPick={selectHero}
+          />
           <Transition name="lib-hero-crossfade">
             <div
               key={film.mediaKey}
@@ -635,112 +788,6 @@ export default defineComponent({
             />
           </Transition>
         </div>
-      )
-    }
-
-    function renderHero(film: LibraryFilm) {
-      const picks = heroList.value
-      const backdrop = heroArt.value
-      const runtime = formatRuntime(film.durationSec)
-      const playback = resolveLibraryPlayback(film)
-      const progress = playback?.progress
-      return (
-        <section ref={heroElement} class="lib-hero" data-app-lib-hero="" data-hero-film={film.mediaKey}>
-          <Transition name="lib-hero-crossfade">
-            <div
-              key={film.mediaKey}
-              class={['lib-hero__bg', heroPending.value && 'lib-hero-art-pending']}
-              style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined}
-              aria-hidden="true"
-            />
-          </Transition>
-          <div class="lib-hero__shade" aria-hidden="true" />
-          {progress && (
-            <span class="lib-hero__prog" aria-hidden="true">
-              <i style={{ width: `${progress.percent}%` }} />
-            </span>
-          )}
-          <div class="lib-hero__body">
-            <div class="lib-hero__kicker">
-              <span>
-                {film.code ? <span class="lib-hero__code">{film.code}</span> : film.categoryLabel}
-                {film.ratingSource ? ` · ${film.ratingSource}` : ''}
-              </span>
-              <i aria-hidden="true" />
-              <span>本期主推</span>
-            </div>
-            <h1>{filmDisplayTitle(film)}</h1>
-            <div class="lib-hero__meta">
-              {film.year && <span>{film.year}</span>}
-              {runtime && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span>{runtime}</span>
-                </>
-              )}
-              {film.genres.length > 0 && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span>{film.genres.slice(0, 3).join(' / ')}</span>
-                </>
-              )}
-              {film.rating !== undefined && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span class="lib-hero__rate">{`${formatRating(film.rating)} 分`}</span>
-                </>
-              )}
-              {film.originalTitle && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span class="lib-hero__original">{film.originalTitle}</span>
-                </>
-              )}
-            </div>
-            {film.plot && <p class="lib-hero__syn">{film.plot}</p>}
-            <div class="lib-hero__actions">
-              <button
-                type="button"
-                class="lib-btn lib-btn--hero"
-                data-action="hero-play"
-                disabled={!playback}
-                title={!playback ? '暂无可播放版本' : undefined}
-                onClick={() => playFilm(film)}
-              >
-                <Icon name={I.PLAY} size="sm" aria-hidden="true" />
-                {progress ? `继续播放 ${progress.percent}%` : '立即播放'}
-              </button>
-              <button
-                type="button"
-                class="lib-btn lib-btn--ghost"
-                data-action="hero-detail"
-                onClick={() => openFilm(film)}
-              >
-                查看详情
-                <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-          {picks.length > 1 && (
-            <div class="lib-hero__picks" aria-label="主推影片">
-              {picks.map(pick => (
-                <button
-                  type="button"
-                  key={pick.mediaKey}
-                  class={['lib-hero-pick', pick.mediaKey === film.mediaKey && 'is-on']}
-                  data-action="hero-pick"
-                  data-film={pick.mediaKey}
-                  aria-label={pick.title}
-                  aria-pressed={pick.mediaKey === film.mediaKey}
-                  onClick={() => libraryUi.heroId = pick.mediaKey}
-                >
-                  <FilmArtwork class="lib-hero-pick__art" film={pick} background />
-                  <span class="lib-hero-pick__title">{pick.title}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
       )
     }
 
@@ -925,12 +972,18 @@ export default defineComponent({
         return (
           <section class="lib-results">
             <div class="lib-result-head">
+              {profileSource.value && (
+                <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" onClick={() => returnFromLibraryProfile(router, profileSource.value)}>
+                  返回影片详情
+                </button>
+              )}
               <h2>筛选结果</h2>
               <span class="lib-result-cnt">{`${visibleFilms.value.length} 部`}</span>
               {query.value.trim() && (
                 <span class="lib-result-sub">{`搜索「${query.value.trim()}」`}</span>
               )}
             </div>
+            {visibleFilms.value.length > 0 && renderFilterChips()}
             {visibleFilms.value.length
               ? renderGrid()
               : renderEmptyState()}
@@ -951,7 +1004,11 @@ export default defineComponent({
               ? renderGrid()
               : (
                   <div class="lib-empty-card">
-                    <p>没有符合条件的影片。</p>
+                    <p>
+                      {favoritesView.value
+                        ? labelsPending.value ? '正在读取收藏状态…' : '暂无已收藏的影片。'
+                        : '没有符合条件的影片。'}
+                    </p>
                     <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="back-home" onClick={closeViewAll}>
                       返回影库
                     </button>
@@ -999,7 +1056,13 @@ export default defineComponent({
     return () => (
       <Main class="relative h-dvh min-h-0 overflow-hidden">
         <div class={['lib-page', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
-          <LibraryToolbar mode={onboardingMode.value ? 'onboarding' : 'home'} pending={loadingHome.value && !enabled.value} />
+          <LibraryToolbar
+            featured={showHero.value}
+            mode={onboardingMode.value ? 'onboarding' : 'home'}
+            pending={loadingHome.value && !enabled.value}
+            scroll={position.scroll.value ?? undefined}
+            restoreTop={position.restoreTop.value}
+          />
           {homeState.value.kind === 'films' && (data.indexReading || data.error) && requestedBatch.value === undefined && (
             <div class="lib-refresh-note" data-app-lib-refresh="">
               {data.indexReading
@@ -1015,7 +1078,11 @@ export default defineComponent({
           <div
             ref={position.scroll}
             class={['lib-page__scroll', showDock.value && 'lib-page__scroll--with-dock']}
-            style={position.restoring.value ? { visibility: 'hidden' } : undefined}
+            style={{
+              '--lib-filters-top': `${filterTop.value}px`,
+              '--lib-filters-height': `${filterHeight.value}px`,
+              'visibility': position.restoring.value ? 'hidden' : undefined,
+            }}
             data-app-library-scroll=""
           >
             {onboardingMode.value

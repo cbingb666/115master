@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { effectScope } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { libraryFilmTarget, openLibraryProfile, readLibraryRouteState, returnFromLibraryProfile, setLibraryRouteFilter, setLibraryRouteSort } from '../routeState'
 import { createLibraryVisitHistory } from '../visitHistory'
 
 async function withLibrary(run: (router: ReturnType<typeof createRouter>, visits: ReturnType<typeof createLibraryVisitHistory>) => Promise<void>) {
@@ -63,6 +64,36 @@ describe('library visit history', () => {
       await router.push('/drive/recent')
       await router.push('/library')
       expect(visits.active.value?.position).toBeUndefined()
+    })
+  })
+
+  it.each(['in-page return', 'browser back'])('restores the detail and original list after profile edits via %s', async (method) => {
+    await withLibrary(async (router, visits) => {
+      const list = router.currentRoute.value.fullPath
+      await router.push(libraryFilmTarget('jav:one', list, '42'))
+      const detail = router.currentRoute.value.fullPath
+      const visit = visits.active.value
+      expect(router.currentRoute.value.query.file).toBe('42')
+      await openLibraryProfile(router, 'actor', 'name:夏川')
+      await setLibraryRouteSort(router, 'title')
+      await setLibraryRouteFilter(router, { refinements: { actor: ['name:夏川'], genres: ['剧情', '自然'], genreMatch: 'all' } })
+      await setLibraryRouteFilter(router, { genre: '旅行' })
+      expect(readLibraryRouteState(router.currentRoute.value)).toMatchObject({
+        category: 'jav',
+        genre: '旅行',
+        sort: 'title',
+        refinements: { actor: ['name:夏川'] },
+      })
+      const returned = navigation(router)
+      if (method === 'in-page return')
+        returnFromLibraryProfile(router, router.currentRoute.value.query.profileFrom)
+      else
+        router.back()
+      expect(await returned).toBe(detail)
+      expect(visits.active.value).toBe(visit)
+      const prior = navigation(router)
+      router.back()
+      expect(await prior).toBe(list)
     })
   })
 

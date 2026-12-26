@@ -7,9 +7,11 @@ import { filmDisplayTitle, formatRating, remainingMinutes, resolveLibraryPlaybac
 import FilmArtwork from './FilmArtwork'
 import FilmCover from './FilmCover'
 
-function filmMeta(film: LibraryFilm): string {
+function filmMeta(film: LibraryFilm, poster: boolean): string {
   const parts: string[] = []
-  if (film.year)
+  if (poster && film.code)
+    parts.push(film.code)
+  else if (film.year)
     parts.push(String(film.year))
   if (!film.code && film.categoryLabel)
     parts.push(film.categoryLabel)
@@ -18,10 +20,10 @@ function filmMeta(film: LibraryFilm): string {
   return parts.join(' · ')
 }
 
-function cardAriaLabel(film: LibraryFilm): string {
+function cardAriaLabel(film: LibraryFilm, meta: string, includeCode = false): string {
   const title = filmDisplayTitle(film)
-  const prefix = film.code && title.toUpperCase() !== film.code ? `${film.code} ` : ''
-  const details = [filmMeta(film)]
+  const prefix = includeCode && film.code && title.toUpperCase() !== film.code ? `${film.code} ` : ''
+  const details = [meta]
   if (film.rating !== undefined)
     details.push(`${formatRating(film.rating)} 分`)
   const detailText = details.filter(Boolean).join('，')
@@ -53,6 +55,7 @@ export const FilmPosterCard = defineComponent({
         const film = props.film
         const playback = resolveLibraryPlayback(film)
         const progress = playback?.progress
+        const meta = filmMeta(film, true)
         return (
           <div class="lib-pcard" data-film={film.mediaKey}>
             <span class="lib-pcard__media">
@@ -60,12 +63,6 @@ export const FilmPosterCard = defineComponent({
                 <FilmCover film={film} />
                 {film.versions.length > 1 && (
                   <span class="lib-pcard__badge">{`${film.versions.length} 个版本`}</span>
-                )}
-                {film.rating !== undefined && (
-                  <span class="lib-pcard__rate" data-pcard-rate="">
-                    <b>{formatRating(film.rating)}</b>
-                    <span>分</span>
-                  </span>
                 )}
                 {progress && (
                   <span class="lib-pcard__prog" aria-hidden="true">
@@ -87,19 +84,22 @@ export const FilmPosterCard = defineComponent({
               </button>
             </span>
             <span class="lib-pcard__info">
-              <span class="lib-pcard__title">
-                {film.code && <span class="lib-card-code">{film.code}</span>}
-                {film.code ? ' ' : ''}
-                {filmDisplayTitle(film)}
-              </span>
-              <span class="lib-pcard__meta">{filmMeta(film)}</span>
+              <span class="lib-pcard__title">{filmDisplayTitle(film)}</span>
+              {(meta || film.rating !== undefined) && (
+                <span class="lib-pcard__details">
+                  {meta && <span class="lib-pcard__meta">{meta}</span>}
+                  {film.rating !== undefined && (
+                    <span class="lib-pcard__rate" data-pcard-rate="">{`${formatRating(film.rating)} 分`}</span>
+                  )}
+                </span>
+              )}
             </span>
             <button
               type="button"
               class="lib-pcard__open"
               data-action="open-film"
               data-film={film.mediaKey}
-              aria-label={cardAriaLabel(film)}
+              aria-label={cardAriaLabel(film, meta)}
               onClick={open}
             />
           </div>
@@ -177,7 +177,7 @@ export const FilmLandscapeCard = defineComponent({
               class="lib-pcard__open lib-cwcard__open"
               data-action="open-film"
               data-film={film.mediaKey}
-              aria-label={cardAriaLabel(film)}
+              aria-label={cardAriaLabel(film, filmMeta(film, false), true)}
               onClick={open}
             />
           </div>

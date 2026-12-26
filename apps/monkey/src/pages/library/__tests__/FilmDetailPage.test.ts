@@ -120,7 +120,6 @@ const mocks = vi.hoisted(() => ({
     refresh: vi.fn(async () => {}),
     reloadFolderLabels: vi.fn(async () => {}),
     refreshRecentNow: vi.fn(async () => {}),
-    setVersionStarred: vi.fn(),
     findFilm: vi.fn(),
     loadFilm: vi.fn(),
     ensureFilmLabels: vi.fn(async () => {}),
@@ -485,6 +484,41 @@ describe('library film detail page', () => {
     expect(info.textContent).not.toContain('番号')
     expect(info.querySelector('h1')?.textContent).toBe('奴隷ソープに堕とされた人妻16')
     expect(info.querySelector('.lib-dt-code')?.textContent).toBe('RBD-827')
+    view.dispose()
+  })
+
+  it('deduplicates the code and titles and shows a valid release date', async () => {
+    mocks.data.films = [{
+      ...filmA,
+      title: 'ＲＢＤ－８２７ Ａ星际远航',
+      originalTitle: 'ＲＢＤ－８２７',
+      aliases: ['A星际远航', 'rbd-827 Ａ星际远航', ' RBD-827 Ｂ面 ', 'B面', 'ＲＢＤ－８２７０ 星系'],
+      code: 'RBD-827',
+      mediaType: 'jav',
+      categoryLabel: '番号',
+      record: { releaseDate: '2024-03-16', ids: {}, sources: [] } as unknown as MediaRecordRow,
+    }]
+    const view = await mountDetail()
+    const info = view.root.querySelector('.lib-dt-info')!
+    expect(info.querySelector('h1')?.textContent).toBe('Ａ星际远航')
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827 · Ｂ面 / ＲＢＤ－８２７０ 星系')
+    expect(info.querySelector('.lib-dt-meta')?.textContent).toContain('2024-03-16')
+    view.dispose()
+  })
+
+  it('opens a specified episode and changes playback and file listing together when switching seasons', async () => {
+    const first = { ...versionA, season: 1, episode: 5 }
+    const second = { ...versionB, season: 2, episode: 3 }
+    mocks.data.films = [{ ...filmA, mediaType: 'tv', defaultVersion: first, versions: [first, second] }]
+    const view = await mountDetail('/library/film/douban%3A1?file=uid-b')
+    expect(view.root.querySelector('.lib-dt-episode')?.textContent).toContain('S02E03')
+    expect(view.root.querySelector('.ver-row.is-selected')?.getAttribute('data-file-uid')).toBe(second.fileUid)
+    expect(view.root.querySelector('[data-app-detail-progress]')).toBeNull()
+    view.root.querySelector<HTMLButtonElement>('.lib-dt-seasons button')!.click()
+    await settle()
+    expect(view.root.querySelectorAll('.ver-row')).toHaveLength(1)
+    expect(view.root.querySelector('.ver-row.is-selected')?.getAttribute('data-file-uid')).toBe(first.fileUid)
+    expect(view.root.querySelector('[data-app-detail-progress]')).toBeTruthy()
     view.dispose()
   })
 

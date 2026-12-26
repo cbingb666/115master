@@ -1,15 +1,18 @@
-import type { LocationQuery, LocationQueryRaw, LocationQueryValue, Router } from 'vue-router'
+import type { LocationQuery, LocationQueryRaw, LocationQueryValue, RouteLocationRaw, Router } from 'vue-router'
 import type { LibrarySort } from './model'
+import type { LibraryRefinements } from './profileFilters'
 import { LIBRARY_SORT_OPTIONS } from './model'
+import { LIBRARY_PROFILE_FIELDS } from './profileFilters'
 import { libraryVisitHistory } from './visitHistory'
 
-export type LibraryViewAllRail = 'cw' | 'all' | 'top'
+export type LibraryViewAllRail = 'cw' | 'all' | 'top' | 'favorites'
 
 export interface LibraryRouteState {
   query: string
   category: string
   genre: string
   tag: string
+  refinements?: LibraryRefinements
   sort: LibrarySort
   view: LibraryViewAllRail | null
 }
@@ -24,19 +27,48 @@ export const DEFAULT_LIBRARY_ROUTE_STATE: Readonly<LibraryRouteState> = {
 }
 
 const LIBRARY_SORTS = new Set<string>(LIBRARY_SORT_OPTIONS.map(option => option.value))
-const LIBRARY_VIEW_ALL_RAILS = new Set<string>(['cw', 'all', 'top'])
+const LIBRARY_VIEW_ALL_RAILS = new Set<string>(['cw', 'all', 'top', 'favorites'])
 const LIBRARY_CATEGORIES = new Set<string>(['movie', 'tv', 'anime', 'jav'])
 
 function readQueryString(value: LocationQueryValue | LocationQueryValue[] | undefined): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
+function normalizeRefinements(input: unknown): LibraryRefinements | undefined {
+  if (!input || typeof input !== 'object')
+    return
+  const raw = input as Record<string, unknown>
+  const result: LibraryRefinements = {}
+  for (const field of ['genres', ...LIBRARY_PROFILE_FIELDS] as const) {
+    const values = raw[field]
+    if (!Array.isArray(values))
+      continue
+    const choices = [...new Set(values.filter((value): value is string => typeof value === 'string' && Boolean(value.trim())))].sort()
+    if (choices.length)
+      result[field] = choices
+  }
+  if (raw.genreMatch === 'all' && (result.genres?.length ?? 0) > 1)
+    result.genreMatch = 'all'
+  return Object.keys(result).length ? result : undefined
+}
+
+function readRefinements(value: string | undefined): LibraryRefinements | undefined {
+  if (!value)
+    return
+  try {
+    return normalizeRefinements(JSON.parse(value))
+  }
+  catch {}
+}
+
 export function normalizeLibraryRouteState(state: LibraryRouteState): LibraryRouteState {
+  const refinements = normalizeRefinements(state.refinements)
   return {
     query: state.query,
     category: LIBRARY_CATEGORIES.has(state.category) ? state.category : DEFAULT_LIBRARY_ROUTE_STATE.category,
-    genre: state.genre && state.genre !== 'all' ? state.genre : DEFAULT_LIBRARY_ROUTE_STATE.genre,
+    genre: !refinements?.genres?.length && state.genre && state.genre !== 'all' ? state.genre : DEFAULT_LIBRARY_ROUTE_STATE.genre,
     tag: state.tag && state.tag !== 'all' ? state.tag : DEFAULT_LIBRARY_ROUTE_STATE.tag,
+    ...(refinements ? { refinements } : {}),
     sort: LIBRARY_SORTS.has(state.sort) ? state.sort : DEFAULT_LIBRARY_ROUTE_STATE.sort,
     view: state.view && LIBRARY_VIEW_ALL_RAILS.has(state.view) ? state.view : null,
   }
@@ -48,6 +80,7 @@ export function readLibraryRouteState(route: { query: LocationQuery }): LibraryR
     category: readQueryString(route.query.cat) ?? DEFAULT_LIBRARY_ROUTE_STATE.category,
     genre: readQueryString(route.query.genre) ?? DEFAULT_LIBRARY_ROUTE_STATE.genre,
     tag: readQueryString(route.query.tag) ?? DEFAULT_LIBRARY_ROUTE_STATE.tag,
+    refinements: readRefinements(readQueryString(route.query.refine)),
     sort: (readQueryString(route.query.sort) ?? DEFAULT_LIBRARY_ROUTE_STATE.sort) as LibrarySort,
     view: (readQueryString(route.query.view) ?? DEFAULT_LIBRARY_ROUTE_STATE.view) as LibraryViewAllRail | null,
   })
@@ -60,6 +93,7 @@ export function buildLibraryRouteQuery(currentQuery: LocationQuery, state: Libra
   delete next.cat
   delete next.genre
   delete next.tag
+  delete next.refine
   delete next.sort
   delete next.view
   if (normalized.query)
@@ -70,6 +104,8 @@ export function buildLibraryRouteQuery(currentQuery: LocationQuery, state: Libra
     next.genre = normalized.genre
   if (normalized.tag !== DEFAULT_LIBRARY_ROUTE_STATE.tag)
     next.tag = normalized.tag
+  if (normalized.refinements)
+    next.refine = JSON.stringify(normalized.refinements)
   if (normalized.sort !== DEFAULT_LIBRARY_ROUTE_STATE.sort)
     next.sort = normalized.sort
   if (normalized.view)
@@ -81,7 +117,7 @@ async function commitLibraryRoute(router: Router, state: LibraryRouteState, mode
   const route = router.currentRoute.value
   const query = buildLibraryRouteQuery(route.query, state)
   const location = { path: route.path, query, hash: route.hash }
-  const navigation = mode === 'replace' ? router.replace(location) : router.push(location)
+  const navigation = mode === 'replace' || route.query.profileFrom ? router.replace(location) : router.push(location)
   await navigation.then(() => undefined, () => undefined)
 }
 
@@ -91,12 +127,16 @@ function currentLibraryRouteState(router: Router): LibraryRouteState {
 
 export function setLibraryRouteFilter(
   router: Router,
-  patch: Partial<Pick<LibraryRouteState, 'query' | 'category' | 'genre' | 'tag'>>,
+  patch: Partial<Pick<LibraryRouteState, 'query' | 'category' | 'genre' | 'tag' | 'refinements'>>,
   options: { replace?: boolean } = {},
 ): Promise<void> {
+  const current = currentLibraryRouteState(router)
   const next: LibraryRouteState = {
-    ...currentLibraryRouteState(router),
+    ...current,
     ...patch,
+    ...(patch.genre !== undefined && !('refinements' in patch)
+      ? { refinements: { ...current.refinements, genres: undefined, genreMatch: undefined } }
+      : {}),
     view: null,
   }
   return commitLibraryRoute(router, next, options.replace ? 'replace' : 'push')
@@ -128,6 +168,7 @@ export async function openLibraryRouteViewAll(router: Router, rail: string): Pro
     category: DEFAULT_LIBRARY_ROUTE_STATE.category,
     genre: DEFAULT_LIBRARY_ROUTE_STATE.genre,
     tag: DEFAULT_LIBRARY_ROUTE_STATE.tag,
+    refinements: undefined,
     view: rail as LibraryViewAllRail,
   }
   await commitLibraryRoute(router, next, 'push')
@@ -206,14 +247,48 @@ export function closeLibraryRouteViewAll(router: Router): Promise<void> {
   return commitLibraryRoute(router, next, 'replace')
 }
 
-export function clearLibraryRouteFilters(router: Router): Promise<void> {
+export function clearLibraryRouteFilters(router: Router, keepCategory = false): Promise<void> {
   const next: LibraryRouteState = {
     ...currentLibraryRouteState(router),
     query: DEFAULT_LIBRARY_ROUTE_STATE.query,
-    category: DEFAULT_LIBRARY_ROUTE_STATE.category,
+    category: keepCategory ? currentLibraryRouteState(router).category : DEFAULT_LIBRARY_ROUTE_STATE.category,
     genre: DEFAULT_LIBRARY_ROUTE_STATE.genre,
     tag: DEFAULT_LIBRARY_ROUTE_STATE.tag,
+    refinements: undefined,
     view: null,
   }
   return commitLibraryRoute(router, next, 'replace')
+}
+
+export async function openLibraryProfile(router: Router, field: 'actor' | 'studio' | 'series', value: string): Promise<void> {
+  const route = router.currentRoute.value
+  const choice = value.trim()
+  if (route.name !== 'library-film' || !choice)
+    return
+  const query = buildLibraryRouteQuery({ profileFrom: route.fullPath }, {
+    ...DEFAULT_LIBRARY_ROUTE_STATE,
+    category: 'jav',
+    refinements: { [field]: [choice] },
+  })
+  await router.push({ name: 'library', query }).then(() => undefined, () => undefined)
+}
+
+export function returnFromLibraryProfile(router: Router, from: unknown) {
+  const source = resolveLibraryReturnPath(router, from)
+  if (!source || router.resolve(source).name !== 'library-film')
+    return
+  if (libraryVisitHistory(router)?.backToSource(source))
+    return
+  if (router.options.history.state?.back === source)
+    router.back()
+  else
+    void router.push(source).catch(() => {})
+}
+
+export function libraryFilmTarget(mediaKey: string, from: string, fileUid?: string): RouteLocationRaw {
+  return {
+    name: 'library-film',
+    params: { mediaKey },
+    query: { from, ...(fileUid ? { file: fileUid } : {}) },
+  }
 }

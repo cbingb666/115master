@@ -23,6 +23,7 @@ export default defineComponent({
     const hiddenByBackgroundTray = computed(() => !compact.value && backgroundTasks.visibleTasks.value.length > 0 && backgroundTasks.expanded.value)
     const pickerId = useId()
     const picking = ref(false)
+    let pickerTrigger: HTMLElement | undefined
     let selected: 'offline' | 'upload' | undefined
 
     watch(compact, (active) => {
@@ -44,6 +45,8 @@ export default defineComponent({
     function openSelected() {
       const task = selected
       selected = undefined
+      if (task)
+        pickerTrigger?.focus({ preventScroll: true })
       if (task === 'offline')
         openOfflineTasks()
       if (task === 'upload')
@@ -71,7 +74,10 @@ export default defineComponent({
                     size="lg"
                     shape={!inline.value && failedCount.value > 0 ? undefined : 'circle'}
                     class={['relative', inline.value && 'size-11', !inline.value && failedCount.value > 0 && 'gap-2 rounded-full px-3.5']}
-                    onClick={() => picking.value = true}
+                    onClick={(event) => {
+                      pickerTrigger = event.currentTarget as HTMLElement
+                      picking.value = true
+                    }}
                   >
                     <Icon name={I.INVERT} class={['text-xl', failedCount.value > 0 && 'ui-text-error']} aria-hidden="true" />
                     {failedCount.value > 0 && (

@@ -1204,9 +1204,45 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-filters {
-  position: relative;
+  position: sticky;
   z-index: var(--ui-z-elevated);
-  margin-bottom: 24px;
+  top: var(--lib-filters-top, 0px);
+  margin: 0 0 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--lib-hairline);
+  background: var(--color-base-200);
+}
+
+.lib-page__scroll :is(.lib-pcard, .lib-cwcard, [data-action='open-film'], [data-action='play-film']) {
+  scroll-margin-top: calc(var(--lib-filters-top, 0px) + var(--lib-filters-height, 0px));
+}
+
+.lib-filters :is(.lib-category-nav, .lib-quick-genres) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.lib-filters :is(.lib-category-nav, .lib-quick-genres) .lib-flt-btn {
+  flex: none;
+}
+
+.lib-filters .lib-flt-row + .lib-flt-row {
+  margin-block-start: 8px;
+}
+
+.lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filters {
+  padding-block: 4px;
+}
+
+.lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filters .lib-flt-row + .lib-flt-row {
+  margin-block-start: 4px;
+}
+
+@media (pointer: fine) {
+  .lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filters .lib-flt-btn {
+    height: 30px;
+  }
 }
 
 .lib-flt-row {
@@ -2078,70 +2114,35 @@ html[data-app-immersive] [data-app-task-entry] {
 .lib-cover__design {
   --cover-deep: #142c44;
   --cover-base: #244657;
-  --cover-mid: #396675;
-  --cover-light: #718c86;
-  --cover-accent: #dcc6a2;
-  --cover-ridge: polygon(0 69%, 24% 57%, 59% 67%, 100% 52%, 100% 100%, 0 100%);
-  --cover-front: polygon(0 84%, 41% 74%, 75% 66%, 100% 69%, 100% 100%, 0 100%);
 
   position: absolute;
   isolation: isolate;
   inset: 0;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: 3cqw;
-  padding: 11% 10% 0;
-  background:
-    radial-gradient(circle at 77% 45%, var(--cover-accent) 0 7.6cqw, transparent 7.9cqw),
-    linear-gradient(155deg, var(--cover-deep) 18%, var(--cover-base) 78%);
+  padding: 10%;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: linear-gradient(145deg, var(--cover-base), var(--cover-deep));
   color: #fff8ed;
+  text-align: center;
 }
 
 .lib-cover__design[data-palette='clay'] {
-  --cover-deep: #512e2d;
+  --cover-deep: #321c2b;
   --cover-base: #834f45;
-  --cover-mid: #a36957;
-  --cover-light: #ca967d;
-  --cover-accent: #f0c5a0;
-  --cover-ridge: ellipse(92% 41% at 20% 96%);
-  --cover-front: ellipse(98% 40% at 106% 106%);
 }
 
 .lib-cover__design[data-palette='pine'] {
-  --cover-deep: #203b36;
+  --cover-deep: #16282d;
   --cover-base: #31574e;
-  --cover-mid: #698575;
-  --cover-light: #a5ad94;
-  --cover-accent: #eae1c8;
-  --cover-ridge: polygon(0 71%, 28% 56%, 43% 64%, 60% 48%, 100% 74%, 100% 100%, 0 100%);
-  --cover-front: polygon(0 84%, 38% 72%, 57% 76%, 80% 66%, 100% 75%, 100% 100%, 0 100%);
 }
 
 .lib-cover__design[data-palette='slate'] {
-  --cover-deep: #322f46;
-  --cover-base: #4d4c62;
-  --cover-mid: #77748c;
-  --cover-light: #a4a1ae;
-  --cover-accent: #e4c8ae;
-  --cover-ridge: polygon(0 55%, 100% 78%, 100% 100%, 0 100%);
-  --cover-front: polygon(0 89%, 100% 60%, 100% 100%, 0 100%);
-}
-
-.lib-cover__design::before,
-.lib-cover__design::after {
-  position: absolute;
-  inset: 0;
-  content: '';
-}
-
-.lib-cover__design::before {
-  background: linear-gradient(166deg, var(--cover-light) 46%, var(--cover-mid) 85%);
-  clip-path: var(--cover-ridge);
-}
-
-.lib-cover__design::after {
-  background: linear-gradient(145deg, var(--cover-accent) 42%, var(--cover-mid) 84%);
-  clip-path: var(--cover-front);
+  --cover-deep: #23243b;
+  --cover-base: #54516d;
 }
 
 .lib-cover__title,
@@ -2223,36 +2224,23 @@ html[data-app-immersive] [data-app-task-entry] {
   backdrop-filter: blur(10px);
 }
 
+.lib-pcard__details {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 4px;
+}
+
 .lib-pcard__rate {
-  position: absolute;
-  z-index: var(--ui-z-cover);
-  top: 8px;
-  right: 8px;
-  display: inline-flex;
-  height: 24px;
-  align-items: center;
-  gap: 1px;
-  padding: 0 7px 0 8px;
-  border: 1px solid var(--lib-glass-border);
-  border-radius: 8px;
-  background: var(--lib-glass-bg);
-  box-shadow: var(--lib-glass-shadow);
-  color: var(--lib-glass-fg);
+  margin-inline-start: auto;
+  color: #925008;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
-  backdrop-filter: blur(12px) saturate(1.2);
+  white-space: nowrap;
 }
 
-.lib-pcard__rate b {
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.lib-pcard__rate span {
-  color: var(--lib-glass-muted);
-  font-size: 9.5px;
-  font-weight: 550;
+[data-theme='dark'] .lib-pcard__rate {
+  color: #f4bf6d;
 }
 
 .lib-pcard__prog {
@@ -2280,16 +2268,13 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-pcard__title {
-  display: -webkit-box;
-  min-height: calc(1.35em * 2);
   overflow: hidden;
   color: var(--color-base-content);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: -0.005em;
-  line-height: 1.35;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lib-card-code {
@@ -3702,6 +3687,32 @@ html[data-app-immersive] [data-app-task-entry] {
 
   .lib-filters .lib-flt {
     position: static;
+  }
+
+  .lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filter-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filter-actions .lib-flt-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    gap: 3px;
+    padding-inline: 4px;
+  }
+
+  .lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filter-actions .lib-flt-btn__value {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filter-actions .lib-flt-tail {
+    grid-column: 1 / -1;
   }
 
   .lib-filters .lib-flt-pop {

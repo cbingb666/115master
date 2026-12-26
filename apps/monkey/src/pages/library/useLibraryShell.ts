@@ -1,0 +1,81 @@
+import type { Ref } from 'vue'
+import { watchPostEffect } from 'vue'
+
+export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: () => boolean) {
+  watchPostEffect((cleanup) => {
+    const root = shell.value
+    if (!root || !enabled())
+      return
+
+    const dock = document.querySelector<HTMLElement>('[data-app-task-entry]')
+    let frame = 0
+
+    function update() {
+      frame = 0
+      if (!root)
+        return
+      const scroll = root.querySelector<HTMLElement>('[data-app-library-scroll]')
+      const sider = root.querySelector<HTMLElement>('[data-app-sider]')
+      const bounds = scroll?.getBoundingClientRect()
+      const hero = scroll?.querySelector('.lib-hero__bg:not(.lib-hero-crossfade-leave-active)[style*="background-image"], .lib-dt-hero__bg[style*="background-image"]')
+      let art = ''
+      let artOffset = 0
+      if (scroll && bounds && sider?.offsetWidth) {
+        if (hero && hero.getBoundingClientRect().bottom > bounds.top) {
+          art = getComputedStyle(hero).backgroundImage
+          artOffset = -scroll.scrollTop
+        }
+        else {
+          const posters = scroll.querySelectorAll<HTMLImageElement>('.lib-cover__image.is-loaded')
+          for (const poster of posters) {
+            const rect = poster.getBoundingClientRect()
+            if (rect.bottom <= bounds.top || rect.top >= bounds.bottom || rect.left >= bounds.left + bounds.width / 2 || rect.right <= bounds.left)
+              continue
+            art = `url(${JSON.stringify(poster.currentSrc)})`
+            artOffset = rect.top - bounds.top
+            break
+          }
+        }
+      }
+      root.style.setProperty('--lib-sider-art', art)
+      root.style.setProperty('--lib-sider-art-offset', `${artOffset}px`)
+      root.toggleAttribute('data-library-spill', Boolean(art && art !== 'none'))
+
+      const rect = dock?.getBoundingClientRect()
+      const inset = rect?.width && bounds && rect.top < bounds.bottom
+        ? Math.ceil(bounds.bottom - rect.top + 8)
+        : 0
+      root.style.setProperty('--lib-task-scroll-inset', `${inset}px`)
+      root.toggleAttribute('data-library-task-visible', inset > 0)
+    }
+
+    function schedule() {
+      if (!frame)
+        frame = requestAnimationFrame(update)
+    }
+
+    const mutation = new MutationObserver((records) => {
+      if (records.some(record => record.target !== root))
+        schedule()
+    })
+    mutation.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] })
+    const resize = new ResizeObserver(schedule)
+    resize.observe(root)
+    if (dock)
+      resize.observe(dock)
+    root.addEventListener('scroll', schedule, { capture: true, passive: true })
+    schedule()
+
+    cleanup(() => {
+      cancelAnimationFrame(frame)
+      resize.disconnect()
+      mutation.disconnect()
+      root.removeEventListener('scroll', schedule, true)
+      root.removeAttribute('data-library-spill')
+      root.removeAttribute('data-library-task-visible')
+      root.style.removeProperty('--lib-sider-art')
+      root.style.removeProperty('--lib-sider-art-offset')
+      root.style.removeProperty('--lib-task-scroll-inset')
+    })
+  })
+}

@@ -18,6 +18,7 @@ export interface LibraryPosition {
   top: number
   anchor?: CardAnchor & { rail?: string }
   rails: Record<string, { left: number, anchor?: CardAnchor }>
+  focus?: { film: string, rail?: string }
   results?: LibraryResultWindow
 }
 
@@ -39,14 +40,14 @@ interface Navigation {
   source?: Source
 }
 
-const listKeys = ['q', 'cat', 'genre', 'tag', 'sort', 'view'] as const
+const listKeys = ['q', 'cat', 'genre', 'tag', 'refine', 'sort', 'view', 'profileFrom'] as const
 
 function listQuery(query: LocationQuery) {
   return Object.fromEntries(listKeys.flatMap(key => typeof query[key] === 'string' ? [[key, query[key]]] : []))
 }
 
 export function libraryVisitKey(route: Pick<RouteLocationNormalizedLoaded, 'path' | 'name' | 'query'>) {
-  return JSON.stringify([route.path, route.name === 'library' ? listQuery(route.query) : route.query.from])
+  return JSON.stringify([route.path, route.name === 'library' ? listQuery(route.query) : [route.query.from, route.query.file]])
 }
 
 const sessions = new WeakMap<Router, ReturnType<typeof createLibraryVisitHistory>>()
@@ -64,10 +65,14 @@ export function createLibraryVisitHistory(router: Router) {
   let nextId = 0
   let capture: (() => LibraryPosition | undefined) | undefined
   let latestList: { visit: Visit, query: LocationQuery, source?: Source } | undefined
-  const { position, restore } = trackHistoryPosition(history, '115masterLibraryPosition', records, () => cursor)
+  const marker = '115masterLibraryPosition'
+  const { position, restore } = trackHistoryPosition(history, marker, records, () => cursor)
 
   function enter(to: RouteLocationNormalizedLoaded, from?: RouteLocationNormalizedLoaded) {
     const target = position()
+    // 浏览器直接改 hash 时，Vue Router 补的历史记录没有影库访问标记。
+    if (history.state[marker] === undefined && (to.name === 'library' || to.name === 'library-film'))
+      history.replace(to.fullPath, { [marker]: target })
     const previous = records[cursor]
     const travelled = target !== cursor && records[target]?.path === to.fullPath
     let record = travelled ? records[target] : undefined
@@ -84,6 +89,11 @@ export function createLibraryVisitHistory(router: Router) {
           record.source = to.query.from === leaving?.path && from?.name === 'library'
             ? leaving
             : previous?.source?.path === to.query.from && from?.name === 'library-film' ? previous?.source : undefined
+        }
+        else if (to.query.profileFrom) {
+          record.source = from?.name === 'library-film' && to.query.profileFrom === leaving?.path
+            ? leaving
+            : previous?.source?.path === to.query.profileFrom ? previous?.source : sidebar?.source
         }
         else if (to.query.view) {
           record.source = sidebar?.source

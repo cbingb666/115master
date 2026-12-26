@@ -35,6 +35,7 @@ import {
   toLibraryVersion,
   versionSpec,
 } from '../model'
+import { libraryActorKey, libraryReleaseDate } from '../profileFilters'
 
 function version(fileUid: string, fileName: string, sizeBytes: number, overrides: Partial<MediaVersionItem> = {}): MediaVersionItem {
   return {
@@ -298,6 +299,8 @@ describe('buildLibraryFilms', () => {
     expect(filmDisplayTitle({ title: 'rbd-827：标题', code: 'RBD-827' })).toBe('标题')
     expect(filmDisplayTitle({ title: '静かな雨の夜に', code: 'SSIS-001' })).toBe('静かな雨の夜に')
     expect(filmDisplayTitle({ title: 'RBD-8270 标题', code: 'RBD-827' })).toBe('RBD-8270 标题')
+    expect(filmDisplayTitle({ title: 'ＲＢＤ－８２７／Ａ面', code: 'RBD-827' })).toBe('Ａ面')
+    expect(filmDisplayTitle({ title: 'ＲＢＤ－８２７０ 标题', code: 'RBD-827' })).toBe('ＲＢＤ－８２７０ 标题')
     expect(filmDisplayTitle({ title: 'RBD-827', code: 'RBD-827' })).toBe('RBD-827')
     expect(filmDisplayTitle({ title: '标题', code: undefined })).toBe('标题')
   })
@@ -416,6 +419,62 @@ describe('library sorting and filtering', () => {
     expect(filterLibraryFilms(films, { query: '沈芦', category: 'movie', genre: '科幻', tag: 'all' }, 'added', tags)).toEqual([])
     expect(hasActiveLibraryFilter({ query: '  ', category: 'all', genre: 'all', tag: 'all' })).toBe(false)
     expect(hasActiveLibraryFilter({ query: '', category: 'all', genre: '剧情', tag: 'all' })).toBe(true)
+  })
+})
+
+describe('library profile filters', () => {
+  const actor = { name: '夏川', url: 'https://cast.example/one', order: 0 }
+  const other = { ...actor, url: 'https://cast.example/two' }
+  const costar = { name: '林青', order: 1 }
+  const record: Partial<MediaRecordRow> = {
+    mediaType: 'jav',
+    ids: { javCode: 'SP-001' },
+    studio: '远山',
+    seriesName: '山河来信',
+    releaseDate: '2024-03-16',
+    year: 2024,
+    genres: ['自然', '旅行'],
+    tags: ['待整理'],
+    actors: [actor, costar],
+    updatedAtMs: 100,
+  }
+  const row = group('jav:one', record, [version('drive::1', '影片.mp4', 1), version('drive::2', '影片.mov', 2)])
+  const second = group('jav:two', {
+    ...record,
+    ids: { javCode: 'SP-002' },
+    actors: [other, costar],
+    genres: ['自然'],
+    tags: [],
+  }, [version('drive::3', '作品.mp4', 3)])
+  const labelsByFid = { 3: [{ id: '7', name: '待整理', color: '#000000' }] }
+
+  it('matches stored profile fields across terms and keeps actor links and file labels independent', () => {
+    const films = buildLibraryFilms({ groups: [row, second], entries: [], recent: [], labelsByFid })
+    const base = { query: '', category: 'jav', genre: 'all', tag: 'all' }
+    const results = (filters: Partial<Parameters<typeof filterLibraryFilms>[1]>) =>
+      filterLibraryFilms(films, { ...base, ...filters }, 'title').map(film => film.mediaKey)
+    expect(results({ query: 'ＳＰ－００１ 远山 山河 20240316' })).toEqual(['jav:one'])
+    expect(results({ query: 'SP001 演员甲' })).toEqual([])
+    expect(results({ refinements: { actor: [libraryActorKey(actor), libraryActorKey(costar)] } })).toEqual(['jav:one'])
+    expect(results({ refinements: { actor: [libraryActorKey({ name: actor.name })] } })).toEqual([])
+    expect(results({ refinements: { genres: ['自然', '旅行'], genreMatch: 'all' } })).toEqual(['jav:one'])
+    expect(results({ refinements: { genres: ['自然', '旅行'] } })).toHaveLength(2)
+    expect(results({ refinements: { topic: ['待整理'] } })).toEqual(['jav:one'])
+    expect(results({ tag: '7' })).toEqual(['jav:two'])
+    expect(results({ refinements: { number: ['prefix:sp'] } })).toHaveLength(2)
+    expect(results({ refinements: { number: ['ＳＰ００１'] } })).toEqual(['jav:one'])
+    expect(libraryReleaseDate('2024-02-30')).toBeUndefined()
+  })
+
+  it('updates indexed studio, date and actor link at the same record timestamp', () => {
+    const previous = buildLibraryFilms({ groups: [row], entries: [], recent: [] })
+    const revised = group('jav:one', { ...record, studio: '新片商', releaseDate: '2024-04-01', actors: [other, costar] }, row.versions)
+    const [film] = buildLibraryFilms({ groups: [revised], entries: [], recent: [], previous })
+    const base = { category: 'jav', genre: 'all', tag: 'all' }
+    expect(matchesLibraryFilters(film!, { ...base, query: '新片商 2024-04-01' })).toBe(true)
+    expect(matchesLibraryFilters(film!, { ...base, query: '远山' })).toBe(false)
+    expect(matchesLibraryFilters(film!, { ...base, query: '', refinements: { actor: [libraryActorKey(actor)] } })).toBe(false)
+    expect(matchesLibraryFilters(film!, { ...base, query: '', refinements: { actor: [libraryActorKey(other)] } })).toBe(true)
   })
 })
 

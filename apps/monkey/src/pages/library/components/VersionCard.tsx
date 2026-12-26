@@ -7,7 +7,7 @@ import { computed, defineComponent, ref } from 'vue'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
-import { versionQuality } from '../detailModel'
+import { detailEpisode, versionQuality } from '../detailModel'
 import { isLocatableVersion, isPlayableVersion, versionSpec } from '../model'
 import { useLibraryDataStore } from '../store'
 
@@ -77,11 +77,9 @@ export default defineComponent({
     const specs = computed(() => {
       const version = props.version
       const parts = [versionSpec(version)]
-      if (version.season !== undefined || version.episode !== undefined) {
-        const season = version.season !== undefined ? `S${String(version.season).padStart(2, '0')}` : ''
-        const episode = version.episode !== undefined ? `E${String(version.episode).padStart(2, '0')}` : ''
-        parts.unshift(`${season}${episode}`)
-      }
+      const episode = detailEpisode(version)
+      if (episode)
+        parts.unshift(episode)
       const edition = version.edition?.split(' · ').filter(tag => tag !== '4K').join(' · ')
       if (edition)
         parts.unshift(edition)
@@ -159,9 +157,7 @@ export default defineComponent({
             }
             starring.value = true
             try {
-              const nextStarred = !starred.value
-              if (await actions.starBatch([driveItem.value]) && initialUid === mediaLibrary.snapshot?.uid)
-                data.setVersionStarred(props.version.fileUid, nextStarred)
+              await actions.starBatch([driveItem.value])
             }
             finally {
               starring.value = false

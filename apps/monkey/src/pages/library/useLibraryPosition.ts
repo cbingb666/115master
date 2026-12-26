@@ -62,10 +62,13 @@ function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, 
       }
     }
   }
-  return { top: scroll.scrollTop, anchor, rails, results }
+  const focus = clicked && scroll.contains(clicked) && clicked.dataset.film
+    ? { film: clicked.dataset.film, rail: clicked.closest<HTMLElement>('[data-rail-id]')?.dataset.railId }
+    : undefined
+  return { top: scroll.scrollTop, anchor, rails, results, focus }
 }
 
-function restorePosition(scroll: HTMLElement, saved: LibraryPosition) {
+function restorePosition(scroll: HTMLElement, saved: LibraryPosition): HTMLButtonElement | undefined {
   const cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]
   for (const rail of scroll.querySelectorAll<HTMLElement>('[data-rail-id]')) {
     const position = saved.rails[rail.dataset.railId!]
@@ -79,6 +82,11 @@ function restorePosition(scroll: HTMLElement, saved: LibraryPosition) {
     rail.scrollTo({ left, behavior: 'instant' })
   }
   restoreTop(scroll, saved, cards)
+  const focus = saved.focus
+  if (focus) {
+    return cards.find(el => el.dataset.film === focus.film && el.closest<HTMLElement>('[data-rail-id]')?.dataset.railId === focus.rail)
+      ?.querySelector<HTMLButtonElement>('[data-action="open-film"]') ?? undefined
+  }
 }
 
 function restoreTop(scroll: HTMLElement, saved: LibraryPosition, cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]) {
@@ -217,11 +225,17 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
     void nextTick(() => {
       if (pending.value !== snapshot || scrollKey.value !== key || scroll.value !== el || !ready())
         return
-      restorePosition(el, snapshot)
+      const focus = restorePosition(el, snapshot)
       restoredTop = el.scrollTop
       batch.value = displayedBatch.value
       pending.value = undefined
       renderedKey = key
+      if (focus) {
+        void nextTick(() => {
+          if (scrollKey.value === key && focus.isConnected)
+            focus.focus({ preventScroll: true })
+        })
+      }
     })
   })
 
@@ -231,7 +245,8 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
   })
 
   useEventListener(scroll, 'click', (event) => {
-    clicked = event.target instanceof Element ? event.target.closest<HTMLElement>(cardSelector) ?? undefined : undefined
+    const target = event.target instanceof Element ? event.target.closest('[data-action="open-film"]') : null
+    clicked = target?.closest<HTMLElement>(cardSelector) ?? undefined
   }, { capture: true })
 
   function atRestoredPosition() {
@@ -250,5 +265,18 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
     }
   }
 
-  return { scroll, scrollKey, atRestoredPosition, realign, restoring: computed(() => Boolean(pending.value)), mode, size, displayedBatch, start, end, setBatch }
+  return {
+    scroll,
+    scrollKey,
+    atRestoredPosition,
+    realign,
+    restoring: computed(() => Boolean(pending.value)),
+    restoreTop: computed(() => pending.value?.top),
+    mode,
+    size,
+    displayedBatch,
+    start,
+    end,
+    setBatch,
+  }
 }
