@@ -49,12 +49,6 @@ vi.mock('@/adapters/movieSource/actress', () => ({
   },
 }))
 
-vi.mock('@/utils/utils115', () => ({
-  Utils115: {
-    getFileIcon: () => 'ion:film',
-  },
-}))
-
 const apps: ReturnType<typeof createApp>[] = []
 const data = {
   fc: 1,

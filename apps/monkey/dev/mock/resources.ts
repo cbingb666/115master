@@ -1,6 +1,4 @@
-import { I } from '@/icons'
 import { Utils115 } from '@/utils/utils115'
-import { getMockFileType } from './fileTypes'
 import { world } from './state'
 
 function localNavigation(value: string) {
@@ -13,21 +11,6 @@ function localNavigation(value: string) {
 }
 
 export function prepareResources() {
-  Utils115.getFileIcon = (item) => {
-    if (Utils115.isFolder(item.fc))
-      return I.FILE_FOLDER
-    if (Utils115.isVideo(item.iv))
-      return I.FILE_VIDEO
-    if (Utils115.isImage(item.ico))
-      return I.FILE_IMAGE
-    switch (getMockFileType(item.ico)) {
-      case 1: return I.DOCUMENT
-      case 3: return I.FILE_AUDIO
-      case 5: return I.FILE_ARCHIVE
-      case 6: return I.FILE_SOFTWARE
-    }
-    return I.FILE_OTHER
-  }
   Utils115.GetOpenDocUrl = ({ pickCode }) => new URL(world.byPickcode(pickCode).url, location.href)
 
   const rewriteLink = (event: Event) => {

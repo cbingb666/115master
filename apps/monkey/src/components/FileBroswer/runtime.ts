@@ -40,7 +40,7 @@ export interface FileBrowserActionBindings {
 }
 
 export interface FileBrowserRuntime {
-  /** 站外模式标记：用于隔离仅站内生效的演员头像、全局滚动属性和 data:image 图标。 */
+  /** 站外模式标记：用于隔离仅站内生效的演员头像和全局滚动属性。 */
   readonly offsite?: boolean
   readonly driveList: DriveListClient
   readonly usePageSize: () => Ref<number>

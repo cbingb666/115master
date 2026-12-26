@@ -8,7 +8,6 @@ import { format } from '@115master/utils'
 import { useTimeout, useTimeoutFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, shallowRef, watch } from 'vue'
 import { useOptionalRouter } from '@/app/optionalRouter'
-import { useFileBrowserRuntime } from '@/components/FileBroswer/runtime'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import FileRating from '@/components/FileRating/FileRating'
 import { FileTag } from '@/components/FileTag'
@@ -17,7 +16,6 @@ import { I, Icon } from '@/icons'
 import { isUntranscodedVideo } from '@/transcode/videoState'
 import { normalizeFileScore } from '@/utils/fileScore'
 import { getFilesItemId } from '@/utils/filesItem'
-import FileKindIcon from './FileKindIcon'
 import FileVideoProgress from './FileVideoProgress'
 import { galleryBaseName } from './gallery'
 import { getFileItemMediaRuntime } from './mediaRuntime'
@@ -52,7 +50,6 @@ export default defineComponent({
   setup(props, { slots }) {
     const router = useOptionalRouter()
     const media = getFileItemMediaRuntime()
-    const offsite = useFileBrowserRuntime()?.offsite === true
     const filename = computed(() => props.gallery.filename ?? galleryBaseName(props.data))
     const episodeStart = computed(() => {
       if (props.data.fc)
@@ -469,9 +466,7 @@ export default defineComponent({
                     <img key={src} class="gallery-art" loading="lazy" draggable={false} src={src} alt="" onError={() => { failedCover.value = [...failedCover.value, src] }} />
                   </>
                 )
-              : offsite
-                ? <FileIcon data={data} fill grab={false} />
-                : <FileKindIcon data={data} class={video && 'gallery-video-icon'} />)}
+              : <FileIcon data={data} context="gallery" history={props.history} />)}
           <div class={['gallery-info', video && 'gallery-video']}>
             {filmInfo()}
             <div class="gallery-file" role="group" aria-label="文件信息">

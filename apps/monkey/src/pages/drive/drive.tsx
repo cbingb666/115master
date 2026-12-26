@@ -37,6 +37,7 @@ import {
   VIEW_TYPE_OPTIONS,
 } from '@/components'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
+import FileIcon from '@/components/FileIcon/FileIcon'
 import FilePageSizeField from '@/components/FilePageSizeField'
 import { FAVORITE_ONLY_LABEL, getFileFilterPresentation, getSortOptions, SORT_OPTIONS } from '@/components/FileSortSelector/config'
 import DriveLayoutMenu from '@/components/FileViewType/DriveLayoutMenu'
@@ -315,9 +316,8 @@ const Drive = defineComponent({
         return I.TAG
       if (store.nav.area === 'star')
         return I.BOOKMARK
-      return store.nav.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER
     })
-    const avatar = useActressAvatar(() => icon.value === I.FILE_FOLDER ? path.value[path.value.length - 1]?.name : undefined)
+    const avatar = useActressAvatar(() => !icon.value && store.nav.cid !== '0' ? path.value[path.value.length - 1]?.name : undefined)
     const parent = computed(() => {
       if (store.nav.area !== 'all' || store.query.tags || path.value[path.value.length - 1]?.cid !== store.nav.cid)
         return
@@ -1068,7 +1068,7 @@ const Drive = defineComponent({
                 class="min-h-11 min-w-0 shrink gap-1.5 px-2 text-xs font-normal sm:min-h-8"
                 onClick={() => editSearch('@scope:')}
               >
-                <Icon name={store.nav.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+                <FileIcon data={{ fc: 0 }} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
                 <span class="flex min-w-0 items-center">
                   {store.nav.cid === '0'
                     ? ALL_FILES_LABEL
@@ -1562,7 +1562,7 @@ const Drive = defineComponent({
                 index={index}
                 setsize={items.value.length}
                 viewType={viewType.value}
-                driveIcons={ordinary.value}
+                imageIconFallback={ordinary.value}
                 gallery={viewType.value === 'gallery' ? galleryRow(item) : undefined}
                 selectMode={selectMode.value}
                 videoPreview={videoPreview}

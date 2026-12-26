@@ -38,8 +38,8 @@ export default defineComponent({
     const iconData = computed(() => ({
       fc: (isFolder.value ? 0 : 1) as 0 | 1,
       iv: props.item.iv ?? 0,
-      ico: (props.item.ico || props.item.file_name.split('.').pop() || '').toLowerCase(),
-      vdi: props.item.vdi,
+      ico: props.item.ico,
+      n: props.item.file_name,
     }))
     const deletedIso = computed(() => {
       const value = Number(props.item.dtime)

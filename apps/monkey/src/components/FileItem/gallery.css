@@ -90,7 +90,7 @@
   cursor: grab;
 }
 
-.gallery-cover [data-file-kind] {
+.gallery-cover [data-file-kind]:where(:not(.size-full)) {
   height: min(112px, 100%);
 }
 

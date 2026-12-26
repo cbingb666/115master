@@ -6,7 +6,6 @@ import { computed, defineComponent, shallowRef, watch } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import { getFileImagePreview } from '@/utils/cache/fileImagePreviewUrls'
 import { ErrorStatusFeedback } from '../ErrorStatusFeedback'
-import FileKindIcon from './FileKindIcon'
 import { getFileItemMediaRuntime } from './mediaRuntime'
 
 export interface FileItemThumbnailParts {
@@ -18,10 +17,10 @@ const FileItemThumbnail = defineComponent({
   name: 'FileItemThumbnail',
   props: {
     data: {
-      type: Object as PropType<Pick<Share.Entity.FilesItem, 'n' | 'u' | 'fc' | 'iv' | 'ico' | 'vdi'>>,
+      type: Object as PropType<Pick<Share.Entity.FilesItem, 'n' | 'u' | 'fc' | 'iv' | 'ico'>>,
       required: true,
     },
-    driveIcons: Boolean,
+    imageIconFallback: Boolean,
     isVideo: {
       type: Boolean,
       required: true,
@@ -212,7 +211,7 @@ const FileItemThumbnail = defineComponent({
           "
           imgClass="group-data-[view-type=card]:object-contain"
           src={src}
-          fallback={props.driveIcons ? () => renderFallback(true) : undefined}
+          fallback={props.imageIconFallback ? () => renderFallback(true) : undefined}
           fit="cover"
           lazy
           draggable={false}
@@ -223,9 +222,7 @@ const FileItemThumbnail = defineComponent({
     }
 
     function renderFallback(fill = false) {
-      if (!props.driveIcons)
-        return <FileIcon data={props.data} fill={fill} onMouseDown={props.onMouseDown} />
-      return <FileKindIcon data={props.data} fill={fill} {...{ onMousedown: props.onMouseDown }} />
+      return <FileIcon data={props.data} fill={fill} onMouseDown={props.onMouseDown} />
     }
 
     function renderIconFallback(

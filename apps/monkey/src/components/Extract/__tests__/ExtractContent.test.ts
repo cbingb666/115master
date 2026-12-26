@@ -158,8 +158,7 @@ it.each(['list', 'card'])('在 %s 布局中从文件名和图标起拖时不会�
   }
   const file = host.querySelector<HTMLAnchorElement>('a[aria-label="选择文件 说明.txt"]')!
   expect(file.draggable).toBe(false)
-  expect(file.querySelector('img')).not.toBeNull()
-  expect(file.querySelector('img')!.draggable).toBe(false)
+  expect(file.querySelector('[data-file-kind][draggable="false"] svg')).not.toBeNull()
   file.click()
   await nextTick()
   expect(host.querySelector<HTMLInputElement>('input[aria-label="选择 说明.txt"]')!.checked).toBe(true)

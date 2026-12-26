@@ -7,6 +7,7 @@ import { breakpointsTailwind, useBreakpoints, useEventListener } from '@vueuse/c
 import { computed, defineComponent, mergeProps, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import FileDndTarget from '../FileDnd/FileDndTarget'
+import FileIcon from '../FileIcon/FileIcon'
 import LocationCapsule from '../LocationCapsule/LocationCapsule'
 import LocationIcon from '../LocationIcon/LocationIcon'
 import FilePathSummary from './FilePathSummary'
@@ -44,10 +45,8 @@ export default defineComponent({
     },
     fallback: String,
     avatar: String,
-    icon: {
-      type: String as PropType<IconValue>,
-      default: I.FILE_FOLDER,
-    },
+    icon: String as PropType<IconValue>,
+    archiveName: String,
     parent: String,
     showParent: { type: Boolean, default: true },
     capsule: Boolean,
@@ -295,7 +294,7 @@ export default defineComponent({
                   aria-current="location"
                   class={['bg-base-content/6 flex min-h-11 items-start gap-2 rounded-2xl py-3 text-sm sm:min-h-10 sm:py-2.5', rowPadding]}
                 >
-                  <LocationIcon icon={props.icon} avatar={props.avatar} size="md" />
+                  <LocationIcon archiveName={props.archiveName} icon={props.icon} avatar={props.avatar} size="md" />
                   <span dir="auto" class="app-file-name-wrap min-w-0 flex-1 text-start leading-5 font-medium">{item.name}</span>
                   <span class="ui-text-muted bg-base-content/8 shrink-0 self-center rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium">当前</span>
                 </div>
@@ -320,7 +319,7 @@ export default defineComponent({
                   }}
                 >
                   <span aria-hidden="true" class="ui-text-muted group-data-[drop-zone=true]:text-primary flex size-5 shrink-0 items-center justify-center">
-                    <Icon name={index === 0 ? I.ALL_FILE : I.FILE_FOLDER} size="sm" />
+                    <FileIcon data={{ fc: 0 }} size="sm" />
                   </span>
                   <span dir="auto" class="app-file-name-wrap min-w-0 flex-1 text-start leading-5">{item.name}</span>
                 </button>
@@ -393,7 +392,7 @@ export default defineComponent({
             ? <Skeleton shape="block" class={['shrink-0 rounded-md', props.capsule ? 'size-5' : 'size-6']} />
             : (
                 <span aria-hidden="true" class={['shrink-0', props.capsule ? 'size-5' : 'size-6']}>
-                  <LocationIcon icon={props.icon} avatar={props.avatar} size={props.capsule ? 'md' : 'lg'} />
+                  <LocationIcon archiveName={props.archiveName} icon={props.icon} avatar={props.avatar} size={props.capsule ? 'md' : 'lg'} />
                 </span>
               )}
           {isLoading

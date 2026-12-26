@@ -38,7 +38,7 @@ const FileItem = defineComponent({
       type: Object as PropType<Share.Entity.FilesItem>,
       required: true,
     },
-    driveIcons: { type: Boolean, default: undefined },
+    imageIconFallback: { type: Boolean, default: undefined },
     gallery: Object as PropType<GalleryRowData>,
     keyword: {
       type: String,
@@ -467,7 +467,7 @@ const FileItem = defineComponent({
         )
       }
       const thumbnailProps = {
-        driveIcons: props.driveIcons ?? (!props.search && !props.pathSelect),
+        imageIconFallback: props.imageIconFallback ?? (!props.search && !props.pathSelect),
         data: props.data,
         isVideo: isVideo.value,
         actressUrl: actressUrl.value,
