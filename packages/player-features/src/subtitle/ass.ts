@@ -102,11 +102,12 @@ function plainText(raw: string, wrapStyle: number) {
   return text.replace(/\\([Nnh])/g, (_, code: string) => code === 'h' ? '\u00A0' : code === 'N' || wrap === 2 ? '\n' : ' ').trim()
 }
 
-function readAssDocument(source: string): AssDocumentLine[] {
+function readAssDocument(source: string) {
   let section = ''
   let eventFormat = defaultEventFormat
   let wrapStyle = 2
-  const document: AssDocumentLine[] = []
+  let scriptWidth = 0
+  const lines: AssDocumentLine[] = []
   for (const rawLine of normalizeSsaStyles(source).match(/[^\r\n]*(?:\r\n|\r|\n|$)/g) ?? []) {
     const ending = rawLine.match(/(?:\r\n|\r|\n)$/)?.[0] ?? ''
     const content = rawLine.slice(0, rawLine.length - ending.length)
@@ -115,17 +116,19 @@ function readAssDocument(source: string): AssDocumentLine[] {
       section = line.toLowerCase()
       if (section === '[events]') {
         eventFormat = defaultEventFormat
-        document.push({ kind: 'events-header', source: rawLine, ending })
+        lines.push({ kind: 'events-header', source: rawLine, ending })
       }
       else {
-        document.push({ kind: 'raw', source: rawLine })
+        lines.push({ kind: 'raw', source: rawLine })
       }
       continue
     }
     if (section === '[script info]' && /^WrapStyle\s*:\s*[0-3]\s*$/i.test(line))
       wrapStyle = Number(line.slice(line.indexOf(':') + 1))
+    if (section === '[script info]' && /^PlayResX\s*:\s*\d+$/i.test(line))
+      scriptWidth = Number(line.slice(line.indexOf(':') + 1))
     if (section !== '[events]') {
-      document.push({ kind: 'raw', source: rawLine })
+      lines.push({ kind: 'raw', source: rawLine })
       continue
     }
     if (/^Format\s*:/i.test(line)) {
@@ -142,7 +145,7 @@ function readAssDocument(source: string): AssDocumentLine[] {
     }
     const match = content.match(/^\s*(Dialogue|Comment)\s*:(.*)$/i)
     if (!match) {
-      document.push({ kind: 'raw', source: rawLine })
+      lines.push({ kind: 'raw', source: rawLine })
       continue
     }
     const fields = match[2].split(',')
@@ -158,7 +161,7 @@ function readAssDocument(source: string): AssDocumentLine[] {
       continue
     const value = (column: string, fallback = '') => values[columns.indexOf(column)]?.trim() || fallback
     const layer = value('layer', '0')
-    document.push({
+    lines.push({
       kind: 'event',
       ending,
       event: {
@@ -177,12 +180,12 @@ function readAssDocument(source: string): AssDocumentLine[] {
       },
     })
   }
-  return document
+  return { lines, scriptWidth }
 }
 
 /** 保留原事件供校验，同时提取统一样式所需正文；不将绘图或覆盖标签作为文本显示。 */
 export function parseAssSubtitle(source: string): AssSubtitleCue[] {
-  return readAssCues(readAssDocument(source))
+  return readAssCues(readAssDocument(source).lines)
 }
 
 function readAssCues(document: AssDocumentLine[]): AssSubtitleCue[] {
@@ -196,32 +199,86 @@ function readAssCues(document: AssDocumentLine[]): AssSubtitleCue[] {
   return cues
 }
 
-function hasAuthoredPosition(event: AssEvent) {
-  for (const [, block] of event.rawText.matchAll(/\{([^{}]*)\}/g)) {
-    for (const tag of overrideTags(block)) {
-      const match = tag.match(/^(pos|move)\(([^)]+)\)\s*$/)
-      if (!match)
+function readEventPosition(event: AssEvent) {
+  const tags = Array.from(event.rawText.matchAll(/\{([^{}]*)\}/g), ([, block]) => overrideTags(block)).flat()
+  for (const tag of tags) {
+    const match = tag.match(/^(pos|move)\(([^)]+)\)\s*$/)
+    if (!match)
+      continue
+    const [, name, parameters] = match
+    const values = parameters.split(',')
+    const validCount = name === 'pos' ? values.length === 2 : values.length === 4 || values.length === 6
+    if (validCount && values.every(value => value.trim() && Number.isFinite(Number(value))))
+      return { name, coordinates: values.map(Number), tags }
+  }
+}
+
+export function parseAssTimeline(source: string) {
+  const { lines, scriptWidth } = readAssDocument(source)
+  const danmaku = new Set<AssEvent>()
+  const tracks = new Map<string, { events: AssEvent[], lanes: Set<number>, starts: Set<number> }>()
+
+  if (scriptWidth > 0) {
+    for (const line of lines) {
+      if (line.kind !== 'event' || line.event.kind !== 'Dialogue' || /\\N/i.test(line.event.rawText))
         continue
-      const [, name, parameters] = match
-      const values = parameters.split(',')
-      const validCount = name === 'pos' ? values.length === 2 : values.length === 4 || values.length === 6
-      if (validCount && values.every(value => value.trim() && Number.isFinite(Number(value))))
-        return true
+      const event = line.event
+      const position = readEventPosition(event)
+      if (!position)
+        continue
+      const [x, y, endX, endY] = position.coordinates
+      const acplay = event.style.toLowerCase() === 'acplaydefault'
+
+      if (position.name === 'pos') {
+        if (acplay && x * 2 === scriptWidth && position.tags.some(tag => /^a6\s*$/.test(tag))
+          && timeUtils.secondsToMilliseconds(event.end - event.start) === 4000) {
+          danmaku.add(event)
+        }
+        continue
+      }
+
+      if (y !== endY || Math.min(x, endX) > 0 || Math.max(x, endX) < scriptWidth)
+        continue
+      if (acplay) {
+        danmaku.add(event)
+        continue
+      }
+      const key = JSON.stringify([event.style, event.layer])
+      let track = tracks.get(key)
+      if (!track) {
+        track = { events: [], lanes: new Set(), starts: new Set() }
+        tracks.set(key, track)
+      }
+      track.events.push(event)
+      track.lanes.add(y)
+      track.starts.add(event.start)
     }
   }
-  return false
+
+  for (const { events, lanes, starts } of tracks.values()) {
+    if (lanes.size < 4 || starts.size < 4)
+      continue
+    events.sort((a, b) => a.start - b.start)
+    const overlaps = events.some((event, index) => index > 0 && event.start < events[index - 1].end)
+    if (overlaps)
+      events.forEach(event => danmaku.add(event))
+  }
+  return {
+    cues: readAssCues(lines.filter(line => line.kind !== 'event' || !danmaku.has(line.event))),
+    hasDanmaku: danmaku.size > 0,
+  }
 }
 
 export function splitAssSubtitleForPlayback(source: string) {
   const plain: AssDocumentLine[] = []
   const positioned: AssDocumentLine[] = []
   let hasPositionedEvents = false
-  for (const line of readAssDocument(source)) {
+  for (const line of readAssDocument(source).lines) {
     if (line.kind !== 'event') {
       positioned.push(line)
     }
     else if (line.event.kind === 'Dialogue') {
-      if (hasAuthoredPosition(line.event)) {
+      if (readEventPosition(line.event)) {
         positioned.push(line)
         hasPositionedEvents = true
       }
@@ -246,7 +303,7 @@ function formatTime(seconds: number) {
 
 /** 规范事件并统一 LF 换行供原样渲染，保留作者样式、绘图、附件正文和事件顺序。 */
 export function normalizeAss(source: string): string {
-  return formatAssDocument(readAssDocument(source))
+  return formatAssDocument(readAssDocument(source).lines)
 }
 
 function formatAssDocument(document: AssDocumentLine[]): string {

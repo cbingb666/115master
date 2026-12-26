@@ -3,7 +3,7 @@ import type { ActionKeyBindings } from '@115master/shared/shortcuts'
 import type { DrawerHeaderButtonHandle, InputHandle, PanelScrollAreaHandle } from '@115master/ui'
 import type { Range } from '@tanstack/vue-virtual'
 import type { PropType, SlotsType } from 'vue'
-import { buildCueTextTiming, cueElapsedProgress, decodeSubtitleText, parseSubtitlePreview, useSubtitlePreviewContent } from '@115master/player-features'
+import { buildCueTextTiming, cueElapsedProgress, decodeSubtitleText, parseSubtitleTimeline, useSubtitlePreviewContent } from '@115master/player-features'
 import { isEditableElement, isUnresolvedShortcut, matchAction, SUBTITLE_PREVIEW_KEYS } from '@115master/shared/shortcuts'
 import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, FileName, Input, PanelFooter, PanelScrollArea, Skeleton, StatusFeedback, useReducedMotion, useToast } from '@115master/ui'
 import { string as stringUtils, time as timeUtils } from '@115master/utils'
@@ -65,7 +65,10 @@ const SubtitlePreview = defineComponent({
     const toast = useToast()
     const seekEnablesSubtitle = computed(() => props.canApply && props.currentId !== props.previewId)
     const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load, blob => (props.decodeSubtitleText ?? decodeSubtitleText)(blob))
-    const cues = computed(() => parseSubtitlePreview(text.value, item.value?.format || ''))
+    const timeline = computed(() => parseSubtitleTimeline(text.value, item.value?.format || ''))
+    const cues = computed(() => timeline.value.cues)
+    const hasTimeline = computed(() => cues.value.length > 0 || timeline.value.hasDanmaku)
+    const danmakuOnly = computed(() => timeline.value.hasDanmaku && !cues.value.length)
     const currentMilliseconds = computed(() => props.currentTime === undefined ? undefined : timeUtils.secondsToMilliseconds(props.currentTime))
     const searchOpen = shallowRef(false)
     const query = shallowRef('')
@@ -149,7 +152,7 @@ const SubtitlePreview = defineComponent({
     const preferredMode = shallowRef<'cues' | 'raw'>(props.initialView?.mode ?? 'cues')
     let initialView = props.initialView
     const mode = computed<'cues' | 'raw'>({
-      get: () => preferredMode.value === 'cues' && cues.value.length ? 'cues' : 'raw',
+      get: () => preferredMode.value === 'cues' && hasTimeline.value ? 'cues' : 'raw',
       set: (value: 'cues' | 'raw') => preferredMode.value = value,
     })
     const reducedMotion = useReducedMotion()
@@ -598,9 +601,9 @@ const SubtitlePreview = defineComponent({
                 {item.value.format && <span class="badge badge-sm bg-base-content/20 text-base-content max-w-16 shrink-0 truncate border-0" title={item.value.format.toUpperCase()}>{item.value.format.toUpperCase()}</span>}
                 {item.value.source && <span class="badge badge-sm bg-base-content/20 text-base-content max-w-24 min-w-0 truncate border-0" title={props.subtitleSourceLabel?.(item.value.source) ?? item.value.source}>{props.subtitleSourceLabel?.(item.value.source) ?? item.value.source}</span>}
               </div>
-              {cues.value.length > 0 && !loading.value && !error.value && (
+              {hasTimeline.value && !loading.value && !error.value && (
                 <div class="flex shrink-0 items-center gap-2">
-                  {mode.value === 'cues' && <Button ref={searchButton} size="sm" shape="square" color="neutral" variant="solid" class="rounded-lg" aria-label="搜索台词" title="搜索台词" aria-expanded={searchOpen.value} onClick={() => searchOpen.value ? closeSearch() : void openSearch()}><Icon name={I.SEARCH} size="sm" aria-hidden="true" /></Button>}
+                  {mode.value === 'cues' && cues.value.length > 0 && <Button ref={searchButton} size="sm" shape="square" color="neutral" variant="solid" class="rounded-lg" aria-label="搜索台词" title="搜索台词" aria-expanded={searchOpen.value} onClick={() => searchOpen.value ? closeSearch() : void openSearch()}><Icon name={I.SEARCH} size="sm" aria-hidden="true" /></Button>}
                   <Button size="sm" color="neutral" variant="solid" class="rounded-lg" onClick={() => mode.value = mode.value === 'cues' ? 'raw' : 'cues'}>{mode.value === 'cues' ? '显示原文' : '显示时间轴'}</Button>
                 </div>
               )}
@@ -661,9 +664,10 @@ const SubtitlePreview = defineComponent({
               )
             : error.value
               ? <StatusFeedback status="error" layout="panel" message={error.value} class="h-full min-h-24 [overflow-wrap:anywhere]" retryLabel="重试" onRetry={reload} />
-              : !text.value.trim()
+              : !text.value.trim() || (mode.value === 'cues' && danmakuOnly.value)
                   ? h(Empty, {
-                      title: '字幕是空的',
+                      title: danmakuOnly.value ? '此字幕只有弹幕' : '字幕是空的',
+                      description: danmakuOnly.value ? '启用后，弹幕会在视频画面上播放。' : undefined,
                       class: 'h-full min-h-24',
                       ...({ role: 'status' } as Record<string, string>),
                     }, { icon: () => h(Icon, { 'name': I.SUBTITLES, 'size': 'custom', 'aria-hidden': 'true' }) })

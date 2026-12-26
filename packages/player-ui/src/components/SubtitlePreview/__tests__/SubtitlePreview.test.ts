@@ -57,6 +57,68 @@ it.each(subtitleEncodingFixtures)('原始字节回归：预览 $file 台词后�
   await vi.runAllTimersAsync()
 })
 
+it.each([true, false])('时间轴过滤 ASS 弹幕并保留原文和下载，混合轨道 %s', async (mixed) => {
+  const text = [
+    '[Script Info]',
+    'PlayResX: 640',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    'Dialogue: 3,0:00:01.00,0:00:05.00,AcplayDefault,,0,0,0,,{\\move(720,64,-80,64)}滚动消息',
+    'Dialogue: 3,0:00:01.00,0:00:05.00,AcplayDefault,,0,0,0,,{\\a6\\pos(320,1)}固定消息',
+    ...(mixed
+      ? [
+          'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,双语对白\\NSecond line',
+          'Dialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\pos(320,250)}定位对白',
+          'Dialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\move(320,220,320,260)}移动对白',
+        ]
+      : []),
+  ].join('\n')
+  const source = new Blob([text])
+  const host = document.createElement('div')
+  document.body.append(host)
+  const seek = vi.fn()
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items: [{ id: 'test', label: '示例.ass', format: 'ass' }],
+      previewId: 'test',
+      currentId: 'test',
+      currentTime: 2,
+      canSeek: true,
+      onSeek: seek,
+      load: async () => source,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.textContent).toContain(mixed ? '定位对白' : '此字幕只有弹幕'))
+  expect(host.textContent).not.toContain('滚动消息')
+  expect(host.textContent).not.toContain('固定消息')
+  const search = host.querySelector<HTMLButtonElement>('button[aria-label="搜索台词"]')
+  const active = [...host.querySelectorAll('li[aria-current="time"]')]
+  if (mixed) {
+    expect(active).toHaveLength(3)
+    expect(active[0].textContent).toContain('双语对白\nSecond line')
+    expect(active[2].textContent).toContain('移动对白')
+    active[1].querySelector('button')!.click()
+    expect(seek).toHaveBeenCalledWith(1.5)
+    search!.click()
+    await nextTick()
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="搜索台词"]')!
+    input.value = '消息'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    expect(host.querySelector('[aria-label="搜索匹配数"]')?.textContent?.trim()).toBe('0 / 0')
+  }
+  else {
+    expect(search).toBeNull()
+    expect(active).toHaveLength(0)
+  }
+  const button = (text: string) => [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === text)!
+  expect(button('下载').disabled).toBe(false)
+  button('显示原文').click()
+  await nextTick()
+  expect(host.querySelector('pre')?.textContent).toBe(text)
+})
+
 it('高亮播放时间内的台词，包含起点、排除终点，并支持重叠、空白和未提供进度', async () => {
   const currentTime = ref<number>()
   const host = document.createElement('div')

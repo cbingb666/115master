@@ -102,7 +102,7 @@ export { convertToUtf8Blob, createSubtitleDecoder, decodeSubtitleText } from './
 export type { SubtitleDecoderOptions } from './subtitle/encoding.js'
 export { buildCueTextTiming, cueElapsedProgress } from './subtitle/preview/cueTextTiming.js'
 export type { CueCharTiming, CueMatchRange, CueTextRun } from './subtitle/preview/cueTextTiming.js'
-export { parseSubtitlePreview } from './subtitle/preview/parseSubtitlePreview.js'
+export { parseSubtitlePreview, parseSubtitleTimeline } from './subtitle/preview/parseSubtitlePreview.js'
 export type { SubtitlePreviewCue } from './subtitle/preview/parseSubtitlePreview.js'
 export type { SubtitlePreviewItem, SubtitlePreviewLoader } from './subtitle/preview/types.js'
 export { useSubtitlePreviewContent } from './subtitle/preview/useSubtitlePreviewContent.js'
