@@ -65,10 +65,14 @@ export function createLibraryVisitHistory(router: Router) {
   let nextId = 0
   let capture: (() => LibraryPosition | undefined) | undefined
   let latestList: { visit: Visit, query: LocationQuery, source?: Source } | undefined
-  const { position, restore } = trackHistoryPosition(history, '115masterLibraryPosition', records, () => cursor)
+  const marker = '115masterLibraryPosition'
+  const { position, restore } = trackHistoryPosition(history, marker, records, () => cursor)
 
   function enter(to: RouteLocationNormalizedLoaded, from?: RouteLocationNormalizedLoaded) {
     const target = position()
+    // 浏览器直接改 hash 时，Vue Router 补的历史记录没有影库访问标记。
+    if (history.state[marker] === undefined && (to.name === 'library' || to.name === 'library-film'))
+      history.replace(to.fullPath, { [marker]: target })
     const previous = records[cursor]
     const travelled = target !== cursor && records[target]?.path === to.fullPath
     let record = travelled ? records[target] : undefined

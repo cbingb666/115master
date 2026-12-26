@@ -91,8 +91,6 @@ async function verifyOnboardingAndScan(page, origin, capture) {
   await scanBadgePromise
   await panel.locator('[data-ml-pause-btn]').waitFor({ timeout: 15_000 })
   assert.match(await panel.locator('[data-ml-progress-count]').textContent() ?? '', /已处理 \d+ \/ 11 个视频/)
-  await capture?.('library-scanning-panel')
-
   await panel.locator('[data-ml-pause-btn]').click()
   await panel.locator('[data-ml-view="paused"]').waitFor()
   await panel.getByRole('heading', { name: '后台已暂停', exact: true }).waitFor()
