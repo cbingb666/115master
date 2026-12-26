@@ -46,6 +46,7 @@ export {
 export type {
   Actor,
   ImageInfo,
+  MovieCollection,
   NamedItem,
   NfoDocument,
   NfoImageRole,

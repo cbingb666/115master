@@ -318,7 +318,12 @@ export function buildMediaRecordFromResult(
       source: primarySource,
     }))
 
-  const seriesName = movie.sets?.[0]?.name?.trim() || existing?.seriesName
+  const collection = movie.collection
+    ? (!movie.collection.members && movie.collection.id === existing?.collection?.id
+        ? { ...movie.collection, members: existing.collection.members }
+        : movie.collection)
+    : existing?.collection
+  const seriesName = collection?.name || movie.sets?.[0]?.name?.trim() || existing?.seriesName
   const seriesKey = seriesName ? `series:${normalizeDedupeText(seriesName)}` : existing?.seriesKey
   const studio = movie.studios?.[0]?.name?.trim() || existing?.studio
   const publisher = movie.studios?.[1]?.name?.trim() || existing?.publisher
@@ -342,6 +347,7 @@ export function buildMediaRecordFromResult(
     ids,
     ...(seriesKey ? { seriesKey } : {}),
     ...(seriesName ? { seriesName } : {}),
+    ...(collection ? { collection } : {}),
     genres,
     tags,
     countries,
@@ -399,6 +405,7 @@ export function mediaRecordToNfoMovie(record: MediaRecordRow): NfoMovie {
     ...(record.tags.length ? { tags: record.tags.map(name => ({ name })) } : {}),
     ...(record.studio ? { studios: [{ name: record.studio }, ...(record.publisher && record.publisher !== record.studio ? [{ name: record.publisher }] : [])] } : {}),
     ...(record.seriesName ? { sets: [{ name: record.seriesName }] } : {}),
+    ...(record.collection ? { collection: record.collection } : {}),
     ...(record.directors.length ? { directors: record.directors.map(d => ({ name: d.name, url: d.url })) } : {}),
     ...(record.actors.length
       ? {

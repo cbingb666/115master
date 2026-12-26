@@ -1,6 +1,7 @@
 import type { FileIndexReader, FileUid, IndexedEntry, LeaderGuardPort, SourceId } from '@115master/file-index'
 import type { MediaCategory, ParsedMediaIdentity } from '@115master/movie-code'
 import type {
+  MovieCollection,
   ScrapableMediaCategory,
   ScrapePolicy,
   ScrapePriority,
@@ -181,6 +182,7 @@ export interface MediaRecordRow {
   ids: MediaExternalIds
   seriesKey?: string
   seriesName?: string
+  collection?: MovieCollection
   genres: string[]
   tags: string[]
   countries: string[]

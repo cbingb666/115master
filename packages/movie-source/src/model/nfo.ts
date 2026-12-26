@@ -46,6 +46,12 @@ export interface NfoStream {
 
 export type NfoImageRole = { role: 'poster' | 'thumb' | 'fanart' } | { role: 'actor', actor: string }
 
+export interface MovieCollection {
+  id: string
+  name: string
+  members?: { tmdbId: string, title: string }[]
+}
+
 export interface NfoMovie {
   kind?: 'movie' | 'tvshow' | 'episodedetails'
   showTitle?: string
@@ -73,6 +79,7 @@ export interface NfoMovie {
   actors?: Actor[]
   studios?: NamedItem[]
   sets?: NamedItem[]
+  collection?: MovieCollection
   genres?: NamedItem[]
   tags?: NamedItem[]
   countries?: string[]

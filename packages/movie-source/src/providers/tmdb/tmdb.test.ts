@@ -37,6 +37,24 @@ describe('tMDB provider', () => {
     })
   })
 
+  it.each([true, false])('returns only verified TMDB collection members (catalogue: %s)', async (available) => {
+    const summary = { id: 5, name: '港湾系列' }
+    const transport = vi.fn()
+      .mockResolvedValueOnce(Response.json({ ...film, belongs_to_collection: summary }))
+      .mockResolvedValueOnce(available
+        ? Response.json({ ...summary, parts: [film, { id: 41, title: '雾港初遇', release_date: '2020-01-01' }] })
+        : new Response(null, { status: 404 }))
+    const client = createTmdbClient({ getToken: () => 'mock-token', transport })
+
+    const result = await client.findMovie({ id: 42 }, new AbortController().signal)
+    expect(transport.mock.calls[1]?.[0]).toContain('/3/collection/5?')
+    expect(result?.movie.collection).toEqual({
+      id: '5',
+      name: '港湾系列',
+      ...(available ? { members: [{ tmdbId: '41', title: '雾港初遇' }, { tmdbId: '42', title: film.title }] } : {}),
+    })
+  })
+
   it('stops cleanly when token disappears mid-flight and hides sensitive errors', async () => {
     let token: string | undefined = 'tok-1'
     const transport = vi.fn()

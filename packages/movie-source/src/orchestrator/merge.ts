@@ -76,6 +76,7 @@ export function mergeNfoMovie(local?: NfoMovie, remote?: NfoMovie): NfoMovie | u
     actors: mergeArray(local.actors, remote.actors),
     studios: mergeArray(local.studios, remote.studios),
     sets: mergeArray(local.sets, remote.sets),
+    collection: remote.collection ?? local.collection,
     genres: mergeArray(local.genres, remote.genres),
     tags: mergeArray(local.tags, remote.tags),
     countries: mergeArray(local.countries, remote.countries),
