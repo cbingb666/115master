@@ -64,6 +64,7 @@ describe('library playback routing', () => {
     playLibraryFilm(router, film, true)
     expect(push).toHaveBeenCalledWith({
       name: 'video',
+      state: { libraryPlayback: true },
       params: { pickCode: 'pick-a' },
       query: { t: '2520' },
     })
@@ -73,7 +74,7 @@ describe('library playback routing', () => {
     const film = makeFilm()
     const { router, push } = makeRouter()
     playLibraryFilm(router, film, false)
-    expect(push).toHaveBeenCalledWith({ name: 'video', params: { pickCode: 'pick-main' } })
+    expect(push).toHaveBeenCalledWith({ name: 'video', state: { libraryPlayback: true }, params: { pickCode: 'pick-main' } })
   })
 
   it('plays a selected version directly and ignores versions without a pickCode', () => {
@@ -85,7 +86,7 @@ describe('library playback routing', () => {
     })
     const { router, push } = makeRouter()
     playLibraryVersion(router, film, other, true)
-    expect(push).toHaveBeenCalledWith({ name: 'video', params: { pickCode: 'pick-b' } })
+    expect(push).toHaveBeenCalledWith({ name: 'video', state: { libraryPlayback: true }, params: { pickCode: 'pick-b' } })
 
     push.mockClear()
     playLibraryVersion(router, film, makeVersion({ fileUid: 'uid-empty', pickCode: undefined }), true)
@@ -109,7 +110,7 @@ describe('library playback routing', () => {
     })
     const { router, push } = makeRouter()
     playLibraryFilm(router, film, true)
-    expect(push).toHaveBeenCalledWith({ name: 'video', params: { pickCode: 'pick-a' } })
+    expect(push).toHaveBeenCalledWith({ name: 'video', state: { libraryPlayback: true }, params: { pickCode: 'pick-a' } })
   })
 
   it('prefers the progress version over the default version', () => {
@@ -130,6 +131,7 @@ describe('library playback routing', () => {
     playLibraryFilm(router, film, true)
     expect(push).toHaveBeenCalledWith({
       name: 'video',
+      state: { libraryPlayback: true },
       params: { pickCode: 'pick-b' },
       query: { t: '900' },
     })

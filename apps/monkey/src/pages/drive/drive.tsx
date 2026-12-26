@@ -58,6 +58,7 @@ import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
 import { I, Icon } from '@/icons'
 import { resolveLibraryReturnPath } from '@/pages/library/routeState'
+import { libraryVisitHistory } from '@/pages/library/visitHistory'
 import { locateMovedFile } from '@/pages/recent/folder'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
@@ -459,6 +460,8 @@ const Drive = defineComponent({
     function backToLibrary() {
       const target = libraryReturn.value?.target
       if (!target)
+        return
+      if (libraryVisitHistory(router)?.backToSource(target))
         return
       if (router.options.history.state?.back === target)
         router.back()

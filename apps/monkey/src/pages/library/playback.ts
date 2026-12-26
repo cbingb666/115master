@@ -6,6 +6,7 @@ function playerRoute(pickCode: string, startTime?: number) {
   return {
     name: 'video' as const,
     params: { pickCode },
+    state: { libraryPlayback: true },
     ...(startTime !== undefined && startTime > 0 ? { query: { t: String(Math.floor(startTime)) } } : {}),
   }
 }

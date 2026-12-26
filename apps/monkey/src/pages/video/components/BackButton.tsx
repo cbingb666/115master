@@ -3,6 +3,7 @@ import { defineComponent, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
 import { I, Icon } from '@/icons'
+import { libraryVisitHistory } from '@/pages/library/visitHistory'
 
 export default defineComponent({
   name: 'BackButton',
@@ -14,7 +15,7 @@ export default defineComponent({
     const history = inject(driveHistoryKey, undefined)
 
     function back() {
-      if (history?.back())
+      if (libraryVisitHistory(router)?.backToSource() || history?.back())
         return
       return router.replace({ name: 'drive', params: { cid: props.cid || '0' } })
     }

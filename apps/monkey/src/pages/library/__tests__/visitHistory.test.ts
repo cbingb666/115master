@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { effectScope } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { createLibraryVisitHistory } from '../visitHistory'
+
+async function withLibrary(run: (router: ReturnType<typeof createRouter>, visits: ReturnType<typeof createLibraryVisitHistory>) => Promise<void>) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { name: 'library', path: '/library', component: {} },
+      { name: 'library-film', path: '/library/film/:mediaKey', component: {} },
+      { name: 'drive', path: '/drive/:area?', component: {} },
+      { name: 'video', path: '/video/:pickCode', component: {} },
+    ],
+  })
+  await router.push('/library')
+  const scope = effectScope()
+  try {
+    const visits = scope.run(() => createLibraryVisitHistory(router))!
+    let top = 350
+    scope.run(() => visits.attach(() => ({ top, rails: {}, resultLimit: 96 })))
+    let active = visits.active.value
+    const remove = router.afterEach(() => {
+      if (active !== visits.active.value) {
+        active = visits.active.value
+        top = active?.position?.top ?? 0
+      }
+    })
+    try {
+      await run(router, visits)
+    }
+    finally {
+      remove()
+    }
+  }
+  finally {
+    scope.stop()
+  }
+}
+
+function navigation(router: ReturnType<typeof createRouter>) {
+  return new Promise<string>((resolve) => {
+    const remove = router.afterEach((to) => {
+      remove()
+      resolve(to.fullPath)
+    })
+  })
+}
+
+describe('library visit history', () => {
+  it('restores the original visit on back and opens a fresh visit for a new route or filter', async () => {
+    await withLibrary(async (router, visits) => {
+      await router.push('/library?panel=results')
+      await router.replace('/library')
+      await router.push('/library?cat=movie')
+      expect(visits.active.value?.position).toBeUndefined()
+
+      const returned = navigation(router)
+      router.back()
+      expect(await returned).toBe('/library')
+      expect(visits.active.value?.position).toMatchObject({ top: 350, resultLimit: 96 })
+
+      await router.push('/drive/recent')
+      await router.push('/library')
+      expect(visits.active.value?.position).toBeUndefined()
+    })
+  })
+
+  it('returns from related details and library playback to the recorded source', async () => {
+    await withLibrary(async (router, visits) => {
+      await router.push({ name: 'library-film', params: { mediaKey: 'A' }, query: { from: '/library' } })
+      const detail = router.currentRoute.value.fullPath
+      await router.push({ name: 'library-film', params: { mediaKey: 'B' }, query: { from: '/library' } })
+      const related = router.currentRoute.value.fullPath
+      await router.push({ name: 'video', params: { pickCode: '1' }, state: { libraryPlayback: true } })
+      await router.replace({ name: 'video', params: { pickCode: '2' } })
+
+      const played = navigation(router)
+      expect(visits.backToSource()).toBe(true)
+      expect(await played).toBe(related)
+      const previousDetail = navigation(router)
+      router.back()
+      expect(await previousDetail).toBe(detail)
+
+      const home = navigation(router)
+      expect(visits.backToSource('/library')).toBe(true)
+      expect(await home).toBe('/library')
+      expect(visits.active.value?.position?.top).toBe(350)
+      await router.push('/drive/recent')
+      await router.push('/video/3')
+      expect(visits.backToSource()).toBe(false)
+    })
+  })
+
+  it('restores via the sidebar within the account and discards both snapshots and return links when the account changes', async () => {
+    await withLibrary(async (router, visits) => {
+      await router.push('/drive/recent')
+      await router.push(visits.sidebarTarget(true))
+      expect(router.currentRoute.value.fullPath).toBe('/library?panel=results')
+      expect(visits.active.value?.position?.top).toBe(350)
+
+      await router.push({ name: 'video', params: { pickCode: '1' }, state: { libraryPlayback: true } })
+      visits.discardAccountVisits()
+      expect(visits.backToSource()).toBe(false)
+      const returned = navigation(router)
+      router.back()
+      await returned
+      expect(visits.active.value?.position).toBeUndefined()
+    })
+  })
+})

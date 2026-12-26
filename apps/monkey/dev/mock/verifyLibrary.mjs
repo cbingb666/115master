@@ -1672,12 +1672,67 @@ async function verifyPreferencesAndLifecycle(page, capture) {
   process.stdout.write('影库偏好、扫描范围保存取消、引导预览、来源结构与关闭/清空生命周期通过。\n')
 }
 
+export async function verifyLibraryReturnPosition(page) {
+  const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 1100, height: 670 })
+  const home = page.locator('[data-app-library-home]')
+  const scroll = home.locator('[data-app-library-scroll]')
+  const target = home.locator('#rail-top [data-action="open-film"]').last()
+  await target.waitFor()
+  await scroll.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+    for (const rail of el.querySelectorAll('[data-rail-id]'))
+      rail.scrollLeft = rail.scrollWidth
+    el.addEventListener('click', () => {
+      window.libraryPositionBefore = [
+        el.scrollTop,
+        ...[...el.querySelectorAll('[data-rail-id]')].map(rail => rail.scrollLeft),
+      ]
+    }, { capture: true, once: true })
+  })
+  await target.click()
+  await page.locator('[data-app-library-detail] #rail-related').waitFor()
+  await page.evaluate(() => {
+    window.libraryReturnFrames = new Promise((resolve) => {
+      const frames = []
+      const deadline = performance.now() + 3000
+      function sample() {
+        const el = document.querySelector('[data-app-library-home] [data-app-library-scroll]')
+        if (el && getComputedStyle(el).visibility === 'visible') {
+          frames.push([
+            el.scrollTop,
+            ...[...el.querySelectorAll('[data-rail-id]')].map(rail => rail.scrollLeft),
+          ])
+        }
+        if (frames.length === 8 || performance.now() >= deadline)
+          resolve(frames)
+        else
+          requestAnimationFrame(sample)
+      }
+      requestAnimationFrame(sample)
+    })
+  })
+  await page.goBack()
+  await home.waitFor()
+  const { before, frames } = await page.evaluate(async () => ({
+    before: window.libraryPositionBefore,
+    frames: await window.libraryReturnFrames,
+  }))
+  assert.ok(before[0] > 0 && before.filter(value => value > 0).length >= 3, '需要实测已经滚离起点的首页')
+  assert.equal(frames.length, 8)
+  for (const [index, frame] of frames.entries())
+    assert.deepEqual(frame, before, `返回首页第 ${index + 1} 帧应保留纵向位置和横排位置`)
+  process.stdout.write(`影库首页返回的八帧均保留位置 ${JSON.stringify(before)}。\n`)
+  await page.setViewportSize(viewport)
+}
+
 export async function verifyLibrary(page, _context, origin, capture) {
   await verifyOnboardingAndScan(page, origin, capture)
   await verifyHomeContent(page, origin, capture)
   await verifyResponsivePolish(page, origin, capture)
   await verifyThemeFollowsGlobal(page, capture)
   await verifyDetailAndLocate(page, origin, capture)
+  await verifyLibraryReturnPosition(page)
   await verifyRecordsAndRetry(page, capture)
   await verifyPanelOverlayAndOutsideClick(page, capture)
   await verifyPreferencesAndLifecycle(page, capture)

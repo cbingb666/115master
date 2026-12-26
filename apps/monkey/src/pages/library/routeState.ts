@@ -1,6 +1,7 @@
 import type { LocationQuery, LocationQueryRaw, LocationQueryValue, Router } from 'vue-router'
 import type { LibrarySort } from './model'
 import { LIBRARY_SORT_OPTIONS } from './model'
+import { libraryVisitHistory } from './visitHistory'
 
 export type LibraryViewAllRail = 'cw' | 'all' | 'top'
 
@@ -150,6 +151,8 @@ export function resolveLibraryReturnPath(router: Router, value: unknown): string
 
 export function returnFromLibraryDetail(router: Router, from: unknown) {
   const source = resolveLibraryReturnPath(router, from)
+  if (source && libraryVisitHistory(router)?.backToSource(source))
+    return
   const back = router.options.history.state?.back
   if ((source && back === source) || (!source && isLibraryHomePath(back))) {
     router.back()
@@ -171,6 +174,10 @@ function libraryPathHasView(value: string): boolean {
 }
 
 export function closeLibraryRouteViewAll(router: Router): Promise<void> {
+  if (libraryVisitHistory(router)?.backToSource()) {
+    viewAllNavigations.delete(router)
+    return Promise.resolve()
+  }
   const back = (router.options.history.state as { back?: unknown } | undefined)?.back
   if (isLibraryHomePath(back) && !libraryPathHasView(back)) {
     viewAllNavigations.delete(router)
