@@ -64,6 +64,24 @@ describe('local anime identities', () => {
   const firstLoad = { source, version: '1', load: async () => first }
   const secondLoad = { source: offlineSource, version: '1', load: async () => offline }
 
+  it('keeps NFO first and respects disabled category sources', async () => {
+    const transport = vi.fn<MovieTransport>()
+    const load = vi.fn(firstLoad.load)
+    const scraper = engine(transport, { animeIndexes: [{ ...firstLoad, load }] })
+    const anime = request('星沙灯塔 (2022) S01E01.mkv', 'anime')
+    expect(await scraper.scrapeOne({
+      ...anime,
+      input: { ...anime.input, loadLocalNfo: async () => ({ kind: 'tvshow', title: 'NFO title' }) },
+    })).toMatchObject({ status: 'matched', matchedSource: 'NFO' })
+    expect(await scraper.scrapeOne({
+      ...anime,
+      policy: { ...policy, categoryEnabled: { anime: [], movie: ['Cinemeta'], tv_episode: [], jav_code: [] } },
+    })).toMatchObject({ status: 'unmatched' })
+    expect(load).not.toHaveBeenCalled()
+    expect(transport).not.toHaveBeenCalled()
+    scraper.dispose()
+  })
+
   it('follows a shared external ID once per season across foreground, background, and a cancelled subscriber', async () => {
     let deliver!: () => void
     const transport = vi.fn<MovieTransport>(async (_, options) => {

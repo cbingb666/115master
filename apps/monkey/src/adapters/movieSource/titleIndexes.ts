@@ -3,7 +3,7 @@ import { githubCdnUrl } from '@115master/shared/cdn'
 import { GMRequest } from '@/utils/request/gmRequest'
 import manifest from './animeIndexManifest.json'
 
-const fetchIndex = new GMRequest({ credentials: 'omit' })
+let fetchIndex: GMRequest | undefined
 
 export const animeIndexes = manifest.map(({ source, version, file, bytes, sha256 }) => {
   if (source !== 'bangumi-data' && source !== 'anime-offline-database')
@@ -13,6 +13,7 @@ export const animeIndexes = manifest.map(({ source, version, file, bytes, sha256
     source: source as 'bangumi-data' | 'anime-offline-database',
     version,
     async load(signal: AbortSignal): Promise<unknown> {
+      fetchIndex ??= new GMRequest({ credentials: 'omit' })
       const response = await fetchIndex.get(url, {
         redirect: 'error',
         responseType: 'arraybuffer',
