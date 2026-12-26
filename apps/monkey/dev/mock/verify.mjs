@@ -417,6 +417,28 @@ async function verifyPreviewMedia(page, origin, capture) {
   await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 0.2)
   process.stdout.write('点击视频进入播放器，刷新深链后播放进度仍可推进。\n')
 
+  await page.locator('video').evaluate(video => video.pause())
+  const progress = page.getByRole('slider', { name: '播放进度', exact: true })
+  await progress.waitFor()
+  const hitArea = await progress.boundingBox()
+  assert.ok(hitArea)
+  await page.mouse.click(hitArea.x + hitArea.width / 3, hitArea.y + 4)
+  await page.waitForFunction(() => {
+    const video = document.querySelector('video')
+    return video && !video.seeking && Math.abs(video.currentTime / video.duration - 1 / 3) < 0.05
+  })
+  await page.mouse.move(hitArea.x, hitArea.y - 50)
+  await page.keyboard.press('ArrowRight')
+  await page.locator('[data-app-player-seek-hint]').waitFor()
+  assert.equal(await progress.evaluate(el => el.matches(':focus')), false, '点击后按方向键应继续使用播放器快捷键')
+  for (let index = 0; index < 40 && !await progress.evaluate(el => el.matches(':focus')); index++)
+    await page.keyboard.press('Tab')
+  assert.equal(await progress.evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle === 'none'), true)
+  const thumb = progress.locator('[data-app-player-progress-thumb]')
+  assert.equal(await thumb.evaluate(el => getComputedStyle(el).outlineStyle), 'solid', 'Tab 聚焦应在滑块上显示焦点环')
+  await capture?.('preview-progress-keyboard-focus')
+  process.stdout.write('点击进度条后方向键仍显示跳转反馈，Tab 聚焦在滑块上显示细环。\n')
+
   /** Chromium 将 ResizeObserver 循环报告给 window，Playwright 的 pageerror 收不到。 */
   const resizeErrors = await page.evaluateHandle(() => {
     const errors = []

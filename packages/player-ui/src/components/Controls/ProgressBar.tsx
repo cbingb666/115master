@@ -60,6 +60,7 @@ export default defineComponent({
       progressBarWidth,
       displayedProgress,
       isDragging,
+      isHovering,
       isPositionPending,
       dragProgress,
       previewTime,
@@ -68,7 +69,7 @@ export default defineComponent({
       setThumbnailRef,
     } = progressBar
 
-    const fraction = computed(() => Number.isFinite(displayedProgress.value) ? displayedProgress.value / 100 : 0)
+    const fraction = computed(() => Number.isFinite(displayedProgress.value) ? Math.min(1, Math.max(0, displayedProgress.value / 100)) : 0)
     const suppressTrackTransition = computed(() =>
       isPositionPending.value
       || controls?.visible.value === false
@@ -113,7 +114,8 @@ export default defineComponent({
             )
           : (
               <TimelineSlider
-                class="rounded-field relative h-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
+                class="group/timeline relative h-10 outline-none"
+                data-hovering={isHovering.value}
                 progressBar={progressBar}
                 label="播放进度"
                 enabled={canSeek.value}
@@ -126,6 +128,17 @@ export default defineComponent({
                   fraction={fraction.value}
                   pending={suppressTrackTransition.value}
                   preview={{ visible: isPreviewVisible.value && !isDragging.value && !isDraggingClipHandle.value, fraction: previewProgress.value / 100 }}
+                />
+                <span
+                  aria-hidden="true"
+                  data-app-player-progress-thumb=""
+                  class={[
+                    'pointer-events-none absolute top-1/2 size-2 -translate-1/2 rounded-full bg-white opacity-0 shadow-[0_0_0_1px_rgb(0_0_0_/0.45)] group-focus-visible/timeline:opacity-100 group-focus-visible/timeline:outline-2 group-focus-visible/timeline:outline-offset-2 group-focus-visible/timeline:outline-white forced-colors:bg-[Highlight] forced-colors:outline-[Highlight]',
+                    !suppressTrackTransition.value && 'transition-[left] duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none',
+                    isHovering.value && 'opacity-100',
+                    isDragging.value && 'scale-150',
+                  ]}
+                  style={{ left: `${fraction.value * 100}%` }}
                 />
                 {clipActive.value && <CaptureRangeBar />}
               </TimelineSlider>

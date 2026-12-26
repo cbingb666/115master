@@ -57,10 +57,14 @@ export const TimelineSlider = defineComponent({
     function handlePointerDown(event: PointerEvent) {
       if (!canSeek.value || !event.isPrimary || event.button !== 0 || progressBar.isDragging.value)
         return
-      if (props.capturePointer && event.currentTarget instanceof HTMLElement) {
-        event.preventDefault()
-        event.currentTarget.focus({ preventScroll: true })
-        event.currentTarget.setPointerCapture?.(event.pointerId)
+      event.preventDefault()
+      const slider = event.currentTarget as HTMLElement
+      if (props.capturePointer) {
+        slider.focus({ preventScroll: true })
+        slider.setPointerCapture?.(event.pointerId)
+      }
+      else {
+        slider.blur()
       }
       progressBar.handleBarWrapperPointerDown(event)
     }
