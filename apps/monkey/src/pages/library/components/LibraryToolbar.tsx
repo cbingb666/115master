@@ -141,10 +141,10 @@ export default defineComponent({
           data-action="toggle-immersive"
           aria-label={libraryUi.immersive ? '退出沉浸模式' : '进入沉浸模式'}
           aria-pressed={libraryUi.immersive}
-          title={libraryUi.immersive ? '退出沉浸模式：恢复侧栏' : '沉浸模式：隐藏侧栏，整屏逛影库'}
+          title={libraryUi.immersive ? '退出沉浸模式：恢复侧栏' : '进入沉浸模式：隐藏侧栏，整屏逛影库'}
           onClick={toggleLibraryImmersive}
         >
-          <Icon name={libraryUi.immersive ? I.LIBRARY_EXIT_IMMERSIVE : I.LIBRARY_IMMERSIVE} size="md" aria-hidden="true" />
+          <Icon name={I.LIBRARY_IMMERSIVE} size="md" aria-hidden="true" />
         </button>
       )
     }

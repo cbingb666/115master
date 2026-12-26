@@ -1,5 +1,5 @@
 import type { IndexedEntry } from '@115master/file-index'
-import type { AuditRow, MediaVersionGroup } from '@115master/media-library'
+import type { MediaVersionGroup } from '@115master/media-library'
 import type { LibraryFileLabel, LibraryFilm, LibraryVersion } from './model'
 import type { RecentItem } from '@/pages/recent/model'
 import { defineStore } from 'pinia'
@@ -10,7 +10,6 @@ import { historyAccount, verifyHistoryAccount } from '@/pages/video/data/history
 import { useTagStore } from '@/store/tagList'
 import { buildLibraryFilms } from './model'
 
-const AUDIT_LIMIT = 500
 const RECENT_LIMIT = 100
 const REFRESH_DEBOUNCE_MS = 160
 const SCANNING_REFRESH_DEBOUNCE_MS = 700
@@ -33,7 +32,6 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   const tagStore = useTagStore()
 
   const groups = shallowRef<MediaVersionGroup[]>([])
-  const audits = shallowRef<AuditRow[]>([])
   const entries = shallowRef<IndexedEntry[]>([])
   const recent = shallowRef<RecentItem[]>([])
   const labelsByFid = ref<Record<string, LibraryFileLabel[]>>({})
@@ -82,7 +80,6 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     recentRequest?.abort()
     recentRequest = undefined
     groups.value = []
-    audits.value = []
     entries.value = []
     recent.value = []
     labelsByFid.value = {}
@@ -139,10 +136,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     try {
       if (!tagStore.tags.length && !tagStore.loading)
         void tagStore.load().catch(() => {})
-      const [rawGroups, audit] = await Promise.all([
-        mediaLibrary.listVersionGroups(),
-        mediaLibrary.queryAudit({ offset: 0, limit: AUDIT_LIMIT }),
-      ])
+      const rawGroups = await mediaLibrary.listVersionGroups()
       if (seq !== refreshSeq)
         return
       const fileUids = rawGroups.flatMap(group => group.versions.map(version => version.fileUid))
@@ -150,7 +144,6 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       if (seq !== refreshSeq)
         return
       groups.value = rawGroups
-      audits.value = audit.rows
       entries.value = indexed
       const snapshot = mediaLibrary.snapshot
       const settled = !snapshot.syncing
@@ -384,7 +377,6 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
 
   return {
     groups,
-    audits,
     entries,
     recent,
     labelsByFid,

@@ -11,7 +11,6 @@ import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
 import { heroPalette } from './heroPalette'
 import {
-  buildFolderSummaries,
   continueWatchingFilms,
   filmDisplayTitle,
   filterLibraryFilms,
@@ -40,7 +39,6 @@ type FilterMenu = 'cat' | 'genre' | 'tag'
 
 export const LIBRARY_GRID_PAGE_SIZE = 48
 export const LIBRARY_RAIL_PREVIEW_LIMIT = 20
-const FOLDER_CARD_LIMIT = 6
 
 export function matchingPercent(snapshot: { counts: { processed: number, presentFiles: number }, progressTotal?: number }, fallback?: number): number | undefined {
   if (fallback !== undefined)
@@ -140,8 +138,6 @@ export default defineComponent({
     const activeGridFilms = computed(() => filtersActive.value ? visibleFilms.value : viewAllFilms.value)
     const windowedFilms = computed(() => activeGridFilms.value.slice(0, resultLimit.value))
     const hasMoreGrid = computed(() => activeGridFilms.value.length > windowedFilms.value.length)
-    const folderSummaries = computed(() => buildFolderSummaries(data.films, data.audits))
-    const visibleFolders = computed(() => folderSummaries.value.slice(0, FOLDER_CARD_LIMIT))
 
     const categoryLabel = computed(() => categories.value.find(option => option.value === category.value)?.label ?? '全部')
     const genreLabel = computed(() => genre.value === 'all' ? '全部' : genre.value)
@@ -173,34 +169,12 @@ export default defineComponent({
       closeLibraryOnboardingPreview()
     })
 
-    watch(
-      [
-        () => visibleFolders.value.map(folder => `${folder.cid}:${folder.matchedCount > 0 ? 1 : 0}`).join(','),
-        scanning,
-        enabled,
-      ],
-      () => {
-        if (!enabled.value || scanning.value)
-          return
-        const namedCids = visibleFolders.value.map(folder => folder.cid).filter(Boolean)
-        const labelCids = visibleFolders.value.filter(folder => folder.matchedCount > 0).map(folder => folder.cid).filter(Boolean)
-        if (!namedCids.length && !labelCids.length)
-          return
-        void data.ensureFolderNames(namedCids).then(() => data.ensureFolderLabels(labelCids)).catch(() => {})
-      },
-      { immediate: true },
-    )
-
     function openFilm(film: LibraryFilm) {
       void router.push({ name: 'library-film', params: { mediaKey: film.mediaKey } }).catch(() => {})
     }
 
     function playFilm(film: LibraryFilm) {
       playLibraryFilm(router, film, true)
-    }
-
-    function openFolder(cid: string) {
-      void router.push(cid === '0' ? '/drive' : `/drive/${cid}`).catch(() => {})
     }
 
     function openViewAll(railId: string) {
@@ -657,42 +631,6 @@ export default defineComponent({
       )
     }
 
-    function renderFolders() {
-      if (!visibleFolders.value.length)
-        return null
-      return (
-        <section class="lib-folders">
-          <div class="lib-sec-head">
-            <div class="lib-sec-head__lead">
-              <h2>按网盘目录</h2>
-              <span class="lib-sec-sub">文件归文件夹管，影片归影库管，两边互通</span>
-            </div>
-          </div>
-          <div class="lib-folder-grid">
-            {visibleFolders.value.map(folder => (
-              <button
-                type="button"
-                key={folder.cid}
-                class="lib-folder-card"
-                data-action="open-folder"
-                data-cid={folder.cid}
-                onClick={() => openFolder(folder.cid)}
-              >
-                <span class="lib-folder-card__icon"><Icon name={I.LIBRARY_FOLDER} size="md" aria-hidden="true" /></span>
-                <span class="lib-folder-card__body">
-                  <span class="lib-folder-card__name">{data.folderNames[folder.cid] || (folder.cid === '0' ? '全部文件' : `目录 ${folder.cid}`)}</span>
-                  <span class="lib-folder-card__meta">
-                    {`${folder.filmKeys.length} 部影片 · ${folder.videoCount} 个视频`}
-                  </span>
-                </span>
-                <Icon name={I.CHEVRON_RIGHT} size="sm" class="lib-folder-card__arrow" aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-        </section>
-      )
-    }
-
     return () => (
       <Main class="relative h-dvh min-h-0 overflow-hidden">
         <div class="lib-page" data-app-library-home="">
@@ -707,7 +645,6 @@ export default defineComponent({
                       {scanning.value && renderScanBanner()}
                       {renderFilters()}
                       {renderContent()}
-                      {renderFolders()}
                     </div>
                   </div>
                 )}

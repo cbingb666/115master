@@ -135,10 +135,9 @@ export const I = {
   SORT_SIZE_MAX: 'custom:sort-file-size-max',
 
   // === 影库 ===
-  LIBRARY_IMMERSIVE: 'ion:glasses-outline',
-  LIBRARY_EXIT_IMMERSIVE: 'ion:glasses',
+  LIBRARY_IMMERSIVE: 'custom:cinema-screen',
   LIBRARY_LOCATE: 'ion:locate-outline',
-  LIBRARY_SCAN: 'ion:color-wand-outline',
+  LIBRARY_SCAN: 'custom:radar',
   LIBRARY_FOLDER: 'ion:folder-open-outline',
   LIBRARY_MANAGE: 'ion:options-outline',
   LIBRARY_PLAY_CIRCLE: 'ion:play-circle',

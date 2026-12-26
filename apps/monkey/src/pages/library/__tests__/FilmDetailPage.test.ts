@@ -104,7 +104,6 @@ const mocks = vi.hoisted(() => ({
     initialized: true,
     loading: false,
     films: [] as LibraryFilm[],
-    audits: [],
     tagsById: {
       1: { id: '1', name: '科幻收藏', color: '#2670FC' },
     } as Record<string, { id: string, name: string, color: string }>,

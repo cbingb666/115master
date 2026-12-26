@@ -135,16 +135,12 @@ const mocks = vi.hoisted(() => ({
     initialized: true,
     loading: false,
     films: [] as LibraryFilm[],
-    audits: [] as unknown[],
     tagsById: {
       1: { id: '1', name: '科幻收藏', color: '#2670FC' },
       2: { id: '2', name: '剧情精选', color: '#F78C26' },
     } as Record<string, { id: string, name: string, color: string }>,
     labelsByFid: {} as Record<string, unknown[]>,
-    folderNames: { 10: '科幻片' } as Record<string, string>,
     ensureLoaded: vi.fn(async () => {}),
-    ensureFolderNames: vi.fn(async () => {}),
-    ensureFolderLabels: vi.fn(async () => {}),
     refresh: vi.fn(async () => {}),
     reloadFolderLabels: vi.fn(async () => {}),
     findFilm: vi.fn(),
@@ -619,30 +615,6 @@ describe('library home', () => {
     expect(view.root.querySelector('[data-app-lib-view-all]')).toBeNull()
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
     expect(view.root.querySelectorAll('#rail-all .lib-pcard')).toHaveLength(LIBRARY_RAIL_PREVIEW_LIMIT)
-    view.dispose()
-  })
-
-  it('loads folder names and labels only for the visible folder cards', async () => {
-    const films = makeManyFilms(8)
-    mocks.data.films = films
-    mocks.data.audits = films.map((film, index) => ({
-      fileUid: film.versions[0]!.fileUid,
-      sourceId: '115:1',
-      parentNativeId: String(10 + index),
-      fileName: film.versions[0]!.fileName,
-      presence: 'present',
-      parsedIdentity: {},
-      status: 'matched',
-      mediaKey: film.mediaKey,
-      retryCount: 0,
-    })) as never
-    const view = await mountHome()
-    await settle()
-    await vi.waitFor(() => expect(mocks.data.ensureFolderLabels).toHaveBeenCalled())
-    const expected = ['10', '11', '12', '13', '14', '15']
-    expect(mocks.data.ensureFolderNames).toHaveBeenCalledWith(expected)
-    expect(mocks.data.ensureFolderLabels).toHaveBeenCalledWith(expected)
-    expect(view.root.querySelectorAll('.lib-folder-card')).toHaveLength(6)
     view.dispose()
   })
 

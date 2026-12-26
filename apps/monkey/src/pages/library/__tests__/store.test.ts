@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { IndexedEntry } from '@115master/file-index'
-import type { AuditQueryResult, MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
+import type { MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
 import type { HostMediaLibrarySnapshot } from '@/mediaLibrary'
 import type { RecentItem } from '@/pages/recent/model'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
@@ -14,22 +14,7 @@ const mocks = vi.hoisted(() => ({
     snapshot: null as unknown as HostMediaLibrarySnapshot,
     recordRevision: 0,
     listVersionGroups: vi.fn(async (): Promise<MediaVersionGroup[]> => []),
-    queryAudit: vi.fn(async (): Promise<AuditQueryResult> => ({
-      rows: [],
-      total: 0,
-      counts: {
-        totalFiles: 0,
-        presentFiles: 0,
-        missingFiles: 0,
-        matched: 0,
-        unmatched: 0,
-        failed: 0,
-        pending: 0,
-        processed: 0,
-        pendingRetry: 0,
-        retrying: 0,
-      },
-    })),
+    queryAudit: vi.fn(async () => ({ rows: [], total: 0, counts: makeCounts() })),
     getIndexedEntries: vi.fn(async (uids: readonly string[]): Promise<IndexedEntry[]> => uids.map(uid => ({
       uid,
       parentNativeId: '10',
@@ -158,7 +143,6 @@ describe('library data store refresh and folder metadata', () => {
     mediaLibrary.snapshot = makeSnapshot()
     mediaLibrary.recordRevision = 0
     mediaLibrary.listVersionGroups = vi.fn(async () => makeGroups(false))
-    mediaLibrary.queryAudit = vi.fn(async () => ({ rows: [], total: 0, counts: makeCounts({ matched: 2, processed: 2 }) }))
     mediaLibrary.getIndexedEntries = vi.fn(async (uids: readonly string[]) => uids.map(uid => ({
       uid,
       parentNativeId: '10',
@@ -167,6 +151,7 @@ describe('library data store refresh and folder metadata', () => {
     }) as unknown as IndexedEntry))
     mocks.fetchRecentPage.mockClear()
     mocks.tags.load.mockClear()
+    mocks.media.queryAudit.mockClear()
     mocks.media.getFolderInfo.mockReset()
     mocks.media.getFolderFileLabels.mockReset()
     mocks.media.invalidateFolderLabels.mockReset()
@@ -197,6 +182,15 @@ describe('library data store refresh and folder metadata', () => {
     expect(nextA.title).toBe('影片甲修订')
     expect(nextA).not.toBe(initialA)
     expect(nextB).toBe(initialB)
+  })
+
+  it('loads films without querying the audit log or drive folders', async () => {
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    expect(store.films).toHaveLength(2)
+    expect(mediaLibrary.queryAudit).not.toHaveBeenCalled()
+    expect(mediaLibrary.getFolderInfo).not.toHaveBeenCalled()
+    expect(mediaLibrary.getFolderFileLabels).not.toHaveBeenCalled()
   })
 
   it('coalesces rapid scanning updates and ignores processed-only progress for refresh scheduling', async () => {

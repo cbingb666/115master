@@ -1366,7 +1366,7 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-hero h1 {
-  margin: 10px 0 9px;
+  margin: 8px 0;
   color: var(--lib-overlay-strong);
   font-size: clamp(38px, 4.4vw, 56px);
   font-weight: 750;
@@ -1379,9 +1379,10 @@ html[data-app-immersive] [data-app-task-entry] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   color: var(--lib-overlay-body);
   font-size: 13px;
+  line-height: 1.5;
 }
 
 .lib-hero__rate {
@@ -1410,7 +1411,7 @@ html[data-app-immersive] [data-app-task-entry] {
   display: -webkit-box;
   overflow: hidden;
   max-width: 540px;
-  margin: 10px 0 15px;
+  margin: 12px 0 0;
   color: var(--lib-overlay-body);
   font-size: 13.5px;
   line-height: 1.65;
@@ -1423,6 +1424,7 @@ html[data-app-immersive] [data-app-task-entry] {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  margin-top: 18px;
 }
 
 .lib-hero__actions .lib-btn {
@@ -1711,6 +1713,11 @@ html[data-app-immersive] [data-app-task-entry] {
   padding-left: 44px;
   scroll-padding-right: 44px;
   scroll-padding-left: 44px;
+}
+
+.lib-rail[data-rail-id='cw'] {
+  margin-bottom: -56px;
+  padding-bottom: 56px;
 }
 
 .lib-rail::-webkit-scrollbar {
@@ -2305,83 +2312,6 @@ html[data-app-immersive] [data-app-task-entry] {
   font-size: 13px;
 }
 
-.lib-folders {
-  position: relative;
-  margin-top: 6px;
-  margin-bottom: 32px;
-}
-
-.lib-folder-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 14px;
-}
-
-.lib-folder-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 13px 14px;
-  border: 1px solid var(--lib-surface-border);
-  border-radius: 14px;
-  background: var(--lib-surface);
-  color: inherit;
-  text-align: left;
-  transition:
-    border-color 140ms ease,
-    box-shadow 140ms ease,
-    background 140ms ease,
-    transform 140ms ease;
-}
-
-.lib-folder-card:hover {
-  border-color: var(--lib-surface-border-hover);
-  background: var(--lib-surface-hover);
-  box-shadow: var(--lib-surface-shadow-hover);
-  transform: translateY(-1px);
-}
-
-.lib-folder-card__icon {
-  display: inline-flex;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: 11px;
-  background: color-mix(in oklab, var(--color-primary) 16%, transparent);
-  color: var(--lib-primary-soft);
-}
-
-.lib-folder-card__body {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.lib-folder-card__name {
-  overflow: hidden;
-  font-size: 13.5px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lib-folder-card__meta {
-  overflow: hidden;
-  color: color-mix(in oklab, var(--color-base-content) 58%, transparent);
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lib-folder-card__arrow {
-  flex: none;
-  color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
-}
-
 .lib-page--detail .lib-page__scroll {
   background: transparent;
 }
@@ -2555,10 +2485,7 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-dt-credits {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
+  display: block;
   margin: 12px 0 0;
   padding-top: 11px;
   border-top: 1px dashed var(--lib-overlay-divider);
@@ -2572,6 +2499,10 @@ html[data-app-immersive] [data-app-task-entry] {
 .lib-dt-credits dd {
   margin: 0;
   color: var(--lib-overlay-strong);
+}
+
+.lib-dt-credits dd + dt {
+  margin-top: 4px;
 }
 
 .lib-dt-progress {
@@ -3276,7 +3207,6 @@ html[data-app-immersive] [data-app-task-entry] {
   .lib-sec-more,
   .lib-rail-nav button,
   .lib-dt-files-link,
-  .lib-folder-card,
   .lib-empty-state .empty-chip,
   .lib-banner__bar i,
   .ver-play,
@@ -3290,7 +3220,6 @@ html[data-app-immersive] [data-app-task-entry] {
   .lib-cwcard:hover,
   .lib-cwcard:hover .lib-cwcard__art img,
   .lib-hero-pick:hover,
-  .lib-folder-card:hover,
   .ver-play:active:not(:disabled) {
     transform: none;
   }

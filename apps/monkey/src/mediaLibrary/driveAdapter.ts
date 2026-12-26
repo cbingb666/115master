@@ -35,6 +35,7 @@ export interface Drive115EntryExt {
   pickCode?: string
   durationSec?: number
   vdi?: number
+  labelIds?: string[]
   /** 115 `user_ptime`（毫秒），与 `o: 'user_ptime'` 倒序增量水位线严格同源 */
   ptimeMs?: number
 }
@@ -190,12 +191,16 @@ export function filesItemToSourceEntryInput(item: Share.Entity.FilesItem): Sourc
 
   const ptimeMs = toTimestampMs(item.t)
   const utimeMs = toTimestampMs(item.tu)
+  const labelIds = kind === 'video' && Array.isArray(item.fl)
+    ? item.fl.flatMap(tag => tag.id ? [String(tag.id)] : [])
+    : undefined
   const ext: Drive115EntryExt | undefined = isDirectory
     ? undefined
     : {
         ...(item.pc ? { pickCode: item.pc } : {}),
         ...(typeof item.play_long === 'number' && item.play_long > 0 ? { durationSec: item.play_long } : {}),
         ...(typeof item.vdi === 'number' ? { vdi: item.vdi } : {}),
+        ...(labelIds?.length ? { labelIds } : {}),
         ...(ptimeMs > 0 ? { ptimeMs } : {}),
       }
 
