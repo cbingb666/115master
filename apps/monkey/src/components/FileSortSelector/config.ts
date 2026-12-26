@@ -104,8 +104,8 @@ export const SORT_OPTIONS: Sort[] = [
 ]
 
 const FAVORITE_SORT_OPTIONS: Sort[] = [
-  { name: '最近收藏', order: 'star_time', asc: 0, typeIcon: I.BOOKMARK_FILL },
-  { name: '最早收藏', order: 'star_time', asc: 1, typeIcon: I.BOOKMARK_FILL },
+  { name: '最近收藏', order: 'star_time', asc: 0, typeIcon: I.BOOKMARK },
+  { name: '最早收藏', order: 'star_time', asc: 1, typeIcon: I.BOOKMARK },
   ...SORT_OPTIONS,
 ]
 
