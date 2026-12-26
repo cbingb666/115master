@@ -1051,6 +1051,7 @@ export default defineComponent({
             mode={onboardingMode.value ? 'onboarding' : 'home'}
             pending={loadingHome.value && !enabled.value}
             scroll={position.scroll.value ?? undefined}
+            restoreTop={position.restoreTop.value}
           />
           {homeState.value.kind === 'films' && (data.indexReading || data.error) && requestedBatch.value === undefined && (
             <div class="lib-refresh-note" data-app-lib-refresh="">

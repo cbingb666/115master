@@ -18,6 +18,7 @@ export default defineComponent({
     pending: Boolean,
     featured: Boolean,
     scroll: HTMLElement,
+    restoreTop: Number,
     mode: {
       type: String as () => 'home' | 'detail' | 'onboarding',
       default: 'home',
@@ -33,17 +34,18 @@ export default defineComponent({
     const mediaLibrary = useMediaLibraryStore()
     const openPreferences = usePreferencesDialog()
     const sortOpen = ref(false)
-    const scrolled = ref(false)
+    const scrollTop = ref(0)
+    const scrolled = computed(() => (props.restoreTop ?? scrollTop.value) > 12)
     const navigation = inject(mobileNavigationKey, undefined)
     const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
     const detailMenu = ref(false)
 
-    function updateScrolled() {
-      scrolled.value = (props.scroll?.scrollTop ?? 0) > 12
+    function updateScrollTop() {
+      scrollTop.value = props.scroll?.scrollTop ?? 0
     }
 
-    watch(() => props.scroll, updateScrolled)
-    useEventListener(() => props.scroll, 'scroll', updateScrolled, { passive: true })
+    watch([() => props.scroll, () => props.restoreTop], updateScrollTop)
+    useEventListener(() => props.scroll, 'scroll', updateScrollTop, { passive: true })
     const sortWrapRef = ref<HTMLElement | null>(null)
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)

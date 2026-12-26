@@ -265,5 +265,18 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
     }
   }
 
-  return { scroll, scrollKey, atRestoredPosition, realign, restoring: computed(() => Boolean(pending.value)), mode, size, displayedBatch, start, end, setBatch }
+  return {
+    scroll,
+    scrollKey,
+    atRestoredPosition,
+    realign,
+    restoring: computed(() => Boolean(pending.value)),
+    restoreTop: computed(() => pending.value?.top),
+    mode,
+    size,
+    displayedBatch,
+    start,
+    end,
+    setBatch,
+  }
 }
