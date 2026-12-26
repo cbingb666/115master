@@ -2,6 +2,7 @@ import type { LibraryPreferenceSection, PreferenceSection } from './sections'
 import { Button, Dialog, NavigationStack } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, nextTick, provide, shallowRef, watch } from 'vue'
+import { useNestedScroll } from '@/hooks/useNestedScroll'
 import { I, Icon } from '@/icons'
 import {
   closePreferencesDialog,
@@ -43,6 +44,11 @@ export const PreferencesDialog = defineComponent({
     function scrollPane(element: Element) {
       return element.closest<HTMLElement>(desktop.value ? '[data-preferences-scroll-pane]' : '.ui-navigation-stack__content')
     }
+
+    useNestedScroll(
+      () => inLibrary.value ? Math.min(depth.value, 1) : depth.value,
+      () => stack.value?.$el.querySelector('.ui-navigation-stack__content'),
+    )
 
     function openLibraryPage(section: LibraryPreferenceSection, event: MouseEvent) {
       const row = event.currentTarget as HTMLElement

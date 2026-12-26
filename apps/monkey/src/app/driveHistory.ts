@@ -208,7 +208,7 @@ export function createDriveHistory(router: Router, options: CreateDriveHistoryOp
     const route = active?.route.value
     const keep = route?.name === 'drive' && route.params.area === 'recent' ? active : undefined
     for (const record of records) {
-      if (record.entry !== keep) {
+      if (!keep || record.entry !== keep) {
         if (record.entry)
           record.entry.active.value = false
         record.entry = undefined
@@ -239,7 +239,23 @@ export function createDriveHistory(router: Router, options: CreateDriveHistoryOp
     return true
   }
 
-  return { entries, current, canBack, back, saveScroll, discardAccountVisits }
+  function backToDirectory(cid: string) {
+    for (let index = cursor.value - 1; index >= 0; index--) {
+      const record = records[index]
+      if (record?.visitId === undefined)
+        continue
+      const { path, query } = record.route
+      if (path !== `/drive/${cid}` && !(cid === '0' && path === '/drive'))
+        continue
+      if (Object.keys(query).some(key => key !== 'page'))
+        continue
+      router.go(index - cursor.value)
+      return true
+    }
+    return false
+  }
+
+  return { entries, current, canBack, back, backToDirectory, saveScroll, discardAccountVisits }
 }
 
 export type DriveHistory = ReturnType<typeof createDriveHistory>

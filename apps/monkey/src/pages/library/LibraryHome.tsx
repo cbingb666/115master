@@ -9,6 +9,7 @@ import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
+import { useNestedScroll } from '@/hooks/useNestedScroll'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
@@ -234,6 +235,7 @@ export default defineComponent({
         reloadUid: () => homeState.value.kind === 'films' ? mediaLibrary.snapshot.uid : undefined,
       },
     )
+    useNestedScroll(() => Number(onboardingPreview.value), () => position.scroll.value)
     const windowedFilms = computed(() => activeGridFilms.value.slice(position.start.value, position.end.value))
     const infinite = computed(() => position.mode.value === 'infinite')
     const hasMoreGrid = computed(() => position.end.value < activeGridFilms.value.length)

@@ -378,7 +378,7 @@ export default defineComponent({
                 </ul>
               </div>
             )}
-            {!!current.record?.stills?.length && <FilmStills film={current} />}
+            {!!current.record?.stills?.length && <FilmStills film={current} onReady={position.realign} />}
             <section class="lib-dt-files">
               <div class="lib-sec-head lib-dt-files-head">
                 <div class="lib-sec-head__lead">

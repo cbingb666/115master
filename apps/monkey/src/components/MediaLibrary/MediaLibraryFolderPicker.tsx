@@ -3,6 +3,7 @@ import type { DriveDirectoryEntry, LibraryScopeFolder } from '@/mediaLibrary'
 import { Button, Loading } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
+import { useNestedScroll } from '@/hooks/useNestedScroll'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 
@@ -66,6 +67,7 @@ export const MediaLibraryFolderPicker = defineComponent({
   },
   setup(props) {
     const mediaLibrary = useMediaLibraryStore()
+    const root = ref<HTMLElement>()
     const crumbs = ref<Crumb[]>([{ cid: '0', name: '全部文件' }])
     const folders = shallowRef<DriveDirectoryEntry[]>([])
     const loading = ref(false)
@@ -75,6 +77,15 @@ export const MediaLibraryFolderPicker = defineComponent({
     const currentCrumb = computed(() => crumbs.value[crumbs.value.length - 1]!)
     const currentAncestorIds = computed(() => crumbs.value.filter(c => c.cid !== '0').map(c => c.cid))
     const selectedSet = computed(() => new Set(props.draft.map(item => item.cid)))
+
+    function scrollContainer() {
+      for (let el = root.value?.parentElement; el; el = el.parentElement) {
+        if (['auto', 'scroll'].includes(getComputedStyle(el).overflowY))
+          return el
+      }
+    }
+
+    useNestedScroll(() => crumbs.value.length, scrollContainer, () => !loading.value && !loadError.value)
 
     async function loadDirectory(cid: string) {
       controller?.abort()
@@ -163,7 +174,7 @@ export const MediaLibraryFolderPicker = defineComponent({
     }
 
     return () => (
-      <div class="flex flex-col gap-3" data-media-library-folder-picker="">
+      <div ref={root} class="flex flex-col gap-3" data-media-library-folder-picker="">
         <p class="ui-text-muted text-sm">包含所选目录里的所有子目录。</p>
 
         <div class="flex items-center gap-1.5 py-1 text-sm">

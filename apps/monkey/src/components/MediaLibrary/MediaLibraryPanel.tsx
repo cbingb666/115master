@@ -6,6 +6,7 @@ import { getActivePinia } from 'pinia'
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { usePreferencesDialog, usePreferencesDialogState } from '@/components/Preferences/dialog'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
+import { useNestedScroll } from '@/hooks/useNestedScroll'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import MediaLibraryAuditView from './MediaLibraryAuditView'
@@ -111,6 +112,12 @@ export const MediaLibraryPanel = defineComponent({
     const openPreferences = usePreferencesDialog()
     const preferencesState = usePreferencesDialogState()
     const panelRef = ref<HTMLElement | null>(null)
+    const bodyRef = ref<HTMLElement>()
+    useNestedScroll(() => {
+      if (!mediaLibrary.panelOpen || mediaLibrary.panelView === 'home')
+        return 0
+      return mediaLibrary.panelView === 'pick' && mediaLibrary.displayState !== 'unopened' ? 2 : 1
+    }, () => bodyRef.value)
     const titleRef = ref<HTMLElement | null>(null)
     const sourcesRowRef = ref<HTMLButtonElement | null>(null)
     const isModal = useMediaQuery('(max-width: 1120px)')
@@ -1063,7 +1070,7 @@ export const MediaLibraryPanel = defineComponent({
               </div>
             </header>
 
-            <div class="ml-body">
+            <div ref={bodyRef} class="ml-body">
               {view === 'home' && (mediaLibrary.displayState === 'unopened'
                 ? (enableBusy.value ? renderEnablingState() : renderFirstOnboarding())
                 : renderActiveHome())}

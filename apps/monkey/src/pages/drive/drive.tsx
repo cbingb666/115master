@@ -382,7 +382,7 @@ const Drive = defineComponent({
         }]])
 
     function handleClickPath(cid: string) {
-      if (isSearch.value)
+      if (isSearch.value || history?.backToDirectory(cid))
         return
       router.push({ name: 'drive', params: { cid: cid === '0' ? '' : cid } })
     }

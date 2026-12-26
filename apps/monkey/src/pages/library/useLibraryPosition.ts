@@ -78,6 +78,10 @@ function restorePosition(scroll: HTMLElement, saved: LibraryPosition) {
       : position.left
     rail.scrollTo({ left, behavior: 'instant' })
   }
+  restoreTop(scroll, saved, cards)
+}
+
+function restoreTop(scroll: HTMLElement, saved: LibraryPosition, cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]) {
   const anchor = saved.anchor
   const card = anchor && cards.find(el => el.dataset.film === anchor.film && el.parentElement?.closest<HTMLElement>('[data-rail-id]')?.dataset.railId === anchor.rail)
   const top = card
@@ -237,5 +241,14 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
     return false
   }
 
-  return { scroll, scrollKey, atRestoredPosition, restoring: computed(() => Boolean(pending.value)), mode, size, displayedBatch, start, end, setBatch }
+  /** 剧照可能在首次定位后才撑开详情页。用户已经滚动时不再干预。 */
+  function realign() {
+    const saved = visit.value?.position
+    if (scroll.value && saved && atRestoredPosition()) {
+      restoreTop(scroll.value, saved)
+      restoredTop = scroll.value.scrollTop
+    }
+  }
+
+  return { scroll, scrollKey, atRestoredPosition, realign, restoring: computed(() => Boolean(pending.value)), mode, size, displayedBatch, start, end, setBatch }
 }
