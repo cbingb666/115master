@@ -87,8 +87,7 @@ describe('新版 GalleryPreferences 交互', () => {
     const root = mountGalleryPreferences()
     const settings = useGallerySettings()
 
-    expect(getByRole(root, 'region', { name: '播放页' })).toBeTruthy()
-    expect(getByRole(root, 'region', { name: '来源顺序' })).toBeTruthy()
+    const orderGroup = getByRole(root, 'region', { name: '来源顺序' })
     expect(getByRole(root, 'region', { name: '需要 Key' })).toBeTruthy()
     expect(root.querySelectorAll('input[type="radio"]')).toHaveLength(0)
     expect(root.textContent).not.toContain('开关对所有分类生效')
@@ -97,8 +96,7 @@ describe('新版 GalleryPreferences 交互', () => {
     expect(root.querySelector('details')).toBeNull()
     expect(root.querySelector('summary')).toBeNull()
 
-    /** 播放页显示影片信息开关位于顶部「播放页」组 */
-    const playerToggle = getByRole<HTMLInputElement>(root, 'switch', { name: '播放页显示影片信息' })
+    const playerToggle = getByRole<HTMLInputElement>(orderGroup, 'switch', { name: '播放页显示影片信息' })
     expect(playerToggle.checked).toBe(false)
     playerToggle.click()
     await nextTick()

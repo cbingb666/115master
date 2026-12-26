@@ -1381,6 +1381,13 @@ async function verifyPanelOverlayAndOutsideClick(page, capture) {
   assert.equal(await panel.getAttribute('role'), 'region', '宽屏面板应为非模态区域')
   const homeDuring = await measurePage('[data-app-library-home]')
   assert.deepEqual(homeDuring, homeBefore, '宽屏打开扫描面板不应让影库首页让位')
+  const legacySources = panel.locator('[data-ml-sources-btn]')
+  await legacySources.click()
+  const preferences = page.getByRole('dialog', { name: '偏好设置', exact: true })
+  await preferences.getByRole('region', { name: '来源顺序', exact: true }).waitFor()
+  await preferences.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
+  await preferences.waitFor({ state: 'hidden' })
+  assert.equal(await legacySources.evaluate(button => button === document.activeElement), true)
   await capture?.('library-wide-home-panel')
   await page.evaluate(() => {
     const target = document.querySelector('[data-app-lib-hero] .lib-hero__syn')
@@ -1461,7 +1468,7 @@ async function verifyPreferencesAndLifecycle(page, capture) {
   const prefsRoot = settings.locator('[data-pref-library]')
   await prefsRoot.waitFor()
   assert.equal(await prefsRoot.locator('[data-pref-library-scope-summary]').textContent(), '已选 1 个目录')
-  assert.equal(await prefsRoot.locator('[data-pref-library-source-summary]').textContent(), '电影 5 · 剧集 6 · 动画 5 · 番号 2')
+  assert.match(await prefsRoot.locator('[data-action="pref-goto-sources"]').textContent() ?? '', /本地 NFO 优先 · 9 个在线来源/)
   assert.match(await prefsRoot.locator('[data-pref-library-pending]').textContent() ?? '', /当前有 1 项待处理/, '偏好设置只给待处理路径，不重复列表')
   await capture?.('library-prefs-overview')
 

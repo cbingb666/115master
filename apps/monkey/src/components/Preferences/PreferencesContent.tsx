@@ -36,7 +36,7 @@ import MagnetPreferences from './MagnetPreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
 import PlayerPreferences from './PlayerPreferences'
 import { PreferenceHelp } from './PreferenceHelp'
-import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
+import { LIBRARY_SOURCE_KEYWORDS, PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
 
 const ICONS = {
   account: I.ACCOUNT,
@@ -46,7 +46,6 @@ const ICONS = {
   magnet: I.DOWNLOAD,
   player: I.PLAY,
   library: I.MEDIA_LIBRARY,
-  sources: I.LINK,
   releases: I.DOCUMENT,
   about: I.ABOUT,
 } satisfies Record<PreferenceSectionRoot, IconValue>
@@ -145,6 +144,7 @@ const PreferencesContent = defineComponent({
 
   emits: {
     'update:section': (_section: PreferenceSection) => true,
+    'openLibrarySources': (_event: MouseEvent) => true,
     'loggedOut': () => true,
   },
 
@@ -201,10 +201,14 @@ const PreferencesContent = defineComponent({
       const query = filter.value.trim().toLowerCase()
       if (!query)
         return PREFERENCE_SECTIONS
-      return PREFERENCE_SECTIONS.filter(({ id, label, keywords }) =>
-        label.toLowerCase().includes(query)
-        || id.includes(query)
-        || keywords.some(keyword => keyword.toLowerCase().includes(query)))
+      const matches = (keyword: string) => keyword.toLowerCase().includes(query)
+      return PREFERENCE_SECTIONS.flatMap((section) => {
+        if (matches(section.label) || matches(section.id) || section.keywords.some(matches))
+          return [section]
+        if (section.id === 'library' && LIBRARY_SOURCE_KEYWORDS.some(matches))
+          return [{ ...section, target: ['library', 'sources'] as const }]
+        return []
+      })
     })
 
     function renderFilter() {
@@ -324,6 +328,7 @@ const PreferencesContent = defineComponent({
           >
             {!blockedDesktop.value && slots.header?.()}
             <div
+              data-preferences-scroll-pane=""
               v-scroll-fade={isDesktop.value && display.value !== 'player' && !blockedDesktop.value}
               class={[
                 'flex flex-1 flex-col sm:min-h-0',
@@ -466,11 +471,9 @@ const PreferencesContent = defineComponent({
                 />
               )}
 
-              {display.value === 'library' && (
-                <LibraryPreferences onOpenSources={() => pick(['sources'])} />
-              )}
-
-              {display.value === 'sources' && <GalleryPreferences />}
+              {display.value === 'library' && (props.section?.[1] === 'sources'
+                ? <GalleryPreferences />
+                : <LibraryPreferences onOpenSources={event => emit('openLibrarySources', event)} />)}
 
               {display.value === 'releases' && <ReleaseHistory />}
 

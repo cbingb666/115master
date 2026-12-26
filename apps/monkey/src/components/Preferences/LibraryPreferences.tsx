@@ -1,9 +1,8 @@
 import type { FieldRowSlotProps } from '@115master/ui'
-import type { PropType } from 'vue'
 import type { DraftScopeFolder } from '@/components/MediaLibrary/MediaLibraryFolderPicker'
 import type { LibraryScope } from '@/mediaLibrary'
-import { MEDIA_CATEGORY_LABELS, SCRAPABLE_MEDIA_CATEGORIES } from '@115master/movie-source'
-import { Button, Dialog, FieldGroup, FieldRow, SegmentedControl, Switch, useToast } from '@115master/ui'
+import { SCRAPABLE_MEDIA_CATEGORIES } from '@115master/movie-source'
+import { ActionRow, Button, Dialog, FieldGroup, FieldRow, SegmentedControl, Switch, useToast } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, nextTick, ref, Teleport, watch } from 'vue'
@@ -13,7 +12,6 @@ import {
   closeLibraryScopeSubpage,
   closePreferencesDialog,
   openLibraryScopeSubpage,
-  selectPreferenceSection,
   useLibraryScopeSubpage,
 } from '@/components/Preferences/dialog'
 import { useGallerySettings } from '@/gallery/preferences'
@@ -42,14 +40,11 @@ function formatLibraryError(error: unknown, fallback: string): string {
 export default defineComponent({
   name: 'LibraryPreferences',
 
-  props: {
-    onOpenSources: {
-      type: Function as PropType<() => void>,
-      default: undefined,
-    },
+  emits: {
+    openSources: (_event: MouseEvent) => true,
   },
 
-  setup(props) {
+  setup(_, { emit }) {
     if (!getActivePinia())
       return () => null
 
@@ -80,12 +75,15 @@ export default defineComponent({
     })
     const scopeInvalid = computed(() => scopeMode.value === 'folders' && draftFolders.value.length === 0)
 
-    const availableNames = computed(() => new Set(gallery.available.map(site => site.name)))
-    const sourceSummary = computed(() => SCRAPABLE_MEDIA_CATEGORIES.map((category) => {
-      const count = gallery.categoryEnabled[category].filter(id => availableNames.value.has(id)).length
-      return `${MEDIA_CATEGORY_LABELS[category]} ${count}`
-    }).join(' · '))
-    const nfoEnabled = computed(() => gallery.permission.preferences.nfo)
+    const sourceSummary = computed(() => {
+      const enabledSources = new Set(SCRAPABLE_MEDIA_CATEGORIES.flatMap(category => gallery.categoryEnabled[category]))
+      const onlineCount = gallery.available.filter(site => enabledSources.has(site.name)).length
+      return [
+        gallery.permission.preferences.nfo ? '本地 NFO 优先' : 'NFO 已关',
+        onlineCount ? `${onlineCount} 个在线来源` : '未启用在线来源',
+        browsing.showPlayerMovieInfo.value ? '播放页显示信息' : '播放页隐藏信息',
+      ].join(' · ')
+    })
 
     const recordCount = computed(() => {
       const counts = mediaLibrary.snapshot.counts
@@ -200,13 +198,6 @@ export default defineComponent({
         toast.success(inProgress ? '已关闭自动匹配新视频，当前任务会继续' : '已关闭自动匹配新视频')
     }
 
-    function goSources() {
-      if (props.onOpenSources)
-        props.onOpenSources()
-      else
-        selectPreferenceSection(['sources'])
-    }
-
     function replayOnboarding() {
       if (!enabled.value)
         return
@@ -221,6 +212,15 @@ export default defineComponent({
       if (busy.value)
         return
       confirm.value = null
+    }
+
+    async function enableLibrary() {
+      try {
+        await mediaLibrary.enable()
+      }
+      catch (error) {
+        toast.error(formatLibraryError(error, '开启影库失败，请稍后重试'))
+      }
     }
 
     async function confirmDisable() {
@@ -388,104 +388,115 @@ export default defineComponent({
             </div>
           )}
           <FieldGroup title="扫描" label="扫描">
-            <FieldRow label="扫描范围" htmlFor={false} description="决定扫描网盘里的哪些目录。">
-              {() => (
-                <div class="flex shrink-0 items-center gap-2">
-                  <span class="ui-text-muted text-xs whitespace-nowrap" data-pref-library-scope-summary="">
-                    {scopeSummary.value}
-                  </span>
-                  <Button
-                    ref={scopeOpenBtnRef}
-                    size="xs"
-                    variant="soft"
-                    data-action="pref-scope-open"
-                    onClick={openScopeSubpage}
-                  >
-                    调整
-                  </Button>
-                </div>
-              )}
-            </FieldRow>
-            <FieldRow
-              label="自动匹配新视频"
-              htmlFor="pref-library-auto-match"
-              description="新加入网盘的视频会自动匹配；关闭后不再自动扫描和匹配，手动同步仍可用。"
-            >
-              {({ id }: FieldRowSlotProps) => (
-                <Switch
-                  id={id}
-                  size="sm"
-                  data-pref-auto-match=""
-                  modelValue={browsing.autoMatchNewVideos.value}
-                  onUpdate:modelValue={handleAutoMatch}
-                />
-              )}
-            </FieldRow>
-            <FieldRow
-              label="开启引导"
-              htmlFor={false}
-              description="重新看一遍第一次开启影库时会看到的说明与当前扫描范围。"
-            >
-              {() => (
-                <Button
-                  size="xs"
-                  variant="soft"
-                  data-action="replay-onboarding"
-                  disabled={!enabled.value}
-                  onClick={replayOnboarding}
-                >
-                  重新查看
-                </Button>
-              )}
-            </FieldRow>
-          </FieldGroup>
-
-          <FieldGroup title="影片来源" label="影片来源">
-            <FieldRow
-              label="影片来源"
-              htmlFor={false}
-              description={`影库和播放页共用；优先读取本地 NFO ${nfoEnabled.value ? '已开启' : '已关闭'}。`}
-            >
-              {() => (
-                <div class="flex shrink-0 items-center gap-2">
-                  <span class="ui-text-muted text-xs whitespace-nowrap" data-pref-library-source-summary="">
-                    {sourceSummary.value}
-                  </span>
-                  <Button
-                    size="xs"
-                    variant="soft"
-                    data-action="pref-goto-sources"
-                    onClick={goSources}
-                  >
-                    调整来源
-                  </Button>
-                </div>
-              )}
-            </FieldRow>
-          </FieldGroup>
-
-          <FieldGroup
-            title="关闭与清空"
-            label="关闭与清空"
-            v-slots={{
+            {{
+              actions: enabled.value ? undefined : () => <span class="ui-text-muted text-xs">影库已关闭</span>,
               default: () => (
                 <>
+                  <FieldRow label="扫描范围" htmlFor={false} description="决定扫描网盘里的哪些目录。">
+                    {() => (
+                      <div class="flex shrink-0 items-center gap-2">
+                        <span class="ui-text-muted text-xs whitespace-nowrap" data-pref-library-scope-summary="">
+                          {scopeSummary.value}
+                        </span>
+                        <Button
+                          ref={scopeOpenBtnRef}
+                          size="xs"
+                          variant="soft"
+                          data-action="pref-scope-open"
+                          onClick={openScopeSubpage}
+                        >
+                          调整
+                        </Button>
+                      </div>
+                    )}
+                  </FieldRow>
                   <FieldRow
-                    label="关闭影库"
+                    label="自动匹配新视频"
+                    htmlFor="pref-library-auto-match"
+                    description={enabled.value
+                      ? '新加入网盘的视频会自动匹配；关闭后仍可手动同步。'
+                      : '重新开启影库后生效。'}
+                  >
+                    {({ id }: FieldRowSlotProps) => (
+                      <Switch
+                        id={id}
+                        size="sm"
+                        data-pref-auto-match=""
+                        modelValue={browsing.autoMatchNewVideos.value}
+                        onUpdate:modelValue={handleAutoMatch}
+                      />
+                    )}
+                  </FieldRow>
+                  <FieldRow
+                    label="开启引导"
                     htmlFor={false}
-                    description="停止后台扫描与匹配。已匹配的影片、海报和扫描范围都保留，影库入口保留，可随时重新开启。"
+                    description="重新看一遍第一次开启影库时会看到的说明与当前扫描范围。"
                   >
                     {() => (
                       <Button
                         size="xs"
-                        variant="outline"
-                        data-action="open-library-disable-modal"
-                        onClick={() => confirm.value = 'disable'}
+                        variant="soft"
+                        data-action="replay-onboarding"
+                        disabled={!enabled.value}
+                        onClick={replayOnboarding}
                       >
-                        关闭
+                        重新查看
                       </Button>
                     )}
                   </FieldRow>
+                </>
+              ),
+            }}
+          </FieldGroup>
+
+          <FieldGroup>
+            <ActionRow
+              label="影片来源"
+              description={sourceSummary.value}
+              data-action="pref-goto-sources"
+              onClick={event => emit('openSources', event)}
+            >
+              {{ trailing: () => <span class="text-primary text-xs">管理</span> }}
+            </ActionRow>
+          </FieldGroup>
+
+          <FieldGroup
+            title="影库数据"
+            label="影库数据"
+            v-slots={{
+              default: () => (
+                <>
+                  {enabled.value
+                    ? (
+                        <FieldRow label="关闭影库" htmlFor={false} description="停止扫描与匹配，保留影库数据和设置。">
+                          {() => (
+                            <Button
+                              size="xs"
+                              variant="outline"
+                              data-action="open-library-disable-modal"
+                              onClick={() => confirm.value = 'disable'}
+                            >
+                              关闭
+                            </Button>
+                          )}
+                        </FieldRow>
+                      )
+                    : (
+                        <FieldRow label="开启影库" htmlFor={false} description="按当前范围继续扫描和匹配。">
+                          {() => (
+                            <Button
+                              size="xs"
+                              color="primary"
+                              variant="solid"
+                              disabled={!mediaLibrary.snapshot.uid || busy.value}
+                              loading={mediaLibrary.enabling}
+                              onClick={enableLibrary}
+                            >
+                              开启
+                            </Button>
+                          )}
+                        </FieldRow>
+                      )}
                   <FieldRow
                     label="清空影库数据"
                     htmlFor={false}
