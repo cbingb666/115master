@@ -135,9 +135,9 @@ export const I = {
   SORT_SIZE_MAX: 'custom:sort-file-size-max',
 
   // === 影库 ===
-  LIBRARY_IMMERSIVE: 'custom:cinema-curtains',
+  LIBRARY_IMMERSIVE: 'custom:cinema-ticket',
   LIBRARY_LOCATE: 'ion:locate-outline',
-  LIBRARY_SCAN: 'custom:thumbnail-scan',
+  LIBRARY_SCAN: 'custom:flatbed-scanner',
   LIBRARY_FOLDER: 'ion:folder-open-outline',
   LIBRARY_MANAGE: 'ion:options-outline',
   LIBRARY_PLAY_CIRCLE: 'ion:play-circle',
