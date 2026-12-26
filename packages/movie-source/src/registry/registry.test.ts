@@ -124,7 +124,8 @@ describe('registry', () => {
   })
 
   it('resolves image origins per source', () => {
-    expect(resolveSourceImageOrigins('JavBus', DEFAULT_JAV_ORIGINS.JavBus)).toEqual([DEFAULT_JAV_ORIGINS.JavBus])
+    expect(resolveSourceImageOrigins('JavBus', DEFAULT_JAV_ORIGINS.JavBus)).toEqual([DEFAULT_JAV_ORIGINS.JavBus, 'https://pics.dmm.co.jp'])
+    expect(resolveSourceImageOrigins('JavBus', 'https://bus.example.test')).toEqual(['https://bus.example.test', 'https://pics.dmm.co.jp'])
     expect(resolveSourceImageOrigins('JavDB', 'https://db.example.test')).toEqual(['https://db.example.test', ...JAVDB_IMAGE_ORIGINS])
     expect(resolveSourceImageOrigins('Douban', 'https://m.douban.com')).toEqual([...DOUBAN_IMAGE_ORIGINS])
     expect(resolveSourceImageOrigins('JustWatch', 'https://apis.justwatch.com')).toEqual([JUSTWATCH_IMAGE_ORIGIN])

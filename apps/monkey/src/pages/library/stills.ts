@@ -32,31 +32,37 @@ export function stillCandidates(record: StillRecord | undefined, sources: readon
   const seen = new Set([record?.poster?.url, record?.backdrop?.url]
     .filter(url => url !== undefined)
     .map(url => imageIdentity(url, base)))
-
-  return (record?.stills ?? []).flatMap((still) => {
-    // AniList 把站点横幅放在 fanart 中，没有独立的剧照。
-    if (!URL.canParse(still.url, base))
-      return []
-    const target = new URL(still.url, base)
+  function trustedStill(raw: string, sourceName: string) {
+    if (!URL.canParse(raw, base))
+      return
+    const target = new URL(raw, base)
     if (DRIVE_HOST.test(target.hostname))
-      return []
-    const id = imageIdentity(still.url, base)
-    const preview = still.previewUrl && imageIdentity(still.previewUrl, base)
-    if (seen.has(id) || (preview && seen.has(preview)))
-      return []
-
+      return
     const local = demo && target.origin === base && target.pathname.startsWith('/mock-assets/')
     const matching = sources.filter(source => source.allowedImageOrigins.includes(target.origin))
     const named = (source: ConfiguredMovieSource, name: string) =>
       source.id === name || getMovieSourceMeta(source.id).name === name
-    const source = matching.find(source => named(source, still.source))
+    const source = matching.find(source => named(source, sourceName))
       ?? matching.find(source => record?.sources.some(name => named(source, name)))
-    if (source?.id === 'AniList')
+    const url = local ? target.href : source && filterTrustedImageOriginUrl(raw, source.allowedImageOrigins)
+    if (url)
+      return { url, source, local }
+  }
+
+  return (record?.stills ?? []).flatMap((still) => {
+    // AniList 把站点横幅放在 fanart 中，没有独立的剧照。
+    if (still.source === 'AniList')
       return []
-    const url = local ? target.href : source && filterTrustedImageOriginUrl(still.url, source.allowedImageOrigins)
-    if (!url)
+    const original = imageIdentity(still.url, base)
+    const preview = still.previewUrl && imageIdentity(still.previewUrl, base)
+    if (seen.has(original) || (preview && seen.has(preview)))
+      return []
+    const trusted = trustedStill(still.url, still.source)
+      ?? (still.previewUrl ? trustedStill(still.previewUrl, still.source) : undefined)
+    if (!trusted || trusted.source?.id === 'AniList')
       return []
 
+    const { url, source, local } = trusted
     const stored = still.referer && URL.canParse(still.referer) ? new URL(still.referer) : undefined
     const fallback = source?.id === 'JavDB' || source?.id === 'JavBus'
       ? `${source.origin}/`
@@ -64,10 +70,10 @@ export function stillCandidates(record: StillRecord | undefined, sources: readon
     const referer = source && stored?.origin === source.origin && !stored.username && !stored.password
       ? stored.href
       : fallback
-    seen.add(id)
+    seen.add(original)
     if (preview)
       seen.add(preview)
-    return [{ id, url, referer, online: !local }]
+    return [{ id: imageIdentity(url, base), url, referer, online: !local }]
   })
 }
 
