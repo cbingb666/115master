@@ -44,6 +44,7 @@ function isCompatible(
   movie: NfoMovie,
   identity: MediaIdentity,
   query: MediaLookupQuery | undefined,
+  strictTitleEvidence: boolean,
 ): boolean {
   const code = identity.code ?? identity.parsed.javCode
   if (code)
@@ -85,11 +86,13 @@ function isCompatible(
     return true
 
   const year = movie.year ?? movie.premiered
-  if (query.category === 'movie' && !isYearCompatible(year, query.year))
-    return false
-
   const queryTitles = [query.title, query.altTitle]
-  if (queryTitles.every(isLowInformationTitle))
+  if (query.category === 'movie' && !isYearCompatible(year, query.year)
+    && (strictTitleEvidence || scoreTitleMatch(titles, queryTitles) === 100)) {
+    return false
+  }
+
+  if (strictTitleEvidence && queryTitles.every(isLowInformationTitle))
     return isExactYearMatch(year, query.year) && scoreTitleMatch(titles, queryTitles) === 100
 
   return true
@@ -99,10 +102,10 @@ export function checkCandidateEvidence(
   candidate: HedgedCandidate<MovieSourceResult>,
   identity: MediaIdentity,
   query: MediaLookupQuery | undefined,
-  checksCodeBeforeHash = false,
+  options: { checksCodeBeforeHash?: boolean, strictTitleEvidence?: boolean } = {},
 ): HedgedCandidate<MovieSourceResult> {
   const accept = (result: MovieSourceResult | undefined) =>
-    result && isCompatible(result.movie, identity, query) ? result : undefined
+    result && isCompatible(result.movie, identity, query, options.strictTitleEvidence ?? false) ? result : undefined
   const readCache = candidate.readCache
   return {
     ...candidate,
@@ -112,6 +115,6 @@ export function checkCandidateEvidence(
         return { ...cached, value: accept(cached.value) }
       },
     }),
-    run: checksCodeBeforeHash ? candidate.run : async (signal, meta) => accept(await candidate.run(signal, meta)),
+    run: options.checksCodeBeforeHash ? candidate.run : async (signal, meta) => accept(await candidate.run(signal, meta)),
   }
 }

@@ -110,6 +110,8 @@ export interface ScraperEngineOptions {
   titleIdentity?: TitleIdentityOptions
   /** 按原片名搜索无结果后，允许 IMDb 多查一次片名和年份。 */
   imdbYearFallback?: boolean
+  /** 额外拒绝无法用标题或年份交叉确认的弱候选。 */
+  strictCandidateTitleEvidence?: boolean
   /** 可选共享限流池；默认在引擎内部创建唯一实例 */
   rateLimiter?: SourceRateLimiterPool
   /** 可选共享半开熔断器；默认在引擎内部创建唯一实例 */
@@ -725,7 +727,10 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       const candidate = createCandidate(id, snapshot, effectiveInput, mediaQuery, loadOshash)
       if (candidate) {
         const checksCodeBeforeHash = Boolean(input.computeOshash && (id === 'StashDB' || id === 'ThePornDB'))
-        candidates.push(checkCandidateEvidence(candidate, effectiveInput.identity, mediaQuery, checksCodeBeforeHash))
+        candidates.push(checkCandidateEvidence(candidate, effectiveInput.identity, mediaQuery, {
+          checksCodeBeforeHash,
+          strictTitleEvidence: options.strictCandidateTitleEvidence,
+        }))
       }
     }
 
@@ -901,7 +906,9 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             if (!candidate)
               return { outcome: primary }
             const { value } = await runHedgedCandidates({
-              candidates: [checkCandidateEvidence(candidate, effectiveInput.identity, query)],
+              candidates: [checkCandidateEvidence(candidate, effectiveInput.identity, query, {
+                strictTitleEvidence: options.strictCandidateTitleEvidence,
+              })],
               signal: sharedSignal,
               hardDeadlineMs,
               hedgeDelayMs: hardDeadlineMs,
