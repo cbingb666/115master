@@ -479,20 +479,39 @@ it('移除快捷入口先确认，只取消快捷入口，不删除文件夹', a
 })
 
 it.each(['/drive/42', '/drive/star/0'])('%s 的页头刷新按钮显示最新文件且加载期间不可重复点击', async (path) => {
+  const favorite = path.includes('/star/')
+  const read = favorite ? api.getFiles : api.getFilesWithFallback
+  if (favorite)
+    read.mockResolvedValueOnce({ state: true, data: [], count: 0, order: 'star_time', is_asc: 0, path: [] })
   const root = await mount(path)
   await vi.waitFor(() => expect(root.querySelector('[data-file-list-empty]')).not.toBeNull())
   const refresh = root.querySelector<HTMLButtonElement>('button[aria-label="刷新"]')
   expect(refresh).not.toBeNull()
-  let finish!: (value: unknown) => void
-  api.getFilesWithFallback.mockImplementationOnce(() => new Promise(resolve => finish = resolve))
-  refresh!.click()
-  await nextTick()
-  expect(refresh!.disabled).toBe(true)
-  refresh!.click()
-  finish({ state: true, data: [{ fc: 0, cid: '11', pid: '42', n: '刷新后的目录', s: 0, t: 0 }], count: 1, path: [] })
-  await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('刷新后的目录'))
-  expect(refresh!.disabled).toBe(false)
-  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(2)
+
+  vi.useFakeTimers()
+  try {
+    let finish!: (value: unknown) => void
+    read.mockImplementationOnce(() => new Promise(resolve => finish = resolve))
+    refresh!.click()
+    await nextTick()
+    expect(refresh!.disabled).toBe(true)
+    refresh!.click()
+    await vi.advanceTimersByTimeAsync(1000)
+    finish({
+      state: true,
+      data: [{ fc: 0, cid: '11', pid: '42', n: '刷新后的目录', s: 0, t: 0, star_time: 1 }],
+      count: 1,
+      order: favorite ? 'star_time' : undefined,
+      is_asc: 0,
+      path: [],
+    })
+    await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('刷新后的目录'))
+    expect(refresh!.disabled).toBe(false)
+    expect(read).toHaveBeenCalledTimes(2)
+  }
+  finally {
+    vi.useRealTimers()
+  }
 })
 
 it.each(['文件列表', '目录路径'])('从%s移动时默认打开当前目录', async (entry) => {
