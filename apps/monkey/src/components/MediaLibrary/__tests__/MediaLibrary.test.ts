@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { AuditQuery, AuditQueryResult, AuditRow, RecentMatchedItem } from '@115master/media-library'
+import type { AuditQuery, AuditQueryResult, AuditRow } from '@115master/media-library'
 import type { ToastService } from '@115master/ui'
 import type { Router } from 'vue-router'
 import type { HostMediaLibrarySnapshot, LibraryScope } from '@/mediaLibrary'
@@ -13,7 +13,6 @@ import { MediaLibraryPanel } from '../index'
 
 const mockState = {
   snapshot: null as unknown as HostMediaLibrarySnapshot,
-  recentMatched: [] as RecentMatchedItem[],
   auditResult: null as unknown as AuditQueryResult,
   subfolders: new Map<string, Array<{ cid: string, parentId: string, name: string }>>(),
   enable: vi.fn(async (_scope?: LibraryScope) => {}),
@@ -149,7 +148,6 @@ vi.mock('@/mediaLibrary', async () => {
 
   const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const snapshot = shallowRef<HostMediaLibrarySnapshot>(mockState.snapshot)
-    const recentMatched = shallowRef<RecentMatchedItem[]>(mockState.recentMatched)
     const panelOpen = shallowRef(false)
     const panelView = shallowRef<'home' | 'scope' | 'pick' | 'results'>('home')
     const enabling = shallowRef(false)
@@ -165,7 +163,6 @@ vi.mock('@/mediaLibrary', async () => {
 
     return {
       snapshot,
-      recentMatched,
       panelOpen,
       enabling,
       panelView,
@@ -234,7 +231,6 @@ describe('mediaLibrary UI components', () => {
     host = document.createElement('div')
     document.body.appendChild(host)
     mockState.snapshot = makeSnapshot()
-    mockState.recentMatched = []
     mockState.subfolders = new Map([
       ['0', [
         { cid: '10', parentId: '0', name: '电影' },
