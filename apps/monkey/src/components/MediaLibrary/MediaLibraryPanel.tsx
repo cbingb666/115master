@@ -520,7 +520,7 @@ export const MediaLibraryPanel = defineComponent({
     }
 
     function openSources() {
-      openPreferences(['sources'])
+      openPreferences(['library', 'sources'])
     }
 
     const panelTitle = computed(() => {

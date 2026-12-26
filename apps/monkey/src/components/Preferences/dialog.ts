@@ -1,9 +1,13 @@
 import type { PreferenceSection } from './sections'
-import { readonly, ref } from 'vue'
+import { computed, readonly, ref, shallowRef } from 'vue'
 
 const visible = ref(false)
 const preferPreviousRelease = ref(false)
-const section = ref<PreferenceSection | null>(null)
+type PreferenceNavigation
+  = | { section: PreferenceSection | null }
+    | { section: readonly ['library', 'sources'], libraryScrollTop: number }
+
+const navigation = shallowRef<PreferenceNavigation>({ section: null })
 const libraryScopeSubpage = ref(false)
 
 export function usePreferencesDialog() {
@@ -21,7 +25,7 @@ export function openPreviousRelease() {
 export function usePreferencesDialogState() {
   return {
     visible: readonly(visible),
-    section: readonly(section),
+    section: computed(() => navigation.value.section),
     preferPreviousRelease: readonly(preferPreviousRelease),
   }
 }
@@ -38,10 +42,24 @@ export function closeLibraryScopeSubpage() {
   libraryScopeSubpage.value = false
 }
 
-export function selectPreferenceSection(value: PreferenceSection | null) {
+function navigate(value: PreferenceNavigation) {
   preferPreviousRelease.value = false
-  section.value = value
+  navigation.value = value
   libraryScopeSubpage.value = false
+}
+
+export function selectPreferenceSection(section: PreferenceSection | null) {
+  navigate({ section })
+}
+
+export function openLibrarySources(libraryScrollTop: number) {
+  navigate({ section: ['library', 'sources'], libraryScrollTop })
+}
+
+export function backFromLibrarySources() {
+  const current = navigation.value
+  selectPreferenceSection(['library'])
+  return 'libraryScrollTop' in current ? current.libraryScrollTop : undefined
 }
 
 export function closePreferencesDialog() {

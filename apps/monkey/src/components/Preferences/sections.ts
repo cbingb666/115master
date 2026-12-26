@@ -11,12 +11,14 @@ export type PreferenceSection = (
   | readonly ['player']
   | readonly ['player', PlayerPreferenceSection]
   | readonly ['library']
-  | readonly ['sources']
+  | readonly ['library', 'sources']
   | readonly ['releases']
   | readonly ['about']
 )
 
 export type PreferenceSectionRoot = PreferenceSection[0]
+
+export const LIBRARY_SOURCE_KEYWORDS = ['影片来源', '来源', '来源顺序', 'NFO', '本地 NFO', 'StashDB', 'ThePornDB', 'TMDB', '番号', '电影', '剧集', '动画', '分类', '启用', '站点', '需要 Key', '在线来源', '播放页显示影片信息'] as const
 
 interface PreferenceSectionItem {
   id: PreferenceSectionRoot
@@ -69,13 +71,7 @@ export const PREFERENCE_SECTIONS: readonly PreferenceSectionItem[] = [
     id: 'library',
     label: '影库',
     target: ['library'],
-    keywords: ['影库', '扫描范围', '扫描', '目录', '自动匹配', '自动匹配新视频', '开启引导', '重新查看', '影片来源', '关闭影库', '关闭', '清空', '清空影库数据', '扫描与匹配', '匹配记录'],
-  },
-  {
-    id: 'sources',
-    label: '影片来源',
-    target: ['sources'],
-    keywords: ['影片来源', '来源', '来源顺序', 'NFO', '本地 NFO', 'StashDB', 'ThePornDB', 'TMDB', '番号', '电影', '剧集', '动画', '分类', '启用', '站点', '需要 Key', '在线来源'],
+    keywords: ['影库', '扫描范围', '扫描', '目录', '自动匹配', '自动匹配新视频', '开启引导', '重新查看', '关闭影库', '关闭', '清空', '清空影库数据', '扫描与匹配', '匹配记录'],
   },
   {
     id: 'releases',
@@ -106,6 +102,8 @@ export const PLAYER_PREFERENCE_SECTIONS: readonly PlayerPreferenceSectionItem[] 
 export function preferenceSectionLabel(section: PreferenceSection) {
   if (section.length === 1)
     return PREFERENCE_SECTIONS.find(item => item.id === section[0])?.label ?? '偏好设置'
+  if (section[0] === 'library')
+    return '影片来源'
   if (section[0] === 'magnet')
     return section[1] === 'blocked' ? '停用的网站' : '磁力下载'
   return PLAYER_PREFERENCE_SECTIONS.find(item => item.id === section[1])?.label ?? '播放器'
@@ -114,5 +112,5 @@ export function preferenceSectionLabel(section: PreferenceSection) {
 export function parentPreferenceSection(section: PreferenceSection): PreferenceSection | null {
   if (section.length === 1)
     return null
-  return section[0] === 'magnet' ? ['magnet'] : ['player']
+  return [section[0]]
 }
