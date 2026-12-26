@@ -32,6 +32,8 @@ const versionB = makeVersion({
   fileName: '星际远航.2024.1080P.mp4',
   extension: 'mp4',
   formatLabel: 'MP4',
+  sizeBytes: 500_000_000,
+  durationSec: 5400,
   pickCode: 'pick-b',
   parentNativeId: '20',
   qualityTags: ['1080P'],
@@ -242,7 +244,7 @@ describe('library film detail page', () => {
     view.dispose()
   })
 
-  it('renders borderless version rows with circle play buttons, hover actions and a plain footer', async () => {
+  it('renders each version with its own directory, file specs and playback progress', async () => {
     const view = await mountDetail()
     const files = view.root.querySelector<HTMLElement>('.lib-dt-files')!
     expect(files.querySelector('.lib-dt-files-head')?.textContent).toContain('文件与版本')
@@ -252,8 +254,14 @@ describe('library film detail page', () => {
     expect(rows[0]!.querySelector('[data-action="play-file"]')?.getAttribute('aria-label')).toBe('播放 星际远航.2024.4K.mkv')
     expect(rows[0]!.querySelector('[data-default-version]')?.textContent).toBe('默认')
     expect(rows[1]!.querySelector('[data-default-version]')).toBeNull()
-    expect(rows[0]!.querySelector('.ver-meta')?.textContent).toContain('科幻片')
-    expect(rows[0]!.querySelector('.ver-meta__progress')?.textContent).toBe('已看 42%')
+    expect(rows.map(row => row.querySelector('.ver-name b')?.textContent)).toEqual([
+      '星际远航.2024.4K.mkv',
+      '星际远航.2024.1080P.mp4',
+    ])
+    expect(rows.map(row => row.querySelector('.ver-meta__path')?.textContent)).toEqual(['科幻片', '电影合集'])
+    expect(rows[0]!.querySelector('.ver-meta')?.textContent).toMatch(/MKV · [\d.]+ GB · 2 小时 · 4K/)
+    expect(rows[1]!.querySelector('.ver-meta')?.textContent).toMatch(/MP4 · [\d.]+ MB · 1 小时 30 分钟 · 1080P/)
+    expect(rows.map(row => row.querySelector('.ver-meta__progress')?.textContent)).toEqual(['已看 42%', undefined])
     expect(rows[0]!.querySelectorAll('.ver-act')).toHaveLength(2)
     expect(rows[0]!.querySelector('[data-action="locate"]')?.textContent).toContain('定位')
     expect(rows[0]!.querySelector('[data-action="manage-file"]')?.textContent).toContain('管理')
@@ -286,11 +294,11 @@ describe('library film detail page', () => {
 
     await view.router.push('/library/film/douban%3A1')
     await settle()
-    view.root.querySelector<HTMLButtonElement>('.ver-row [data-action="locate"]')!.click()
+    view.root.querySelectorAll<HTMLButtonElement>('.ver-row [data-action="locate"]')[1]!.click()
     await settle()
-    expect(view.router.currentRoute.value.fullPath).toContain('/drive/10')
+    expect(view.router.currentRoute.value.path).toBe('/drive/20')
     expect(view.router.currentRoute.value.query).toMatchObject({
-      locate: '100',
+      locate: '200',
       from: 'library',
       return: '/library/film/douban%3A1',
     })
@@ -304,6 +312,7 @@ describe('library film detail page', () => {
       from: 'library',
       return: '/library/film/douban%3A1',
     })
+    expect(view.router.currentRoute.value.query.locate).toBeUndefined()
     view.dispose()
   })
 
