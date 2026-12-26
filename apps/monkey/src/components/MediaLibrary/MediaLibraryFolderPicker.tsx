@@ -233,7 +233,7 @@ export const MediaLibraryFolderPicker = defineComponent({
                                 data-ml-folder-checkbox={entry.cid}
                                 onChange={() => toggleFolder(entry)}
                               />
-                              <FileIcon data={{ fc: 0 }} context="location" muted size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
+                              <FileIcon data={{ fc: 0 }} size="md" class="shrink-0" aria-hidden="true" />
                               <span class="min-w-0 flex-1 truncate">{entry.name}</span>
                             </label>
                             <button

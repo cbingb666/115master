@@ -584,7 +584,6 @@ const FileBrowserView = defineComponent({
             class="min-w-0 flex-1"
             variant="ghost"
             path={explorer.path.value}
-            cid={nav.cid.value}
             icon={keyword.value.trim() ? I.SEARCH : undefined}
             avatar={avatar.value}
             parent={parent.value}

@@ -154,7 +154,7 @@ const ExtractContent = defineComponent({
             <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 sm:px-6">
               <h2 class="col-span-2 flex h-15 min-w-0 items-center truncate text-lg font-semibold">解压缩</h2>
               {ready.value && (
-                <FilePath class="col-start-1 row-start-2 min-w-0 pb-3" path={path.value} parent={props.state.path.length ? String(props.state.path.length - 1) : undefined} archive={!props.state.path.length} onNavigate={navigate}>
+                <FilePath class="col-start-1 row-start-2 min-w-0 pb-3" path={path.value} parent={props.state.path.length ? String(props.state.path.length - 1) : undefined} archiveName={!props.state.path.length ? props.name : undefined} onNavigate={navigate}>
                   {{ current: (name: string) => <FileName name={name} directory={props.state.path.length > 0} /> }}
                 </FilePath>
               )}
@@ -183,7 +183,7 @@ const ExtractContent = defineComponent({
           </DialogHeader>
           {!ready.value && (
             <div class="flex min-w-0 items-center gap-3">
-              <FileIcon data={{ fc: 1, n: props.name }} context="location" class="text-primary shrink-0" />
+              <FileIcon data={{ fc: 1, n: props.name }} size="lg" class="shrink-0" />
               <p dir="auto" class="app-file-name-wrap min-w-0 font-medium">{props.name}</p>
             </div>
           )}

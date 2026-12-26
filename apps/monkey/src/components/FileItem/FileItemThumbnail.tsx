@@ -20,7 +20,7 @@ const FileItemThumbnail = defineComponent({
       type: Object as PropType<Pick<Share.Entity.FilesItem, 'n' | 'u' | 'fc' | 'iv' | 'ico' | 'vdi'>>,
       required: true,
     },
-    context: { type: String as PropType<'directory' | 'listing'>, default: 'listing' },
+    imageIconFallback: Boolean,
     isVideo: {
       type: Boolean,
       required: true,
@@ -211,7 +211,7 @@ const FileItemThumbnail = defineComponent({
           "
           imgClass="group-data-[view-type=card]:object-contain"
           src={src}
-          fallback={props.context === 'directory' ? () => renderFallback(true) : undefined}
+          fallback={props.imageIconFallback ? () => renderFallback(true) : undefined}
           fit="cover"
           lazy
           draggable={false}
@@ -222,7 +222,7 @@ const FileItemThumbnail = defineComponent({
     }
 
     function renderFallback(fill = false) {
-      return <FileIcon data={props.data} context={props.context} fill={fill} onMouseDown={props.onMouseDown} />
+      return <FileIcon data={props.data} fill={fill} onMouseDown={props.onMouseDown} />
     }
 
     function renderIconFallback(

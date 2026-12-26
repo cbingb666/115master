@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import type { FileBrowserRuntime } from '@/components/FileBroswer/runtime'
-import { addIcon } from '@iconify/vue'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, provide } from 'vue'
+import { createApp, h, provide } from 'vue'
 import CloudDownloadDestinationCard from '@/components/CloudDownload/CloudDownloadDestinationCard'
 import { fileBrowserRuntimeKey } from '@/components/FileBroswer/runtime'
 import FileDragPreview from '@/components/FileDnd/FileDragPreview'
@@ -24,30 +23,25 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it('115 图标加载失败时显示文档图标', async () => {
-  addIcon('ion:document-text-outline', { body: '<path d="M0 0h16v16H0z"/>' })
+it('列表使用本地 SVG，保留鼠标按下事件', () => {
   const onMouseDown = vi.fn()
   const root = mount(() => h(FileIcon, {
-    data: { fc: 1, iv: 0, ico: 'pdf' },
+    data: { fc: 1, ico: 'pdf' },
     onMouseDown,
   }))
+  const icon = root.querySelector('[data-file-kind="document"] svg')!
 
-  const image = root.querySelector('img')!
-  expect(image.src).toContain('/document/pdf.svg')
-  expect(image.draggable).toBe(false)
-  image.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  expect(icon).not.toBeNull()
+  expect(root.querySelector('img')).toBeNull()
+  icon.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
   expect(onMouseDown).toHaveBeenCalledOnce()
-  image.dispatchEvent(new Event('error'))
-  await nextTick()
-  const fallback = root.querySelector('svg')!
-  expect(fallback).not.toBeNull()
 })
 
 it('拖拽首帧显示首项文件夹图标和文件总数', () => {
   const items = [{ fc: 0 }, { fc: 1, iv: 1 }, { fc: 1, ico: 'png' }]
   const root = mount(() => h(FileDragPreview, { items }))
 
-  expect(root.querySelector('svg.size-8')).not.toBeNull()
+  expect(root.querySelector('[data-file-kind="folder"].size-8 svg')).not.toBeNull()
   expect(root.textContent?.trim()).toBe('3')
 })
 
@@ -61,37 +55,32 @@ it('离线保存位置头像占 40，失败后居中显示 24 的目录图标', 
   const image = root.querySelector('img')!
   expect(image.closest('.size-10')).not.toBeNull()
   image.dispatchEvent(new Event('error'))
-  await vi.waitFor(() => expect(root.querySelector('.size-10 svg.size-6')).not.toBeNull())
+  await vi.waitFor(() => expect(root.querySelector('.size-10 [data-file-kind="folder"].size-6 svg')).not.toBeNull())
 })
 
-it('解压列表的 115 图片加载失败后仍在原图标位置显示文档图标', async () => {
-  addIcon('ion:document-text-outline', { body: '<path d="M0 0h16v16H0z"/>' })
+it('解压中的未知文件使用本地通用图标', () => {
   const root = mount(() => h(FileIcon, {
-    data: { fc: 1, n: 'readme.txt' },
+    data: { fc: 1, n: 'backup.qqq' },
     context: 'extract',
   }))
 
-  const icon = root.querySelector('[data-ui-image]')!
-  const image = icon.querySelector('img')!
-  expect(image.src).toContain('/document/txt.svg')
-  image.dispatchEvent(new Event('error'))
-  await nextTick()
-
-  expect(icon.querySelector('img')).toBeNull()
-  expect(icon.querySelector('svg')).not.toBeNull()
+  expect(root.querySelector('[data-file-kind="unknown"] svg')).not.toBeNull()
+  expect(root.querySelector('img')).toBeNull()
 })
 
-it('站外长廊回退使用 115 图片填满封面区域', () => {
+it('站外长廊渲染本地 SVG，每个实例的渐变引用独立', () => {
   const root = mount({
     setup() {
       provide(fileBrowserRuntimeKey, { offsite: true } as FileBrowserRuntime)
-      return () => h(FileIcon, { data: { fc: 1, iv: 1, vdi: 5 }, context: 'gallery' })
+      const data = { fc: 1, iv: 1, vdi: 5 }
+      return () => [h(FileIcon, { data, context: 'gallery' }), h(FileIcon, { data, context: 'gallery' })]
     },
   })
 
-  const image = root.querySelector<HTMLImageElement>('img')
-  expect(image?.src).toContain('/video_quality/4k.svg')
-  expect(image?.closest('.h-full.w-full')).not.toBeNull()
-  expect(root.querySelector('[data-file-kind]')).toBeNull()
-  expect(root.querySelector('.cursor-grab')).toBeNull()
+  const icons = [...root.querySelectorAll('[data-file-kind="video"] svg')]
+  const ids = icons.map(svg => svg.querySelector('linearGradient')?.id)
+  expect(icons).toHaveLength(2)
+  expect(new Set(ids).size).toBe(2)
+  icons.forEach((svg, index) => expect(svg.querySelector('rect')?.getAttribute('fill')).toBe(`url(#${ids[index]})`))
+  expect(root.querySelector('img')).toBeNull()
 })

@@ -25,7 +25,7 @@ const FileDragPreview = defineComponent({
             <div class="bg-base-100/90 [data-theme='dark']_&:border [data-theme='dark']_&:border-base-content/15 absolute size-14 translate-x-[5px] translate-y-[5px] rounded-xl shadow-sm" />
           )}
           <div class="bg-base-100 [data-theme='dark']_&:border [data-theme='dark']_&:border-base-content/15 absolute flex size-14 items-center justify-center rounded-xl shadow-md">
-            {!!count && <FileIcon data={props.items[0]} context="drag" />}
+            {!!count && <FileIcon data={props.items[0]} size="preview" />}
           </div>
           {count > 1 && (
             <span class="bg-primary text-primary-content absolute top-0 right-0 flex size-5 items-center justify-center rounded-full text-xs font-semibold">

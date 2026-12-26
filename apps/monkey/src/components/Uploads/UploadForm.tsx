@@ -108,7 +108,7 @@ const UploadForm = defineComponent({
             disabled={props.busy}
             onClick={() => emit('target')}
           >
-            <FileIcon context="upload" data={{ fc: 0 }} muted={!destinationParts.value} aria-hidden="true" />
+            <FileIcon data={{ fc: 0 }} size="lg" class="shrink-0" aria-hidden="true" />
             <span class="flex min-w-0 flex-1 flex-col">
               {destinationParts.value
                 ? (
@@ -169,7 +169,7 @@ const UploadForm = defineComponent({
                       class="rounded-field absolute top-0 left-0 flex w-full min-w-0 items-center gap-3 bg-(--ui-field-surface) py-2 ps-3 pe-2 sm:rounded-lg"
                       style={{ transform: `translateY(${row.start}px)` }}
                     >
-                      <FileIcon context="upload" data={{ fc: item.directory ? 0 : 1, n: item.name }} aria-hidden="true" />
+                      <FileIcon data={{ fc: item.directory ? 0 : 1, n: item.name }} size="lg" class="shrink-0" aria-hidden="true" />
                       <FileName class="min-w-0 flex-1 text-sm font-medium" name={item.name} directory={item.directory} />
                       <Button
                         class="ui-text-muted enabled:hover:text-base-content shrink-0"

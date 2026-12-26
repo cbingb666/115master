@@ -81,7 +81,7 @@ const TorrentDownload = defineComponent({
             <div ref={heading} class={['ui-z-raised sticky top-0 -mb-3 flex flex-col gap-3 pb-3', props.state.files.length ? 'app-cloud-download-torrent-heading' : 'bg-[var(--ui-surface-bg,var(--color-base-100))]']}>
               <div class="app-cloud-download-torrent-settings relative -mb-1.5 flex flex-col gap-3 bg-[var(--ui-surface-bg,var(--color-base-100))] pt-[var(--ui-dialog-inset-start,1.25rem)] pb-1.5">
                 <div class="rounded-field flex min-w-0 items-center gap-3 bg-[var(--ui-field-surface)] p-2 sm:rounded-lg sm:p-3">
-                  <FileIcon data={{ fc: 1, n: props.state.filename }} context="torrent-source" aria-hidden="true" />
+                  <FileIcon data={{ fc: 1, n: props.state.filename }} size="preview" aria-hidden="true" />
                   <FileName class="flex-1 text-sm font-medium" name={props.state.filename} />
                   <Button class="shrink-0" variant="ghost" size="sm" shape="circle" aria-label="移除种子" title="移除种子" disabled={props.disabled || props.state.phase === 'submitting'} onClick={() => emit('remove')}><Icon name={I.CLOSE} size="sm" /></Button>
                 </div>
@@ -121,7 +121,7 @@ const TorrentDownload = defineComponent({
                     <label class={[appearance, 'min-h-16 cursor-pointer items-center! gap-3 px-4 sm:px-6']} data-view-type="list" data-checked={props.state.selected.includes(index)} data-stripe={index % 2 ? 'even' : 'odd'}>
                       <input type="checkbox" class="checkbox checkbox-sm checkbox-primary shrink-0 scroll-mt-[max(0px,calc(var(--torrent-heading-height,0px)-var(--ui-dialog-inset-start,1.25rem)))]" aria-label={`下载 ${file.path}`} checked={props.state.selected.includes(index)} disabled={props.disabled || props.state.phase === 'submitting'} onChange={() => toggle(index)} />
                       <span class="pointer-events-none flex size-14 shrink-0 items-center justify-center" aria-hidden="true">
-                        <span class="size-12"><FileIcon data={{ fc: 1, n: file.path }} context="torrent" fill /></span>
+                        <span class="size-12"><FileIcon data={{ fc: 1, n: file.path }} fill /></span>
                       </span>
                       <span class="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-4">
                         <span class="flex min-w-0 flex-1 flex-col gap-0.5">

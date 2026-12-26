@@ -40,7 +40,6 @@ export default defineComponent({
       iv: props.item.iv ?? 0,
       ico: props.item.ico,
       n: props.item.file_name,
-      vdi: props.item.vdi,
     }))
     const deletedIso = computed(() => {
       const value = Number(props.item.dtime)
@@ -82,10 +81,10 @@ export default defineComponent({
                   fit="cover"
                   lazy
                   draggable={false}
-                  fallback={() => <FileIcon context="trash" data={iconData.value} fill grab={false} aria-hidden="true" />}
+                  fallback={() => <FileIcon data={iconData.value} fill grab={false} aria-hidden="true" />}
                 />
               )
-            : <FileIcon context="trash" data={iconData.value} grab={false} aria-hidden="true" />}
+            : <FileIcon data={iconData.value} grab={false} aria-hidden="true" />}
         </span>
       )
     }

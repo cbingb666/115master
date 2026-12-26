@@ -1068,7 +1068,7 @@ const Drive = defineComponent({
                 class="min-h-11 min-w-0 shrink gap-1.5 px-2 text-xs font-normal sm:min-h-8"
                 onClick={() => editSearch('@scope:')}
               >
-                <FileIcon data={{ fc: 0, cid: store.nav.cid }} context="location" muted size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+                <FileIcon data={{ fc: 0 }} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
                 <span class="flex min-w-0 items-center">
                   {store.nav.cid === '0'
                     ? ALL_FILES_LABEL
@@ -1147,7 +1147,6 @@ const Drive = defineComponent({
                 capsule
                 variant="ghost"
                 path={path.value}
-                cid={store.nav.cid}
                 icon={icon.value}
                 avatar={avatar.value}
                 parent={parent.value}
@@ -1563,7 +1562,7 @@ const Drive = defineComponent({
                 index={index}
                 setsize={items.value.length}
                 viewType={viewType.value}
-                directoryView={ordinary.value}
+                imageIconFallback={ordinary.value}
                 gallery={viewType.value === 'gallery' ? galleryRow(item) : undefined}
                 selectMode={selectMode.value}
                 videoPreview={videoPreview}

@@ -31,7 +31,7 @@ const CloudDownloadDestinationCard = defineComponent({
     })
 
     const renderIcon = () => (
-      <LocationIcon cid={pathParts.value.lastPath?.cid} size="lg" />
+      <LocationIcon size="lg" />
     )
 
     return () => (

@@ -621,7 +621,7 @@ it('opens covers and names through the standard player for every progress state'
   const poster = button('打开 山脊.mkv')
   fireEvent.error(poster.querySelector('img')!)
   await nextTick()
-  expect(poster.querySelector('img')?.src).toContain('/video.svg')
+  expect(poster.querySelector('[data-file-kind="video"] svg')).not.toBeNull()
   for (const item of videos.slice(0, 5)) {
     for (const name of [`打开 ${item.name}`, item.name]) {
       const target = button(name)
