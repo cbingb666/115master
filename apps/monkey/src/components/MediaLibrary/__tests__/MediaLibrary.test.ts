@@ -350,8 +350,12 @@ describe('mediaLibrary UI components', () => {
     const confirmBtn = host.querySelector<HTMLButtonElement>('[data-ml-folder-confirm]')!
     expect(confirmBtn.disabled).toBe(true)
 
+    const body = host.querySelector<HTMLElement>('.ml-body')!
+    body.style.overflowY = 'auto'
+    body.scrollTop = 360
     host.querySelector<HTMLButtonElement>('[data-ml-folder-enter="10"]')!.click()
     await vi.waitFor(() => expect(host.querySelector('[data-ml-folder-checkbox="11"]')).toBeTruthy())
+    body.scrollTop = 15
     const sciFiCheckbox = host.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="11"]')!
     sciFiCheckbox.click()
     await nextTick()
@@ -359,6 +363,7 @@ describe('mediaLibrary UI components', () => {
 
     host.querySelector<HTMLButtonElement>('[data-ml-folder-up]')!.click()
     await vi.waitFor(() => expect(host.querySelector('[data-ml-folder-checkbox="10"]')).toBeTruthy())
+    expect(body.scrollTop).toBe(360)
     host.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="10"]')!.click()
     await nextTick()
     expect(host.querySelector('[data-ml-selected-count]')?.textContent).toBe('已选 1 个目录')
@@ -1474,13 +1479,17 @@ describe('mediaLibrary UI components', () => {
     store.openPanel('home')
     await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'keep', panel: 'home' }))
 
+    const body = host.querySelector<HTMLElement>('.ml-body')!
+    body.scrollTop = 120
     host.querySelector<HTMLButtonElement>('[data-ml-results-btn]')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'keep', panel: 'results' }))
+    body.scrollTop = 45
 
     router.back()
     await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'keep', panel: 'home' }))
     await vi.waitFor(() => expect(store.panelView).toBe('home'))
     expect(store.panelOpen).toBe(true)
+    expect(body.scrollTop).toBe(120)
 
     router.back()
     await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'keep' }))

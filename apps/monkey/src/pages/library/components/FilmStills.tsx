@@ -14,7 +14,8 @@ export default defineComponent({
   props: {
     film: { type: Object as PropType<LibraryFilm>, required: true },
   },
-  setup(props) {
+  emits: ['ready'],
+  setup(props, { emit }) {
     const { pictures: ready, signal } = useLibraryStills(() => props.film.record)
     const section = shallowRef<HTMLElement>()
     const track = shallowRef<HTMLElement>()
@@ -60,6 +61,8 @@ export default defineComponent({
         ? Array.from(document.querySelectorAll<HTMLElement>('[data-app-task-entry], [data-app-mobile-sider-trigger]'))
         : []
       updateInset()
+      if (el)
+        emit('ready')
     }, { flush: 'post' })
     useResizeObserver(() => [section.value, ...floatingControls.value], updateInset)
     useEventListener('resize', updateInset)

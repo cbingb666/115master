@@ -6,13 +6,14 @@ import type { ExtractionState } from '@/hooks/useExtraction'
 import { ActionMenu, Button, DialogHeader, FileName, Input, scrollbar, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useElementSize, useEventListener } from '@vueuse/core'
-import { computed, defineComponent, ref, shallowRef, Transition, useModel, watch } from 'vue'
+import { computed, defineComponent, ref, shallowRef, Transition, useModel } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import { appearance } from '@/components/FileItem/appearance'
 import FileListViewport from '@/components/FileList/FileListViewport'
 import FilePath from '@/components/FilePath/FilePath'
 import FileViewType from '@/components/FileViewType/FileViewType'
 import { extractKey } from '@/hooks/useExtraction'
+import { useNestedScroll } from '@/hooks/useNestedScroll'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
 
@@ -134,10 +135,7 @@ const ExtractContent = defineComponent({
       if (!modal.active.value)
         shortcut(event)
     }, { capture: true })
-    watch(() => props.state.path, () => {
-      if (container.value)
-        container.value.scrollTop = 0
-    })
+    useNestedScroll(() => props.state.path.length, () => container.value, () => !props.state.loading && !props.state.error)
 
     function unlock() {
       if (!password.value)

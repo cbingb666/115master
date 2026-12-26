@@ -101,6 +101,7 @@ it('像 Drive 一样打开目录、返回上级，并在多选时切换选择而
   expect(host.querySelector('button[aria-label="查看路径，当前：文档"]')).not.toBeNull()
   host.querySelector<HTMLButtonElement>('button[aria-label="返回上一级"]')!.click()
   await vi.waitFor(() => expect(host.querySelector('a[aria-label="打开文件夹 文档"]')).not.toBeNull())
+  expect(scroll.scrollTop).toBe(300)
   const folder = host.querySelector<HTMLAnchorElement>('a[aria-label="打开文件夹 文档"]')!
   folder.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }))
   await nextTick()
