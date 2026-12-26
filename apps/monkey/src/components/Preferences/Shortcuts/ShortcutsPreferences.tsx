@@ -1,5 +1,5 @@
 import type { KeyBindings } from '@115master/shared/shortcuts'
-import type { InputHandle, ShortcutsModel } from '@115master/ui'
+import type { FieldRowSlotProps, InputHandle, ShortcutsModel } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { ShortcutEdit } from './ShortcutEditor'
 import type { ShortcutScope } from '@/preferences/driveShortcuts'
@@ -400,7 +400,7 @@ export default defineComponent({
                 label="保留原来的搜索键"
                 description={`${formatKeyDisplay(legacyKeys[0]!)} 搜全部，${formatKeyDisplay(legacyKeys[1]!)} 搜当前目录。浏览器可能先响应。`}
               >
-                {({ id, describedBy }) => <Switch id={id} aria-describedby={describedBy} size="sm" modelValue={legacy.value} onUpdate:modelValue={value => legacy.value = value} />}
+                {({ id, describedBy }: FieldRowSlotProps) => <Switch id={id} aria-describedby={describedBy} size="sm" modelValue={legacy.value} onUpdate:modelValue={value => legacy.value = value} />}
               </FieldRow>
             </FieldGroup>
           )}
