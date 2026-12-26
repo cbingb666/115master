@@ -1,5 +1,5 @@
 import type { IndexedEntry } from '@115master/file-index'
-import type { AuditRow, MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
+import type { MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
 import type { RecentItem } from '@/pages/recent/model'
 import { getAvNumber } from '@115master/movie-code'
 
@@ -90,14 +90,6 @@ export interface LibraryFilterState {
   tag: string
 }
 
-export interface LibraryFolderSummary {
-  cid: string
-  videoCount: number
-  matchedCount: number
-  pendingCount: number
-  filmKeys: string[]
-}
-
 const CATEGORY_LABELS: Record<MediaRecordRow['mediaType'], string> = {
   movie: '电影',
   tv: '剧集',
@@ -166,7 +158,6 @@ const continueWatchingCache = new WeakMap<readonly LibraryFilm[], LibraryFilm[]>
 const categoryOptionCache = new WeakMap<readonly LibraryFilm[], ReturnType<typeof categoryOptions>>()
 const genreOptionCache = new WeakMap<readonly LibraryFilm[], ReturnType<typeof genreOptions>>()
 const tagOptionCache = new WeakMap<readonly LibraryFilm[], WeakMap<object, ReturnType<typeof tagOptions>>>()
-const folderSummaryCache = new WeakMap<readonly LibraryFilm[], WeakMap<readonly AuditRow[], LibraryFolderSummary[]>>()
 const relatedIndexCache = new WeakMap<readonly LibraryFilm[], RelatedIndex>()
 
 function compareText(a: string, b: string): number {
@@ -1040,52 +1031,6 @@ export function relatedFilms(target: LibraryFilm, films: readonly LibraryFilm[],
     ))
     .slice(0, limit)
     .map(item => item.film)
-}
-
-export function buildFolderSummaries(films: readonly LibraryFilm[], audits: readonly AuditRow[]): LibraryFolderSummary[] {
-  let byAudits = folderSummaryCache.get(films)
-  if (!byAudits) {
-    byAudits = new WeakMap()
-    folderSummaryCache.set(films, byAudits)
-  }
-  const cached = byAudits.get(audits)
-  if (cached)
-    return cached
-  const filmByFileUid = new Map<string, string>()
-  for (const film of films) {
-    for (const version of film.versions)
-      filmByFileUid.set(version.fileUid, film.mediaKey)
-  }
-  const folders = new Map<string, { videoCount: number, matchedCount: number, pendingCount: number, filmKeys: Set<string> }>()
-  for (const row of audits) {
-    const cid = row.parentNativeId || '0'
-    let folder = folders.get(cid)
-    if (!folder) {
-      folder = { videoCount: 0, matchedCount: 0, pendingCount: 0, filmKeys: new Set() }
-      folders.set(cid, folder)
-    }
-    folder.videoCount += 1
-    const filmKey = filmByFileUid.get(row.fileUid as string) ?? (row.status === 'matched' ? row.mediaKey : undefined)
-    if (row.status === 'matched') {
-      folder.matchedCount += 1
-      if (filmKey)
-        folder.filmKeys.add(filmKey)
-    }
-    else {
-      folder.pendingCount += 1
-    }
-  }
-  const result = [...folders.entries()]
-    .map(([cid, folder]) => ({
-      cid,
-      videoCount: folder.videoCount,
-      matchedCount: folder.matchedCount,
-      pendingCount: folder.pendingCount,
-      filmKeys: [...folder.filmKeys],
-    }))
-    .sort((a, b) => b.videoCount - a.videoCount || b.matchedCount - a.matchedCount || a.cid.localeCompare(b.cid))
-  byAudits.set(audits, result)
-  return result
 }
 
 export function isPlayableVersion(version: LibraryVersion | undefined): boolean {

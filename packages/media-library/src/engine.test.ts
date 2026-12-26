@@ -665,7 +665,7 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     library.dispose()
   })
 
-  it('aggregates folder summaries across all bindings beyond audit pagination limits', async () => {
+  it('groups the full library for the requested source and excludes missing bindings', async () => {
     const srcId = createSourceId('local', 'folder-summary')
     const otherSrcId = createSourceId('local', 'folder-summary-other')
     const indexStore = createMemoryFileIndexStore()
@@ -722,26 +722,15 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     await libStore.upsertBindings(bindings)
 
     const readBindings = vi.spyOn(libStore, 'listBindingsBySource')
-    const { folderSummaries: summaries, groups } = await library.getLibraryOverview(srcId)
-    expect(readBindings).toHaveBeenCalledTimes(1)
-    expect(groups).toHaveLength(5)
-    expect(summaries).toEqual([
-      {
-        parentNativeId: 'dir-big',
-        videoCount: 505,
-        matchedCount: 503,
-        pendingCount: 2,
-        mediaKeys: ['tmdb:movie:0', 'tmdb:movie:1', 'tmdb:movie:2', 'tmdb:movie:3'].map(key => createMediaKey(key)),
-      },
-      {
-        parentNativeId: 'dir-small',
-        videoCount: 2,
-        matchedCount: 1,
-        pendingCount: 1,
-        mediaKeys: [createMediaKey('tmdb:movie:99')],
-      },
+    const groups = await library.listVersionGroups({ sourceId: srcId })
+    expect(readBindings).toHaveBeenCalledOnce()
+    expect(groups.map(group => group.mediaKey)).toEqual([
+      'tmdb:movie:0',
+      'tmdb:movie:1',
+      'tmdb:movie:2',
+      'tmdb:movie:3',
+      'tmdb:movie:99',
     ])
-    expect((await library.listFolderSummaries()).map(item => item.parentNativeId)).toContain('dir-other')
     library.dispose()
   })
 

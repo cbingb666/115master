@@ -138,16 +138,13 @@ const mocks = vi.hoisted(() => ({
     error: '',
     recentError: '',
     films: [] as LibraryFilm[],
-    folderSummaries: [] as Array<{ cid: string, videoCount: number, matchedCount: number, pendingCount: number, filmKeys: string[] }>,
     tagsById: {
       1: { id: '1', name: '科幻收藏', color: '#2670FC' },
       2: { id: '2', name: '剧情精选', color: '#F78C26' },
     } as Record<string, { id: string, name: string, color: string }>,
     labelsByFid: {} as Record<string, unknown[]>,
     labelFolderStates: {} as Record<string, 'loading' | 'ready' | 'error'>,
-    folderNames: { 10: '科幻片' } as Record<string, string>,
     ensureLoaded: vi.fn(async () => {}),
-    ensureFolderNames: vi.fn(async (_cids: string[]) => {}),
     ensureFolderLabels: vi.fn(async (_cids: string[]) => {}),
     needsFolderLabels: vi.fn(() => true),
     refresh: vi.fn(async () => {}),
@@ -251,13 +248,11 @@ function resetState() {
   mocks.media.displayState = 'ready'
   mocks.media.percent = undefined
   mocks.data.films = [filmA, filmB]
-  mocks.data.folderSummaries = []
   mocks.data.labelFolderStates = {}
   mocks.data.tagsById = {
     1: { id: '1', name: '科幻收藏', color: '#2670FC' },
     2: { id: '2', name: '剧情精选', color: '#F78C26' },
   }
-  mocks.data.folderNames = { 10: '科幻片' }
   mocks.data.initialized = true
   mocks.data.loading = false
   mocks.data.refreshing = false
@@ -662,33 +657,6 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('summarizes every folder, loads names for visible cards and labels for all film folders, and expands the list', async () => {
-    const films = makeManyFilms(8)
-    mocks.data.films = films
-    mocks.data.folderSummaries = films.map((film, index) => ({
-      cid: String(10 + index),
-      videoCount: index + 1,
-      matchedCount: 1,
-      pendingCount: 0,
-      filmKeys: [film.mediaKey],
-    }))
-    const view = await mountHome()
-    await settle()
-    await vi.waitFor(() => expect(mocks.data.ensureFolderLabels).toHaveBeenCalled())
-    expect(mocks.data.ensureFolderNames).toHaveBeenCalledWith(['10', '11', '12', '13', '14', '15'])
-    expect(mocks.data.ensureFolderLabels).toHaveBeenCalledWith(['10', '11', '12', '13', '14', '15', '16', '17'])
-    expect(view.root.querySelector('.lib-folders .lib-sec-cnt')?.textContent).toBe('8 个目录')
-    expect(view.root.querySelectorAll('.lib-folder-card')).toHaveLength(6)
-    const toggle = view.root.querySelector<HTMLButtonElement>('[data-action="toggle-folders"]')!
-    expect(toggle.textContent).toBe('查看全部目录（共 8 个）')
-    toggle.click()
-    await settle()
-    expect(view.root.querySelectorAll('.lib-folder-card')).toHaveLength(8)
-    await vi.waitFor(() => expect(mocks.data.ensureFolderNames).toHaveBeenCalledWith(['10', '11', '12', '13', '14', '15', '16', '17']))
-    expect(view.root.querySelector<HTMLButtonElement>('[data-action="toggle-folders"]')?.textContent).toBe('收起目录')
-    view.dispose()
-  })
-
   it('restores filter, sort and view-all state from the route query with filters taking precedence', async () => {
     const filtered = await mountHome({ q: '潮汐', cat: 'movie', genre: '剧情', tag: '2', sort: 'year', view: 'all' })
     expect(filtered.root.querySelector('[data-app-lib-view-all]')).toBeNull()
@@ -996,14 +964,10 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('opens a folder card in drive with the current library path as return target', async () => {
-    mocks.data.folderSummaries = [{ cid: '10', videoCount: 2, matchedCount: 2, pendingCount: 0, filmKeys: ['douban:1', 'douban:2'] }]
+  it('omits the drive folder rail from the library home', async () => {
     const view = await mountHome({ sort: 'year' })
-    await settle()
-    view.root.querySelector<HTMLButtonElement>('.lib-folder-card')!.click()
-    await settle()
-    expect(view.router.currentRoute.value.path).toBe('/drive/10')
-    expect(view.router.currentRoute.value.query).toEqual({ from: 'library', return: '/library?sort=year' })
+    expect(view.root.querySelector('#rail-all')).toBeTruthy()
+    expect(view.root.querySelector('.lib-folders')).toBeNull()
     view.dispose()
   })
 

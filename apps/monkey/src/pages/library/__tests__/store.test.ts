@@ -1,12 +1,6 @@
 // @vitest-environment jsdom
 import type { IndexedEntry } from '@115master/file-index'
-import type {
-  AuditQueryResult,
-  FolderBindingSummary,
-  MediaRecordRow,
-  MediaVersionGroup,
-  MediaVersionItem,
-} from '@115master/media-library'
+import type { MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
 import type { HostMediaLibrarySnapshot } from '@/mediaLibrary'
 import type { RecentItem } from '@/pages/recent/model'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
@@ -21,27 +15,7 @@ const mocks = vi.hoisted(() => ({
     snapshot: null as unknown as HostMediaLibrarySnapshot,
     recordRevision: 0,
     listVersionGroups: vi.fn(async (): Promise<MediaVersionGroup[]> => []),
-    listFolderSummaries: vi.fn(async (): Promise<FolderBindingSummary[]> => []),
-    getLibraryOverview: async (): Promise<{ groups: MediaVersionGroup[], folderSummaries: FolderBindingSummary[] }> => ({
-      groups: await mocks.media.listVersionGroups(),
-      folderSummaries: await mocks.media.listFolderSummaries(),
-    }),
-    queryAudit: vi.fn(async (): Promise<AuditQueryResult> => ({
-      rows: [],
-      total: 0,
-      counts: {
-        totalFiles: 0,
-        presentFiles: 0,
-        missingFiles: 0,
-        matched: 0,
-        unmatched: 0,
-        failed: 0,
-        pending: 0,
-        processed: 0,
-        pendingRetry: 0,
-        retrying: 0,
-      },
-    })),
+    queryAudit: vi.fn(async () => ({ rows: [], total: 0, counts: makeCounts() })),
     getIndexedEntries: vi.fn(async (uids: readonly string[]): Promise<IndexedEntry[]> => uids.map(uid => ({
       uid,
       nativeId: uid.split('::').pop(),
@@ -171,9 +145,7 @@ describe('library data store refresh and folder metadata', () => {
     mediaLibrary = useMediaLibraryStore()
     mediaLibrary.snapshot = makeSnapshot()
     mediaLibrary.recordRevision = 0
-    mocks.media.listVersionGroups = vi.fn(async () => makeGroups(false))
-    mocks.media.listFolderSummaries = vi.fn(async () => [])
-    mediaLibrary.queryAudit = vi.fn(async () => ({ rows: [], total: 0, counts: makeCounts({ matched: 2, processed: 2 }) }))
+    mediaLibrary.listVersionGroups = vi.fn(async () => makeGroups(false))
     mediaLibrary.getIndexedEntries = vi.fn(async (uids: readonly string[]) => uids.map(uid => ({
       uid,
       nativeId: uid.split('::').pop(),
@@ -184,6 +156,7 @@ describe('library data store refresh and folder metadata', () => {
     mocks.fetchRecentPage.mockReset()
     mocks.fetchRecentPage.mockResolvedValue({ items: [] })
     mocks.tags.load.mockClear()
+    mocks.media.queryAudit.mockClear()
     mocks.media.getFolderInfo.mockReset()
     mocks.media.getFolderFileLabels.mockReset()
     mocks.media.invalidateFolderLabels.mockReset()
@@ -214,6 +187,15 @@ describe('library data store refresh and folder metadata', () => {
     expect(nextA.title).toBe('影片甲修订')
     expect(nextA).not.toBe(initialA)
     expect(nextB).toBe(initialB)
+  })
+
+  it('loads films without querying the audit log or drive folders', async () => {
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    expect(store.films).toHaveLength(2)
+    expect(mediaLibrary.queryAudit).not.toHaveBeenCalled()
+    expect(mediaLibrary.getFolderInfo).not.toHaveBeenCalled()
+    expect(mediaLibrary.getFolderFileLabels).not.toHaveBeenCalled()
   })
 
   it('coalesces rapid scanning updates and ignores processed-only progress for refresh scheduling', async () => {
@@ -288,7 +270,7 @@ describe('library data store refresh and folder metadata', () => {
   })
 })
 
-describe('library data store recovery, labels, summaries and recent progress', () => {
+describe('library data store recovery, labels and recent progress', () => {
   let pinia: ReturnType<typeof createPinia>
   let mediaLibrary: ReturnType<typeof useMediaLibraryStore>
 
@@ -299,7 +281,6 @@ describe('library data store recovery, labels, summaries and recent progress', (
     mediaLibrary.snapshot = makeSnapshot()
     mediaLibrary.recordRevision = 0
     mocks.media.listVersionGroups = vi.fn(async () => makeGroups(false))
-    mocks.media.listFolderSummaries = vi.fn(async () => [])
     mediaLibrary.queryAudit = vi.fn(async () => ({ rows: [], total: 0, counts: makeCounts({ matched: 2, processed: 2 }) }))
     mediaLibrary.getIndexedEntries = vi.fn(async (uids: readonly string[]) => uids.map(uid => ({
       uid,
@@ -358,20 +339,6 @@ describe('library data store recovery, labels, summaries and recent progress', (
     expect(getFolderFileLabels).toHaveBeenCalledTimes(2)
     expect(store.labelsByFid['fid-10']?.[0]?.name).toBe('标签 2')
     expect(store.labelFolderStates['10']).toBe('ready')
-  })
-
-  it('maps folder summaries from the engine without querying the limited audit page', async () => {
-    mocks.media.listFolderSummaries = vi.fn(async () => [
-      { parentNativeId: '20', videoCount: 5, matchedCount: 3, pendingCount: 2, mediaKeys: ['douban:a' as never] },
-      { parentNativeId: '', videoCount: 1, matchedCount: 0, pendingCount: 1, mediaKeys: [] },
-    ])
-    const store = useLibraryDataStore()
-    await store.ensureLoaded()
-    expect(store.folderSummaries).toEqual([
-      { cid: '20', videoCount: 5, matchedCount: 3, pendingCount: 2, filmKeys: ['douban:a'] },
-      { cid: '0', videoCount: 1, matchedCount: 0, pendingCount: 1, filmKeys: [] },
-    ])
-    expect(mediaLibrary.queryAudit).not.toHaveBeenCalled()
   })
 
   it('keeps the last successful data and exposes errors until a retry succeeds', async () => {

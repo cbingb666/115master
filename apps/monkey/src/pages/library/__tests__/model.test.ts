@@ -1,10 +1,9 @@
 import type { IndexedEntry } from '@115master/file-index'
-import type { AuditRow, MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
+import type { MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
 import type { LibraryFilm, LibraryVersion } from '../model'
 import type { RecentItem } from '@/pages/recent/model'
 import { describe, expect, it } from 'vitest'
 import {
-  buildFolderSummaries,
   buildLibraryFilms,
   categoryOptions,
   continueWatchingFilms,
@@ -76,20 +75,6 @@ function recent(overrides: Partial<RecentItem> = {}): RecentItem {
     tags: [],
     ...overrides,
   }
-}
-
-function audit(fileUid: string, parentNativeId: string | null, status: AuditRow['status'], mediaKey?: string): AuditRow {
-  return {
-    fileUid,
-    sourceId: 'drive',
-    parentNativeId,
-    fileName: 'file.mp4',
-    presence: 'present',
-    parsedIdentity: {} as AuditRow['parsedIdentity'],
-    status,
-    ...(mediaKey ? { mediaKey } : {}),
-    retryCount: 0,
-  } as AuditRow
 }
 
 function sampleFilms() {
@@ -420,7 +405,7 @@ describe('library sorting and filtering', () => {
   })
 })
 
-describe('library shelves and folders', () => {
+describe('library shelves', () => {
   it('hero 取评分最高前 3，高分推荐取 8 分以上，继续观看按进度排序', () => {
     const films = sampleFilms()
     expect(heroCandidates(films).map(film => film.title)).toEqual(['星际远航', '潮汐来信', '多格式演示'])
@@ -436,26 +421,6 @@ describe('library shelves and folders', () => {
     expect(relatedFilms(target, films).map(film => film.title)).toEqual(['多格式演示'])
     expect(relatedFilms(target, films, 1).map(film => film.title)).toEqual(['多格式演示'])
     expect(relatedFilms(films.find(film => film.title === '多格式演示')!, films).map(film => film.title)).toEqual(['本地演示', '潮汐来信', '星际远航'])
-  })
-
-  it('按网盘目录汇总影片、视频与待匹配数量', () => {
-    const films = sampleFilms()
-    const summaries = buildFolderSummaries(films, [
-      audit('drive::212', '103', 'matched', 'douban:mock_multi'),
-      audit('drive::211', '103', 'matched', 'douban:mock_multi'),
-      audit('drive::210', '103', 'matched', 'douban:mock_multi'),
-      audit('drive::250', '103', 'matched', 'nfo:tide'),
-      audit('drive::264', '107', 'unmatched'),
-      audit('drive::260', '107', 'matched', 'douban:mock_interstellar'),
-      audit('drive::999', null, 'failed'),
-      audit('drive::900', '109', 'matched', 'unknown:film'),
-    ])
-    expect(summaries).toEqual([
-      { cid: '103', videoCount: 4, matchedCount: 4, pendingCount: 0, filmKeys: ['douban:mock_multi', 'nfo:tide'] },
-      { cid: '107', videoCount: 2, matchedCount: 1, pendingCount: 1, filmKeys: ['douban:mock_interstellar'] },
-      { cid: '109', videoCount: 1, matchedCount: 1, pendingCount: 0, filmKeys: ['unknown:film'] },
-      { cid: '0', videoCount: 1, matchedCount: 0, pendingCount: 1, filmKeys: [] },
-    ])
   })
 
   it('恢复播放时不从进度末尾开始', () => {

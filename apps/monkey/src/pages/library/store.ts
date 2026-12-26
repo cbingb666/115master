@@ -1,6 +1,6 @@
 import type { IndexedEntry } from '@115master/file-index'
 import type { MediaVersionGroup } from '@115master/media-library'
-import type { LibraryFileLabel, LibraryFilm, LibraryFolderSummary, LibraryVersion } from './model'
+import type { LibraryFileLabel, LibraryFilm, LibraryVersion } from './model'
 import type { RecentItem } from '@/pages/recent/model'
 import type { FileTagChange } from '@/utils/fileTag'
 import { defineStore } from 'pinia'
@@ -24,7 +24,6 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   const tagStore = useTagStore()
 
   const groups = shallowRef<MediaVersionGroup[]>([])
-  const folderSummaries = shallowRef<LibraryFolderSummary[]>([])
   const entries = shallowRef<IndexedEntry[]>([])
   const recent = shallowRef<RecentItem[]>([])
   const folderLabels = ref<Record<string, LibraryFileLabel[]>>({})
@@ -103,7 +102,6 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     metadataSession = new AbortController()
     labelBatchStopped = false
     groups.value = []
-    folderSummaries.value = []
     entries.value = []
     recent.value = []
     folderLabels.value = {}
@@ -187,7 +185,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     try {
       if (!tagStore.tags.length && !tagStore.loading)
         void tagStore.load().catch(() => {})
-      const { groups: rawGroups, folderSummaries: bindingFolderSummaries } = await mediaLibrary.getLibraryOverview()
+      const rawGroups = await mediaLibrary.listVersionGroups()
       if (seq !== refreshSeq)
         return
       const fileUids = rawGroups.flatMap(group => group.versions.map(version => version.fileUid))
@@ -195,13 +193,6 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       if (seq !== refreshSeq)
         return
       groups.value = rawGroups
-      folderSummaries.value = bindingFolderSummaries.map(summary => ({
-        cid: summary.parentNativeId || '0',
-        videoCount: summary.videoCount,
-        matchedCount: summary.matchedCount,
-        pendingCount: summary.pendingCount,
-        filmKeys: [...summary.mediaKeys],
-      }))
       entries.value = indexed
       const snapshot = mediaLibrary.snapshot
       const settled = !snapshot.syncing
@@ -527,7 +518,6 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
 
   return {
     groups,
-    folderSummaries,
     entries,
     recent,
     labelsByFid,

@@ -7,6 +7,7 @@ import type {
   MediaLibraryDisplayState,
   MediaLibraryEngine,
   MediaLibrarySnapshot,
+  MediaVersionGroup,
   RecentMatchedItem,
 } from '@115master/media-library'
 import type { IdbMediaLibraryStore } from '@115master/media-library/idb'
@@ -1201,10 +1202,13 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
   }
 
-  async function getLibraryOverview() {
+  async function listVersionGroups(options?: { includeMissing?: boolean }): Promise<MediaVersionGroup[]> {
     if (!runtime || !snapshot.value.enabled)
-      return { groups: [], folderSummaries: [] }
-    return runtime.libraryEngine.getLibraryOverview(runtime.sourceId)
+      return []
+    return runtime.libraryEngine.listVersionGroups({
+      sourceId: runtime.sourceId,
+      ...(options?.includeMissing ? { includeMissing: true } : {}),
+    })
   }
 
   async function getIndexedEntries(fileUids: readonly FileUid[]): Promise<IndexedEntry[]> {
@@ -1335,7 +1339,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     retryAllFailed,
     clearLibraryData,
     notifyOfflineCompleted,
-    getLibraryOverview,
+    listVersionGroups,
     getIndexedEntries,
     getFolderFileLabels,
     invalidateFolderLabels,

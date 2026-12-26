@@ -39,7 +39,6 @@ export type {
   BindingFileSnapshot,
   DerivedFileCache,
   FileCapabilitiesPort,
-  FolderBindingSummary,
   ForegroundLookupResult,
   GcResult,
   IndexCursorRow,

@@ -110,7 +110,7 @@ async function verifyOnboardingAndScan(page, origin, capture) {
   assert.equal(await page.locator('[data-app-lib-hero]').count(), 0, '扫描中应隐藏 hero')
   const scanButton = page.locator('[data-app-library-toolbar] [data-action="open-panel"]')
   const scanLabel = await scanButton.getAttribute('aria-label') ?? ''
-  assert.match(scanLabel, /^扫描与匹配，匹配中(?: \d+%)?$/, `扫描图标应说明扫描状态，实际：${scanLabel}`)
+  assert.match(scanLabel, /^扫描管理 · 匹配中(?: \d+%)?$/, `扫描图标应说明扫描状态，实际：${scanLabel}`)
   assert.match(await scanButton.getAttribute('title') ?? '', /匹配中/)
   assert.match(await scanButton.locator('.lib-tb-dot').getAttribute('class') ?? '', /is-busy/, '扫描中应显示脉冲状态点')
   await page.waitForFunction(() => document.querySelectorAll('#rail-all .lib-pcard').length > 0, undefined, { timeout: 15_000 })
@@ -142,8 +142,8 @@ async function verifyOnboardingAndScan(page, origin, capture) {
   assert.equal(await page.locator('[data-app-lib-pending-banner]').count(), 0, '通栏待匹配警告条应已移除')
   assert.equal(await libraryBadgeText(page), '2 项待处理', '侧栏待处理数量应为 2 项待处理')
   const pendingScan = page.locator('[data-app-library-toolbar] [data-action="open-panel"]')
-  assert.equal(await pendingScan.getAttribute('aria-label'), '扫描与匹配 · 2 个视频待处理')
-  assert.equal(await pendingScan.getAttribute('title'), '扫描与匹配 · 2 个视频待处理')
+  assert.equal(await pendingScan.getAttribute('aria-label'), '扫描管理 · 2 个视频待处理')
+  assert.equal(await pendingScan.getAttribute('title'), '打开扫描与匹配面板 · 2 个视频待处理')
   assert.match(await pendingScan.locator('.lib-tb-dot').getAttribute('class') ?? '', /is-warn/, '待处理应显示琥珀点')
   assert.equal(await page.locator('[data-app-library-toolbar] [data-action="open-prefs"]').count(), 0, '普通工具栏不显示偏好齿轮')
   assert.equal(await page.locator('.lib-filters').textContent().then(text => /待处理|待匹配|未匹配/.test(text ?? '')), false, '筛选区不应展示待处理提示')
@@ -219,11 +219,11 @@ async function verifyHomeContent(page, origin, capture) {
   assert.equal(Math.round(toolbarMetrics.search.width), 300, '搜索框应为 300px 宽')
   assert.equal(toolbarMetrics.gap, '4px', '操作按钮间距应为 4px')
   assert.equal(toolbarMetrics.buttons.length, 3)
-  assert.ok(toolbarMetrics.buttons.every(rect => Math.round(rect.width) === 40 && Math.round(rect.height) === 40), '操作按钮应为 40px 圆形')
-  assert.ok(toolbarMetrics.icons.every(rect => Math.round(rect.width) === 20 && Math.round(rect.height) === 20), '操作图标应为 20px')
-  assert.equal(await toolbar.locator('[data-action="open-panel"] svg.iconify').evaluate(el => el.getAttribute('class')?.includes('iconify--ion')), true, '扫描图标应渲染 ion 图标')
-  const defaultImmersiveIcon = await toolbar.locator('[data-action="toggle-immersive"] svg').evaluate(el => el.innerHTML)
-  assert.ok(defaultImmersiveIcon.length > 0, '沉浸图标应渲染')
+  assert.ok(toolbarMetrics.buttons.every(rect => Math.round(rect.height) === 40), '操作按钮应保留 40px 高的点击区域')
+  assert.deepEqual(toolbarMetrics.icons.map(rect => Math.round(rect.width)), [20, 16])
+  const scan = toolbar.getByRole('button', { name: /^扫描管理/ })
+  assert.equal(await scan.textContent(), '扫描管理')
+  assert.equal(await toolbar.getByRole('button', { name: '进入沉浸模式' }).textContent(), '沉浸')
 
   const rails = page.locator('[data-rail-sec]')
   assert.equal(await rails.count(), 3, '首页应展示继续观看、最近加入、高分推荐三条轨道')
@@ -454,15 +454,9 @@ async function verifyHomeContent(page, origin, capture) {
   await page.waitForFunction(() => document.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label') === '排序：最近加入')
   assert.equal(await page.locator('[data-rail-sec]').count(), 3)
 
-  const folderCards = page.locator('[data-action="open-folder"]')
-  assert.ok(await folderCards.count() >= 2, '底部应展示按网盘目录聚合的卡片')
-  const folderMeta = await folderCards.first().textContent() ?? ''
-  assert.match(folderMeta, /部影片 · \d+ 个视频/, '目录卡片应展示影片与视频数量')
-  assert.equal(/待匹配|未匹配/.test(folderMeta), false, '目录卡片不展示待处理数量')
-  assert.equal(await page.locator('.lib-folders .lib-sec-head h2').textContent(), '按网盘目录')
-  assert.equal(await page.locator('.lib-folders .lib-sec-sub').textContent(), '文件归文件夹管，影片归影库管，两边互通')
+  assert.equal(await page.locator('.lib-folders').count(), 0, '影库首页应省去按网盘目录区块')
   await capture?.('library-home')
-  process.stdout.write('v4 首页 hero、卡片、筛选、搜索、排序与目录卡片通过。\n')
+  process.stdout.write('影库首页的主推、影片卡、筛选、搜索和排序通过。\n')
 
   await page.locator('[data-app-library-toolbar] [data-action="toggle-immersive"]').click()
   await page.waitForFunction(() => Boolean(document.querySelector('.app-library-immersive')))
@@ -472,8 +466,6 @@ async function verifyHomeContent(page, origin, capture) {
   assert.equal(await page.locator('[data-app-library-toolbar]').evaluate(el => getComputedStyle(el).position), 'absolute', '沉浸模式工具栏悬浮在内容上')
   assert.equal(await page.locator('[data-action="toggle-immersive"]').getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('[data-action="toggle-immersive"]').getAttribute('aria-label'), '退出沉浸模式')
-  const immersiveIcon = await page.locator('[data-action="toggle-immersive"] svg').evaluate(el => el.innerHTML)
-  assert.notEqual(immersiveIcon, defaultImmersiveIcon, '沉浸开启后图标应切换为实心眼镜')
   assert.equal(await page.locator('[data-action="toggle-immersive"]').evaluate(el => el.classList.contains('is-on')), true, '沉浸开启后按钮应高亮')
   assert.equal(await page.locator('[data-app-library-toolbar] [data-action="open-prefs"]').count(), 1, '沉浸模式工具栏应补上设置图标')
   const immersiveHero = await page.locator('[data-app-lib-hero]').evaluate((el) => {
@@ -669,8 +661,6 @@ async function collectLibraryThemeSnapshot(page) {
       cwTitle: read('#rail-cw .lib-cwcard__title'),
       cwMeta: read('#rail-cw .lib-cwcard__meta'),
       cwProg: read('#rail-cw .lib-cwcard__prog'),
-      folderCard: read('.lib-folder-card'),
-      folderMeta: read('.lib-folder-card__meta'),
       emptyState: read('.lib-empty-state'),
       emptyIcon: read('.lib-empty-state .empty-art__icon'),
       emptyChip: read('.lib-empty-state .empty-chip'),
@@ -960,7 +950,7 @@ async function verifyThemeFollowsGlobal(page, capture) {
   assert.ok(lightImmersive.posterRate.backgroundLuminance > 0.5, `浅色沉浸评分徽章应为浅色玻璃底，实际亮度 ${lightImmersive.posterRate.backgroundLuminance}`)
 
   const themeColor = sample => ({ color: sample.color, background: sample.background, backgroundImage: sample.backgroundImage, colorScheme: sample.colorScheme })
-  for (const key of ['page', 'search', 'searchInput', 'fltBtn', 'fltLabel', 'fltValue', 'sortBtn', 'heroTitle', 'heroGhost', 'heroCta', 'secTitle', 'secCount', 'railNav', 'posterArt', 'posterBadge', 'posterRate', 'cwCard', 'cwInfo', 'cwTitle', 'cwMeta', 'cwProg', 'folderCard', 'folderMeta'])
+  for (const key of ['page', 'search', 'searchInput', 'fltBtn', 'fltLabel', 'fltValue', 'sortBtn', 'heroTitle', 'heroGhost', 'heroCta', 'secTitle', 'secCount', 'railNav', 'posterArt', 'posterBadge', 'posterRate', 'cwCard', 'cwInfo', 'cwTitle', 'cwMeta', 'cwProg'])
     assert.deepEqual(themeColor(lightImmersive[key]), themeColor(snapshots.light.home[key]), `浅色沉浸 ${key} 应与浅色普通模式使用同一套浅色主题色`)
   assert.notEqual(lightImmersive.page.background, darkImmersive.page.background, '沉浸模式背景应随浅/深主题变化')
   assert.notEqual(lightImmersive.fltBtn.background, darkImmersive.fltBtn.background, '沉浸模式筛选胶囊应随浅/深主题变化')
@@ -986,7 +976,7 @@ async function verifyThemeFollowsGlobal(page, capture) {
   assert.ok(lightImmersive.search.backgroundLuminance > 0.5, '浅色沉浸搜索框应为浅色玻璃底')
   assert.ok(lightImmersive.gearBtn && lightImmersive.gearBtn.colorScheme === 'light', '浅色沉浸偏好齿轮应可见且为浅色 scheme')
 
-  const darkImmersiveKeys = ['fltBtn', 'fltLabel', 'fltValue', 'sortBtn', 'gearBtn', 'search', 'searchInput', 'secTitle', 'secCount', 'railNav', 'posterRate', 'posterBadge', 'cwCard', 'cwInfo', 'cwTitle', 'cwMeta', 'cwProg', 'folderCard', 'folderMeta', 'heroTitle', 'heroGhost', 'immersiveBtn', 'toolbar']
+  const darkImmersiveKeys = ['fltBtn', 'fltLabel', 'fltValue', 'sortBtn', 'gearBtn', 'search', 'searchInput', 'secTitle', 'secCount', 'railNav', 'posterRate', 'posterBadge', 'cwCard', 'cwInfo', 'cwTitle', 'cwMeta', 'cwProg', 'heroTitle', 'heroGhost', 'immersiveBtn', 'toolbar']
   for (const key of darkImmersiveKeys) {
     assert.ok(darkImmersive[key], `深色沉浸首页应采集到 ${key}`)
     assert.equal(darkImmersive[key].colorScheme, 'dark', `深色沉浸 ${key} 应为 dark scheme`)
@@ -1119,6 +1109,7 @@ async function verifyDetailAndLocate(page, origin, capture) {
   assert.equal(await activeNavText(page), '影库', '影片详情仍应高亮影库 tab')
 
   const info = detail.locator('.lib-dt-info')
+  assert.equal(await info.locator('dl.lib-dt-credits').evaluate(el => getComputedStyle(el).display), 'block')
   assert.equal(await info.locator('h1').count(), 1)
   assert.equal(await info.locator('h1').textContent(), '多格式演示', '标题只留片名')
   assert.equal(await info.locator('.lib-dt-kicker').textContent().then(text => text?.includes('2024') ?? false), false, '年份不应重复出现在标题区')
@@ -1320,7 +1311,7 @@ async function verifyRecordsAndRetry(page, capture) {
   await page.waitForFunction(() => document.querySelectorAll('#rail-all .lib-pcard').length === 8, undefined, { timeout: 15_000 })
   assert.equal(await libraryBadgeText(page), '1 项待处理', '失败重试成功后侧栏只应剩 1 项未匹配')
   const scanButton = page.locator('[data-app-library-toolbar] [data-action="open-panel"]')
-  assert.equal(await scanButton.getAttribute('aria-label'), '扫描与匹配 · 1 个视频待处理')
+  assert.equal(await scanButton.getAttribute('aria-label'), '扫描管理 · 1 个视频待处理')
   assert.match(await scanButton.locator('.lib-tb-dot').getAttribute('class') ?? '', /is-warn/)
 
   await scanButton.click()
