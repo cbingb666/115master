@@ -82,6 +82,11 @@ function restorePosition(scroll: HTMLElement, saved: LibraryPosition): HTMLButto
     rail.scrollTo({ left, behavior: 'instant' })
   }
   restoreTop(scroll, saved, cards)
+  const focus = saved.focus
+  if (focus) {
+    return cards.find(el => el.dataset.film === focus.film && el.closest<HTMLElement>('[data-rail-id]')?.dataset.railId === focus.rail)
+      ?.querySelector<HTMLButtonElement>('[data-action="open-film"]') ?? undefined
+  }
 }
 
 function restoreTop(scroll: HTMLElement, saved: LibraryPosition, cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]) {
@@ -91,11 +96,6 @@ function restoreTop(scroll: HTMLElement, saved: LibraryPosition, cards = [...scr
     ? layoutTop(card) - layoutTop(scroll) - anchor.offset
     : saved.top
   scroll.scrollTo({ top, behavior: 'instant' })
-  const focus = saved.focus
-  if (focus) {
-    return cards.find(el => el.dataset.film === focus.film && el.closest<HTMLElement>('[data-rail-id]')?.dataset.railId === focus.rail)
-      ?.querySelector<HTMLButtonElement>('[data-action="open-film"]') ?? undefined
-  }
 }
 
 export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
