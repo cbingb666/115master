@@ -182,14 +182,58 @@ function readAssDocument(source: string): AssDocumentLine[] {
 
 /** 保留原事件供校验，同时提取统一样式所需正文；不将绘图或覆盖标签作为文本显示。 */
 export function parseAssSubtitle(source: string): AssSubtitleCue[] {
+  return readAssCues(readAssDocument(source))
+}
+
+function readAssCues(document: AssDocumentLine[]): AssSubtitleCue[] {
   const cues: AssSubtitleCue[] = []
-  for (const line of readAssDocument(source)) {
+  for (const line of document) {
     if (line.kind !== 'event' || line.event.kind !== 'Dialogue' || !line.event.rawText.trim())
       continue
     const { start, end, rawText, wrapStyle } = line.event
     cues.push({ start, end, rawText, text: plainText(rawText, wrapStyle) })
   }
   return cues
+}
+
+function hasAuthoredPosition(event: AssEvent) {
+  for (const [, block] of event.rawText.matchAll(/\{([^{}]*)\}/g)) {
+    for (const tag of overrideTags(block)) {
+      const match = tag.match(/^(pos|move)\(([^)]+)\)\s*$/)
+      if (!match)
+        continue
+      const [, name, parameters] = match
+      const values = parameters.split(',')
+      const validCount = name === 'pos' ? values.length === 2 : values.length === 4 || values.length === 6
+      if (validCount && values.every(value => value.trim() && Number.isFinite(Number(value))))
+        return true
+    }
+  }
+  return false
+}
+
+export function splitAssSubtitleForPlayback(source: string) {
+  const plain: AssDocumentLine[] = []
+  const positioned: AssDocumentLine[] = []
+  let hasPositionedEvents = false
+  for (const line of readAssDocument(source)) {
+    if (line.kind !== 'event') {
+      positioned.push(line)
+    }
+    else if (line.event.kind === 'Dialogue') {
+      if (hasAuthoredPosition(line.event)) {
+        positioned.push(line)
+        hasPositionedEvents = true
+      }
+      else {
+        plain.push(line)
+      }
+    }
+  }
+  return {
+    cues: readAssCues(plain),
+    positioned: hasPositionedEvents ? formatAssDocument(positioned) : null,
+  }
 }
 
 function formatTime(seconds: number) {
@@ -202,7 +246,11 @@ function formatTime(seconds: number) {
 
 /** 规范事件并统一 LF 换行供原样渲染，保留作者样式、绘图、附件正文和事件顺序。 */
 export function normalizeAss(source: string): string {
-  return readAssDocument(source).map((line) => {
+  return formatAssDocument(readAssDocument(source))
+}
+
+function formatAssDocument(document: AssDocumentLine[]): string {
+  return document.map((line) => {
     if (line.kind === 'raw')
       return line.source
     if (line.kind === 'events-header') {

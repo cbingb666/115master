@@ -96,7 +96,7 @@ export type { ShortcutHandlers, ShortcutsExt } from './preferences/shortcuts/sho
 export { useShortcutListener } from './preferences/shortcuts/useShortcutListener.js'
 export { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES, SUBTITLE_TEXT_COLORS, subtitleBackgroundColor, subtitleBackgroundEnabled, subtitleOutlineEnabled, subtitleOutlineStyle, subtitleTextStyle } from './preferences/subtitleAppearance.js'
 export type { SubtitleAppearance } from './preferences/subtitleAppearance.js'
-export { normalizeAss, parseAssSubtitle } from './subtitle/ass.js'
+export { normalizeAss, parseAssSubtitle, splitAssSubtitleForPlayback } from './subtitle/ass.js'
 export type { AssSubtitleCue } from './subtitle/ass.js'
 export { convertToUtf8Blob, createSubtitleDecoder, decodeSubtitleText } from './subtitle/encoding.js'
 export type { SubtitleDecoderOptions } from './subtitle/encoding.js'
