@@ -54,6 +54,7 @@ interface MockFixedFilm {
   actors: Array<{ name: string, role: string }>
   poster: string
   backdrop: string
+  stills?: string[]
   code?: string
 }
 
@@ -80,6 +81,7 @@ const FIXED_FILMS: Record<string, MockFixedFilm> = {
     ],
     poster: '/mock-assets/films/orbit.jpg',
     backdrop: '/mock-assets/films/planet4.jpg',
+    stills: ['/mock-assets/films/planet5.jpg'],
   },
   '环星纪': {
     key: 'orbital_chronicle',
@@ -114,6 +116,16 @@ const FIXED_FILMS: Record<string, MockFixedFilm> = {
     ],
     poster: '/mock-assets/films/planet6.jpg',
     backdrop: '/mock-assets/films/planet3.jpg',
+    stills: [
+      '/mock-assets/films/dawn.jpg',
+      '/mock-assets/films/tide.jpg',
+      '/mock-assets/films/dawn.jpg',
+      '/mock-assets/films/orbit.jpg',
+      '/mock-assets/films/planet4.jpg',
+      '/mock-assets/films/planet5.jpg',
+      '/mock-assets/sample.png',
+      '/mock-assets/sample.webp',
+    ],
   },
   '液态频谱': {
     key: 'liquid_spectrum',
@@ -364,6 +376,7 @@ export function createMockScraperEngine(): ScraperEngine {
                 fanart: [
                   { url: localUrl(film.backdrop), preview: localUrl(film.backdrop) },
                   { url: localUrl(film.poster), preview: localUrl(film.poster) },
+                  ...(film.stills ?? []).map(url => ({ url: localUrl(url) })),
                 ],
               },
             },

@@ -1,0 +1,53 @@
+.lib-stills {
+  margin-bottom: 30px;
+}
+
+.lib-stills .lib-sec-head {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.lib-stills .lib-rail-nav {
+  display: flex;
+}
+
+.lib-stills__track {
+  display: flex;
+  gap: 9px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.lib-stills__track > button {
+  flex: 0 0 min(255px, 75%);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--lib-panel);
+  cursor: pointer;
+}
+
+.lib-stills__track > button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+.lib-stills__track.is-dragging,
+.lib-stills__track.is-dragging > button {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.lib-stills__track img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (width <= 640px) {
+  .lib-stills__track > button {
+    flex-basis: min(205px, 75%);
+  }
+}

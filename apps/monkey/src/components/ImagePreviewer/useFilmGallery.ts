@@ -4,7 +4,7 @@ import { format } from '@115master/utils'
 import { computed, nextTick, onScopeDispose, shallowReactive, watch } from 'vue'
 import { useImageViewer } from './useImageViewer'
 
-type Slide = Extract<LightboxSlide, { kind: 'image' }> & { id: string }
+type Slide = Extract<LightboxSlide, { kind: 'image' }> & { id: string, picture: GalleryPicture }
 
 export function pictureLabel(picture: GalleryPicture, index: number) {
   return picture.seconds === undefined ? `剧照 ${index + 1}` : `截帧 ${format.durationFromSeconds(picture.seconds)}`
@@ -97,14 +97,19 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
   }
 
   function makeSlide(item: GalleryPicture): Slide {
-    return { id: item.id, kind: 'image', src: item.src ?? '', thumbnail: item.src }
+    return { id: item.id, picture: item, kind: 'image', src: item.src ?? '', thumbnail: item.src }
+  }
+
+  function pictureAt(index: number) {
+    const slide = slides[index]
+    return slide && (pictures.value.find(item => item.id === slide.id) ?? slide.picture)
   }
 
   async function display(api: LightboxInstance) {
     request?.abort()
     request = new AbortController()
     const { signal } = request
-    const picture = pictures.value[api.index]
+    const picture = pictureAt(api.index)
     const image = api.image
     if (!picture || !image)
       return
@@ -186,18 +191,19 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
       trigger,
       startIndex: index,
       status(position) {
-        const picture = pictures.value[position]!
+        const picture = pictureAt(position)!
         return {
           itemId: picture.id,
           name: `${name()} · ${pictureLabel(picture, position)}`,
           position: data().incomplete ? `${position + 1} · 还有更多` : `${position + 1}/${slides.length}`,
           previousDisabled: position === 0,
           nextDisabled: position === slides.length - 1,
+          hideNavigation: slides.length === 1 && !data().incomplete,
           retry,
         }
       },
       resolveThumbnail(position, image) {
-        const picture = pictures.value[position]
+        const picture = pictureAt(position)
         if (picture && !picture.src && picture.load) {
           thumbnails.set(picture.id, image)
           queueMicrotask(fillThumbnails)
@@ -232,5 +238,9 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
   }
 
   onScopeDispose(() => viewer?.destroy())
-  return { pictures, open, fail }
+  function openById(id: string, trigger: HTMLElement) {
+    open(pictures.value.findIndex(item => item.id === id), trigger)
+  }
+
+  return { pictures, open, openById, fail }
 }
