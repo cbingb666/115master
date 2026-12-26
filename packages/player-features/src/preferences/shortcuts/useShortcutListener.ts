@@ -1,7 +1,7 @@
 import type { ActionKeyBindings } from '@115master/shared/shortcuts'
 import type { ComputedRef, Ref } from 'vue'
 import type { ShortcutControls, ShortcutHandler, ShortcutHandlers } from './shortcuts.runtime.types.js'
-import { isEditableElement, matchAction } from '@115master/shared/shortcuts'
+import { isEditableElement, isUnresolvedShortcut, matchAction } from '@115master/shared/shortcuts'
 import { useEventListener } from '@vueuse/core'
 
 interface ShortcutListenerOptions {
@@ -22,8 +22,10 @@ export function useShortcutListener({
   acceptAction,
 }: ShortcutListenerOptions) {
   const clean = useEventListener(['keydown', 'keyup'], (event) => {
-    if (isRecording.value || !acceptKey(event) || isEditableElement(event.target))
+    if (event.defaultPrevented || isUnresolvedShortcut(event) || isRecording.value
+      || !acceptKey(event) || isEditableElement(event.composedPath()[0] ?? event.target)) {
       return
+    }
 
     const match = matchAction(event, keyBindings.value, handlers.value)
     if (!match || !acceptAction(match.action) || (match.action.when && !match.action.when(controls)))
