@@ -3,6 +3,7 @@ import { computed, defineComponent, ref, shallowRef, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
+import FilmArtwork from './components/FilmArtwork'
 import FilmCover from './components/FilmCover'
 import FilmDetailSkeleton from './components/FilmDetailSkeleton'
 import LibraryRail from './components/LibraryRail'
@@ -227,7 +228,6 @@ export default defineComponent({
     }
 
     function renderFilm(current: LibraryFilm) {
-      const backdrop = current.backdropUrl || current.posterUrl
       const version = selected.value?.version
       const play = selected.value?.playback ?? { status: 'unavailable' as const }
       const canLocate = isLocatableVersion(version)
@@ -237,11 +237,7 @@ export default defineComponent({
       return (
         <div key={current.mediaKey} class={reveal.value ? 'lib-detail-reveal' : undefined}>
           <section class="lib-dt-hero" data-app-film-detail="">
-            <div
-              class="lib-dt-hero__bg"
-              style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined}
-              aria-hidden="true"
-            />
+            <FilmArtwork class="lib-dt-hero__bg" film={current} background interactive />
             <div class="lib-dt-hero__shade" aria-hidden="true" />
             <div class="lib-dt-hero__content">
               <div class="lib-dt-poster">

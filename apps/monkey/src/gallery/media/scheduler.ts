@@ -2,7 +2,7 @@ import type { GalleryContext, GalleryImage, GalleryOptions, GalleryRow, GalleryS
 import { Share } from '@115master/drive115'
 import { imageCache } from '@/utils/cache'
 import { GalleryImages, loadImage } from './images'
-import { GalleryPool } from './read'
+import { GalleryPool, onlineArtworkPool } from './read'
 import { PreviewRow } from './row'
 
 function rowKey<Meta>(scope: string, row: GalleryRow<Meta>) {
@@ -35,7 +35,8 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
       decode: run => pool.decode(signal, run),
       read: (request) => {
         const shared = request.kind === 'directory' && request.signal
-        return pool.read(request, row.input.id, shared ? scope : signal)
+        const queue = request.online && (request.kind === 'poster' || request.kind === 'still') ? onlineArtworkPool : pool
+        return queue.read(request, row.input.id, shared ? scope : signal)
       },
     }
   }
@@ -217,7 +218,9 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
     active.throwIfAborted()
     const blob = await loadImage(image, {
       signal: active,
-      read: request => explicit.read(request, '', active),
+      read: request => request.online && (request.kind === 'poster' || request.kind === 'still')
+        ? onlineArtworkPool.read({ ...request, interactive: true }, '', active)
+        : explicit.read(request, '', active),
       decode: run => explicit.decode(active, run),
       bad: new Set(),
       retry: false,

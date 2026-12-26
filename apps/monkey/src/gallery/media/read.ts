@@ -14,6 +14,7 @@ export interface GalleryRequest {
   online?: boolean
   /** 可选图片或元数据防盗链 Referer（如豆瓣图床要求 https://m.douban.com/），仅经 GM_xmlhttpRequest 匿名发送。 */
   referer?: string
+  interactive?: boolean
   /** 已授权的编号查询。身份信息只在客户端闭包内存在，不能沿用到配图。 */
   send?: (signal: AbortSignal) => Promise<Response>
   kind: 'directory' | 'metadata' | 'nfo' | 'poster' | 'still' | 'source' | 'playlist' | 'segment'
@@ -106,7 +107,10 @@ function expectedLength(response: Response, { range, size }: GalleryRequest, lim
   return size ?? (compressed ? undefined : length)
 }
 
-interface Job { kind: GalleryRequest['kind'] | 'decode', video: string, origin?: string }
+interface Job { kind: GalleryRequest['kind'] | 'decode', video: string, origin?: string, interactive?: boolean }
+
+const IMAGE_INTERVAL_MS = 1000
+const IMAGE_COOLDOWN_MS = 30_000
 
 function isDriveIoKind(kind: Job['kind']): boolean {
   return kind === 'directory' || kind === 'nfo' || kind === 'source' || kind === 'playlist' || kind === 'segment'
@@ -136,12 +140,15 @@ async function confirmEnd(closed: Promise<void>, signal: AbortSignal) {
 
 /** 每页一个队列。请求和解码器实际退出后才释放并发名额。 */
 export class GalleryPool {
-  private pending = new Set<() => void>()
+  private pending = new Map<() => void, Job>()
   private running = new Set<Job>()
   private blocked = new Set<Job['kind']>()
   private paused = false
 
-  constructor(private retryAt = new Map<string, number>()) {}
+  private nextImageAt = 0
+  private wakeImage?: ReturnType<typeof setTimeout>
+
+  constructor(private retryAt = new Map<string, number>(), private paceImages = false) {}
 
   configure(paused: boolean) {
     this.paused = paused
@@ -161,7 +168,7 @@ export class GalleryPool {
       signals.push(init.signal)
     const active = AbortSignal.any(signals)
     const origin = new URL(request.url).origin
-    return this.schedule({ kind, video, origin }, active, () => {
+    return this.schedule({ kind, video, origin, interactive: request.interactive }, active, async () => {
       const deadline = this.retryAt.get(origin) ?? 0
       const delay = deadline - Date.now()
       if (delay > 0) {
@@ -169,11 +176,18 @@ export class GalleryPool {
         error.retryAt = deadline
         throw error
       }
-      return this.transfer(request, active).catch((error) => {
-        if (error instanceof GalleryReadError && error.status === 429) {
+      if (this.paceImages && isImageKind(kind))
+        this.nextImageAt = Date.now() + IMAGE_INTERVAL_MS
+      return this.transfer(request, active).catch((cause: unknown) => {
+        const transient = this.paceImages && !active.aborted
+          && (cause instanceof TypeError || (cause instanceof DOMException && cause.name === 'TimeoutError'))
+        const error = transient ? new GalleryReadError('http', 503) : cause
+        const status = error instanceof GalleryReadError ? error.status : undefined
+        if (error instanceof GalleryReadError && (status === 429
+          || (this.paceImages && ([401, 403, 405, 418].includes(status ?? 0) || (status ?? 0) >= 500)))) {
           const value = error.retryAfter?.trim() ?? ''
           const until = /^\d+$/.test(value) ? Date.now() + Number(value) * 1000 : Date.parse(value)
-          const retry = Number.isFinite(until) ? until : Date.now() + 30_000
+          const retry = Math.max(Number.isFinite(until) ? until : 0, Date.now() + (this.paceImages || !Number.isFinite(until) ? IMAGE_COOLDOWN_MS : 0))
           error.retryAt = Math.max(this.retryAt.get(origin) ?? 0, retry)
           this.retryAt.set(origin, error.retryAt)
         }
@@ -183,7 +197,8 @@ export class GalleryPool {
   }
 
   private pump() {
-    for (const start of this.pending)
+    const jobs = [...this.pending].sort(([, a], [, b]) => Number(!!b.interactive) - Number(!!a.interactive))
+    for (const [start] of jobs)
       start()
   }
 
@@ -197,6 +212,18 @@ export class GalleryPool {
 
     if (isImageKind(kind)) {
       const images = running.filter(job => isImageKind(job.kind))
+      if (this.paceImages) {
+        if (images.length)
+          return false
+        const delay = this.nextImageAt - Date.now()
+        if (delay > 0) {
+          this.wakeImage ??= setTimeout(() => {
+            this.wakeImage = undefined
+            this.pump()
+          }, delay)
+          return false
+        }
+      }
       if (images.length >= 6)
         return false
       if (origin && images.filter(job => job.origin === origin).length >= 3)
@@ -250,8 +277,8 @@ export class GalleryPool {
       }
       signal.throwIfAborted()
       signal.addEventListener('abort', abort, { once: true })
-      this.pending.add(run)
-      run()
+      this.pending.set(run, job)
+      this.pump()
     })
   }
 
@@ -293,6 +320,8 @@ export class GalleryPool {
         })
       }
       signal.throwIfAborted()
+      if (this.paceImages && response.ok && /\btext\/html\b/i.test(response.headers.get('content-type') ?? ''))
+        throw new GalleryReadError('http', 403, response.headers.get('retry-after') ?? undefined)
       const expected = expectedLength(response, request, limit)
       let received = 0
       const body = response.body!
@@ -349,3 +378,5 @@ export class GalleryPool {
     }
   }
 }
+
+export const onlineArtworkPool = new GalleryPool(undefined, true)

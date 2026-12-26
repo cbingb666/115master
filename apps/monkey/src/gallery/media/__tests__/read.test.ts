@@ -287,3 +287,46 @@ it('在线资料请求采用 manual 不跟随重定向并携带 Location，图�
     get.mockRestore()
   }
 })
+
+it('在线封面队列串行发起，优先交互，移除离屏队列项并平滑恢复', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(0)
+  const pool = new GalleryPool(undefined, true)
+  const starts: [string, number][] = []
+  const waiting = new AbortController()
+  function read(name: string, status: number, interactive = false, active = signal) {
+    return pool.read({
+      kind: 'poster',
+      url: `${url}/${name}`,
+      interactive,
+      send: async () => {
+        starts.push([name, Date.now()])
+        return new Response(status === 200 ? 'img' : null, {
+          status,
+          headers: status === 429 ? { 'Retry-After': '60' } : {},
+        })
+      },
+    }, name, active).catch(error => error)
+  }
+  const first = read('limited', 429)
+  const offscreen = read('offscreen', 200, false, waiting.signal)
+  const cooled = read('cooled', 200)
+  waiting.abort()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(await first).toMatchObject({ status: 429, retryAt: 60_000 })
+  expect(await cooled).toMatchObject({ status: 429, retryAt: 60_000 })
+  expect(await offscreen).toBe(waiting.signal.reason)
+
+  await vi.advanceTimersByTimeAsync(59_000)
+  const resumed = read('resumed', 200)
+  const background = read('background', 200)
+  const interactive = read('interactive', 200, true)
+  await vi.advanceTimersByTimeAsync(2000)
+  await Promise.all([resumed, background, interactive])
+  expect(starts).toEqual([
+    ['limited', 0],
+    ['resumed', 60_000],
+    ['interactive', 61_000],
+    ['background', 62_000],
+  ])
+})
