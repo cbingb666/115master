@@ -5,7 +5,7 @@ import { LIBRARY_SORT_OPTIONS } from './model'
 import { LIBRARY_PROFILE_FIELDS } from './profileFilters'
 import { libraryVisitHistory } from './visitHistory'
 
-export type LibraryViewAllRail = 'cw' | 'all' | 'top'
+export type LibraryViewAllRail = 'cw' | 'all' | 'top' | 'favorites'
 
 export interface LibraryRouteState {
   query: string
@@ -27,7 +27,7 @@ export const DEFAULT_LIBRARY_ROUTE_STATE: Readonly<LibraryRouteState> = {
 }
 
 const LIBRARY_SORTS = new Set<string>(LIBRARY_SORT_OPTIONS.map(option => option.value))
-const LIBRARY_VIEW_ALL_RAILS = new Set<string>(['cw', 'all', 'top'])
+const LIBRARY_VIEW_ALL_RAILS = new Set<string>(['cw', 'all', 'top', 'favorites'])
 const LIBRARY_CATEGORIES = new Set<string>(['movie', 'tv', 'anime', 'jav'])
 
 function readQueryString(value: LocationQueryValue | LocationQueryValue[] | undefined): string | undefined {
@@ -285,10 +285,10 @@ export function returnFromLibraryProfile(router: Router, from: unknown) {
     void router.push(source).catch(() => {})
 }
 
-export function libraryFilmTarget(mediaKey: string, from: string, fid?: string): RouteLocationRaw {
+export function libraryFilmTarget(mediaKey: string, from: string, fileUid?: string): RouteLocationRaw {
   return {
     name: 'library-film',
     params: { mediaKey },
-    query: { from, ...(fid ? { fid } : {}) },
+    query: { from, ...(fileUid ? { file: fileUid } : {}) },
   }
 }

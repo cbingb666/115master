@@ -47,7 +47,7 @@ function listQuery(query: LocationQuery) {
 }
 
 export function libraryVisitKey(route: Pick<RouteLocationNormalizedLoaded, 'path' | 'name' | 'query'>) {
-  return JSON.stringify([route.path, route.name === 'library' ? listQuery(route.query) : route.query.from])
+  return JSON.stringify([route.path, route.name === 'library' ? listQuery(route.query) : [route.query.from, route.query.file]])
 }
 
 const sessions = new WeakMap<Router, ReturnType<typeof createLibraryVisitHistory>>()

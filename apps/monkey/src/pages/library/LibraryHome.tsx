@@ -34,7 +34,7 @@ import {
   highRatedFilms,
   sortLibraryFilms,
 } from './model'
-import { playLibraryFilm } from './playback'
+import { playLibraryFilm, playLibraryVersion } from './playback'
 import { LIBRARY_PROFILE_FIELDS, PROFILE_FIELDS, profileValues } from './profileFilters'
 import {
   clearLibraryRouteFilters,
@@ -84,11 +84,14 @@ export default defineComponent({
       )
     })
     const routeState = computed(() => readLibraryRouteState(route))
+    const viewAllRail = computed(() => routeState.value.view)
+    const favoritesView = computed(() => viewAllRail.value === 'favorites')
     const filmFolderCids = computed(() => {
       const cids = new Set<string>()
       for (const film of data.films) {
         for (const version of film.versions) {
-          if (!data.needsFolderLabels(version))
+          const needsStar = favoritesView.value && version.presence === 'present' && version.starred === undefined
+          if (!needsStar && !data.needsFolderLabels(version))
             continue
           const cid = version.parentNativeId || '0'
           if (cid)
@@ -138,7 +141,11 @@ export default defineComponent({
       return labelsPending.value || labelsFailed.value || scanning.value || !data.initialized ? value : 'all'
     })
     const sort = computed(() => routeState.value.sort)
-    const viewAllRail = computed(() => routeState.value.view)
+    const favoriteFiles = computed(() => new Map(data.films.flatMap((film) => {
+      const starred = film.versions.filter(version => version.presence === 'present' && version.starred === true)
+      const version = starred.find(version => version.fileUid === film.defaultVersion?.fileUid) ?? starred[0]
+      return version ? [[film.mediaKey, version] as const] : []
+    })))
 
     onMounted(data.openHome)
 
@@ -200,7 +207,9 @@ export default defineComponent({
       const films = sortedFilms.value.filter(film => film.posterUrl || film.backdropUrl)
       return [0, 1, 2].map(index => films.length ? films[index % films.length] : undefined)
     })
-    const visibleFilms = computed(() => filterLibraryFilms(data.films, {
+    const visibleFilms = computed(() => filterLibraryFilms(favoritesView.value
+      ? data.films.filter(film => favoriteFiles.value.has(film.mediaKey))
+      : data.films, {
       query: query.value,
       category: category.value,
       genre: genre.value,
@@ -224,6 +233,8 @@ export default defineComponent({
     const showTopRail = computed(() => sort.value !== 'rating' && highRated.value.length > 0)
     const allRailTitle = computed(() => sort.value === 'added' ? '最近加入' : '全部影片')
     const viewAllTitle = computed(() => {
+      if (favoritesView.value)
+        return '收藏'
       if (viewAllRail.value === 'cw')
         return '继续观看'
       if (viewAllRail.value === 'top')
@@ -231,6 +242,8 @@ export default defineComponent({
       return allRailTitle.value
     })
     const viewAllFilms = computed(() => {
+      if (favoritesView.value)
+        return visibleFilms.value
       if (viewAllRail.value === 'cw')
         return continueWatching.value
       if (viewAllRail.value === 'top')
@@ -243,7 +256,7 @@ export default defineComponent({
     const waitingForHistory = computed(() => !data.initialized && data.refreshing && !scanning.value
       && !filtersActive.value && (!viewAllRail.value || viewAllRail.value === 'cw'))
     const position = useLibraryPosition(
-      () => !loadingHome.value && !waitingForHistory.value && (tag.value === 'all' || !labelsPending.value),
+      () => !loadingHome.value && !waitingForHistory.value && ((!favoritesView.value && tag.value === 'all') || !labelsPending.value),
       {
         active: () => !!viewAllRail.value || filtersActive.value,
         mode: useDriveListMode(),
@@ -359,11 +372,16 @@ export default defineComponent({
     )
 
     function openFilm(film: LibraryFilm) {
-      void router.push(libraryFilmTarget(film.mediaKey, route.fullPath)).catch(() => {})
+      const fileUid = favoritesView.value ? favoriteFiles.value.get(film.mediaKey)?.fileUid : undefined
+      void router.push(libraryFilmTarget(film.mediaKey, route.fullPath, fileUid)).catch(() => {})
     }
 
     function playFilm(film: LibraryFilm) {
-      playLibraryFilm(router, film, true)
+      const version = favoritesView.value ? favoriteFiles.value.get(film.mediaKey) : undefined
+      if (version)
+        playLibraryVersion(router, film, version, true)
+      else
+        playLibraryFilm(router, film, true)
     }
 
     function openViewAll(railId: string) {
@@ -612,6 +630,15 @@ export default defineComponent({
             <button type="button" class="lib-flt-btn" aria-haspopup="dialog" onClick={openAdvancedFilters}>
               <Icon name={I.FILTER} size="xs" aria-hidden="true" />
               高级筛选
+            </button>
+            <button
+              type="button"
+              class="lib-flt-btn"
+              aria-pressed={favoritesView.value}
+              onClick={() => favoritesView.value ? closeViewAll() : void openLibraryRouteViewAll(router, 'favorites')}
+            >
+              <Icon name={I.BOOKMARK} size="xs" aria-hidden="true" />
+              收藏
             </button>
             {filtersActive.value && (
               <span class="lib-flt-tail">
@@ -966,7 +993,11 @@ export default defineComponent({
               ? renderGrid()
               : (
                   <div class="lib-empty-card">
-                    <p>没有符合条件的影片。</p>
+                    <p>
+                      {favoritesView.value
+                        ? labelsPending.value ? '正在读取收藏状态…' : '暂无已收藏的影片。'
+                        : '没有符合条件的影片。'}
+                    </p>
                     <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="back-home" onClick={closeViewAll}>
                       返回影库
                     </button>

@@ -516,13 +516,13 @@ describe('library data store recovery, labels and recent progress', () => {
     const before = filmA()
     expect(before.versions[0]?.starred).toBeUndefined()
 
-    store.setVersionStarred('drive::1', true)
+    store.setVersionStars(['drive::1'], true)
     await store.refresh()
     expect(filmA().versions[0]?.pickCode).toBe('pick-drive::1')
     expect(filmA().versions[0]?.starred).toBe(true)
     expect(filmA()).not.toBe(before)
 
-    store.setVersionStarred('drive::1', false)
+    store.setVersionStars(['drive::1'], false)
     await store.refresh()
     expect(filmA().versions[0]?.starred).toBe(false)
   })

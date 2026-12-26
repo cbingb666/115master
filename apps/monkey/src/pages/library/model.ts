@@ -645,6 +645,9 @@ function sameJavRecord(a: MediaRecordRow | undefined, b: MediaRecordRow | undefi
     && a?.scrapedAtMs === b?.scrapedAtMs
     && a?.updatedAtMs === b?.updatedAtMs
     && a?.detailUrl === b?.detailUrl
+    && a?.studio === b?.studio
+    && a?.actors?.length === b?.actors?.length
+    && (a?.actors ?? []).every((actor, index) => actor.url === b?.actors[index]?.url)
     && a?.sources[0] === b?.sources[0]
     && sameArtwork(a?.poster, b?.poster)
     && sameArtwork(a?.backdrop, b?.backdrop)
@@ -657,6 +660,7 @@ function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
     && a.record?.releaseDate === b.record?.releaseDate
     && a.record?.seriesKey === b.record?.seriesKey
     && a.record?.seriesName === b.record?.seriesName
+    && a.record?.releaseDate === b.record?.releaseDate
     && a.record?.totalEpisodes === b.record?.totalEpisodes
     && sameCollection(a.record?.collection, b.record?.collection)
     && a.title === b.title

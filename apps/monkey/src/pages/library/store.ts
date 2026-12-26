@@ -524,8 +524,8 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     await ensureFolderLabels(unique)
   }
 
-  function setVersionStarred(fileUid: string, starred: boolean) {
-    writtenStars.value = { ...writtenStars.value, [fileUid]: starred }
+  function setVersionStars(fileUids: readonly string[], starred: boolean) {
+    writtenStars.value = { ...writtenStars.value, ...Object.fromEntries(fileUids.map(uid => [uid, starred])) }
   }
 
   function findFilm(mediaKey: string): LibraryFilm | undefined {
@@ -611,7 +611,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     needsFolderLabels,
     applyVersionLabels,
     reloadFolderLabels,
-    setVersionStarred,
+    setVersionStars,
     findFilm,
     loadFilm,
   }

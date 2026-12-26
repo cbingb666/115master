@@ -159,7 +159,6 @@ const mocks = vi.hoisted(() => ({
     refresh: vi.fn(async () => {}),
     refreshRecentNow: vi.fn(async () => {}),
     reloadFolderLabels: vi.fn(async () => {}),
-    setVersionStarred: vi.fn(),
     findFilm: vi.fn(),
     loadFilm: vi.fn(async () => undefined),
     ensureFilmLabels: vi.fn(async () => {}),

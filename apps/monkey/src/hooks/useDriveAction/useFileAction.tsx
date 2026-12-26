@@ -6,9 +6,11 @@ import { Api } from '@115master/drive115'
 import { Button } from '@115master/ui'
 import { hasInjectionContext, inject, ref, shallowRef } from 'vue'
 import { driveRatingKey } from '@/app/driveRatings'
+import { driveStarsKey } from '@/app/driveStars'
 import { useAppModal } from '@/app/modal'
 import FileRating from '@/components/FileRating/FileRating'
 import RenameForm from '@/components/RenameForm/RenameForm'
+import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId } from '@/utils/filesItem'
 import { composeRenamedName, getFileIds, splitRenameName } from './helpers'
@@ -22,6 +24,8 @@ interface RatingTarget {
 export function useFileAction({ keepPreviousVisible = false } = {}) {
   const modal = useAppModal()
   const publishRating = hasInjectionContext() ? inject(driveRatingKey, undefined) : undefined
+
+  const publishStars = hasInjectionContext() ? inject(driveStarsKey, undefined) : undefined
 
   /** 置顶批量 */
   async function topBatch(items: Share.Entity.FilesItem[]): Promise<boolean> {
@@ -49,12 +53,15 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
     const hasStar = items.some(item => item.m === 1 || item.m === '1')
     const star = hasStar ? Api.FileApi.Req.MarkStatus.Unmark : Api.FileApi.Req.MarkStatus.Mark
     const fileIds = getFileIds(items)
+    const signal = historySessionSignal.value
     const res = await drive115.file.starFiles({
       file_id: fileIds,
       star,
     })
     if (res.state) {
-      return Promise.resolve(true)
+      if (!signal.aborted)
+        publishStars?.({ ids: fileIds, starred: !hasStar })
+      return true
     }
     else {
       await modal.alert({

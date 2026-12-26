@@ -1,0 +1,37 @@
+.lib-dt-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lib-dt-plot.is-expanded {
+  display: block;
+}
+
+.lib-dt-credit-links,
+.lib-dt-seasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.lib-dt-credit-links button,
+.lib-dt-more {
+  color: var(--lib-overlay-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.lib-dt-more,
+.lib-dt-episode {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--lib-overlay-body);
+}
+
+.lib-dt-seasons {
+  margin-bottom: 10px;
+}
+
+.lib-dt-seasons [aria-pressed='true'] {
+  border-color: currentColor;
+}

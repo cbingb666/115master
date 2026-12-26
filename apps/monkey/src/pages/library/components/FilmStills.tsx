@@ -13,10 +13,11 @@ export default defineComponent({
   name: 'FilmStills',
   props: {
     film: { type: Object as PropType<LibraryFilm>, required: true },
+    restoreLeft: { type: Number, default: 0 },
   },
   emits: ['ready'],
   setup(props, { emit }) {
-    const { pictures: ready, signal } = useLibraryStills(() => props.film.record)
+    const { pictures: ready, signal, settled } = useLibraryStills(() => props.film.record)
     const section = shallowRef<HTMLElement>()
     const track = shallowRef<HTMLElement>()
     const floatingControls = shallowRef<HTMLElement[]>([])
@@ -40,7 +41,19 @@ export default defineComponent({
     }
 
     useResizeObserver(track, updateEdges)
-    watch(pictures, updateEdges, { flush: 'post' })
+    let restoring = props.restoreLeft > 0
+    watch([pictures, track, rightInset, settled], () => {
+      const el = track.value
+      if (el && restoring) {
+        el.scrollLeft = props.restoreLeft
+        restoring = !settled.value && el.scrollLeft < props.restoreLeft
+      }
+      updateEdges()
+    }, { flush: 'post' })
+
+    function keepCurrentPosition() {
+      restoring = false
+    }
 
     /** 悬浮任务入口可能因上传失败提示而变宽，按实际边界给整条剧照和翻页按钮留位。 */
     function updateInset() {
@@ -50,24 +63,29 @@ export default defineComponent({
       let inset = 0
       for (const control of floatingControls.value) {
         const rect = control.getBoundingClientRect()
-        if (rect.width && rect.right > window.innerWidth / 2 && getComputedStyle(control).position === 'fixed')
+        if (rect.width && rect.right > bounds.left && rect.left < bounds.right && rect.right > window.innerWidth / 2 && getComputedStyle(control).position === 'fixed')
           inset = Math.max(inset, Math.ceil(bounds.right - rect.left + 8))
       }
       rightInset.value = inset
     }
 
-    watch(section, (el) => {
+    function measureControls() {
+      const el = section.value
       floatingControls.value = el
         ? Array.from(document.querySelectorAll<HTMLElement>('[data-app-task-entry], [data-app-mobile-sider-trigger]'))
         : []
       updateInset()
+    }
+    watch(section, (el) => {
+      measureControls()
       if (el)
         emit('ready')
     }, { flush: 'post' })
     useResizeObserver(() => [section.value, ...floatingControls.value], updateInset)
-    useEventListener('resize', updateInset)
+    useEventListener('resize', measureControls)
 
     function scroll(direction: -1 | 1) {
+      keepCurrentPosition()
       const el = track.value
       el?.scrollBy({
         left: direction * el.clientWidth,
@@ -93,7 +111,16 @@ export default defineComponent({
             </div>
           )}
         </div>
-        <div ref={track} class="lib-stills__track" data-ui-scrollbar-hidden="" onScroll={updateEdges}>
+        <div
+          ref={track}
+          class="lib-stills__track"
+          data-rail-id="stills"
+          data-ui-scrollbar-hidden=""
+          onScroll={updateEdges}
+          onPointerdown={keepCurrentPosition}
+          onWheel={keepCurrentPosition}
+          onKeydown={keepCurrentPosition}
+        >
           {pictures.value.map((picture, index) => (
             <button
               type="button"

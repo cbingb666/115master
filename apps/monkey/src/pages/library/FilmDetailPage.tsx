@@ -1,5 +1,6 @@
+import type { DetailCredit } from './detailModel'
 import type { LibraryFilm, LibraryVersion } from './model'
-import { computed, defineComponent, ref, shallowRef, useId, watch } from 'vue'
+import { computed, defineComponent, ref, shallowRef, useId, watch, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
@@ -10,12 +11,14 @@ import FilmStills from './components/FilmStills'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
 import VersionCard from './components/VersionCard'
-import { detailPlayback, detailSeries } from './detailModel'
-import { filmDisplayTitle, formatRating, formatRuntime, isLocatableVersion, relatedFilms, resolveLibraryPlayback } from './model'
+import { detailEpisode, detailPlayback, detailProfile, detailSeries } from './detailModel'
+import { formatRating, formatRuntime, isLocatableVersion, relatedFilms, resolveLibraryPlayback } from './model'
 import { playLibraryFilm, playLibraryVersion } from './playback'
-import { resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
+import { openLibraryProfile, resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
+import { libraryVisitHistory } from './visitHistory'
+import './filmDetail.css'
 
 type FilmLookup
   = { status: 'loading' }
@@ -33,6 +36,9 @@ interface FilmDetailVisit {
   accountUid: string | null
   fileUid?: string
   seriesOpen?: boolean
+  castOpen?: boolean
+  plotOpen?: boolean
+  credit?: string
 }
 
 const PLAY_LABEL = {
@@ -65,6 +71,7 @@ export default defineComponent({
       return lookup.value
     })
     const related = computed(() => film.value ? relatedFilms(film.value, data.films) : [])
+    const visits = libraryVisitHistory(router)
     const position = useLibraryPosition(() => detail.value.status !== 'loading')
 
     watch([mediaKey, () => data.accountUid, retry], ([key, , attempt], [, , previousAttempt], onCleanup) => {
@@ -113,7 +120,8 @@ export default defineComponent({
       const current = film.value
       if (!current)
         return
-      const chosen = fileStates.value.find(file => file.version.fileUid === visit.value?.fileUid)
+      const fileUid = visit.value?.fileUid ?? route.query.file
+      const chosen = fileStates.value.find(file => file.version.fileUid === fileUid)
       if (chosen)
         return chosen
 
@@ -136,7 +144,36 @@ export default defineComponent({
       visit.value = saved?.mediaKey === mediaKey.value && saved.accountUid === (data.accountUid ?? null) ? saved : undefined
     }, { immediate: true })
 
-    function updateVisit(patch: Pick<FilmDetailVisit, 'fileUid' | 'seriesOpen'>) {
+    const seasons = computed(() => {
+      const versions = film.value?.versions ?? []
+      if (!versions.some(version => version.season !== undefined))
+        return []
+      return [...new Set(versions.map(version => version.season))]
+        .sort((a, b) => (a ?? Infinity) - (b ?? Infinity))
+    })
+    const visibleVersions = computed(() => (film.value?.versions ?? [])
+      .filter(version => !seasons.value.length || version.season === selected.value?.version.season))
+    const profile = computed(() => film.value && detailProfile(film.value))
+    let restoredCredit: string | undefined
+    watch(position.scrollKey, () => {
+      restoredCredit = undefined
+    })
+    watchPostEffect(() => {
+      const credit = visit.value?.credit
+      const forward = router.options.history.state.forward
+      if (!credit || position.restoring.value || credit === restoredCredit || typeof forward !== 'string'
+        || router.resolve(forward).query.profileFrom !== route.fullPath) {
+        return
+      }
+      const control = [...(position.scroll.value?.querySelectorAll<HTMLButtonElement>('[data-detail-credit]') ?? [])]
+        .find(button => button.dataset.detailCredit === credit)
+      if (control) {
+        control.focus({ preventScroll: true })
+        restoredCredit = credit
+      }
+    })
+
+    function updateVisit(patch: Omit<FilmDetailVisit, 'mediaKey' | 'accountUid'>) {
       visit.value = { mediaKey: mediaKey.value, accountUid: data.accountUid ?? null, ...visit.value, ...patch }
       const history = router.options.history
       history.replace(history.location, { libraryFilmDetail: { ...visit.value } })
@@ -150,6 +187,7 @@ export default defineComponent({
     }
 
     function locateVersion(version: LibraryVersion) {
+      updateVisit({ fileUid: version.fileUid })
       const returnPath = route.fullPath
       void router.push({
         path: `/drive/${version.parentNativeId || '0'}`,
@@ -183,6 +221,24 @@ export default defineComponent({
         ...(from ? { query: { from } } : {}),
         ...(fromSeries ? { state: { librarySeriesFrom: route.fullPath } } : {}),
       }).catch(() => {})
+    }
+
+    function creditButton(field: DetailCredit, value: string, label: string) {
+      const credit = JSON.stringify([field, value])
+      return (
+        <button
+          key={credit}
+          type="button"
+          data-detail-credit={credit}
+          onClick={() => {
+            restoredCredit = credit
+            updateVisit({ credit })
+            void openLibraryProfile(router, field, value)
+          }}
+        >
+          {label}
+        </button>
+      )
     }
 
     function playRelated(target: LibraryFilm) {
@@ -234,7 +290,11 @@ export default defineComponent({
       const canLocate = isLocatableVersion(version)
       const folderTarget = version?.presence === 'present' ? version : undefined
       const runtime = formatRuntime(current.durationSec)
-      const showKicker = Boolean(current.code || current.categoryLabel !== '番号' || current.originalTitle)
+      const metadata = profile.value!
+      const jav = current.mediaType === 'jav'
+      const plotExpandable = jav && (current.plot?.length ?? 0) > 120
+      const showKicker = Boolean(metadata.code || current.categoryLabel !== '番号' || metadata.titles.length)
+      const episode = detailEpisode(version)
       return (
         <div key={current.mediaKey} class={reveal.value ? 'lib-detail-reveal' : undefined}>
           <section class="lib-dt-hero" data-app-film-detail="">
@@ -248,29 +308,29 @@ export default defineComponent({
                 {showKicker && (
                   <div class="lib-dt-kicker">
                     <span>
-                      {current.code ? <span class="lib-dt-code">{current.code}</span> : current.categoryLabel}
-                      {current.originalTitle ? ` · ${current.originalTitle}` : ''}
+                      {metadata.code ? <span class="lib-dt-code">{metadata.code}</span> : current.categoryLabel}
+                      {metadata.titles.length > 0 && ` · ${metadata.titles.join(' / ')}`}
                     </span>
                   </div>
                 )}
-                <h1>{filmDisplayTitle(current)}</h1>
+                <h1>{metadata.title}</h1>
                 <div class="lib-dt-meta">
-                  {current.year && <span>{current.year}</span>}
+                  {metadata.date && <span>{metadata.date}</span>}
                   {runtime && (
                     <>
-                      {current.year && <i class="lib-dt-dot" aria-hidden="true" />}
+                      {metadata.date && <i class="lib-dt-dot" aria-hidden="true" />}
                       <span>{runtime}</span>
                     </>
                   )}
                   {current.genres.length > 0 && (
                     <>
-                      {(current.year || runtime) && <i class="lib-dt-dot" aria-hidden="true" />}
+                      {(metadata.date || runtime) && <i class="lib-dt-dot" aria-hidden="true" />}
                       <span>{current.genres.join(' / ')}</span>
                     </>
                   )}
                   {current.rating !== undefined && (
                     <>
-                      {(current.year || runtime || current.genres.length > 0) && <i class="lib-dt-dot" aria-hidden="true" />}
+                      {(metadata.date || runtime || current.genres.length > 0) && <i class="lib-dt-dot" aria-hidden="true" />}
                       <span class="lib-dt-rate">
                         {`${formatRating(current.rating)} 分${current.ratingSource ? ` · ${current.ratingSource}` : ''}`}
                       </span>
@@ -278,8 +338,18 @@ export default defineComponent({
                   )}
                   {current.recordTags.map(tag => <span class="lib-dt-tag" key={`record:${tag}`}>{tag}</span>)}
                 </div>
-                {current.plot && <p class="lib-dt-plot">{current.plot}</p>}
-                {(current.directors.length > 0 || current.actors.length > 0) && (
+                {current.plot && <p class={['lib-dt-plot', jav && (!plotExpandable || visit.value?.plotOpen) && 'is-expanded']}>{current.plot}</p>}
+                {plotExpandable && (
+                  <button
+                    type="button"
+                    class="lib-dt-more"
+                    aria-expanded={visit.value?.plotOpen ?? false}
+                    onClick={() => updateVisit({ plotOpen: !visit.value?.plotOpen })}
+                  >
+                    {visit.value?.plotOpen ? '收起简介' : '展开简介'}
+                  </button>
+                )}
+                {(current.directors.length > 0 || metadata.actors.length > 0 || (jav && (metadata.studio || metadata.series))) && (
                   <dl class="lib-dt-credits">
                     {current.directors.length > 0 && (
                       <>
@@ -287,13 +357,50 @@ export default defineComponent({
                         <dd>{current.directors.join(' / ')}</dd>
                       </>
                     )}
-                    {current.actors.length > 0 && (
+                    {metadata.actors.length > 0 && (
                       <>
                         <dt>主演</dt>
-                        <dd>{current.actors.slice(0, 8).map(actor => actor.name).join(' / ')}</dd>
+                        <dd>
+                          {jav
+                            ? (
+                                <div class="lib-dt-credit-links">
+                                  {metadata.actors.slice(0, visit.value?.castOpen ? undefined : 3)
+                                    .map(([key, name]) => creditButton('actor', key, name))}
+                                  {metadata.actors.length > 3 && (
+                                    <button
+                                      type="button"
+                                      class="lib-dt-more"
+                                      aria-expanded={visit.value?.castOpen ?? false}
+                                      onClick={() => updateVisit({ castOpen: !visit.value?.castOpen })}
+                                    >
+                                      {visit.value?.castOpen ? '收起演员' : '展开全部演员'}
+                                    </button>
+                                  )}
+                                </div>
+                              )
+                            : metadata.actors.slice(0, 8).map(([, name]) => name).join(' / ')}
+                        </dd>
+                      </>
+                    )}
+                    {jav && metadata.studio && (
+                      <>
+                        <dt>片商</dt>
+                        <dd class="lib-dt-credit-links">{creditButton('studio', metadata.studio, metadata.studio)}</dd>
+                      </>
+                    )}
+                    {jav && metadata.series && (
+                      <>
+                        <dt>系列</dt>
+                        <dd class="lib-dt-credit-links">{creditButton('series', metadata.series, metadata.series)}</dd>
                       </>
                     )}
                   </dl>
+                )}
+                {episode && (
+                  <p class="lib-dt-episode">
+                    当前选择 ·
+                    {episode}
+                  </p>
                 )}
                 <div class="lib-dt-actions">
                   <div class="lib-dt-play">
@@ -378,7 +485,13 @@ export default defineComponent({
                 </ul>
               </div>
             )}
-            {!!current.record?.stills?.length && <FilmStills film={current} onReady={position.realign} />}
+            {!!current.record?.stills?.length && (
+              <FilmStills
+                film={current}
+                restoreLeft={visits?.active.value?.position?.rails.stills?.left}
+                onReady={position.realign}
+              />
+            )}
             <section class="lib-dt-files">
               <div class="lib-sec-head lib-dt-files-head">
                 <div class="lib-sec-head__lead">
@@ -399,8 +512,23 @@ export default defineComponent({
                   </button>
                 </div>
               </div>
+              {seasons.value.length > 1 && (
+                <div class="lib-dt-seasons" role="group" aria-label="选择季">
+                  {seasons.value.map(season => (
+                    <button
+                      key={season ?? 'unknown'}
+                      type="button"
+                      class="lib-btn lib-btn--ghost"
+                      aria-pressed={season === version?.season}
+                      onClick={() => updateVisit({ fileUid: current.versions.find(item => item.season === season)?.fileUid })}
+                    >
+                      {season === undefined ? '未分季' : season === 0 ? '特别篇' : `第 ${season} 季`}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div class="ver-list">
-                {current.versions.map(version => (
+                {visibleVersions.value.map(version => (
                   <VersionCard
                     key={version.fileUid}
                     version={version}
