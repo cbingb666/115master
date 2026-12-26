@@ -1789,43 +1789,35 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   await section.getByText('4 张', { exact: true }).waitFor()
   await (await bannerResponse).finished()
   assert.equal(await section.evaluate(el => el.nextElementSibling?.classList.contains('lib-dt-files')), true)
-  await track.scrollIntoViewIfNeeded()
-  await track.evaluate((el) => {
-    el.closest('[data-app-library-scroll]').scrollTop += 150
-  })
+  const dockSelector = touch
+    ? '[data-app-task-entry] button, [data-ui-mobile-sider-trigger]'
+    : '[data-app-task-entry] button'
+  const dock = page.locator(dockSelector).filter({ visible: true })
+  await dock.last().waitFor()
+  await track.evaluate((el, selector) => {
+    const { top, bottom } = el.getBoundingClientRect()
+    const controls = [...document.querySelectorAll(selector)]
+      .filter(control => control.getClientRects().length)
+      .map(control => control.getBoundingClientRect())
+    const dockTop = Math.min(...controls.map(rect => rect.top))
+    const dockBottom = Math.max(...controls.map(rect => rect.bottom))
+    el.closest('[data-app-library-scroll]').scrollTop += (top + bottom - dockTop - dockBottom) / 2
+  }, dockSelector)
   const box = await track.boundingBox()
   assert.ok(box)
-  const y = box.y + box.height / 2
-  const x = box.x + Math.min(305, box.width - 10)
-  if (touch) {
-    const cdp = await page.context().newCDPSession(page)
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-    for (const offset of [30, 60, 90, 120]) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - offset, y }] })
-    }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await cdp.detach()
+  const controlBoxes = await Promise.all((await dock.all()).map(control => control.boundingBox()))
+  assert.equal(controlBoxes.length, 2)
+  for (const control of controlBoxes) {
+    assert.ok(control)
+    assert.ok(control.y < box.y + box.height && box.y < control.y + control.height, '剧照须实测与原遮挡按钮在同一纵向区间')
+    assert.ok(box.x + box.width <= control.x, '剧照栏右缘须让开全局按钮')
   }
-  else {
-    await page.mouse.move(x, y)
-    await page.mouse.down()
-    await page.mouse.move(x - 120, y, { steps: 8 })
-    await page.mouse.up()
-  }
-  await page.waitForFunction(() => document.querySelector('.lib-stills__track')?.scrollLeft > 0)
-  const viewer = page.locator('.app-image-preview')
-  assert.equal(await viewer.count(), 0, '拖动或滑动时不应打开大图')
-  const selected = buttons.nth(touch ? 2 : 1)
-  await selected.scrollIntoViewIfNeeded()
-  await capture?.(`library-stills-${device}`, page)
 
+  const viewer = page.locator('.app-image-preview')
   const coordinates = () => track.evaluate(el => [
     el.closest('[data-app-library-scroll]').scrollTop,
     el.scrollLeft,
   ])
-  const before = await coordinates()
-  assert.ok(before.every(value => value > 0), '从纵向、横向均已滚动的位置打开')
-
   const pictures = await buttons.locator('img').evaluateAll(images => images.map(img => img.src))
   const shown = viewer.locator('[data-app-image-position]')
   async function expectPicture(index) {
@@ -1835,27 +1827,80 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
       return active?.src === src && lightbox?.querySelector('[data-app-image-position]')?.textContent === position
     }, { src: pictures[index], position: `${index + 1}/4` })
   }
-  const start = touch ? 2 : 1
-  await (touch ? selected.tap() : selected.click())
-  await expectPicture(start)
-  await capture?.(`library-stills-viewer-${device}`, page)
-  const move = direction => touch
-    ? viewer.locator(direction > 0 ? '[data-app-image-next]' : '[data-app-image-previous]').tap()
-    : page.keyboard.press(direction > 0 ? 'ArrowRight' : 'ArrowLeft')
-  await move(1)
-  await expectPicture(start + 1)
-  await move(-1)
-  await expectPicture(start)
-  await move(-1)
-  await expectPicture(start - 1)
 
-  if (touch)
-    await viewer.getByRole('button', { name: 'Close', exact: true }).tap()
-  else
-    await page.keyboard.press('Escape')
-  await viewer.waitFor({ state: 'detached' })
-  assert.deepEqual(await coordinates(), before)
-  assert.equal(await selected.evaluate(el => el === document.activeElement), true)
+  async function verifyEdge(index, edge) {
+    const button = buttons.nth(index)
+    const bounds = await button.boundingBox()
+    assert.ok(bounds)
+    assert.ok(bounds.x >= box.x - 1 && bounds.x + bounds.width <= box.x + box.width + 1, `${edge}图须整张可见`)
+    const hit = await button.evaluate((el) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect()
+      return [
+        [left + 8, top + 8],
+        [right - 8, top + 8],
+        [left + 8, bottom - 8],
+        [right - 8, bottom - 8],
+      ].every(([x, y]) => el.contains(document.elementFromPoint(x, y)))
+    })
+    assert.ok(hit, `${edge}图的四角应命中该图`)
+    await capture?.(`library-stills-${device}-${edge}`, page)
+
+    const before = await coordinates()
+    const x = bounds.x + bounds.width - 8
+    const y = bounds.y + bounds.height / 2
+    await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+    await expectPicture(index)
+    await capture?.(`library-stills-viewer-${device}-${edge}`, page)
+    if (edge === 'end') {
+      const move = direction => touch
+        ? viewer.locator(direction > 0 ? '[data-app-image-next]' : '[data-app-image-previous]').tap()
+        : page.keyboard.press(direction > 0 ? 'ArrowRight' : 'ArrowLeft')
+      await move(-1)
+      await expectPicture(index - 1)
+      await move(-1)
+      await expectPicture(index - 2)
+      await move(1)
+      await expectPicture(index - 1)
+    }
+    if (touch)
+      await viewer.getByRole('button', { name: 'Close', exact: true }).tap()
+    else
+      await page.keyboard.press('Escape')
+    await viewer.waitFor({ state: 'detached' })
+    assert.deepEqual(await coordinates(), before)
+    assert.equal(await button.evaluate(el => el === document.activeElement), true)
+    return before
+  }
+
+  const first = await verifyEdge(0, 'start')
+  assert.equal(first[1], 0)
+  const y = box.y + box.height / 2
+  const x = box.x + Math.min(305, box.width - 10)
+  const travel = x - box.x - 12
+  if (touch) {
+    const cdp = await page.context().newCDPSession(page)
+    for (let swipe = 0; swipe < 4; swipe += 1) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      for (const part of [0.25, 0.5, 0.75, 1]) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - travel * part, y }] })
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    await cdp.detach()
+  }
+  else {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - travel, y, { steps: 8 })
+    await page.mouse.up()
+  }
+  await page.waitForFunction(() => {
+    const el = document.querySelector('.lib-stills__track')
+    return el && el.scrollLeft > 0 && el.scrollWidth - el.clientWidth - el.scrollLeft <= 1
+  })
+  assert.equal(await viewer.count(), 0, '拖动或滑动时不应打开大图')
+  const last = await verifyEdge(3, 'end')
+  assert.equal(last[0], first[0])
 
   await page.goto(`${origin}/#/library/film/douban:mock_interstellar`)
   await section.getByText('1 张', { exact: true }).waitFor()
@@ -1878,5 +1923,5 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   await page.locator('.lib-dt-files').waitFor()
   await (await finished).finished()
   assert.equal(await section.count(), 0)
-  console.log(`剧照 ${device} 通过，关闭前后坐标 ${JSON.stringify(before)}。`)
+  console.log(`剧照 ${device} 通过，首张 ${JSON.stringify(first)} 与末张 ${JSON.stringify(last)} 在关闭画廊后均保持位置。`)
 }

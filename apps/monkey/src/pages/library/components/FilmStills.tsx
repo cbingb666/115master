@@ -1,7 +1,7 @@
 import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import { useReducedMotion } from '@115master/ui'
-import { useResizeObserver } from '@vueuse/core'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { defineComponent, shallowRef, watch } from 'vue'
 import { pictureLabel, useFilmGallery } from '@/components/ImagePreviewer/useFilmGallery'
 import { useDragScroll } from '@/hooks/useDragScroll'
@@ -16,7 +16,10 @@ export default defineComponent({
   },
   setup(props) {
     const { pictures: ready, signal } = useLibraryStills(() => props.film.record)
+    const section = shallowRef<HTMLElement>()
     const track = shallowRef<HTMLElement>()
+    const floatingControls = shallowRef<HTMLElement[]>([])
+    const rightInset = shallowRef(0)
     const edges = shallowRef({ previous: false, next: false })
     const { pictures, openById, fail } = useFilmGallery(
       () => ({ pictures: ready.value, signal: signal.value }),
@@ -38,6 +41,29 @@ export default defineComponent({
     useResizeObserver(track, updateEdges)
     watch(pictures, updateEdges, { flush: 'post' })
 
+    /** 悬浮任务入口可能因上传失败提示而变宽，按实际边界给整条剧照和翻页按钮留位。 */
+    function updateInset() {
+      const bounds = section.value?.getBoundingClientRect()
+      if (!bounds)
+        return
+      let inset = 0
+      for (const control of floatingControls.value) {
+        const rect = control.getBoundingClientRect()
+        if (rect.width && rect.right > window.innerWidth / 2 && getComputedStyle(control).position === 'fixed')
+          inset = Math.max(inset, Math.ceil(bounds.right - rect.left + 8))
+      }
+      rightInset.value = inset
+    }
+
+    watch(section, (el) => {
+      floatingControls.value = el
+        ? Array.from(document.querySelectorAll<HTMLElement>('[data-app-task-entry], [data-app-mobile-sider-trigger]'))
+        : []
+      updateInset()
+    }, { flush: 'post' })
+    useResizeObserver(() => [section.value, ...floatingControls.value], updateInset)
+    useEventListener('resize', updateInset)
+
     function scroll(direction: -1 | 1) {
       const el = track.value
       el?.scrollBy({
@@ -47,7 +73,7 @@ export default defineComponent({
     }
 
     return () => pictures.value.length > 0 && (
-      <section class="lib-stills" aria-label="剧照">
+      <section ref={section} class="lib-stills" style={{ paddingRight: `${rightInset.value}px` }} aria-label="剧照">
         <div class="lib-sec-head">
           <div class="lib-sec-head__lead">
             <h2>剧照</h2>
@@ -64,7 +90,7 @@ export default defineComponent({
             </div>
           )}
         </div>
-        <div ref={track} class="lib-stills__track" onScroll={updateEdges}>
+        <div ref={track} class="lib-stills__track" data-ui-scrollbar-hidden="" onScroll={updateEdges}>
           {pictures.value.map((picture, index) => (
             <button
               type="button"
