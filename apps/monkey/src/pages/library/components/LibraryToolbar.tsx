@@ -1,4 +1,4 @@
-import { Header, HeaderEnd, HeaderStart } from '@115master/ui'
+import { Header, HeaderEnd, HeaderStart, useReducedMotion } from '@115master/ui'
 import { onClickOutside, useEventListener, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -37,6 +37,7 @@ export default defineComponent({
     const openPreferences = usePreferencesDialog()
     const homeSearch = ref(false)
     const tightHome = ref(false)
+    const reducedMotion = useReducedMotion()
     const sortOpen = ref(false)
     const scrollTop = ref(0)
     const scrolled = computed(() => (props.restoreTop ?? scrollTop.value) > 12)
@@ -47,10 +48,10 @@ export default defineComponent({
     function updateScrollTop() {
       scrollTop.value = props.scroll?.scrollTop ?? 0
       const y = props.restoreTop ?? scrollTop.value
-      tightHome.value = y > 44 || (tightHome.value && y >= 14)
+      tightHome.value = !reducedMotion.value && (y > 44 || (tightHome.value && y >= 14))
     }
 
-    watch([() => props.scroll, () => props.restoreTop], updateScrollTop)
+    watch([() => props.scroll, () => props.restoreTop, reducedMotion], updateScrollTop)
     useEventListener(() => props.scroll, 'scroll', updateScrollTop, { passive: true })
     const sortWrapRef = ref<HTMLElement | null>(null)
 

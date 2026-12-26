@@ -146,28 +146,36 @@
 }
 
 .lib-home-options::backdrop {
-  background: #0006;
+  background: #02040a80;
+  backdrop-filter: blur(5px);
 }
 
 .lib-home-options section {
   padding: 23px 24px 24px;
 }
 .lib-home-options header {
+  margin-bottom: 13px;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 .lib-home-options h2 {
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 700;
 }
 .lib-home-options section > button {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 15px;
   width: 100%;
-  min-height: 44px;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 15px;
   text-align: start;
+}
+.lib-home-options section > button:hover {
+  background: var(--front-soft);
 }
 
 .lib-front {
@@ -630,6 +638,9 @@
   .lib-front .lib-rail-sec,
   .lib-front .lib-explore {
     padding-top: 19px;
+  }
+  [data-theme='dark'] .lib-front .lib-rail-sec:first-child {
+    padding-top: 14px;
   }
   .lib-front .lib-sec-head {
     margin-inline: var(--front-pad);

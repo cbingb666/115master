@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
-import { defineComponent, shallowRef, Transition, watchPostEffect } from 'vue'
+import { defineComponent, nextTick, shallowRef, Transition, watchPostEffect } from 'vue'
 import { I, Icon } from '@/icons'
 import { heroPalette } from '../heroPalette'
 import { filmDisplayTitle, formatRating, formatRuntime, resolveLibraryPlayback } from '../model'
@@ -23,19 +23,22 @@ export default defineComponent({
     watchPostEffect(() => props.onElement(element.value))
     let swipe: { x: number, y: number, id: number } | undefined
 
-    function move(direction: number) {
+    function move(direction: number, focus = false) {
       const { picks, film } = props
       const active = picks.findIndex(pick => pick.mediaKey === film.mediaKey)
       const next = picks[(active + direction + picks.length) % picks.length]
-      if (next && next !== film)
+      if (next && next !== film) {
         props.onPick(next.mediaKey)
+        if (focus)
+          void nextTick(() => element.value?.querySelector<HTMLButtonElement>('.lib-hero-pick[aria-pressed="true"]')?.focus({ preventScroll: true }))
+      }
     }
 
     function onKeydown(event: KeyboardEvent) {
       if (props.picks.length < 2 || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft'))
         return
       event.preventDefault()
-      move(event.key === 'ArrowRight' ? 1 : -1)
+      move(event.key === 'ArrowRight' ? 1 : -1, true)
     }
 
     function startSwipe(event: TouchEvent) {
@@ -55,7 +58,7 @@ export default defineComponent({
         return
       const dx = touch.clientX - start.x
       const dy = touch.clientY - start.y
-      if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.5)
+      if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy))
         move(dx < 0 ? 1 : -1)
     }
 
@@ -74,7 +77,6 @@ export default defineComponent({
           onTouchstart={startSwipe}
           onTouchend={endSwipe}
           onTouchcancel={() => swipe = undefined}
-          onKeydown={onKeydown}
           data-hero-film={film.mediaKey}
           style={{ '--hero-tone': heroPalette(film).c }}
         >
@@ -135,7 +137,7 @@ export default defineComponent({
             </div>
           </div>
           {picks.length > 1 && (
-            <div class="lib-hero__picks" aria-label="主推影片">
+            <div class="lib-hero__picks" aria-label="主推影片" onKeydown={onKeydown}>
               {picks.map(pick => (
                 <button
                   type="button"

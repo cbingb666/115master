@@ -28,6 +28,7 @@ export default defineComponent({
     const panel = ref<HTMLDialogElement>()
     const field = ref<HTMLInputElement>()
     const trigger = ref<HTMLButtonElement>()
+    const more = ref<HTMLButtonElement>()
     const dark = ref(resolveStandaloneTheme() === 'dark')
     const immersiveLabel = computed(() => libraryUi.immersive ? '退出沉浸模式' : '进入沉浸模式')
 
@@ -50,11 +51,21 @@ export default defineComponent({
     function cancelSearch() {
       void setLibraryRouteSearch(router, '')
       emit('search', false)
-      void nextTick(() => trigger.value?.focus())
+      void nextTick(() => {
+        const target = [trigger.value, more.value].find(button => button?.getClientRects().length)
+        target?.focus({ preventScroll: true })
+      })
     }
 
     useEventListener(window, 'keydown', (event) => {
-      if (event.key === 'Escape' && props.searching && !document.querySelector('dialog[open]')) {
+      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]'))
+        return
+      if (event.key === '/' && !event.ctrlKey && !event.altKey && !event.metaKey
+        && !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]'))) {
+        event.preventDefault()
+        search()
+      }
+      if (event.key === 'Escape' && props.searching) {
         event.preventDefault()
         cancelSearch()
       }
@@ -107,7 +118,11 @@ export default defineComponent({
               ref={field}
               value={props.query}
               onFocus={() => emit('search', true)}
-              onInput={event => void setLibraryRouteSearch(router, (event.target as HTMLInputElement).value)}
+              onInput={(event) => {
+                if (!(event as InputEvent).isComposing)
+                  void setLibraryRouteSearch(router, (event.target as HTMLInputElement).value)
+              }}
+              onCompositionend={event => void setLibraryRouteSearch(router, (event.target as HTMLInputElement).value)}
             />
             {props.query && <button class="lib-search__clear" type="button" aria-label="清除搜索" onClick={clearSearch}>×</button>}
           </label>
@@ -117,14 +132,15 @@ export default defineComponent({
             <Icon name={libraryUi.immersive ? I.LIBRARY_EXIT_IMMERSIVE : I.LIBRARY_IMMERSIVE} size="md" aria-hidden="true" />
           </button>
           <button type="button" class="lib-home-header__theme" aria-label="切换主题" onClick={theme}><Icon name={I.THEME_LIGHT} size="md" aria-hidden="true" /></button>
-          <button type="button" class="lib-home-header__more" aria-label="更多选项" aria-haspopup="dialog" onClick={openOptions}>
+          <button type="button" ref={more} class="lib-home-header__more" aria-label="更多选项" aria-haspopup="dialog" aria-controls="lib-home-options" onClick={openOptions}>
             <Icon name={I.MORE} size="md" aria-hidden="true" />
           </button>
         </div>
         <dialog
           ref={panel}
+          id="lib-home-options"
           class="lib-home-options"
-          aria-label="影库"
+          aria-labelledby="lib-home-options-title"
           onClick={(event) => {
             if (event.target === panel.value)
               panel.value?.close()
@@ -132,7 +148,7 @@ export default defineComponent({
         >
           <section>
             <header>
-              <h2>影库</h2>
+              <h2 id="lib-home-options-title">影库</h2>
               <button type="button" aria-label="关闭" onClick={() => panel.value?.close()}><Icon name={I.CLOSE} size="sm" /></button>
             </header>
             {props.searching && navigation && !libraryUi.immersive && option('导航菜单', I.MENU, () => navigation.value = true)}
