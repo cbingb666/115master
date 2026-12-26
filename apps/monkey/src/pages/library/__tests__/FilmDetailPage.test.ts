@@ -154,6 +154,16 @@ vi.mock('@/hooks/useDriveAction', () => ({
   },
 }))
 
+function deferred() {
+  let resolve!: () => void
+  let reject!: (cause: Error) => void
+  const promise = new Promise<void>((onResolve, onReject) => {
+    resolve = onResolve
+    reject = onReject
+  })
+  return { promise, resolve, reject }
+}
+
 async function settle() {
   await nextTick()
   await new Promise(resolve => setTimeout(resolve, 0))
@@ -198,7 +208,7 @@ describe('library film detail page', () => {
     mocks.data.loading = false
     mocks.data.initialized = true
     mocks.driveActions.lastOptions = undefined
-    mocks.data.findFilm.mockImplementation((key: string) => mocks.data.films.find(film => film.mediaKey === key))
+    mocks.data.findFilm.mockImplementation((key: string) => (mocks.storeData as typeof mocks.data).films.find(film => film.mediaKey === key))
     mocks.data.loadFilm.mockImplementation(async (key: string) => mocks.data.films.find(film => film.mediaKey === key))
     document.body.replaceChildren()
   })
@@ -371,9 +381,77 @@ describe('library film detail page', () => {
     view.dispose()
   })
 
+  it('keeps the detail layout while a direct link is loading and reveals only its film', async () => {
+    mocks.data.films = []
+    const request = deferred()
+    mocks.data.loadFilm.mockReturnValue(request.promise)
+    const view = await mountDetail()
+
+    expect(view.root.querySelector('.lib-dt-hero .lib-dt-poster')).toBeTruthy()
+    expect(view.root.querySelector('.lib-dt-files .ver-row')).toBeTruthy()
+    expect(view.root.querySelector('[data-ui-empty]')).toBeNull()
+    expect(view.root.querySelector('[data-action="detail-play"]')).toBeNull()
+
+    Object.assign(mocks.storeData!, { films: [filmA] })
+    request.resolve()
+    await settle()
+    expect(view.root.querySelector('.lib-dt-info h1')?.textContent).toBe('星际远航')
+    expect(view.root.querySelector('[data-ui-empty]')).toBeNull()
+    view.dispose()
+  })
+
+  it('keeps the same cached detail in place while the film refreshes', async () => {
+    const request = deferred()
+    mocks.data.loadFilm.mockReturnValue(request.promise)
+    const view = await mountDetail()
+    const hero = view.root.querySelector('[data-app-film-detail]')
+    expect(hero?.querySelector('h1')?.textContent).toBe('星际远航')
+
+    Object.assign(mocks.storeData!, { films: [{ ...filmA, versions: [versionA] }, filmB] })
+    request.resolve()
+    await settle()
+    expect(view.root.querySelector('[data-app-film-detail]')).toBe(hero)
+    expect(view.root.querySelector('.lib-sec-cnt')?.textContent).toBe('1')
+    view.dispose()
+  })
+
+  it('ignores a failure from an earlier activation of the same film after switching away and back', async () => {
+    mocks.data.films = []
+    const first = deferred()
+    const second = deferred()
+    const current = deferred()
+    mocks.data.loadFilm.mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+      .mockReturnValueOnce(current.promise)
+    const view = await mountDetail()
+    await view.router.push('/library/film/douban%3A2')
+    await nextTick()
+    await view.router.push('/library/film/douban%3A1')
+    await nextTick()
+
+    first.reject(new Error('过期的加载失败'))
+    Object.assign(mocks.storeData!, { films: [filmB] })
+    second.resolve()
+    await settle()
+    expect(view.root.querySelector('[data-ui-empty]')).toBeNull()
+    expect(view.root.textContent).not.toContain('潮汐来信')
+    expect(view.root.querySelector('.lib-dt-hero .lib-dt-poster')).toBeTruthy()
+
+    Object.assign(mocks.storeData!, { films: [filmA, filmB] })
+    current.resolve()
+    await settle()
+    expect(view.root.querySelector('.lib-dt-info h1')?.textContent).toBe('星际远航')
+    view.dispose()
+  })
+
   it('renders the shared route empty state for a missing film while keeping the library shell', async () => {
     mocks.data.films = []
+    const request = deferred()
+    mocks.data.loadFilm.mockReturnValue(request.promise)
     const view = await mountDetail('/library/film/missing')
+    expect(view.root.querySelector('[data-ui-empty]')).toBeNull()
+    request.resolve()
+    await settle()
     const detail = view.root.querySelector('[data-app-library-detail]')!
     const empty = detail.querySelector<HTMLElement>('[data-ui-empty][data-layout="page"]')!
     expect(empty).toBeTruthy()
@@ -416,8 +494,10 @@ describe('library film detail page', () => {
 
   it('shows a load failure instead of a missing-film message and retries the load', async () => {
     mocks.data.films = []
-    mocks.data.error = '影库离线：无法读取本地数据'
-    const view = await mountDetail('/library/film/missing-film')
+    const retryRequest = deferred()
+    mocks.data.loadFilm.mockRejectedValueOnce(new Error('影库离线：无法读取本地数据'))
+      .mockReturnValueOnce(retryRequest.promise)
+    const view = await mountDetail()
     const empty = view.root.querySelector<HTMLElement>('[data-ui-empty][data-layout="page"]')!
     expect(empty.querySelector('h1')?.textContent).toBe('影库数据加载失败')
     expect(empty.querySelector('p')?.textContent).toContain('影库离线：无法读取本地数据')
@@ -425,7 +505,14 @@ describe('library film detail page', () => {
     const retry = [...empty.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('重试'))!
     expect(retry).toBeTruthy()
     retry.click()
-    expect(mocks.data.loadFilm).toHaveBeenCalledWith('missing-film')
+    await nextTick()
+    expect(view.root.querySelector('[data-ui-empty]')).toBeNull()
+    expect(view.root.querySelector('.lib-dt-hero .lib-dt-poster')).toBeTruthy()
+
+    Object.assign(mocks.storeData!, { films: [filmA] })
+    retryRequest.resolve()
+    await settle()
+    expect(view.root.querySelector('.lib-dt-info h1')?.textContent).toBe('星际远航')
     view.dispose()
   })
 
@@ -436,7 +523,8 @@ describe('library film detail page', () => {
     expect(banner.textContent).toContain('刷新失败：标签目录不可用')
     expect(view.root.querySelector('.lib-dt-info h1')?.textContent).toBe('星际远航')
     banner.querySelector<HTMLButtonElement>('[data-action="retry-library"]')!.click()
-    expect(mocks.data.refresh).toHaveBeenCalled()
+    await nextTick()
+    expect(mocks.data.loadFilm).toHaveBeenLastCalledWith(filmA.mediaKey, expect.objectContaining({ retry: true }))
     view.dispose()
   })
 
@@ -528,12 +616,12 @@ describe('library film detail page', () => {
   it('preserves the library source path when opening related films and loads on activation', async () => {
     const from = '/library?cat=movie&sort=year'
     const view = await mountDetail(`/library/film/douban%3A1?from=${encodeURIComponent(from)}`)
-    expect(mocks.data.loadFilm).toHaveBeenCalledWith('douban:1')
+    expect(mocks.data.loadFilm).toHaveBeenCalledWith('douban:1', expect.anything())
     view.root.querySelector<HTMLElement>('[data-rail-sec="related"] .lib-pcard__open')!.click()
     await settle()
     expect((view.router.currentRoute.value.params as { mediaKey?: string }).mediaKey).toBe('douban:2')
     expect(view.router.currentRoute.value.query.from).toBe(from)
-    expect(mocks.data.loadFilm).toHaveBeenLastCalledWith('douban:2')
+    expect(mocks.data.loadFilm).toHaveBeenLastCalledWith('douban:2', expect.anything())
     view.dispose()
   })
 })

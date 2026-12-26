@@ -19,6 +19,11 @@ const RECENT_STALE_MS = 5_000
 
 export type LabelFolderLoadState = 'loading' | 'ready' | 'error'
 
+interface RefreshOptions {
+  forceRecent?: boolean
+  reuseRecent?: boolean
+}
+
 export const useLibraryDataStore = defineStore('libraryData', () => {
   const mediaLibrary = useMediaLibraryStore()
   const tagStore = useTagStore()
@@ -37,8 +42,11 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   const refreshing = ref(false)
   const error = ref('')
   const recentError = ref('')
+  const accountUid = computed(() => mediaLibrary.snapshot.uid)
+  const cacheUid = ref<string>()
 
   let refreshSeq = 0
+  let indexRefresh: Promise<void> | undefined
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
   let refreshQueued = false
   let lastRecentRefreshAt = 0
@@ -92,6 +100,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
 
   function clearData() {
     refreshSeq += 1
+    indexRefresh = undefined
     refreshQueued = false
     recentRequest?.abort()
     recentRequest = undefined
@@ -101,6 +110,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     metadataSession.abort()
     metadataSession = new AbortController()
     labelBatchStopped = false
+    cacheUid.value = undefined
     groups.value = []
     entries.value = []
     recent.value = []
@@ -171,9 +181,18 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     }
   }
 
-  async function refresh(options?: { forceRecent?: boolean }) {
+  function refresh(options?: RefreshOptions): Promise<void> {
+    const request = refreshIndex(options).finally(() => {
+      if (indexRefresh === request)
+        indexRefresh = undefined
+    })
+    indexRefresh = request
+    return request
+  }
+
+  async function refreshIndex(options?: RefreshOptions) {
     const seq = ++refreshSeq
-    const enabled = mediaLibrary.snapshot.enabled
+    const { enabled, uid } = mediaLibrary.snapshot
     if (!enabled) {
       clearData()
       initialized.value = true
@@ -186,19 +205,20 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       if (!tagStore.tags.length && !tagStore.loading)
         void tagStore.load().catch(() => {})
       const rawGroups = await mediaLibrary.listVersionGroups()
-      if (seq !== refreshSeq)
+      if (seq !== refreshSeq || accountUid.value !== uid)
         return
       const fileUids = rawGroups.flatMap(group => group.versions.map(version => version.fileUid))
       const indexed = await mediaLibrary.getIndexedEntries(fileUids)
-      if (seq !== refreshSeq)
+      if (seq !== refreshSeq || accountUid.value !== uid)
         return
       groups.value = rawGroups
       entries.value = indexed
+      cacheUid.value = uid
       const snapshot = mediaLibrary.snapshot
       const settled = !snapshot.syncing
         && snapshot.counts.pending === 0
         && snapshot.counts.pendingRetry === 0
-      if (settled && (rawGroups.length > 0 || snapshot.counts.matched > 0))
+      if (!options?.reuseRecent && settled && (rawGroups.length > 0 || snapshot.counts.matched > 0))
         await loadRecent(seq)
       else if (options?.forceRecent && snapshot.enabled)
         await loadRecent(seq)
@@ -447,20 +467,27 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   }
 
   function findFilm(mediaKey: string): LibraryFilm | undefined {
-    return films.value.find(film => film.mediaKey === mediaKey)
+    if (cacheUid.value === accountUid.value)
+      return films.value.find(film => film.mediaKey === mediaKey)
   }
 
-  async function loadFilm(mediaKey: string): Promise<LibraryFilm | undefined> {
+  async function loadFilm(mediaKey: string, options?: { retry?: boolean, signal?: AbortSignal }): Promise<LibraryFilm | undefined> {
+    await mediaLibrary.whenFilmIndexReady(options)
+    options?.signal?.throwIfAborted()
+
     const wasInitialized = initialized.value
-    await ensureLoaded()
-    let film = findFilm(mediaKey)
-    if (!film) {
-      await refresh()
-      film = findFilm(mediaKey)
-    }
+    let request: Promise<void> | undefined = indexRefresh ?? refresh({ reuseRecent: wasInitialized })
+    do {
+      options?.signal?.throwIfAborted()
+      await request
+      request = indexRefresh
+    } while (request)
+    options?.signal?.throwIfAborted()
+    if (error.value)
+      throw new Error(error.value)
     if (wasInitialized)
       scheduleRecentRefresh()
-    return film
+    return findFilm(mediaKey)
   }
 
   watch(
@@ -494,7 +521,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
         return
       }
       if (!initialized.value)
-        void refresh()
+        void (indexRefresh ?? refresh())
       else
         scheduleRefresh()
     },
@@ -528,6 +555,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     refreshing,
     error,
     recentError,
+    accountUid,
     films,
     tagsById,
     refresh,
