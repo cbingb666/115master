@@ -105,14 +105,22 @@ export function setLibraryRouteSearch(router: Router, query: string): Promise<vo
   return setLibraryRouteFilter(router, { query }, { replace: true })
 }
 
+const viewAllNavigations = new WeakMap<Router, { source: string, openedPath: string }>()
+
 export function setLibraryRouteSort(router: Router, sort: LibrarySort): Promise<void> {
   const next: LibraryRouteState = { ...currentLibraryRouteState(router), sort }
-  return commitLibraryRoute(router, next, 'push')
+  const tracked = viewAllNavigations.get(router)
+  const isTracked = tracked?.openedPath === router.currentRoute.value.fullPath
+  return commitLibraryRoute(router, next, next.view ? 'replace' : 'push').then(() => {
+    if (next.view && tracked && isTracked)
+      tracked.openedPath = router.currentRoute.value.fullPath
+  })
 }
 
-export function openLibraryRouteViewAll(router: Router, rail: string): Promise<void> {
+export async function openLibraryRouteViewAll(router: Router, rail: string): Promise<void> {
   if (!LIBRARY_VIEW_ALL_RAILS.has(rail))
-    return Promise.resolve()
+    return
+  const source = router.currentRoute.value.fullPath
   const next: LibraryRouteState = {
     ...currentLibraryRouteState(router),
     query: DEFAULT_LIBRARY_ROUTE_STATE.query,
@@ -121,12 +129,64 @@ export function openLibraryRouteViewAll(router: Router, rail: string): Promise<v
     tag: DEFAULT_LIBRARY_ROUTE_STATE.tag,
     view: rail as LibraryViewAllRail,
   }
-  return commitLibraryRoute(router, next, 'push')
+  await commitLibraryRoute(router, next, 'push')
+  viewAllNavigations.set(router, {
+    source,
+    openedPath: router.currentRoute.value.fullPath,
+  })
+}
+
+export function resolveLibraryReturnPath(router: Router, value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//'))
+    return
+  const path = value.split(/[?#]/, 1)[0]!
+  if ([...path].some(char => char.charCodeAt(0) <= 32 || char === '\\') || /%(?:2f|5c)/i.test(path))
+    return
+  const target = router.resolve(value)
+  const routes = ['library', 'library-film', 'drive', 'home', 'tags', 'trash']
+  if (typeof target.name === 'string' && routes.includes(target.name))
+    return target.fullPath
+}
+
+export function returnFromLibraryDetail(router: Router, from: unknown) {
+  const source = resolveLibraryReturnPath(router, from)
+  const back = router.options.history.state?.back
+  if ((source && back === source) || (!source && isLibraryHomePath(back))) {
+    router.back()
+    return
+  }
+  void router.push(source ?? { name: 'library' }).catch(() => {})
+}
+
+export function isLibraryHomePath(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.startsWith('/'))
+    return false
+  const path = value.split('#')[0]!.split('?')[0]!
+  return path === '/library'
+}
+
+function libraryPathHasView(value: string): boolean {
+  const query = value.split('#')[0]!.split('?')[1] ?? ''
+  return new URLSearchParams(query).has('view')
 }
 
 export function closeLibraryRouteViewAll(router: Router): Promise<void> {
+  const back = (router.options.history.state as { back?: unknown } | undefined)?.back
+  if (isLibraryHomePath(back) && !libraryPathHasView(back)) {
+    viewAllNavigations.delete(router)
+    router.back()
+    return Promise.resolve()
+  }
+  /** Memory history in tests does not expose a `back` pointer; only reuse back when the view-all route is still exactly the entry opened from library home. */
+  const tracked = viewAllNavigations.get(router)
+  if (!back && tracked && router.currentRoute.value.fullPath === tracked.openedPath && isLibraryHomePath(tracked.source)) {
+    viewAllNavigations.delete(router)
+    router.back()
+    return Promise.resolve()
+  }
+  viewAllNavigations.delete(router)
   const next: LibraryRouteState = { ...currentLibraryRouteState(router), view: null }
-  return commitLibraryRoute(router, next, 'push')
+  return commitLibraryRoute(router, next, 'replace')
 }
 
 export function clearLibraryRouteFilters(router: Router): Promise<void> {

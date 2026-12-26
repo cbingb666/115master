@@ -1,6 +1,6 @@
 import type { LibraryFilm } from './model'
 import { onClickOutside, useEventListener } from '@vueuse/core'
-import { computed, defineComponent, onBeforeUnmount, onMounted, ref, Transition, watch } from 'vue'
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, Transition, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Main } from '@/components'
 import { I, Icon } from '@/icons'
@@ -10,6 +10,7 @@ import LibraryOnboarding from './components/LibraryOnboarding'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
 import { heroPalette } from './heroPalette'
+import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from './listboxKeyboard'
 import {
   continueWatchingFilms,
   filmDisplayTitle,
@@ -22,6 +23,7 @@ import {
   hasActiveLibraryFilter,
   heroCandidates,
   highRatedFilms,
+  resolveLibraryPlayback,
   sortLibraryFilms,
 } from './model'
 import { playLibraryFilm } from './playback'
@@ -59,30 +61,7 @@ export default defineComponent({
     const filterMenu = ref<FilterMenu | null>(null)
     const filtersRef = ref<HTMLElement | null>(null)
     const resultLimit = ref(LIBRARY_GRID_PAGE_SIZE)
-    const routeState = computed(() => readLibraryRouteState(route))
-    const categories = computed(() => getCategoryOptions(data.films))
-    const genres = computed(() => getGenreOptions(data.films))
-    const tags = computed(() => getTagOptions(data.films, data.tagsById))
-    const query = computed(() => routeState.value.query)
-    const category = computed(() => routeState.value.category)
-    const genre = computed(() => {
-      const value = routeState.value.genre
-      return value !== 'all' && genres.value.some(option => option.value === value) ? value : 'all'
-    })
-    const tag = computed(() => {
-      const value = routeState.value.tag
-      return value !== 'all' && tags.value.some(option => option.value === value) ? value : 'all'
-    })
-    const sort = computed(() => routeState.value.sort)
-    const viewAllRail = computed(() => routeState.value.view)
-
-    onMounted(() => {
-      void data.ensureLoaded()
-    })
-
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
-    const onboardingPreview = computed(() => enabled.value && libraryUi.onboardingPreview)
-    const onboardingMode = computed(() => !enabled.value || onboardingPreview.value)
     const scanning = computed(() => {
       const snapshot = mediaLibrary.snapshot
       return snapshot.enabled && (
@@ -92,6 +71,56 @@ export default defineComponent({
         || mediaLibrary.displayState === 'building'
       )
     })
+    const routeState = computed(() => readLibraryRouteState(route))
+    const filmFolderCids = computed(() => {
+      const cids = new Set<string>()
+      for (const film of data.films) {
+        for (const version of film.versions) {
+          if (!data.needsFolderLabels(version))
+            continue
+          const cid = version.parentNativeId || '0'
+          if (cid)
+            cids.add(cid)
+        }
+      }
+      return [...cids]
+    })
+    const labelsPending = computed(() => {
+      if (!enabled.value || scanning.value)
+        return false
+      return filmFolderCids.value.some((cid) => {
+        const state = data.labelFolderStates?.[cid]
+        return state !== 'ready' && state !== 'error'
+      })
+    })
+    const categories = computed(() => getCategoryOptions(data.films))
+    const genres = computed(() => getGenreOptions(data.films))
+    const tags = computed(() => getTagOptions(data.films, data.tagsById))
+    const labelsFailed = computed(() => filmFolderCids.value
+      .some(cid => data.labelFolderStates[cid] === 'error'))
+    const query = computed(() => routeState.value.query)
+    const category = computed(() => routeState.value.category)
+    const genre = computed(() => {
+      const value = routeState.value.genre
+      return value !== 'all' && genres.value.some(option => option.value === value) ? value : 'all'
+    })
+    const tag = computed(() => {
+      const value = routeState.value.tag
+      if (value === 'all')
+        return 'all'
+      if (tags.value.some(option => option.value === value))
+        return value
+      return labelsPending.value || labelsFailed.value || scanning.value || !data.initialized ? value : 'all'
+    })
+    const sort = computed(() => routeState.value.sort)
+    const viewAllRail = computed(() => routeState.value.view)
+
+    onMounted(() => {
+      void data.ensureLoaded()
+    })
+
+    const onboardingPreview = computed(() => enabled.value && libraryUi.onboardingPreview)
+    const onboardingMode = computed(() => !enabled.value || onboardingPreview.value)
     const scanPercent = computed(() => matchingPercent(mediaLibrary.snapshot, mediaLibrary.percent))
     const filtersActive = computed(() => hasActiveLibraryFilter({
       query: query.value,
@@ -138,17 +167,30 @@ export default defineComponent({
     const activeGridFilms = computed(() => filtersActive.value ? visibleFilms.value : viewAllFilms.value)
     const windowedFilms = computed(() => activeGridFilms.value.slice(0, resultLimit.value))
     const hasMoreGrid = computed(() => activeGridFilms.value.length > windowedFilms.value.length)
+    const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value)
 
     const categoryLabel = computed(() => categories.value.find(option => option.value === category.value)?.label ?? '全部')
     const genreLabel = computed(() => genre.value === 'all' ? '全部' : genre.value)
-    const tagLabel = computed(() => tags.value.find(option => option.value === tag.value)?.label ?? '全部')
+    const tagLabel = computed(() => {
+      if (tag.value === 'all')
+        return '全部'
+      const matched = tags.value.find(option => option.value === tag.value)?.label
+      if (matched)
+        return matched
+      return labelsPending.value ? '加载中…' : data.tagsById[tag.value]?.name ?? '所选标签'
+    })
 
     onClickOutside(filtersRef, () => {
       filterMenu.value = null
     })
     useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && filterMenu.value)
-        filterMenu.value = null
+      if (event.key !== 'Escape' || !filterMenu.value)
+        return
+      const menu = filterMenu.value
+      filterMenu.value = null
+      void nextTick(() => {
+        filtersRef.value?.querySelector<HTMLElement>(`[data-menu="${menu}"]`)?.focus()
+      })
     })
 
     watch(enabled, (value) => {
@@ -169,8 +211,28 @@ export default defineComponent({
       closeLibraryOnboardingPreview()
     })
 
+    watch(
+      [
+        () => [...filmFolderCids.value].sort().join(','),
+        scanning,
+        enabled,
+      ],
+      () => {
+        if (!enabled.value || scanning.value)
+          return
+        const labelCids = filmFolderCids.value.filter(cid => data.labelFolderStates[cid] !== 'error')
+        if (labelCids.length)
+          void data.ensureFolderLabels(labelCids).catch(() => {})
+      },
+      { immediate: true },
+    )
+
     function openFilm(film: LibraryFilm) {
-      void router.push({ name: 'library-film', params: { mediaKey: film.mediaKey } }).catch(() => {})
+      void router.push({
+        name: 'library-film',
+        params: { mediaKey: film.mediaKey },
+        query: { from: route.fullPath },
+      }).catch(() => {})
     }
 
     function playFilm(film: LibraryFilm) {
@@ -218,22 +280,37 @@ export default defineComponent({
     ) {
       const open = filterMenu.value === key
       return (
-        <div class="lib-flt" key={key}>
+        <div class="lib-flt" key={key} data-listbox-root="">
           <button
             type="button"
             class={['lib-flt-btn', isSet && 'is-set']}
             data-action="lib-filter-menu"
+            data-listbox-trigger=""
             data-menu={key}
             aria-haspopup="listbox"
             aria-expanded={open}
-            onClick={() => toggleFilterMenu(key)}
+            onClick={(event) => {
+              const opening = filterMenu.value !== key
+              toggleFilterMenu(key)
+              if (opening) {
+                const root = (event.currentTarget as HTMLElement).closest<HTMLElement>('[data-listbox-root]')
+                void nextTick(() => focusOpenListbox(root))
+              }
+            }}
+            onKeydown={handleListboxTriggerKeydown}
           >
             <span class="lib-flt-btn__label">{label}</span>
             <span class="lib-flt-btn__value">{currentText}</span>
             <Icon name={I.EXPAND} size="xs" class="lib-flt-btn__chev" aria-hidden="true" />
           </button>
           {open && (
-            <div class="lib-flt-pop" role="listbox" aria-label={listLabel}>
+            <div
+              class="lib-flt-pop"
+              role="listbox"
+              aria-label={listLabel}
+              data-listbox-menu=""
+              onKeydown={handleListboxMenuKeydown}
+            >
               {options.map(option => (
                 <button
                   type="button"
@@ -243,7 +320,13 @@ export default defineComponent({
                   aria-selected={option.value === value}
                   data-action={`lib-${key}`}
                   data-val={option.value}
-                  onClick={() => pickFilter(key, option.value)}
+                  onClick={(event) => {
+                    const trigger = (event.currentTarget as HTMLElement)
+                      .closest<HTMLElement>('[data-listbox-root]')
+                      ?.querySelector<HTMLElement>('[data-listbox-trigger]')
+                    pickFilter(key, option.value)
+                    restoreListboxTriggerSoon(trigger)
+                  }}
                 >
                   <Icon name={I.APPLY} size="xs" aria-hidden="true" />
                   <span>{option.label}</span>
@@ -312,9 +395,6 @@ export default defineComponent({
           <div class="empty-actions">
             <button type="button" class="lib-btn lib-btn--primary" data-action="clear-filters" onClick={() => void clearLibraryRouteFilters(router)}>
               清除筛选
-            </button>
-            <button type="button" class="lib-btn lib-btn--soft" data-action="back-home" onClick={() => void clearLibraryRouteFilters(router)}>
-              返回影库
             </button>
           </div>
         </div>
@@ -405,6 +485,8 @@ export default defineComponent({
       const picks = heroList.value
       const backdrop = film.backdropUrl || film.posterUrl
       const runtime = formatRuntime(film.durationSec)
+      const playback = resolveLibraryPlayback(film)
+      const progress = playback?.progress
       return (
         <section class="lib-hero" data-app-lib-hero="" data-hero-film={film.mediaKey}>
           <Transition name="lib-hero-crossfade">
@@ -416,9 +498,9 @@ export default defineComponent({
             />
           </Transition>
           <div class="lib-hero__shade" aria-hidden="true" />
-          {film.progress && (
+          {progress && (
             <span class="lib-hero__prog" aria-hidden="true">
-              <i style={{ width: `${film.progress.percent}%` }} />
+              <i style={{ width: `${progress.percent}%` }} />
             </span>
           )}
           <div class="lib-hero__body">
@@ -464,10 +546,12 @@ export default defineComponent({
                 type="button"
                 class="lib-btn lib-btn--hero"
                 data-action="hero-play"
+                disabled={!playback}
+                title={!playback ? '暂无可播放版本' : undefined}
                 onClick={() => playFilm(film)}
               >
                 <Icon name={I.PLAY} size="sm" aria-hidden="true" />
-                {film.progress ? `继续播放 ${film.progress.percent}%` : '立即播放'}
+                {progress ? `继续播放 ${progress.percent}%` : '立即播放'}
               </button>
               <button
                 type="button"
@@ -529,12 +613,78 @@ export default defineComponent({
       )
     }
 
+    function renderNotices() {
+      return (
+        <>
+          {data.error && data.films.length > 0 && (
+            <div class="lib-banner lib-banner--error" data-app-lib-error-banner="">
+              <div class="lib-banner__main">
+                <span class="lib-banner__title">影库刷新失败</span>
+                <span class="lib-banner__meta">{data.error}</span>
+              </div>
+              <div class="lib-banner__actions">
+                <button type="button" class="lib-banner__btn" data-action="retry-library" onClick={() => void data.refresh()}>
+                  重试
+                </button>
+              </div>
+            </div>
+          )}
+          {labelsFailed.value && (
+            <div class="lib-banner lib-banner--error" role="status" data-app-lib-labels-error="">
+              <div class="lib-banner__main">
+                <span class="lib-banner__title">部分 115 标签加载失败</span>
+                <span class="lib-banner__meta">标签筛选可能不完整。</span>
+              </div>
+              <button type="button" class="lib-banner__btn" onClick={() => void data.ensureFolderLabels(filmFolderCids.value, { retry: true })}>
+                重试
+              </button>
+            </div>
+          )}
+          {data.recentError && (
+            <div class="lib-banner lib-banner--error" data-app-lib-recent-error="">
+              <div class="lib-banner__main">
+                <span class="lib-banner__title">最近播放加载失败</span>
+                <span class="lib-banner__meta">{data.recentError}</span>
+              </div>
+              <div class="lib-banner__actions">
+                <button type="button" class="lib-banner__btn" data-action="retry-recent" onClick={() => void data.refreshRecentNow()}>
+                  重试
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )
+    }
+
+    function renderErrorCard() {
+      return (
+        <div class="lib-empty-card lib-empty-card--error" data-app-lib-error="">
+          <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
+          <p>{data.error || '影库数据加载失败'}</p>
+          <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="retry-library" onClick={() => void data.refresh()}>
+            重试
+          </button>
+        </div>
+      )
+    }
+
     function renderContent() {
       if (!data.initialized && data.loading) {
         return (
           <div class="lib-empty-card">
             <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
             <p>正在加载影库…</p>
+          </div>
+        )
+      }
+      if (data.error && !data.films.length)
+        return renderErrorCard()
+      if (tag.value !== 'all' && labelsPending.value) {
+        return (
+          <div class="lib-empty-card" data-app-lib-labels-loading="">
+            <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
+            <p>正在加载 115 标签…</p>
           </div>
         )
       }
@@ -547,9 +697,6 @@ export default defineComponent({
               {query.value.trim() && (
                 <span class="lib-result-sub">{`搜索「${query.value.trim()}」`}</span>
               )}
-              <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="clear-filters" onClick={() => void clearLibraryRouteFilters(router)}>
-                清除筛选
-              </button>
             </div>
             {visibleFilms.value.length
               ? renderGrid()
@@ -633,7 +780,7 @@ export default defineComponent({
 
     return () => (
       <Main class="relative h-dvh min-h-0 overflow-hidden">
-        <div class="lib-page" data-app-library-home="">
+        <div class={['lib-page', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
           <LibraryToolbar mode={onboardingMode.value ? 'onboarding' : 'home'} />
           <div class="lib-page__scroll" data-app-library-scroll="">
             {onboardingMode.value
@@ -643,6 +790,7 @@ export default defineComponent({
                     {renderHeroArea()}
                     <div class="lib-content">
                       {scanning.value && renderScanBanner()}
+                      {renderNotices()}
                       {renderFilters()}
                       {renderContent()}
                     </div>

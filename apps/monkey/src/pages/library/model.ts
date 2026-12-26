@@ -43,6 +43,7 @@ export interface LibraryVersion {
   partIndex?: number
   matchedSource?: string
   contentChangedWarning?: boolean
+  starred?: boolean
   modifiedAtMs?: number
 }
 
@@ -108,21 +109,15 @@ const collator = new Intl.Collator('zh-CN', {
 })
 const plainCollator = new Intl.Collator('zh-CN')
 
-interface FilmIdentityMeta {
-  normalizedTitle: string
-  normalizedVersionNames: string[]
-}
-
 interface FilmSearchMeta {
   normalizedHaystack: string[]
 }
 
 interface IndexedRecent {
-  index: number
   recent: RecentItem
   percent: number
   score: number
-  normalizedName: string
+  nameIdentity?: PlaybackNameIdentity
   fid?: string
   pickCode?: string
 }
@@ -131,8 +126,12 @@ interface RecentProgressIndex {
   valid: IndexedRecent[]
   byFid: Map<string, number[]>
   byPickCode: Map<string, number[]>
-  byBaseName: Map<string, number[]>
-  byPrefix: Map<string, number[]>
+  byLooseName: Map<string, number[]>
+}
+
+interface ProgressMatch {
+  version: LibraryVersion
+  matchScore: number
 }
 
 interface RecentTagEntry {
@@ -151,7 +150,6 @@ interface RelatedIndex {
   order: Map<LibraryFilm, number>
 }
 
-const filmIdentityMetaCache = new WeakMap<LibraryFilm, FilmIdentityMeta>()
 const filmSearchMetaCache = new WeakMap<LibraryFilm, FilmSearchMeta>()
 const sortCache = new WeakMap<readonly LibraryFilm[], Map<LibrarySort, LibraryFilm[]>>()
 const heroCache = new WeakMap<readonly LibraryFilm[], Map<number, LibraryFilm[]>>()
@@ -296,6 +294,7 @@ export function toLibraryVersion(version: MediaVersionItem, entry?: IndexedEntry
     ...(version.partIndex !== undefined ? { partIndex: version.partIndex } : {}),
     ...(version.matchedSource ? { matchedSource: version.matchedSource } : {}),
     ...(version.contentChangedWarning ? { contentChangedWarning: true } : {}),
+    ...(typeof ext.starred === 'boolean' ? { starred: ext.starred } : {}),
     ...(entry?.modifiedAtMs !== undefined ? { modifiedAtMs: entry.modifiedAtMs } : {}),
   }
 }
@@ -307,20 +306,70 @@ function normalizeComparable(value: string): string {
     .replace(COMPARABLE_SEPARATORS, '')
 }
 
+const VIDEO_EXTENSION_RE = /\.(?:mp4|mkv|mov|avi|wmv|webm|m4v|mpeg|mpg|ts|m2ts|mts|flv|rm|rmvb|3gp|3g2|asf|vob|ogv|divx|f4v|mxf|m2v)$/i
+
 function recentBaseName(name: string): string {
-  return normalizeComparable(stripExtension(name))
+  return normalizeComparable(name.replace(VIDEO_EXTENSION_RE, ''))
 }
 
-function getFilmIdentityMeta(film: LibraryFilm): FilmIdentityMeta {
-  const cached = filmIdentityMetaCache.get(film)
-  if (cached)
-    return cached
-  const meta: FilmIdentityMeta = {
-    normalizedTitle: normalizeComparable(film.title),
-    normalizedVersionNames: film.versions.map(version => recentBaseName(version.fileName)),
+const NAME_TOKEN_SEPARATOR_RE = /[\s\-_.:：·•/\\()（）【】[\]'"《》<>]+/
+const QUALITY_TOKEN_RE = /^(?:4k|8k|2160p|1440p|1080p|720p|576p|480p|360p|uhd|hdr|hdr10\+?|dv|dovi|dolbyvision|bluray|bdrip|brrip|webrip|webdl|hdrip|dvdrip|remux|h265|h264|hevc|x265|x264|av1|10bit|8bit|12bit|60fps|120fps|hq|hd|sd)$/i
+const YEAR_TOKEN_RE = /^(?:19|20)\d{2}$/
+const EPISODE_TOKEN_RE = /^(?:s(\d{1,2})e(\d{1,3})|(?:e|ep)(\d{1,3})|第(\d{1,3})集)$/
+const SEASON_TOKEN_RE = /^(?:s|season|第)(\d{1,2})季?$/
+
+interface PlaybackNameIdentity {
+  core: string
+  year?: number
+  season?: number
+  episode?: number
+}
+
+function playbackNameIdentity(name: string): PlaybackNameIdentity {
+  const tokens = name.replace(VIDEO_EXTENSION_RE, '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/第\s*(\d{1,3})\s*[集话話期]/g, ' 第$1集 ')
+    .replace(/第\s*(\d{1,2})\s*季/g, ' 第$1季 ')
+    .replace(/\bs[ ._-]*(\d{1,2})[ ._-]*e[ ._-]*(\d{1,3})\b/g, ' s$1e$2 ')
+    .replace(/\b(season|ep|e)\s+(\d{1,3})\b/g, ' $1$2 ')
+    .replace(/\b(web)[ ._-]+(dl|rip)\b/g, '$1$2')
+    .replace(/\b(blu|dolby)[ ._-]+(ray|vision)\b/g, '$1$2')
+    .split(NAME_TOKEN_SEPARATOR_RE)
+    .filter(Boolean)
+
+  const identity: PlaybackNameIdentity = { core: '' }
+  let end = tokens.length
+  while (end > 1) {
+    const token = tokens[end - 1]!
+    if (QUALITY_TOKEN_RE.test(token)) {
+      end -= 1
+      continue
+    }
+    const episode = EPISODE_TOKEN_RE.exec(token)
+    const season = SEASON_TOKEN_RE.exec(token)
+    if (episode && identity.episode === undefined && !(episode[1] && identity.season !== undefined)) {
+      identity.episode = Number(episode[2] ?? episode[3] ?? episode[4])
+      if (episode[1])
+        identity.season = Number(episode[1])
+    }
+    else if (season && identity.season === undefined) {
+      identity.season = Number(season[1])
+    }
+    else if (YEAR_TOKEN_RE.test(token) && identity.year === undefined) {
+      identity.year = Number(token)
+    }
+    else {
+      break
+    }
+    end -= 1
   }
-  filmIdentityMetaCache.set(film, meta)
-  return meta
+  identity.core = tokens.slice(0, end).join('\u0001')
+  return identity
+}
+
+function conflicts(a: string | number | undefined, b: string | number | undefined): boolean {
+  return a !== undefined && b !== undefined && a !== b
 }
 
 function getFilmSearchMeta(film: LibraryFilm): FilmSearchMeta {
@@ -368,22 +417,18 @@ function buildRecentProgressIndex(recentItems: readonly RecentItem[]): RecentPro
   const valid: IndexedRecent[] = []
   const byFid = new Map<string, number[]>()
   const byPickCode = new Map<string, number[]>()
-  const byBaseName = new Map<string, number[]>()
-  const byPrefix = new Map<string, number[]>()
-  for (let index = 0; index < recentItems.length; index += 1) {
-    const recent = recentItems[index]!
+  const byLooseName = new Map<string, number[]>()
+  for (const recent of recentItems) {
     if (recent.blocked || !recent.seconds || !recent.duration || recent.done || recent.seconds >= recent.duration)
       continue
     const percent = progressPercent(recent.seconds, recent.duration)
     if (percent === undefined)
       continue
-    const normalizedName = recentBaseName(recent.name)
     const entry: IndexedRecent = {
-      index,
       recent,
       percent,
       score: recent.watchedAt ?? 0,
-      normalizedName,
+      ...(!recent.fid && !recent.pickCode ? { nameIdentity: playbackNameIdentity(recent.name) } : {}),
       ...(recent.fid ? { fid: recent.fid } : {}),
       ...(recent.pickCode ? { pickCode: recent.pickCode } : {}),
     }
@@ -391,11 +436,9 @@ function buildRecentProgressIndex(recentItems: readonly RecentItem[]): RecentPro
     valid.push(entry)
     addMapList(byFid, entry.fid, validIndex)
     addMapList(byPickCode, entry.pickCode, validIndex)
-    addMapList(byBaseName, normalizedName, validIndex)
-    for (let length = 2; length <= normalizedName.length; length += 1)
-      addMapList(byPrefix, normalizedName.slice(0, length), validIndex)
+    addMapList(byLooseName, entry.nameIdentity?.core, validIndex)
   }
-  return { valid, byFid, byPickCode, byBaseName, byPrefix }
+  return { valid, byFid, byPickCode, byLooseName }
 }
 
 function buildRecentTagIndex(recentItems: readonly RecentItem[]): RecentTagIndex {
@@ -450,100 +493,80 @@ function collectFilmLabelIds(
   film: LibraryFilm,
   recentTags: RecentTagIndex,
   labelsByFid: Readonly<Record<string, readonly LibraryFileLabel[]>>,
-  entriesByUid: ReadonlyMap<string, IndexedEntry>,
 ): string[] {
   const ids = new Set<string>()
   for (const version of film.versions) {
     const labels = labelsByFid[version.fid]
-    const indexedIds = entriesByUid.get(version.fileUid)?.ext?.labelIds
     if (labels) {
-      labels.forEach(label => ids.add(label.id))
+      for (const label of labels)
+        ids.add(label.id)
     }
-    else if (Array.isArray(indexedIds)) {
-      for (const id of indexedIds) {
-        if (typeof id === 'string' && id)
-          ids.add(id)
-      }
+    else {
+      pushVersionTagIds(ids, version, recentTags)
     }
-    pushVersionTagIds(ids, version, recentTags)
   }
   return [...ids]
 }
 
-function resolveProgress(
+function collectFilmProgressMatches(
   film: LibraryFilm,
   index: RecentProgressIndex,
+  add: (validIndex: number, match: ProgressMatch) => void,
+) {
+  if (!index.valid.length)
+    return
+  for (const version of film.versions) {
+    const identity = index.byLooseName.size ? playbackNameIdentity(version.fileName) : undefined
+    const candidates = new Set([
+      ...index.byFid.get(version.fid) ?? [],
+      ...(version.pickCode ? index.byPickCode.get(version.pickCode) ?? [] : []),
+      ...(identity ? index.byLooseName.get(identity.core) ?? [] : []),
+    ])
+    for (const validIndex of candidates) {
+      const entry = index.valid[validIndex]!
+      if (conflicts(entry.fid, version.fid) || conflicts(entry.pickCode, version.pickCode))
+        continue
+      if (entry.fid === version.fid || (entry.pickCode && entry.pickCode === version.pickCode)) {
+        add(validIndex, { version, matchScore: 3 })
+        continue
+      }
+      const recent = entry.nameIdentity
+      if (!recent || !identity?.core || recent.core !== identity.core)
+        continue
+      if ((recent.year !== undefined && recent.year !== (identity.year ?? film.year))
+        || (recent.season !== undefined && recent.season !== (identity.season ?? version.season))
+        || recent.episode !== (identity.episode ?? version.episode)) {
+        continue
+      }
+      const matchScore = recentBaseName(entry.recent.name) === recentBaseName(version.fileName) ? 2 : 1
+      add(validIndex, { version, matchScore })
+    }
+  }
+}
+
+function buildProgressFromMatches(
+  index: RecentProgressIndex,
+  matches: ReadonlyMap<number, ProgressMatch>,
 ): LibraryPlaybackProgress | undefined {
-  if (!index.valid.length || !film.versions.length)
-    return undefined
-  const meta = getFilmIdentityMeta(film)
-  const versionsByFid = new Map<string, number>()
-  const versionsByPickCode = new Map<string, number>()
-  const versionsByBaseName = new Map<string, number>()
-  for (let versionIndex = 0; versionIndex < film.versions.length; versionIndex += 1) {
-    const version = film.versions[versionIndex]!
-    if (version.fid && !versionsByFid.has(version.fid))
-      versionsByFid.set(version.fid, versionIndex)
-    if (version.pickCode && !versionsByPickCode.has(version.pickCode))
-      versionsByPickCode.set(version.pickCode, versionIndex)
-    const baseName = meta.normalizedVersionNames[versionIndex] ?? ''
-    if (!versionsByBaseName.has(baseName))
-      versionsByBaseName.set(baseName, versionIndex)
-  }
-
-  const candidates = new Set<number>()
-  const addCandidates = (list: readonly number[] | undefined) => {
-    if (list) {
-      for (const candidate of list)
-        candidates.add(candidate)
-    }
-  }
-  for (let versionIndex = 0; versionIndex < film.versions.length; versionIndex += 1) {
-    const version = film.versions[versionIndex]!
-    if (version.fid)
-      addCandidates(index.byFid.get(version.fid))
-    if (version.pickCode)
-      addCandidates(index.byPickCode.get(version.pickCode))
-    addCandidates(index.byBaseName.get(meta.normalizedVersionNames[versionIndex] ?? ''))
-  }
-  if (meta.normalizedTitle.length >= 2) {
-    addCandidates(index.byPrefix.get(meta.normalizedTitle))
-    for (const baseName of meta.normalizedVersionNames) {
-      if (baseName.startsWith(meta.normalizedTitle))
-        addCandidates(index.byPrefix.get(baseName))
-    }
-  }
-  if (!candidates.size)
-    return undefined
-
   let best: { progress: LibraryPlaybackProgress, score: number } | undefined
-  for (const validIndex of [...candidates].sort((a, b) => a - b)) {
+  for (const validIndex of [...matches.keys()].sort((a, b) => a - b)) {
     const entry = index.valid[validIndex]!
-    let directIndex = Number.POSITIVE_INFINITY
-    if (entry.fid) {
-      const found = versionsByFid.get(entry.fid)
-      if (found !== undefined && found < directIndex)
-        directIndex = found
-    }
-    if (entry.pickCode) {
-      const found = versionsByPickCode.get(entry.pickCode)
-      if (found !== undefined && found < directIndex)
-        directIndex = found
-    }
-    const byBase = versionsByBaseName.get(entry.normalizedName)
-    if (byBase !== undefined && byBase < directIndex)
-      directIndex = byBase
-    const version = Number.isFinite(directIndex) ? film.versions[directIndex] : film.defaultVersion
+    const match = matches.get(validIndex)!
     const progress: LibraryPlaybackProgress = {
       percent: entry.percent,
       seconds: entry.recent.seconds!,
       duration: entry.recent.duration!,
       ...(entry.recent.watchedAt !== undefined ? { watchedAt: entry.recent.watchedAt } : {}),
       recent: entry.recent,
-      ...(version ? { version } : {}),
+      version: match.version,
     }
-    if (!best || entry.score > best.score || (entry.score === best.score && entry.percent > best.progress.percent))
+    const playable = isPlayableVersion(match.version) && resolveStartTime(progress, match.version) !== undefined
+    const previousPlayable = isPlayableVersion(best?.progress.version)
+      && resolveStartTime(best?.progress, best?.progress.version) !== undefined
+    if (!best || (playable && !previousPlayable) || (playable === previousPlayable
+      && (entry.score > best.score || (entry.score === best.score && entry.percent > best.progress.percent)))) {
       best = { progress, score: entry.score }
+    }
   }
   return best?.progress
 }
@@ -578,6 +601,7 @@ function sameVersion(a: LibraryVersion, b: LibraryVersion): boolean {
     && a.partIndex === b.partIndex
     && a.matchedSource === b.matchedSource
     && a.contentChangedWarning === b.contentChangedWarning
+    && a.starred === b.starred
     && a.modifiedAtMs === b.modifiedAtMs
 }
 
@@ -635,6 +659,7 @@ export function buildLibraryFilms(input: {
   const progressIndex = buildRecentProgressIndex(input.recent)
   const recentTags = buildRecentTagIndex(input.recent)
   const films: LibraryFilm[] = []
+  const assignments = new Map<number, { filmIndex: number, match: ProgressMatch, ambiguous: boolean }>()
 
   for (const group of input.groups) {
     const versions = group.versions.map(version => toLibraryVersion(version, entriesByUid.get(version.fileUid as string)))
@@ -682,15 +707,40 @@ export function buildLibraryFilms(input: {
       addedAtMs,
       ...(record?.durationSec ? { durationSec: record.durationSec } : {}),
     }
-    const progress = resolveProgress(film, progressIndex)
-    if (progress)
-      film.progress = progress
-    film.labelIds = collectFilmLabelIds(film, recentTags, labelsByFid, entriesByUid)
-    const previous = previousByKey?.get(film.mediaKey)
-    films.push(previous && sameFilmContent(previous, film) ? previous : film)
+    film.labelIds = collectFilmLabelIds(film, recentTags, labelsByFid)
+    const filmIndex = films.length
+    films.push(film)
+    collectFilmProgressMatches(film, progressIndex, (validIndex, match) => {
+      const existing = assignments.get(validIndex)
+      if (!existing || match.matchScore > existing.match.matchScore) {
+        assignments.set(validIndex, { filmIndex, match, ambiguous: false })
+      }
+      else if (match.matchScore === existing.match.matchScore
+        && (existing.filmIndex !== filmIndex || existing.match.version.fileUid !== match.version.fileUid)) {
+        existing.ambiguous = true
+      }
+    })
   }
 
-  return sortLibraryFilms(films, 'added')
+  const assignedByFilm = new Map<number, Map<number, ProgressMatch>>()
+  for (const [validIndex, assignment] of assignments) {
+    if (assignment.ambiguous)
+      continue
+    let matches = assignedByFilm.get(assignment.filmIndex)
+    if (!matches) {
+      matches = new Map()
+      assignedByFilm.set(assignment.filmIndex, matches)
+    }
+    matches.set(validIndex, assignment.match)
+  }
+
+  return sortLibraryFilms(films.map((film, filmIndex) => {
+    const progress = buildProgressFromMatches(progressIndex, assignedByFilm.get(filmIndex) ?? new Map())
+    if (progress)
+      film.progress = progress
+    const previous = previousByKey?.get(film.mediaKey)
+    return previous && sameFilmContent(previous, film) ? previous : film
+  }), 'added')
 }
 
 export function sortLibraryFilms(films: readonly LibraryFilm[], sort: LibrarySort): LibraryFilm[] {
@@ -915,8 +965,11 @@ export function continueWatchingFilms(films: readonly LibraryFilm[]): LibraryFil
   if (cached)
     return cached
   const result = films
-    .filter(film => film.progress)
-    .sort((a, b) => (b.progress?.percent ?? 0) - (a.progress?.percent ?? 0))
+    .filter(film => film.progress && resolveLibraryPlayback(film)?.progress)
+    .sort((a, b) => (
+      (b.progress?.watchedAt ?? Number.NEGATIVE_INFINITY) - (a.progress?.watchedAt ?? Number.NEGATIVE_INFINITY)
+      || (b.progress?.percent ?? 0) - (a.progress?.percent ?? 0)
+    ))
   continueWatchingCache.set(films, result)
   return result
 }
@@ -978,6 +1031,52 @@ export function relatedFilms(target: LibraryFilm, films: readonly LibraryFilm[],
     ))
     .slice(0, limit)
     .map(item => item.film)
+}
+
+export function isPlayableVersion(version: LibraryVersion | undefined): boolean {
+  return Boolean(version && version.presence === 'present' && version.pickCode)
+}
+
+export function isLocatableVersion(version: LibraryVersion | undefined): boolean {
+  return isPlayableVersion(version)
+}
+
+export function playbackProgressForVersion(
+  film: LibraryFilm,
+  version: LibraryVersion | undefined,
+): LibraryPlaybackProgress | undefined {
+  if (!film.progress || !isPlayableVersion(version))
+    return undefined
+  if (film.progress.version?.fileUid === version!.fileUid && resolveStartTime(film.progress, version) !== undefined)
+    return film.progress
+}
+
+export interface LibraryPlaybackTarget {
+  version: LibraryVersion
+  progress?: LibraryPlaybackProgress
+  startTime?: number
+}
+
+export function resolveLibraryPlayback(film: LibraryFilm, useProgress = true): LibraryPlaybackTarget | undefined {
+  const progressVersion = useProgress ? film.progress?.version : undefined
+  const version = isPlayableVersion(progressVersion)
+    ? progressVersion
+    : [film.defaultVersion, ...film.versions].find(isPlayableVersion)
+  if (!version)
+    return undefined
+  const progress = useProgress ? playbackProgressForVersion(film, version) : undefined
+  return {
+    version,
+    ...(progress ? { progress } : {}),
+    ...(progress ? { startTime: resolveStartTime(progress, version) } : {}),
+  }
+}
+
+export function resolveLibraryLocateVersion(film: LibraryFilm, useProgress = true): LibraryVersion | undefined {
+  const progressVersion = useProgress ? film.progress?.version : undefined
+  if (isLocatableVersion(progressVersion))
+    return progressVersion
+  return [film.defaultVersion, ...film.versions].find(isLocatableVersion)
 }
 
 export function versionSpec(version: LibraryVersion): string {

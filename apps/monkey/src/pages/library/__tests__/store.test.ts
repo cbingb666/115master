@@ -7,6 +7,7 @@ import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { historyAccount, verifyHistoryAccount } from '@/pages/video/data/historyAccount'
 import { useLibraryDataStore } from '../store'
 
 const mocks = vi.hoisted(() => ({
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     queryAudit: vi.fn(async () => ({ rows: [], total: 0, counts: makeCounts() })),
     getIndexedEntries: vi.fn(async (uids: readonly string[]): Promise<IndexedEntry[]> => uids.map(uid => ({
       uid,
+      nativeId: uid.split('::').pop(),
       parentNativeId: '10',
       modifiedAtMs: 1_000,
       ext: { pickCode: `pick-${uid}`, durationSec: 7_200, vdi: 1 },
@@ -51,7 +53,8 @@ vi.mock('@/pages/recent/model', () => ({
 vi.mock('@/pages/video/data/historyAccount', async () => {
   const { ref } = await import('vue')
   return {
-    historyAccount: ref({ uid: '100000001' }),
+    historyAccount: ref({ uid: '100000001', signal: new AbortController().signal }),
+    historySessionSignal: ref(new AbortController().signal),
     verifyHistoryAccount: vi.fn(async () => ({ uid: '100000001' })),
   }
 })
@@ -145,11 +148,13 @@ describe('library data store refresh and folder metadata', () => {
     mediaLibrary.listVersionGroups = vi.fn(async () => makeGroups(false))
     mediaLibrary.getIndexedEntries = vi.fn(async (uids: readonly string[]) => uids.map(uid => ({
       uid,
+      nativeId: uid.split('::').pop(),
       parentNativeId: '10',
       modifiedAtMs: 1_000,
       ext: { pickCode: `pick-${uid}`, durationSec: 7_200, vdi: 1 },
     }) as unknown as IndexedEntry))
-    mocks.fetchRecentPage.mockClear()
+    mocks.fetchRecentPage.mockReset()
+    mocks.fetchRecentPage.mockResolvedValue({ items: [] })
     mocks.tags.load.mockClear()
     mocks.media.queryAudit.mockClear()
     mocks.media.getFolderInfo.mockReset()
@@ -164,7 +169,7 @@ describe('library data store refresh and folder metadata', () => {
 
   it('reuses unchanged film objects and replaces only the changed film after a revision refresh', async () => {
     let changed = false
-    mediaLibrary.listVersionGroups = vi.fn(async () => makeGroups(changed))
+    mocks.media.listVersionGroups = vi.fn(async () => makeGroups(changed))
     const store = useLibraryDataStore()
     await store.ensureLoaded()
     const initialA = store.films.find(film => film.mediaKey === 'douban:a')!
@@ -197,7 +202,7 @@ describe('library data store refresh and folder metadata', () => {
     const store = useLibraryDataStore()
     await store.ensureLoaded()
     const listVersionGroups = vi.fn(async () => makeGroups(false))
-    mediaLibrary.listVersionGroups = listVersionGroups
+    mocks.media.listVersionGroups = listVersionGroups
 
     mediaLibrary.snapshot = makeSnapshot({ syncing: true, indexPhase: 'scanning_full', counts: makeCounts({ matched: 2, pending: 1, processed: 2 }) })
     await nextTick()
@@ -262,5 +267,192 @@ describe('library data store refresh and folder metadata', () => {
     ])
     expect(getFolderInfo).toHaveBeenCalledTimes(3)
     expect(getFolderFileLabels).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('library data store recovery, labels and recent progress', () => {
+  let pinia: ReturnType<typeof createPinia>
+  let mediaLibrary: ReturnType<typeof useMediaLibraryStore>
+
+  beforeEach(() => {
+    pinia = createPinia()
+    setActivePinia(pinia)
+    mediaLibrary = useMediaLibraryStore()
+    mediaLibrary.snapshot = makeSnapshot()
+    mediaLibrary.recordRevision = 0
+    mocks.media.listVersionGroups = vi.fn(async () => makeGroups(false))
+    mediaLibrary.queryAudit = vi.fn(async () => ({ rows: [], total: 0, counts: makeCounts({ matched: 2, processed: 2 }) }))
+    mediaLibrary.getIndexedEntries = vi.fn(async (uids: readonly string[]) => uids.map(uid => ({
+      uid,
+      nativeId: uid.split('::').pop(),
+      parentNativeId: '10',
+      modifiedAtMs: 1_000,
+      ext: { pickCode: `pick-${uid}`, durationSec: 7_200, vdi: 1 },
+    }) as unknown as IndexedEntry))
+    mediaLibrary.getFolderInfo = vi.fn(async () => undefined)
+    mediaLibrary.getFolderFileLabels = vi.fn(async () => [])
+    mediaLibrary.invalidateFolderLabels = vi.fn()
+    mocks.fetchRecentPage.mockReset()
+    mocks.fetchRecentPage.mockResolvedValue({ items: [] })
+  })
+
+  afterEach(() => {
+    disposePinia(pinia)
+    vi.restoreAllMocks()
+  })
+
+  it('loads labels for every folder with loading, ready and retryable error states', async () => {
+    const getFolderFileLabels = vi.fn(async (cid: string) => {
+      if (cid === '11')
+        throw new Error('标签读取失败')
+      return [{ fid: `fid-${cid}`, labels: [{ id: `tag-${cid}`, name: `标签${cid}`, color: '#2670FC' }] }]
+    })
+    mediaLibrary.getFolderFileLabels = getFolderFileLabels as unknown as typeof mediaLibrary.getFolderFileLabels
+    const store = useLibraryDataStore()
+    const pending = store.ensureFolderLabels(['10', '11'])
+    expect(store.labelFolderStates['10']).toBe('loading')
+    await pending
+    expect(store.labelFolderStates).toEqual({ 10: 'ready', 11: 'error' })
+    expect(store.labelsByFid['fid-10']?.[0]?.name).toBe('标签10')
+    expect(store.labelsByFid['fid-11']).toBeUndefined()
+
+    getFolderFileLabels.mockImplementation(async cid => [{ fid: `fid-${cid}`, labels: [{ id: `tag-${cid}`, name: `重试标签${cid}`, color: '#2670FC' }] }])
+    await store.ensureFolderLabels(['10', '11'])
+    expect(store.labelFolderStates).toEqual({ 10: 'ready', 11: 'ready' })
+    expect(store.labelsByFid['fid-11']?.[0]?.name).toBe('重试标签11')
+  })
+
+  it('invalidates cached folder labels after a tag mutation reload', async () => {
+    let version = 1
+    const getFolderFileLabels = vi.fn(async (cid: string) => [
+      { fid: `fid-${cid}`, labels: [{ id: `tag-${cid}-${version}`, name: `标签 ${version}`, color: '#2670FC' }] },
+    ])
+    mediaLibrary.getFolderFileLabels = getFolderFileLabels as unknown as typeof mediaLibrary.getFolderFileLabels
+    const store = useLibraryDataStore()
+    await store.ensureFolderLabels(['10'])
+    expect(store.labelsByFid['fid-10']?.[0]?.name).toBe('标签 1')
+    expect(getFolderFileLabels).toHaveBeenCalledTimes(1)
+
+    version = 2
+    await store.reloadFolderLabels(['10'])
+    expect(mediaLibrary.invalidateFolderLabels).toHaveBeenCalledWith('10')
+    expect(getFolderFileLabels).toHaveBeenCalledTimes(2)
+    expect(store.labelsByFid['fid-10']?.[0]?.name).toBe('标签 2')
+    expect(store.labelFolderStates['10']).toBe('ready')
+  })
+
+  it('keeps the last successful data and exposes errors until a retry succeeds', async () => {
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    const previousFilms = store.films
+    expect(previousFilms).toHaveLength(2)
+    expect(store.error).toBe('')
+
+    mocks.media.listVersionGroups = vi.fn(async () => {
+      throw new Error('目录读取失败')
+    })
+    await store.refresh()
+    expect(store.error).toBe('目录读取失败')
+    expect(store.loading).toBe(false)
+    expect(store.refreshing).toBe(false)
+    expect(store.films.map(film => film.mediaKey)).toEqual(previousFilms.map(film => film.mediaKey))
+    expect(store.films[0]).toBe(previousFilms[0])
+
+    mocks.media.listVersionGroups = vi.fn(async () => makeGroups(true))
+    await store.refresh()
+    expect(store.error).toBe('')
+    expect(store.films.find(film => film.mediaKey === 'douban:a')?.title).toBe('影片甲修订')
+  })
+
+  it('reports recent-playback failures without blocking the library and clears the warning on retry', async () => {
+    mocks.fetchRecentPage.mockRejectedValueOnce(new Error('最近播放离线'))
+    mediaLibrary.snapshot = makeSnapshot({ syncing: false, counts: makeCounts({ matched: 2, processed: 2 }) })
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    expect(store.recentError).toBe('最近播放离线')
+    expect(store.error).toBe('')
+    expect(store.films).toHaveLength(2)
+
+    mocks.fetchRecentPage.mockResolvedValueOnce({ items: [{ eventId: 'r1', name: '影片甲.mkv', tags: [] }] })
+    await store.refreshRecentNow()
+    expect(store.recentError).toBe('')
+    expect(store.recent).toHaveLength(1)
+  })
+
+  it('writes successful star toggles back to indexed entries and films', async () => {
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    const filmA = () => store.films.find(film => film.mediaKey === 'douban:a')!
+    const before = filmA()
+    expect(before.versions[0]?.starred).toBeUndefined()
+
+    store.setVersionStarred('drive::1', true)
+    await store.refresh()
+    expect(filmA().versions[0]?.pickCode).toBe('pick-drive::1')
+    expect(filmA().versions[0]?.starred).toBe(true)
+    expect(filmA()).not.toBe(before)
+
+    store.setVersionStarred('drive::1', false)
+    await store.refresh()
+    expect(filmA().versions[0]?.starred).toBe(false)
+  })
+
+  it('shows a recent playback error after account verification fails and permits retry', async () => {
+    const account = historyAccount.value
+    historyAccount.value = undefined
+    try {
+      vi.mocked(verifyHistoryAccount).mockResolvedValueOnce(undefined)
+      const store = useLibraryDataStore()
+      await store.ensureLoaded()
+      expect(store.recentError).toContain('暂时无法确认')
+      expect(store.films).toHaveLength(2)
+      historyAccount.value = account
+      await store.refreshRecentNow()
+      expect(store.recentError).toBe('')
+    }
+    finally {
+      historyAccount.value = account
+    }
+  })
+
+  it('preserves successful tag replacements when directory metadata fails or is stale', async () => {
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    const labels = (id: string) => [{ id, name: id, color: '' }]
+    const readLabels = vi.fn()
+      .mockResolvedValueOnce([{ fid: '1', labels: labels('old') }])
+      .mockRejectedValueOnce(new Error('目录读取失败'))
+      .mockResolvedValueOnce([{ fid: '1', labels: labels('old') }])
+    mediaLibrary.getFolderFileLabels = readLabels
+    await store.ensureFolderLabels(['10'])
+    store.applyVersionLabels([{ fileId: '1', labelIds: ['new'] }])
+    await store.reloadFolderLabels(['10'])
+    expect(store.labelsByFid['1']).toEqual(labels('new'))
+    store.applyVersionLabels([{ fileId: '1', labelIds: ['new', 'second'] }])
+    await store.reloadFolderLabels(['10'])
+    expect(store.films.find(film => film.mediaKey === 'douban:a')?.labelIds).toEqual(['new', 'second'])
+  })
+
+  it('refreshes the playback position after a fast return without another navigation', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    try {
+      mocks.fetchRecentPage.mockResolvedValueOnce({
+        items: [{ eventId: 'r1', fid: '1', name: '影片甲.mkv', tags: [], seconds: 10, duration: 100 }],
+      }).mockResolvedValueOnce({
+        items: [{ eventId: 'r1', fid: '1', name: '影片甲.mkv', tags: [], seconds: 40, duration: 100 }],
+      })
+      const store = useLibraryDataStore()
+      await store.ensureLoaded()
+      expect((await store.loadFilm('douban:a'))?.progress?.seconds).toBe(10)
+      await vi.advanceTimersByTimeAsync(4_999)
+      expect(store.findFilm('douban:a')?.progress?.seconds).toBe(10)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(store.findFilm('douban:a')?.progress?.seconds).toBe(40)
+      expect(mocks.fetchRecentPage).toHaveBeenCalledTimes(2)
+    }
+    finally {
+      vi.useRealTimers()
+    }
   })
 })

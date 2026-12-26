@@ -2,9 +2,11 @@ import type { IndexedEntry } from '@115master/file-index'
 import type { MediaVersionGroup } from '@115master/media-library'
 import type { LibraryFileLabel, LibraryFilm, LibraryVersion } from './model'
 import type { RecentItem } from '@/pages/recent/model'
+import type { FileTagChange } from '@/utils/fileTag'
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { classifyDrive115Error, extractDrive115Ext } from '@/mediaLibrary/driveAdapter'
 import { fetchRecentPage, mergeRecent } from '@/pages/recent/model'
 import { historyAccount, verifyHistoryAccount } from '@/pages/video/data/historyAccount'
 import { useTagStore } from '@/store/tagList'
@@ -13,19 +15,9 @@ import { buildLibraryFilms } from './model'
 const RECENT_LIMIT = 100
 const REFRESH_DEBOUNCE_MS = 160
 const SCANNING_REFRESH_DEBOUNCE_MS = 700
+const RECENT_STALE_MS = 5_000
 
-function mergeLabels(
-  current: Record<string, LibraryFileLabel[]>,
-  updates: ReadonlyArray<{ fid: string, labels: readonly LibraryFileLabel[] }>,
-): Record<string, LibraryFileLabel[]> {
-  if (!updates.length)
-    return current
-  const next: Record<string, LibraryFileLabel[]> = { ...current }
-  for (const update of updates) {
-    next[update.fid] = update.labels.map(label => ({ ...label }))
-  }
-  return next
-}
+export type LabelFolderLoadState = 'loading' | 'ready' | 'error'
 
 export const useLibraryDataStore = defineStore('libraryData', () => {
   const mediaLibrary = useMediaLibraryStore()
@@ -34,22 +26,43 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   const groups = shallowRef<MediaVersionGroup[]>([])
   const entries = shallowRef<IndexedEntry[]>([])
   const recent = shallowRef<RecentItem[]>([])
-  const labelsByFid = ref<Record<string, LibraryFileLabel[]>>({})
+  const folderLabels = ref<Record<string, LibraryFileLabel[]>>({})
+  const writtenLabels = ref<Record<string, LibraryFileLabel[]>>({})
+  const folderStars = ref<Record<string, boolean>>({})
+  const writtenStars = ref<Record<string, boolean>>({})
+  const labelFolderStates = ref<Record<string, LabelFolderLoadState>>({})
   const folderNames = ref<Record<string, string>>({})
   const loading = ref(false)
   const initialized = ref(false)
   const refreshing = ref(false)
   const error = ref('')
+  const recentError = ref('')
 
   let refreshSeq = 0
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
   let refreshQueued = false
+  let lastRecentRefreshAt = 0
   let recentRequest: AbortController | undefined
+  let recentTimer: ReturnType<typeof setTimeout> | undefined
+  let recentQueued = false
+  let metadataSession = new AbortController()
+  let labelBatchStopped = false
   const labelFoldersLoaded = new Set<string>()
   const labelFolderRequests = new Map<string, Promise<void>>()
   const folderNameRequests = new Map<string, Promise<string | undefined>>()
   let folderMetaQueue: Promise<void> = Promise.resolve()
   let previousFilms: LibraryFilm[] = []
+
+  const indexedLabels = computed(() => {
+    const labels: Record<string, LibraryFileLabel[]> = {}
+    for (const entry of entries.value) {
+      const indexed = extractDrive115Ext(entry).labels
+      if (indexed)
+        labels[entry.nativeId] = indexed
+    }
+    return labels
+  })
+  const labelsByFid = computed(() => ({ ...indexedLabels.value, ...folderLabels.value, ...writtenLabels.value }))
 
   const tagsById = computed<Record<string, LibraryFileLabel>>(() => {
     const map: Record<string, LibraryFileLabel> = {}
@@ -65,7 +78,10 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   const films = computed<LibraryFilm[]>(() => {
     const next = buildLibraryFilms({
       groups: groups.value,
-      entries: entries.value,
+      entries: entries.value.map((entry) => {
+        const starred = writtenStars.value[entry.uid] ?? folderStars.value[entry.nativeId]
+        return starred === undefined ? entry : { ...entry, ext: { ...entry.ext, starred } }
+      }),
       recent: recent.value,
       labelsByFid: labelsByFid.value,
       previous: previousFilms,
@@ -79,14 +95,26 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     refreshQueued = false
     recentRequest?.abort()
     recentRequest = undefined
+    clearTimeout(recentTimer)
+    recentTimer = undefined
+    recentQueued = false
+    metadataSession.abort()
+    metadataSession = new AbortController()
+    labelBatchStopped = false
     groups.value = []
     entries.value = []
     recent.value = []
-    labelsByFid.value = {}
+    folderLabels.value = {}
+    writtenLabels.value = {}
+    folderStars.value = {}
+    writtenStars.value = {}
+    labelFolderStates.value = {}
     folderNames.value = {}
     error.value = ''
+    recentError.value = ''
     loading.value = false
     refreshing.value = false
+    lastRecentRefreshAt = 0
     labelFoldersLoaded.clear()
     labelFolderRequests.clear()
     folderNameRequests.clear()
@@ -100,25 +128,46 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     }
   }
 
+  function setLabelFolderState(cid: string, state: LabelFolderLoadState | undefined) {
+    const next = { ...labelFolderStates.value }
+    if (state)
+      next[cid] = state
+    else
+      delete next[cid]
+    labelFolderStates.value = next
+  }
+
   async function loadRecent(seq: number) {
     recentRequest?.abort()
     const controller = new AbortController()
     recentRequest = controller
+    lastRecentRefreshAt = Date.now()
     try {
-      const account = historyAccount.value ?? await verifyHistoryAccount()
-      if (!account || seq !== refreshSeq)
+      const uid = mediaLibrary.snapshot.uid
+      const cached = historyAccount.value
+      const account = cached && cached.uid === uid ? cached : await verifyHistoryAccount()
+      if (seq !== refreshSeq || controller.signal.aborted)
         return
+      if (!account || (uid && account.uid !== uid)) {
+        recentError.value = '暂时无法确认播放历史所属账号。'
+        return
+      }
       const page = await fetchRecentPage(0, RECENT_LIMIT, controller.signal, account)
       if (seq !== refreshSeq)
         return
       recent.value = mergeRecent([], page.items)
+      recentError.value = ''
     }
-    catch {
-      // 最近播放失败不阻塞影库元数据展示
+    catch (cause) {
+      if (seq === refreshSeq && recentRequest === controller && !controller.signal.aborted)
+        recentError.value = cause instanceof Error ? cause.message : '最近播放加载失败'
     }
     finally {
-      if (recentRequest === controller)
+      if (recentRequest === controller) {
         recentRequest = undefined
+        if (recentQueued)
+          scheduleRecentRefresh()
+      }
     }
   }
 
@@ -209,9 +258,29 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       await refresh()
   }
 
+  function scheduleRecentRefresh() {
+    clearTimeout(recentTimer)
+    recentTimer = undefined
+    recentQueued = Boolean(recentRequest)
+    if (!mediaLibrary.snapshot.enabled || recentQueued)
+      return
+    const delay = Math.max(0, lastRecentRefreshAt + RECENT_STALE_MS - Date.now())
+    if (!delay) {
+      void refreshRecentNow()
+    }
+    else {
+      recentTimer = setTimeout(() => {
+        void refreshRecentNow()
+      }, delay)
+    }
+  }
+
   async function refreshRecentNow() {
     if (!mediaLibrary.snapshot.enabled)
       return
+    clearTimeout(recentTimer)
+    recentTimer = undefined
+    recentQueued = false
     await loadRecent(refreshSeq)
   }
 
@@ -236,13 +305,16 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     const existing = folderNameRequests.get(cid)
     if (existing)
       return existing
+    const signal = metadataSession.signal
     const request = enqueueFolderMeta(async () => {
+      if (signal.aborted)
+        return
       const current = folderNames.value[cid]
       if (current)
         return current
       try {
-        const info = await mediaLibrary.getFolderInfo(cid)
-        if (info?.name) {
+        const info = await mediaLibrary.getFolderInfo(cid, signal)
+        if (!signal.aborted && info?.name) {
           rememberFolderName(cid, info.name)
           return info.name
         }
@@ -258,7 +330,10 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   }
 
   async function ensureFolderNames(cids: readonly string[]) {
+    const signal = metadataSession.signal
     for (const cid of new Set(cids)) {
+      if (signal.aborted)
+        return
       if (!cid || cid === '0')
         continue
       if (folderNames.value[cid])
@@ -267,27 +342,54 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     }
   }
 
-  async function ensureFolderLabels(cids: readonly string[]) {
+  async function ensureFolderLabels(cids: readonly string[], options?: { retry?: boolean }) {
+    if (options?.retry)
+      labelBatchStopped = false
+    const signal = metadataSession.signal
     for (const cid of new Set(cids)) {
-      if (!cid)
+      if (!cid || signal.aborted)
         continue
-      if (labelFoldersLoaded.has(cid))
+      if (labelFoldersLoaded.has(cid)) {
+        if (labelFolderStates.value[cid] !== 'ready')
+          setLabelFolderState(cid, 'ready')
         continue
+      }
       const existing = labelFolderRequests.get(cid)
       if (existing) {
         await existing
         continue
       }
+      setLabelFolderState(cid, 'loading')
       const request = enqueueFolderMeta(async () => {
-        if (labelFoldersLoaded.has(cid))
+        if (signal.aborted || labelFoldersLoaded.has(cid))
           return
-        try {
-          const rows = await mediaLibrary.getFolderFileLabels(cid)
-          labelsByFid.value = mergeLabels(labelsByFid.value, rows)
-          labelFoldersLoaded.add(cid)
+        if (labelBatchStopped) {
+          setLabelFolderState(cid, 'error')
+          return
         }
-        catch {
-          // 标签读取失败不影响版本卡片展示
+        try {
+          const rows = await mediaLibrary.getFolderFileLabels(cid, signal)
+          if (signal.aborted)
+            return
+          const labels = { ...folderLabels.value }
+          const stars = { ...folderStars.value }
+          for (const row of rows) {
+            labels[row.fid] = row.labels
+            if (row.starred !== undefined)
+              stars[row.fid] = row.starred
+          }
+          folderLabels.value = labels
+          folderStars.value = stars
+          labelFoldersLoaded.add(cid)
+          setLabelFolderState(cid, 'ready')
+        }
+        catch (cause) {
+          if (signal.aborted)
+            return
+          const error = classifyDrive115Error(cause)
+          if (error.kind === 'auth' || error.captchaRequired || error.rateLimited)
+            labelBatchStopped = true
+          setLabelFolderState(cid, 'error')
         }
       }).finally(() => {
         if (labelFolderRequests.get(cid) === request)
@@ -298,14 +400,31 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     }
   }
 
+  function needsFolderLabels(version: LibraryVersion) {
+    return indexedLabels.value[version.fid] === undefined
+  }
+
   async function ensureFilmLabels(versions: readonly LibraryVersion[]) {
-    await ensureFolderLabels(versions.map(version => version.parentNativeId))
+    await ensureFolderLabels(versions.filter(version => needsFolderLabels(version) || version.starred === undefined)
+      .map(version => version.parentNativeId))
+  }
+
+  function applyVersionLabels(changes: readonly FileTagChange[]) {
+    const labels = { ...writtenLabels.value }
+    for (const change of changes) {
+      labels[change.fileId] = change.labelIds.map(id => tagsById.value[id]
+        ?? labelsByFid.value[change.fileId]?.find(label => label.id === id)
+        ?? { id, name: id, color: '' })
+    }
+    writtenLabels.value = labels
   }
 
   async function reloadFolderLabels(cids: readonly string[]) {
+    const signal = metadataSession.signal
     const unique = [...new Set(cids.filter(Boolean))]
     for (const cid of unique) {
       labelFoldersLoaded.delete(cid)
+      setLabelFolderState(cid, undefined)
       mediaLibrary.invalidateFolderLabels(cid)
     }
     const pending = unique
@@ -313,9 +432,18 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       .filter((request): request is Promise<void> => Boolean(request))
     if (pending.length)
       await Promise.all(pending)
-    for (const cid of unique)
+    if (signal.aborted)
+      return
+    for (const cid of unique) {
+      labelFoldersLoaded.delete(cid)
+      setLabelFolderState(cid, undefined)
       mediaLibrary.invalidateFolderLabels(cid)
+    }
     await ensureFolderLabels(unique)
+  }
+
+  function setVersionStarred(fileUid: string, starred: boolean) {
+    writtenStars.value = { ...writtenStars.value, [fileUid]: starred }
   }
 
   function findFilm(mediaKey: string): LibraryFilm | undefined {
@@ -323,12 +451,15 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   }
 
   async function loadFilm(mediaKey: string): Promise<LibraryFilm | undefined> {
+    const wasInitialized = initialized.value
     await ensureLoaded()
     let film = findFilm(mediaKey)
     if (!film) {
       await refresh()
       film = findFilm(mediaKey)
     }
+    if (wasInitialized)
+      scheduleRecentRefresh()
     return film
   }
 
@@ -350,7 +481,12 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
         mediaLibrary.recordRevision,
       ].join('|')
     },
-    () => {
+    (state, previous) => {
+      if (state.split('|')[0] !== previous?.split('|')[0]) {
+        cancelScheduled()
+        clearData()
+        initialized.value = false
+      }
       if (!mediaLibrary.snapshot.enabled) {
         cancelScheduled()
         clearData()
@@ -375,16 +511,23 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     { flush: 'post' },
   )
 
+  onScopeDispose(() => {
+    cancelScheduled()
+    clearData()
+  })
+
   return {
     groups,
     entries,
     recent,
     labelsByFid,
+    labelFolderStates,
     folderNames,
     loading,
     initialized,
     refreshing,
     error,
+    recentError,
     films,
     tagsById,
     refresh,
@@ -394,7 +537,10 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     ensureFolderNames,
     ensureFolderLabels,
     ensureFilmLabels,
+    needsFolderLabels,
+    applyVersionLabels,
     reloadFolderLabels,
+    setVersionStarred,
     findFilm,
     loadFilm,
   }

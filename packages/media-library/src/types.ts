@@ -533,6 +533,5 @@ export interface MediaLibraryEngine {
   getRecentMatched: (limit?: number, sourceId?: SourceId) => Promise<RecentMatchedItem[]>
   getMediaVersions: (mediaKey: MediaKey) => Promise<MediaVersionGroup>
   listVersionGroups: (options?: { sourceId?: SourceId, includeMissing?: boolean }) => Promise<MediaVersionGroup[]>
-
   dispose: () => void
 }
