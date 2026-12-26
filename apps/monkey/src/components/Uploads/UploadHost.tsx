@@ -271,6 +271,7 @@ const UploadHost = defineComponent({
         </UploadWindow>
         <UploadDialog
           open={!!uploads.dialog.value}
+          keepPreviousVisible={uploads.open.value}
           items={items.value}
           destination={destination.value.value?.label ?? null}
           canResetTarget={destination.canFollowCurrent.value}

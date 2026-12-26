@@ -965,7 +965,7 @@ describe('library home', () => {
     preview.dispose()
   })
 
-  it('shows valid codes in the hero kicker and card titles and falls back to 番号 when missing', async () => {
+  it('shows valid codes in the hero kicker and poster metadata and falls back to 番号 when missing', async () => {
     const javVersion = makeVersion({
       fileUid: 'uid-jav',
       fid: 'j1',
@@ -1020,10 +1020,9 @@ describe('library home', () => {
     expect(hero.querySelector('h1')?.textContent).toBe('奴隷ソープに堕とされた人妻16')
 
     const poster = view.root.querySelector<HTMLElement>('.lib-pcard[data-film="jav:RBD-827"]')!
-    expect(poster.querySelector('.lib-card-code')?.textContent).toBe('RBD-827')
-    expect(poster.querySelector('.lib-pcard__title')?.textContent).toBe('RBD-827 奴隷ソープに堕とされた人妻16')
-    expect(poster.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 剧情')
-    expect(poster.querySelector('.lib-pcard__open')?.getAttribute('aria-label')).toBe('RBD-827 奴隷ソープに堕とされた人妻16，2024 · 剧情，8.6 分，查看详情')
+    expect(poster.querySelector('.lib-pcard__title')?.textContent).toBe('奴隷ソープに堕とされた人妻16')
+    expect(poster.querySelector('.lib-pcard__meta')?.textContent).toBe('RBD-827 · 剧情')
+    expect(poster.querySelector('.lib-pcard__open')?.getAttribute('aria-label')).toBe('奴隷ソープに堕とされた人妻16，RBD-827 · 剧情，8.6 分，查看详情')
 
     const missingPoster = view.root.querySelector<HTMLElement>('.lib-pcard[data-film="jav:missing"]')!
     expect(missingPoster.querySelector('.lib-card-code')).toBeNull()

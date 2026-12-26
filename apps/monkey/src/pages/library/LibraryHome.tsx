@@ -16,6 +16,7 @@ import { useMediaLibraryStore } from '@/mediaLibrary'
 import { useLibraryArtwork } from './artwork'
 import FilmArtwork from './components/FilmArtwork'
 import { FilmPosterCard } from './components/FilmCard'
+import LibraryHero from './components/LibraryHero'
 import LibraryOnboarding from './components/LibraryOnboarding'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
@@ -23,17 +24,13 @@ import { heroPalette } from './heroPalette'
 import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from './listboxKeyboard'
 import {
   continueWatchingFilms,
-  filmDisplayTitle,
   filterLibraryFilms,
-  formatRating,
-  formatRuntime,
   categoryOptions as getCategoryOptions,
   genreOptions as getGenreOptions,
   tagOptions as getTagOptions,
   hasActiveLibraryFilter,
   heroCandidates,
   highRatedFilms,
-  resolveLibraryPlayback,
   sortLibraryFilms,
 } from './model'
 import { playLibraryFilm } from './playback'
@@ -619,13 +616,30 @@ export default defineComponent({
       }
     }
 
+    function setHeroElement(element: HTMLElement | undefined) {
+      heroElement.value = element
+    }
+
+    function selectHero(key: string) {
+      libraryUi.heroId = key
+    }
+
     function renderHeroArea() {
       const film = activeHero.value
       if (!showHero.value || !film)
         return null
       return (
         <div class={['hero-wrap lib-home-ready', revealOnLoad && 'lib-home-reveal']}>
-          {renderHero(film)}
+          <LibraryHero
+            film={film}
+            picks={heroList.value}
+            backdrop={heroArt.value}
+            pending={heroPending.value}
+            onElement={setHeroElement}
+            onOpen={openFilm}
+            onPlay={playFilm}
+            onPick={selectHero}
+          />
           <Transition name="lib-hero-crossfade">
             <div
               key={film.mediaKey}
@@ -635,112 +649,6 @@ export default defineComponent({
             />
           </Transition>
         </div>
-      )
-    }
-
-    function renderHero(film: LibraryFilm) {
-      const picks = heroList.value
-      const backdrop = heroArt.value
-      const runtime = formatRuntime(film.durationSec)
-      const playback = resolveLibraryPlayback(film)
-      const progress = playback?.progress
-      return (
-        <section ref={heroElement} class="lib-hero" data-app-lib-hero="" data-hero-film={film.mediaKey}>
-          <Transition name="lib-hero-crossfade">
-            <div
-              key={film.mediaKey}
-              class={['lib-hero__bg', heroPending.value && 'lib-hero-art-pending']}
-              style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined}
-              aria-hidden="true"
-            />
-          </Transition>
-          <div class="lib-hero__shade" aria-hidden="true" />
-          {progress && (
-            <span class="lib-hero__prog" aria-hidden="true">
-              <i style={{ width: `${progress.percent}%` }} />
-            </span>
-          )}
-          <div class="lib-hero__body">
-            <div class="lib-hero__kicker">
-              <span>
-                {film.code ? <span class="lib-hero__code">{film.code}</span> : film.categoryLabel}
-                {film.ratingSource ? ` · ${film.ratingSource}` : ''}
-              </span>
-              <i aria-hidden="true" />
-              <span>本期主推</span>
-            </div>
-            <h1>{filmDisplayTitle(film)}</h1>
-            <div class="lib-hero__meta">
-              {film.year && <span>{film.year}</span>}
-              {runtime && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span>{runtime}</span>
-                </>
-              )}
-              {film.genres.length > 0 && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span>{film.genres.slice(0, 3).join(' / ')}</span>
-                </>
-              )}
-              {film.rating !== undefined && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span class="lib-hero__rate">{`${formatRating(film.rating)} 分`}</span>
-                </>
-              )}
-              {film.originalTitle && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span class="lib-hero__original">{film.originalTitle}</span>
-                </>
-              )}
-            </div>
-            {film.plot && <p class="lib-hero__syn">{film.plot}</p>}
-            <div class="lib-hero__actions">
-              <button
-                type="button"
-                class="lib-btn lib-btn--hero"
-                data-action="hero-play"
-                disabled={!playback}
-                title={!playback ? '暂无可播放版本' : undefined}
-                onClick={() => playFilm(film)}
-              >
-                <Icon name={I.PLAY} size="sm" aria-hidden="true" />
-                {progress ? `继续播放 ${progress.percent}%` : '立即播放'}
-              </button>
-              <button
-                type="button"
-                class="lib-btn lib-btn--ghost"
-                data-action="hero-detail"
-                onClick={() => openFilm(film)}
-              >
-                查看详情
-                <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-          {picks.length > 1 && (
-            <div class="lib-hero__picks" aria-label="主推影片">
-              {picks.map(pick => (
-                <button
-                  type="button"
-                  key={pick.mediaKey}
-                  class={['lib-hero-pick', pick.mediaKey === film.mediaKey && 'is-on']}
-                  data-action="hero-pick"
-                  data-film={pick.mediaKey}
-                  aria-label={pick.title}
-                  aria-pressed={pick.mediaKey === film.mediaKey}
-                  onClick={() => libraryUi.heroId = pick.mediaKey}
-                >
-                  <FilmArtwork class="lib-hero-pick__art" film={pick} background />
-                  <span class="lib-hero-pick__title">{pick.title}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
       )
     }
 
@@ -999,7 +907,7 @@ export default defineComponent({
     return () => (
       <Main class="relative h-dvh min-h-0 overflow-hidden">
         <div class={['lib-page', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
-          <LibraryToolbar mode={onboardingMode.value ? 'onboarding' : 'home'} pending={loadingHome.value && !enabled.value} />
+          <LibraryToolbar featured={showHero.value} mode={onboardingMode.value ? 'onboarding' : 'home'} pending={loadingHome.value && !enabled.value} />
           {homeState.value.kind === 'films' && (data.indexReading || data.error) && requestedBatch.value === undefined && (
             <div class="lib-refresh-note" data-app-lib-refresh="">
               {data.indexReading

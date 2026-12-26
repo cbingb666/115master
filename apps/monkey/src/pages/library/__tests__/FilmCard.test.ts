@@ -112,10 +112,10 @@ describe('film card memoization', () => {
     root.remove()
   })
 
-  it('renders the rating as a poster badge and keeps it out of the single-line meta', async () => {
+  it('shows the rating beside the single-line metadata', async () => {
     const film = {
       ...makeFilm(),
-      title: '一个非常长的电影标题用来确认两行标题不会挤压海报右上角的评分章',
+      title: '一个非常长的电影标题用来确认片名和评分各有位置',
       rating: 9.1,
       genres: ['科幻', '冒险', '悬疑'],
     }
@@ -131,7 +131,7 @@ describe('film card memoization', () => {
     expect(card.getAttribute('role')).toBeNull()
     expect(card.getAttribute('aria-label')).toBeNull()
     expect(open.getAttribute('aria-label')).toBe(`${film.title}，2024 · 电影 · 科幻 / 冒险 / 悬疑，9.1 分，查看详情`)
-    expect(card.querySelector('.lib-pcard__rate')?.textContent?.replace(/\s+/g, '')).toBe('9.1分')
+    expect(card.querySelector('.lib-pcard__details .lib-pcard__rate')?.textContent?.replace(/\s+/g, '')).toBe('9.1分')
     expect(card.querySelector('.lib-pcard__title')?.textContent).toBe(film.title)
     expect(card.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 电影 · 科幻 / 冒险 / 悬疑')
     expect(card.querySelector('.lib-pcard__meta')?.textContent).not.toContain('9.1')
@@ -139,7 +139,7 @@ describe('film card memoization', () => {
     root.remove()
   })
 
-  it('places a valid code inline before card titles, omits the category in meta and includes it in aria-label', async () => {
+  it('puts the code in poster metadata and retains the landscape title', async () => {
     const film = {
       ...makeFilm(),
       mediaKey: 'jav:RBD-827',
@@ -157,10 +157,9 @@ describe('film card memoization', () => {
     app.mount(root)
     await nextTick()
     const card = root.querySelector<HTMLElement>('.lib-pcard')!
-    expect(card.querySelector('.lib-pcard__open')?.getAttribute('aria-label')).toBe('RBD-827 奴隷ソープに堕とされた人妻16，2024 · 剧情，8.6 分，查看详情')
-    expect(card.querySelector('.lib-card-code')?.textContent).toBe('RBD-827')
-    expect(card.querySelector('.lib-pcard__title')?.textContent).toBe('RBD-827 奴隷ソープに堕とされた人妻16')
-    expect(card.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 剧情')
+    expect(card.querySelector('.lib-pcard__open')?.getAttribute('aria-label')).toBe('奴隷ソープに堕とされた人妻16，RBD-827 · 剧情，8.6 分，查看详情')
+    expect(card.querySelector('.lib-pcard__title')?.textContent).toBe('奴隷ソープに堕とされた人妻16')
+    expect(card.querySelector('.lib-pcard__meta')?.textContent).toBe('RBD-827 · 剧情')
     app.unmount()
     root.remove()
 
@@ -179,7 +178,7 @@ describe('film card memoization', () => {
     landscapeRoot.remove()
   })
 
-  it('prepends a code when the title does not contain it and keeps 番号 in meta without a code', async () => {
+  it('shows a code from metadata when absent from the title and keeps 番号 without a code', async () => {
     const root = document.createElement('div')
     document.body.append(root)
     const film = {
@@ -197,8 +196,8 @@ describe('film card memoization', () => {
     app.mount(root)
     await nextTick()
     const card = root.querySelector<HTMLElement>('.lib-pcard')!
-    expect(card.querySelector('.lib-pcard__open')?.getAttribute('aria-label')).toBe('SSIS-001 静かな雨の夜に，2024 · 剧情，8.6 分，查看详情')
-    expect(card.querySelector('.lib-pcard__title')?.textContent).toBe('SSIS-001 静かな雨の夜に')
+    expect(card.querySelector('.lib-pcard__open')?.getAttribute('aria-label')).toBe('静かな雨の夜に，SSIS-001 · 剧情，8.6 分，查看详情')
+    expect(card.querySelector('.lib-pcard__title')?.textContent).toBe('静かな雨の夜に')
     app.unmount()
     root.remove()
 
@@ -227,7 +226,7 @@ describe('film card memoization', () => {
     missingRoot.remove()
   })
 
-  it('omits the rating badge and meta rating when a film has no rating', async () => {
+  it('omits the rating when a film has no rating', async () => {
     const film = { ...makeFilm(), rating: undefined }
     const root = document.createElement('div')
     document.body.append(root)
