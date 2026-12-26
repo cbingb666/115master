@@ -162,6 +162,24 @@ async function verifyOrganizeFiles(page, origin, capture) {
   await page.getByRole('link', { name: '回收站', exact: true }).click()
   const trashed = page.getByRole('button', { name: '冒烟已改名目录', exact: true })
   await trashed.waitFor()
+  const trash = page.getByRole('region', { name: '回收站', exact: true })
+  const listView = trash.getByRole('button', { name: '切换视图，当前列表', exact: true })
+  if (await listView.count())
+    await listView.click()
+  const folderIcon = trash.locator('[data-view-type="card"] [data-file-kind="folder"]')
+  await folderIcon.waitFor()
+  const { cover, glyph, centered } = await folderIcon.evaluate((icon) => {
+    const cover = icon.parentElement.getBoundingClientRect()
+    const glyph = icon.querySelector('svg').getBoundingClientRect()
+    return {
+      cover: { width: cover.width, height: cover.height },
+      glyph: { width: glyph.width, height: glyph.height },
+      centered: Math.abs(cover.left + cover.width / 2 - glyph.left - glyph.width / 2) < 1
+        && Math.abs(cover.top + cover.height / 2 - glyph.top - glyph.height / 2) < 1,
+    }
+  })
+  assert.ok(Math.abs(cover.height - cover.width * 9 / 16) < 1, `回收站封面应保持 16:9，实测 ${cover.width} × ${cover.height}`)
+  assert.ok(Math.abs(glyph.width - cover.height * 0.61) < 1 && Math.abs(glyph.width - glyph.height) < 1 && centered)
   await capture?.('organize-trash')
   await trashed.click()
   await page.getByRole('button', { name: '还原', exact: true }).click()
