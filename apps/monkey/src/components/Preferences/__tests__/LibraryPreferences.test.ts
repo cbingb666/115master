@@ -21,7 +21,6 @@ const state = vi.hoisted(() => ({
     ? [{ cid: '100', parentId: '0', name: '视频与字幕' }]
     : []),
   closePreferencesDialog: vi.fn(),
-  selectPreferenceSection: vi.fn(),
   scopeSubpage: null as { value: boolean } | null,
   toast: {
     success: vi.fn(),
@@ -94,6 +93,7 @@ vi.mock('@/hooks/useBrowsingPreferences', async () => {
   const { computed } = await import('vue')
   return {
     useBrowsingPreferences: () => ({
+      showPlayerMovieInfo: computed(() => false),
       autoMatchNewVideos: computed({
         get: () => state.autoMatch,
         set: (value: boolean) => {
@@ -110,7 +110,6 @@ vi.mock('@/components/Preferences/dialog', async () => {
   state.scopeSubpage = scopeSubpage
   return {
     closePreferencesDialog: state.closePreferencesDialog,
-    selectPreferenceSection: state.selectPreferenceSection,
     useLibraryScopeSubpage: () => scopeSubpage,
     openLibraryScopeSubpage: () => { scopeSubpage.value = true },
     closeLibraryScopeSubpage: () => { scopeSubpage.value = false },
@@ -238,8 +237,7 @@ describe('library preferences', () => {
     await nextTick()
 
     expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录')
-    expect(root.querySelector('[data-pref-library-source-summary]')?.textContent).toBe('电影 5 · 剧集 6 · 动画 5 · 番号 2')
-    expect(root.textContent).toContain('优先读取本地 NFO 已开启')
+    expect(root.querySelector('[data-action="pref-goto-sources"]')?.textContent).toContain('本地 NFO 优先 · 9 个在线来源 · 播放页隐藏信息')
     expect(root.querySelector('[data-pref-library-pending]')?.textContent).toContain('当前有 2 项待处理')
 
     const autoMatch = root.querySelector<HTMLInputElement>('[data-pref-auto-match]')!
@@ -255,7 +253,6 @@ describe('library preferences', () => {
 
     root.querySelector<HTMLButtonElement>('[data-action="pref-goto-sources"]')!.click()
     expect(onOpenSources).toHaveBeenCalledTimes(1)
-    expect(state.selectPreferenceSection).not.toHaveBeenCalled()
 
     root.querySelector<HTMLButtonElement>('[data-action="replay-onboarding"]')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('library'))
@@ -265,11 +262,13 @@ describe('library preferences', () => {
   })
 
   it('disables replay onboarding when the library is off and explains pending items need re-enabling', async () => {
-    const root = await openPrefs({ enabled: false, scope: { mode: 'all', folders: [] } })
+    Object.assign(state.snapshotRef!, makeSnapshot({ enabled: false }))
+    const onOpenSources = vi.fn()
+    const root = await mountPreferences({ onOpenSources })
     expect(root.querySelector<HTMLButtonElement>('[data-action="replay-onboarding"]')!.disabled).toBe(true)
     expect(root.querySelector('[data-pref-library-pending]')?.textContent).toBe('当前有 2 项待处理，重新开启影库后可处理。')
     root.querySelector<HTMLButtonElement>('[data-action="pref-goto-sources"]')!.click()
-    expect(state.selectPreferenceSection).toHaveBeenCalledWith(['sources'])
+    expect(onOpenSources).toHaveBeenCalledTimes(1)
   })
 
   it('opens the scope subpage, validates folder selection, saves range and cancels draft changes', async () => {

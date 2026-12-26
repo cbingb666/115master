@@ -107,6 +107,7 @@ vi.mock('@/hooks/useBrowsingPreferences', async () => {
   const { computed } = await import('vue')
   return {
     useBrowsingPreferences: () => ({
+      showPlayerMovieInfo: computed(() => false),
       autoMatchNewVideos: computed({
         get: () => state.autoMatch,
         set: (value: boolean) => {

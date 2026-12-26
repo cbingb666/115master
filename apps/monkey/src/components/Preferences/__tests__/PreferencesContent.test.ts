@@ -298,7 +298,7 @@ describe('preferences display and browsing toggles', () => {
 })
 
 it('影片外部源渲染新版分组入口且不再展示旧在线来源顺序', () => {
-  const root = mountPreferences({ section: ['sources'] })
+  const root = mountPreferences({ section: ['library', 'sources'] })
   expect(getByRole(root, 'region', { name: '需要 Key' })).toBeTruthy()
   expect(root.textContent).toContain('填好 Key 就加入对应分类并启用，之后可在「调整」里改顺序或关闭。')
   expect(root.textContent).not.toContain('在线来源顺序')
@@ -313,7 +313,7 @@ describe('preferences navigation rows', () => {
 
     expect(nav.querySelector('.ui-field-group')).not.toBeNull()
     const rows = [...nav.querySelectorAll<HTMLButtonElement>('button.ui-action-row')]
-    expect(rowLabels(nav)).toEqual(['账号', '浏览', '搜索', '缓存', '磁力下载', '播放器', '影库', '影片来源', '发布日志', '关于'])
+    expect(rowLabels(nav)).toEqual(['账号', '浏览', '搜索', '缓存', '磁力下载', '播放器', '影库', '发布日志', '关于'])
     expect(rows.every(row => row.closest('.ui-field-group__body'))).toBe(true)
 
     rows.forEach(row => row.click())
@@ -325,7 +325,6 @@ describe('preferences navigation rows', () => {
       ['magnet'],
       ['player'],
       ['library'],
-      ['sources'],
       ['releases'],
       ['about'],
     ])
@@ -497,7 +496,6 @@ describe('preferences navigation rows', () => {
       '控制栏',
       '快捷键',
       '影库',
-      '影片来源',
       '发布日志',
       '关于',
     ])
@@ -513,7 +511,7 @@ describe('preferences navigation rows', () => {
       ['display'],
       ['player', 'play'],
       ['player', 'shortcuts'],
-      ['sources'],
+      ['releases'],
     ])
   })
 
@@ -531,29 +529,32 @@ describe('preferences navigation rows', () => {
   })
 
   it('filters sections by concrete sub-setting keywords for library and sources', async () => {
-    const root = mountPreferences({ section: ['display'] })
+    const pick = vi.fn()
+    const root = mountPreferences({ 'section': ['display'], 'onUpdate:section': pick })
     const search = getByLabelText(root, '搜索偏好设置') as HTMLInputElement
-    const cases: Array<[string, string[]]> = [
-      ['扫描范围', ['影库']],
-      ['自动匹配', ['影库']],
-      ['开启引导', ['影库']],
-      ['关闭影库', ['影库']],
-      ['清空', ['影库']],
-      ['匹配记录', ['影库']],
-      ['NFO', ['影片来源']],
-      ['StashDB', ['影片来源']],
-      ['ThePornDB', ['影片来源']],
-      ['TMDB', ['影片来源']],
-      ['来源顺序', ['影片来源']],
-      ['快捷键', ['播放器']],
-    ]
-    for (const [keyword, expected] of cases) {
+    const cases = [
+      ['扫描范围', '影库', ['library']],
+      ['自动匹配', '影库', ['library']],
+      ['开启引导', '影库', ['library']],
+      ['关闭影库', '影库', ['library']],
+      ['清空', '影库', ['library']],
+      ['匹配记录', '影库', ['library']],
+      ['NFO', '影库', ['library', 'sources']],
+      ['StashDB', '影库', ['library', 'sources']],
+      ['ThePornDB', '影库', ['library', 'sources']],
+      ['TMDB', '影库', ['library', 'sources']],
+      ['来源顺序', '影库', ['library', 'sources']],
+      ['快捷键', '播放器', ['player', 'play']],
+    ] as const
+    for (const [keyword, label, target] of cases) {
       search.value = keyword
       search.dispatchEvent(new Event('input', { bubbles: true }))
       await nextTick()
       const nav = getNav(root, '偏好设置分类')
       const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button')]
-      expect(buttons.map(b => b.textContent?.trim()), keyword).toEqual(expected)
+      expect(buttons.map(b => b.textContent?.trim()), keyword).toEqual([label])
+      buttons[0]!.click()
+      expect(pick).toHaveBeenLastCalledWith(target)
     }
   })
 })

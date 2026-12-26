@@ -44,7 +44,7 @@ export default defineComponent({
   setup() {
     if (!getActivePinia()) {
       return () => (
-        <div class="flex flex-col gap-7">
+        <div class="flex flex-col gap-7 outline-none" data-preferences-sources="" role="region" aria-label="影片来源" tabindex={-1}>
           <FieldGroup
             title="需要 Key"
             v-slots={{
@@ -193,30 +193,6 @@ export default defineComponent({
         expandedKey.value = undefined
     }
 
-    function renderState() {
-      return (
-        <FieldGroup title="播放页">
-          <div class="flex min-h-12 items-center justify-between gap-4 py-2.5">
-            <div class="flex min-w-0 flex-col gap-0.5">
-              <div class="flex items-center gap-1">
-                <span class="text-sm font-medium">显示影片信息</span>
-                <PreferenceHelp title="播放页显示影片信息帮助">
-                  <p class="ui-text-muted p-3 text-sm whitespace-pre-line sm:max-w-72">{MOVIE_INFO_HELP}</p>
-                </PreferenceHelp>
-              </div>
-              <span class="ui-text-muted text-xs">关闭后播放页不再显示影片信息。</span>
-            </div>
-            <Switch
-              size="sm"
-              aria-label="播放页显示影片信息"
-              modelValue={browsing.showPlayerMovieInfo.value}
-              onUpdate:modelValue={checked => browsing.showPlayerMovieInfo.value = checked}
-            />
-          </div>
-        </FieldGroup>
-      )
-    }
-
     function renderCategories() {
       return SCRAPABLE_MEDIA_CATEGORIES.map((category) => {
         const label = MEDIA_CATEGORY_LABELS[category]
@@ -227,9 +203,9 @@ export default defineComponent({
 
         return (
           <div key={category} data-cat-block={category}>
-            <div class="flex min-h-11 items-center gap-3 py-2">
-              <span class="w-10 shrink-0 text-sm font-medium">{label}</span>
-              <div data-cat-chain={category} class="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
+            <div class="flex min-h-11 items-center gap-2 py-2 sm:gap-3">
+              <span class="w-8 shrink-0 text-sm font-medium">{label}</span>
+              <div data-cat-chain={category} class="ui-text-muted flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
                 {preview.length
                   ? preview.map((id, index) => (
                       <span key={id} class="inline-flex items-center gap-1.5">
@@ -422,7 +398,7 @@ export default defineComponent({
     }
 
     return () => (
-      <div ref={rootRef} class="flex flex-col gap-7">
+      <div ref={rootRef} data-preferences-sources="" role="region" aria-label="影片来源" tabindex={-1} class="flex flex-col gap-7 outline-none">
         {mediaLibrary.sourcePolicyHint && (
           <div
             aria-live="polite"
@@ -433,22 +409,44 @@ export default defineComponent({
             <span>{mediaLibrary.sourcePolicyHint}</span>
           </div>
         )}
-        {renderState()}
         <FieldGroup title="来源顺序">
-          <div class="flex min-h-12 items-center justify-between gap-4 py-2.5">
-            <div class="flex min-w-0 flex-col gap-0.5">
-              <span class="text-sm font-medium">优先读取本地 NFO</span>
-              <span class="ui-text-muted text-xs">同目录同名资料先读，缺失时再联网。</span>
-            </div>
-            <Switch
-              size="sm"
-              aria-label="优先读取本地 NFO"
-              disabled={!loggedIn.value}
-              modelValue={settings.permission.preferences.nfo}
-              onUpdate:modelValue={handleToggleNfo}
-            />
-          </div>
-          {renderCategories()}
+          {{
+            actions: () => <span class="ui-text-muted text-xs">{loggedIn.value ? '影库与播放页共用' : '登录后可调整来源'}</span>,
+            default: () => (
+              <>
+                <div class="flex min-h-12 items-center justify-between gap-3 py-2.5">
+                  <div class="flex min-w-0 flex-wrap items-center gap-1">
+                    <span class="text-sm font-medium">播放页显示影片信息</span>
+                    <PreferenceHelp title="播放页显示影片信息帮助">
+                      <p class="ui-text-muted p-3 text-sm whitespace-pre-line sm:max-w-72">{MOVIE_INFO_HELP}</p>
+                    </PreferenceHelp>
+                  </div>
+                  <Switch
+                    size="sm"
+                    class="shrink-0"
+                    aria-label="播放页显示影片信息"
+                    modelValue={browsing.showPlayerMovieInfo.value}
+                    onUpdate:modelValue={checked => browsing.showPlayerMovieInfo.value = checked}
+                  />
+                </div>
+                <div class="flex min-h-12 items-center justify-between gap-4 py-2.5">
+                  <div class="flex min-w-0 flex-col gap-0.5">
+                    <span class="text-sm font-medium">优先读取本地 NFO</span>
+                    <span class="ui-text-muted text-xs">{settings.permission.preferences.nfo ? '同名资料缺失时再联网' : '直接使用在线来源'}</span>
+                  </div>
+                  <Switch
+                    size="sm"
+                    class="shrink-0"
+                    aria-label="优先读取本地 NFO"
+                    disabled={!loggedIn.value}
+                    modelValue={settings.permission.preferences.nfo}
+                    onUpdate:modelValue={handleToggleNfo}
+                  />
+                </div>
+                {renderCategories()}
+              </>
+            ),
+          }}
         </FieldGroup>
         <FieldGroup
           title="需要 Key"

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { LibraryFilm, LibraryVersion } from '../model'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, reactive } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import LibraryHome, { LIBRARY_GRID_PAGE_SIZE, LIBRARY_RAIL_PREVIEW_LIMIT } from '../LibraryHome'
 import { libraryUi } from '../state'
@@ -117,13 +117,17 @@ const mocks = vi.hoisted(() => ({
   media: {
     snapshot: {
       enabled: true,
+      uid: 'mock-account',
       syncing: false,
       indexPhase: 'idle',
       progressTotal: 0,
       scanProgress: undefined as { discoveredVideos?: number, totalHintVideos?: number } | undefined,
       scope: { mode: 'all', folders: [] } as { mode: 'all' | 'folders', folders: Array<{ cid: string, name: string, path?: string }> },
       counts: { presentFiles: 2, processed: 2, unmatched: 0, failed: 0 },
+      error: undefined as { message: string } | undefined,
+      backgroundPaused: false,
     },
+    localCatalog: { kind: 'ready' } as { kind: 'ready' | 'loading' } | { kind: 'failed', message: string },
     displayState: 'ready',
     percent: undefined as number | undefined,
     openPanel: vi.fn(),
@@ -135,6 +139,8 @@ const mocks = vi.hoisted(() => ({
     initialized: true,
     loading: false,
     refreshing: false,
+    indexReading: false,
+    indexPending: false,
     error: '',
     recentError: '',
     films: [] as LibraryFilm[],
@@ -144,7 +150,8 @@ const mocks = vi.hoisted(() => ({
     } as Record<string, { id: string, name: string, color: string }>,
     labelsByFid: {} as Record<string, unknown[]>,
     labelFolderStates: {} as Record<string, 'loading' | 'ready' | 'error'>,
-    ensureLoaded: vi.fn(async () => {}),
+    openHome: vi.fn(),
+    retryHome: vi.fn(),
     ensureFolderLabels: vi.fn(async (_cids: string[]) => {}),
     needsFolderLabels: vi.fn(() => true),
     refresh: vi.fn(async () => {}),
@@ -236,12 +243,15 @@ function dispatchPointer(
 function resetState() {
   mocks.media.snapshot = {
     enabled: true,
+    uid: 'mock-account',
     syncing: false,
     indexPhase: 'idle',
     progressTotal: 0,
     scanProgress: undefined,
     scope: { mode: 'all', folders: [] },
     counts: { presentFiles: 2, processed: 2, unmatched: 0, failed: 0 },
+    error: undefined,
+    backgroundPaused: false,
   }
   mocks.media.displayState = 'ready'
   mocks.media.percent = undefined
@@ -254,6 +264,9 @@ function resetState() {
   mocks.data.initialized = true
   mocks.data.loading = false
   mocks.data.refreshing = false
+  mocks.data.indexReading = false
+  mocks.data.indexPending = false
+  mocks.media.localCatalog = { kind: 'ready' }
   mocks.data.error = ''
   mocks.data.recentError = ''
   Object.assign(libraryUi, {
@@ -1067,7 +1080,7 @@ describe('library home', () => {
     expect(errorCard.textContent).toContain('影库数据加载失败：网络离线')
     expect(failed.root.textContent).not.toContain('还没有匹配到影片')
     errorCard.querySelector<HTMLButtonElement>('[data-action="retry-library"]')!.click()
-    expect(mocks.data.refresh).toHaveBeenCalled()
+    expect(mocks.data.retryHome).toHaveBeenCalled()
     failed.dispose()
 
     mocks.data.films = [filmA, filmB]
@@ -1077,8 +1090,82 @@ describe('library home', () => {
     expect(banner.textContent).toContain('刷新失败：目录暂时不可用')
     expect(stale.root.querySelectorAll('#rail-all .lib-pcard')).toHaveLength(2)
     banner.querySelector<HTMLButtonElement>('[data-action="retry-library"]')!.click()
-    expect(mocks.data.refresh).toHaveBeenCalled()
+    expect(mocks.data.retryHome).toHaveBeenCalled()
     stale.dispose()
+  })
+
+  it('keeps the toolbar and skeleton through account and index reads before showing a confirmed empty library', async () => {
+    const media = reactive(mocks.media)
+    media.localCatalog = { kind: 'loading' }
+    media.snapshot.enabled = false
+    mocks.data.films = []
+    mocks.data.indexPending = true
+
+    const view = await mountHome({ q: '星际', cat: 'movie' })
+    const search = view.root.querySelector<HTMLInputElement>('#libSearchInput')
+    expect(search?.value).toBe('星际')
+    expect(view.root.querySelector('[data-ui-skeleton]')).toBeTruthy()
+    expect(view.root.querySelector('[data-app-library-onboarding], [data-app-lib-empty], .lib-results:not([inert])')).toBeNull()
+
+    media.snapshot.enabled = true
+    media.snapshot.counts.presentFiles = 0
+    media.localCatalog = { kind: 'ready' }
+    await settle()
+    expect(view.root.querySelector('#libSearchInput')).toBe(search)
+    expect(view.root.textContent).toContain('正在加载影库…')
+    expect(view.root.querySelector('[data-app-lib-empty], .lib-results:not([inert])')).toBeNull()
+
+    mocks.storeData!.indexPending = false
+    await settle()
+    expect(view.root.querySelector('[data-empty-kind="empty"]')?.textContent).toContain('影库里还没有视频')
+    expect(view.root.querySelector('[data-empty-kind="unmatched"]')).toBeNull()
+    view.dispose()
+  })
+
+  it('shows matching while it is active and only confirms unmatched when the final read settles', async () => {
+    const media = reactive(mocks.media)
+    media.displayState = 'building'
+    mocks.data.films = []
+    mocks.data.indexPending = true
+    const view = await mountHome()
+    expect(view.root.textContent).toContain('正在后台匹配影片')
+    expect(view.root.querySelector('[data-empty-kind="unmatched"]')).toBeNull()
+
+    media.displayState = 'ready'
+    media.snapshot.counts.unmatched = 2
+    await settle()
+    expect(view.root.textContent).toContain('正在加载影库…')
+    expect(view.root.querySelector('[data-empty-kind="unmatched"]')).toBeNull()
+
+    mocks.storeData!.indexPending = false
+    await settle()
+    expect(view.root.querySelector('[data-empty-kind="unmatched"]')?.textContent).toContain('已读取 2 个视频')
+    view.dispose()
+  })
+
+  it('retains a filtered grid and its scroll container through refresh and retry', async () => {
+    const view = await mountHome({ genre: '科幻' })
+    const card = view.root.querySelector('.lib-poster-grid .lib-pcard')
+    const scroll = view.root.querySelector<HTMLElement>('[data-app-library-scroll]')!
+    scroll.scrollTop = 240
+    mocks.storeData!.indexReading = true
+    mocks.storeData!.indexPending = true
+    await settle()
+
+    expect(view.root.querySelector('[data-app-lib-refresh]')?.textContent).toContain('正在刷新影库…')
+    expect(view.root.querySelector('.lib-poster-grid .lib-pcard')).toBe(card)
+    expect(view.router.currentRoute.value.query.genre).toBe('科幻')
+    expect(scroll.scrollTop).toBe(240)
+
+    mocks.storeData!.indexReading = false
+    mocks.storeData!.error = '读取失败'
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-error-banner]')).toBeTruthy()
+    mocks.storeData!.indexReading = true
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-error-banner]')).toBeNull()
+    expect(view.root.querySelector('.lib-poster-grid .lib-pcard')).toBe(card)
+    view.dispose()
   })
 
   it('shows a non-blocking recent-playback failure notice with retry', async () => {
