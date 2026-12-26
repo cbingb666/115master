@@ -934,6 +934,19 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it('关闭开启引导预览后回到影库首页原来的位置', async () => {
+    const view = await mountHome()
+    const scroll = view.root.querySelector<HTMLElement>('[data-app-library-scroll]')!
+    scroll.scrollTop = 240
+    libraryUi.onboardingPreview = true
+    await settle()
+    scroll.scrollTop = 30
+    view.root.querySelector<HTMLButtonElement>('[data-action="preview-return"]')!.click()
+    await settle()
+    expect(scroll.scrollTop).toBe(240)
+    view.dispose()
+  })
+
   it('renders the v4 onboarding page when disabled and the preview note from the toolbar', async () => {
     mocks.media.snapshot.enabled = false
     const view = await mountHome()

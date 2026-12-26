@@ -58,6 +58,21 @@ async function travel(router: Awaited<ReturnType<typeof setup>>['router'], delta
   await completed
 }
 
+it('返回最近的普通父目录时保留页码，跳过弹窗、定位、筛选和其他账号的访问', async () => {
+  const { router, history } = await setup()
+  await router.push('/drive/42')
+  await router.push('/drive/42?page=3')
+  await router.push('/drive/42?page=3&_modal=dialog')
+  await router.push('/drive/42?locate=18')
+  await router.push('/drive/42?tags=2')
+  await router.push('/drive/55')
+  expect(history.backToDirectory('42')).toBe(true)
+  await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/drive/42?page=3'))
+  await router.push('/drive/55')
+  history.discardAccountVisits()
+  expect(history.backToDirectory('42')).toBe(false)
+})
+
 it('切号后返回定位目录不复用旧账号的访问或高亮数据', async () => {
   const { router, history } = await setup()
   await router.push('/drive/42?locate=18')
