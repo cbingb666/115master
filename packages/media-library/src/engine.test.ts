@@ -1949,7 +1949,7 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(second?.failureReason).toBe('Bangumi冷却中，稍后重试')
     expect(second?.failureReason).not.toContain('超时')
     expect(second?.retryCount).toBe(1)
-    expect(second?.elapsedMs).toBe(3)
+    expect(second?.elapsedMs).toBe(300_000)
     expect(library.getSnapshot().counts).toMatchObject({ failed: 1, retrying: 1 })
     expect(deriveMediaLibraryDisplayState(library.getSnapshot())).toBe('retrying')
     const cooldownRetryAt = second!.retryNotBeforeMs!
@@ -1963,12 +1963,67 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(scrapeCalls).toBe(3)
     const finalBinding = await libStore.getBinding(uid)
     expect(finalBinding?.status).toBe('matched')
+    expect(finalBinding?.elapsedMs).toBe(420_000)
     expect(finalBinding?.retryCount).toBe(0)
     expect(finalBinding?.failureReason).toBeUndefined()
     expect(library.getSnapshot().counts).toMatchObject({ matched: 1, failed: 0, retrying: 0 })
     expect(deriveMediaLibraryDisplayState(library.getSnapshot())).toBe('ready')
 
     library.dispose()
+  })
+
+  it('admits single-source overflow work across categories in order and counts the wait', async () => {
+    const srcId = createSourceId('local', 'serial-overflow')
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('m1', 'Lake Harbor.2024.mkv'),
+      makeVideoInput('s1', 'Forest Bridge.S02E03.2024.mkv'),
+      makeVideoInput('m2', 'Glass Bridge.2024.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: createMemoryFileIndexStore(), now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const starts: string[] = []
+    const finishes: (() => void)[] = []
+    const scraper = createStubScraper(async ({ input: { fileName } }) => {
+      starts.push(fileName)
+      await new Promise<void>(resolve => finishes.push(resolve))
+      return { status: 'unmatched', elapsedMs: 0 }
+    })
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(1, { enabledSources: ['Douban'] }),
+      clock,
+      autoSyncOnChanges: false,
+    })
+    try {
+      const arrivedAt = clock.now()
+      await library.enable()
+      await library.syncFromIndex(srcId)
+      await clock.advance(100)
+      expect(starts).toHaveLength(1)
+      finishes.shift()?.()
+      await clock.advance(100)
+      expect(starts).toHaveLength(2)
+      finishes.shift()?.()
+      await clock.advance(100)
+      expect(starts).toHaveLength(3)
+      finishes.shift()?.()
+      await clock.advance(0)
+      const bindings = await libStore.listAllBindings()
+      expect(bindings).toHaveLength(3)
+      for (const binding of bindings) {
+        expect(binding.status).toBe('unmatched')
+        expect(binding.elapsedMs).toBe(binding.scrapedAtMs! - arrivedAt)
+      }
+      expect(new Set(starts)).toEqual(new Set(bindings.map(row => row.fileSnapshot.name)))
+    }
+    finally {
+      library.dispose()
+    }
   })
 
   it('runs distinct movie keys concurrently instead of serializing behind the primary lookup source', async () => {

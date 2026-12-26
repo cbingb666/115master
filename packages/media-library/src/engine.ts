@@ -1,4 +1,5 @@
 import type { FileChangeEvent, FileUid, IndexedEntry, SourceId } from '@115master/file-index'
+import type { MediaCategory } from '@115master/movie-code'
 import type { ScrapableMediaCategory, ScrapePolicy, ScrapePriority } from '@115master/movie-source'
 import type {
   AuditQuery,
@@ -668,6 +669,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     enqueueP3: Set<FileUid>,
     dequeueUids: Set<FileUid>,
     dedupeKeys: Map<FileUid, string>,
+    categories: Map<FileUid, MediaCategory>,
   ): Promise<void> {
     const now = clock.now()
     const eventKind = event.entry?.kind ?? event.previousEntry?.kind
@@ -694,6 +696,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
           continue
         if (binding.dedupeQueryKey)
           dedupeKeys.set(video.uid, binding.dedupeQueryKey)
+        categories.set(video.uid, binding.parsedIdentity.category)
         toUpdate.push({
           ...cloneBinding(binding),
           pendingRetry: true,
@@ -751,6 +754,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       if (fresh.status === 'pending') {
         if (fresh.dedupeQueryKey)
           dedupeKeys.set(fresh.fileUid, fresh.dedupeQueryKey)
+        categories.set(fresh.fileUid, fresh.parsedIdentity.category)
         enqueueP3.add(fresh.fileUid)
       }
       return
@@ -798,6 +802,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     if (updatedResult.shouldEnqueue) {
       if (updatedResult.binding.dedupeQueryKey)
         dedupeKeys.set(updatedResult.binding.fileUid, updatedResult.binding.dedupeQueryKey)
+      categories.set(updatedResult.binding.fileUid, updatedResult.binding.parsedIdentity.category)
       if (updatedResult.enqueuePriority === 2)
         enqueueP2.add(updatedResult.binding.fileUid)
       else
@@ -856,6 +861,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       let currentSeq = cursor!.lastSeq
       const baseIncarnation = firstBatch.storeIncarnation
       const dedupeKeys = new Map<FileUid, string>()
+      const categories = new Map<FileUid, MediaCategory>()
       let latestHeadSeq = firstBatch.headSeq
       let processedEvents = 0
       let batch = firstBatch
@@ -879,7 +885,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
 
         for (const event of batch.events) {
           signal?.throwIfAborted()
-          await applySingleChangeEvent(event, counters, enqueueP2, enqueueP3, dequeueUids, dedupeKeys)
+          await applySingleChangeEvent(event, counters, enqueueP2, enqueueP3, dequeueUids, dedupeKeys, categories)
           currentSeq = event.seq
           processedEvents += 1
         }
@@ -903,9 +909,9 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       }
 
       if (enqueueP2.size > 0)
-        scheduler.enqueueBackground([...enqueueP2], 2, { dedupeKeys })
+        scheduler.enqueueBackground([...enqueueP2], 2, { dedupeKeys, categories })
       if (enqueueP3.size > 0)
-        scheduler.enqueueBackground([...enqueueP3], 3, { dedupeKeys })
+        scheduler.enqueueBackground([...enqueueP3], 3, { dedupeKeys, categories })
 
       totalKnown = true
       lastSyncAtMs = clock.now()
