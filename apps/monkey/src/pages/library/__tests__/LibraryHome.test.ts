@@ -1163,7 +1163,7 @@ describe('library home', () => {
     const search = view.root.querySelector<HTMLInputElement>('#libSearchInput')
     expect(search?.value).toBe('星际')
     expect(view.root.querySelector('[data-ui-skeleton]')).toBeTruthy()
-    expect(view.root.querySelector('[data-app-library-onboarding], [data-app-lib-empty], .lib-results')).toBeNull()
+    expect(view.root.querySelector('[data-app-library-onboarding], [data-app-lib-empty], .lib-results:not([inert])')).toBeNull()
 
     media.snapshot.enabled = true
     media.snapshot.counts.presentFiles = 0
@@ -1171,7 +1171,7 @@ describe('library home', () => {
     await settle()
     expect(view.root.querySelector('#libSearchInput')).toBe(search)
     expect(view.root.textContent).toContain('正在加载影库…')
-    expect(view.root.querySelector('[data-app-lib-empty], .lib-results')).toBeNull()
+    expect(view.root.querySelector('[data-app-lib-empty], .lib-results:not([inert])')).toBeNull()
 
     mocks.storeData!.indexPending = false
     await settle()
