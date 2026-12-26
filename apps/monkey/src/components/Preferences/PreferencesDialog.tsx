@@ -1,16 +1,12 @@
-import type { PreferenceSection } from './sections'
+import type { LibraryPreferenceSection, PreferenceSection } from './sections'
 import { Button, Dialog, NavigationStack } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, nextTick, provide, shallowRef, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import {
-  backFromLibrarySources,
-  closeLibraryScopeSubpage,
   closePreferencesDialog,
-  openLibrarySources,
   resetPreferencesDialog,
   selectPreferenceSection,
-  useLibraryScopeSubpage,
   usePreferencesDialogState,
 } from './dialog'
 import PreferencesContent from './PreferencesContent'
@@ -25,83 +21,98 @@ export const PreferencesDialog = defineComponent({
     const desktop = useMediaQuery('(min-width: 640px)')
     const headerSearchElement = shallowRef<HTMLElement | null>(null)
     const stack = shallowRef<InstanceType<typeof NavigationStack> | null>(null)
-    const inSources = computed(() => state.section.value?.[0] === 'library' && state.section.value[1] === 'sources')
-    const scopeSubpage = useLibraryScopeSubpage()
+    const inLibrary = computed(() => state.section.value?.[0] === 'library')
+    const librarySubpage = computed(() => inLibrary.value && (state.section.value?.length ?? 0) > 1)
     const isShortcuts = computed(() => state.section.value?.[0] === 'shortcuts')
-    const inScopeSubpage = computed(() => state.section.value?.[0] === 'library' && scopeSubpage.value)
     provide(PreferencesSearchTargetKey, computed(() => desktop.value && isShortcuts.value ? headerSearchElement.value : null))
-    const title = computed(() => {
-      if (desktop.value || state.section.value === null)
-        return '偏好设置'
-      if (inScopeSubpage.value)
-        return '扫描范围'
-      return preferenceSectionLabel(state.section.value)
-    })
-    const parent = computed(() => state.section.value === null
-      ? null
-      : parentPreferenceSection(state.section.value))
-    const canGoBack = computed(() => !desktop.value && state.section.value !== null)
-    const backLabel = computed(() => inScopeSubpage.value
-      ? '返回影库'
-      : `返回${parent.value === null ? '偏好设置' : preferenceSectionLabel(parent.value)}`)
-    const pageKey = computed(() => desktop.value
-      ? 'desktop'
-      : (state.section.value?.join('/') ?? 'root'))
-    const depth = computed(() => desktop.value ? 0 : (isShortcuts.value ? 1 : state.section.value?.length ?? 0) + (inScopeSubpage.value ? 1 : 0))
+    const title = computed(() => state.section.value && (!desktop.value || inLibrary.value)
+      ? preferenceSectionLabel(state.section.value)
+      : '偏好设置')
+    const parent = computed(() => state.section.value && parentPreferenceSection(state.section.value))
+    const canGoBack = computed(() => desktop.value ? librarySubpage.value : state.section.value !== null)
+    const backLabel = computed(() => `返回${parent.value === null ? '偏好设置' : preferenceSectionLabel(parent.value)}`)
+    const pageKey = computed(() => desktop.value ? 'desktop' : (state.section.value?.join('/') ?? 'root'))
+    const depth = computed(() => desktop.value ? 0 : isShortcuts.value ? 1 : (state.section.value?.length ?? 0))
+
+    interface ReturnPosition {
+      scrollTop: number
+      selector: string
+    }
+    const returnPositions = new Map<string, ReturnPosition>()
 
     function scrollPane(element: Element) {
       return element.closest<HTMLElement>(desktop.value ? '[data-preferences-scroll-pane]' : '.ui-navigation-stack__content')
     }
 
-    function openSources(event: MouseEvent) {
-      const row = event.currentTarget as HTMLButtonElement
-      openLibrarySources(scrollPane(row)?.scrollTop ?? 0)
+    function openLibraryPage(section: LibraryPreferenceSection, event: MouseEvent) {
+      const row = event.currentTarget as HTMLElement
+      const selector = row.dataset.action
+        ? `[data-action="${row.dataset.action}"]`
+        : `[data-pref-link="${section.join('/')}"]`
+      returnPositions.set(section.join('/'), { scrollTop: scrollPane(row)?.scrollTop ?? 0, selector })
+      selectPreferenceSection(section)
     }
 
-    watch(inSources, async (open) => {
-      if (!open)
-        return
+    let focusRequest: string | undefined
+
+    async function focusPage(section: PreferenceSection, position?: ReturnPosition, selector?: string) {
+      const key = section.join('/')
+      focusRequest = key
       await nextTick()
-      if (!inSources.value)
+      if (focusRequest !== key)
         return
-      const page = stack.value?.$el.querySelector('[data-preferences-sources]') as HTMLElement | null | undefined
-      if (page) {
-        const pane = scrollPane(page)
-        if (pane)
-          pane.scrollTop = 0
-        page.focus({ preventScroll: true })
-      }
+      focusRequest = undefined
+      if (!state.visible.value || state.section.value?.join('/') !== key)
+        return
+      const pages = stack.value?.$el.querySelectorAll(`[data-pref-page="${key}"]`) as NodeListOf<HTMLElement> | undefined
+      const page = pages?.[pages.length - 1]
+      if (!page)
+        return
+      const pane = scrollPane(page)
+      if (pane)
+        pane.scrollTop = position?.scrollTop ?? 0
+      const target = page.querySelector<HTMLElement>(position?.selector ?? selector ?? '[data-pref-default-focus]')
+      const focus = target ?? page
+      focus.focus({ preventScroll: Boolean(position) || !selector })
+    }
+
+    watch(state.section, (section, previous) => {
+      if (section?.[0] === 'library' && section.join('/') !== previous?.join('/') && focusRequest !== section.join('/'))
+        void focusPage(section)
     })
 
-    async function returnToLibrary() {
-      const scrollTop = backFromLibrarySources()
-      await nextTick()
-      if (!state.visible.value || state.section.value?.[0] !== 'library' || state.section.value.length !== 1)
-        return
-      const row = stack.value?.$el.querySelector('[data-action="pref-goto-sources"]') as HTMLButtonElement | null | undefined
-      if (row) {
-        const pane = scrollPane(row)
-        if (pane)
-          pane.scrollTop = scrollTop ?? 0
-        row.focus({ preventScroll: scrollTop !== undefined })
-      }
-    }
-
-    function pickSection(section: PreferenceSection) {
-      if (inSources.value && section[0] === 'library' && section.length === 1)
-        void returnToLibrary()
-      else
+    function pickSection(section: PreferenceSection, focusKeys?: boolean) {
+      if (librarySubpage.value && section[0] === 'library' && section.length === 1) {
+        const position = returnPositions.get('library/sources')
+        returnPositions.clear()
         selectPreferenceSection(section)
+        void focusPage(section, position)
+        return
+      }
+      returnPositions.clear()
+      selectPreferenceSection(section)
+      if (focusKeys)
+        void focusPage(section, undefined, '[data-pref-link="library/sources/keys"]')
     }
 
     function goBack() {
-      if (inScopeSubpage.value)
-        closeLibraryScopeSubpage()
-      else if (inSources.value)
-        void returnToLibrary()
-      else
-        selectPreferenceSection(parent.value)
+      const section = state.section.value
+      const previous = parent.value
+      const key = section?.join('/')
+      const position = key ? returnPositions.get(key) : undefined
+      if (key)
+        returnPositions.delete(key)
+      selectPreferenceSection(previous)
+      if (section?.[0] === 'library' && previous)
+        void focusPage(previous, position ?? undefined, `[data-pref-link="${key}"]`)
     }
+
+    watch(state.visible, (open) => {
+      if (!open)
+        returnPositions.clear()
+      else if (state.section.value?.[0] === 'library')
+        void focusPage(state.section.value)
+    })
 
     function update(value: boolean) {
       if (!value)
@@ -117,6 +128,7 @@ export const PreferencesDialog = defineComponent({
     const navigation = () => (
       <NavigationStack
         ref={stack}
+        class={inLibrary.value && 'app-library-preferences-stack'}
         immersive={!desktop.value}
         contentLayout={isShortcuts.value ? 'page' : 'scroll'}
         edgeFade={!desktop.value && !isShortcuts.value}
@@ -134,7 +146,8 @@ export const PreferencesDialog = defineComponent({
           <PreferencesContent
             section={state.section.value}
             onUpdate:section={pickSection}
-            onOpenLibrarySources={openSources}
+            onOpenLibraryPage={openLibraryPage}
+            onBack={goBack}
             onLoggedOut={closePreferencesDialog}
             v-slots={desktop.value
               ? {
@@ -145,22 +158,19 @@ export const PreferencesDialog = defineComponent({
                     <header class="relative flex h-16 shrink-0 items-center gap-3 px-6">
                       {state.section.value?.[0] === 'library' && (
                         <div class="flex min-w-0 items-center gap-2">
-                          {inSources.value && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                color="primary"
-                                aria-label="返回影库"
-                                onClick={returnToLibrary}
-                              >
-                                <Icon name={I.CHEVRON_LEFT} size="xs" aria-hidden="true" />
-                                影库
-                              </Button>
-                              <span class="ui-text-muted" aria-hidden="true">/</span>
-                            </>
+                          {librarySubpage.value && (
+                            <Button
+                              size="sm"
+                              variant="soft"
+                              shape="circle"
+                              class="shrink-0"
+                              aria-label={backLabel.value}
+                              onClick={goBack}
+                            >
+                              <Icon name={I.CHEVRON_LEFT} size="sm" aria-hidden="true" />
+                            </Button>
                           )}
-                          <h2 class="text-base font-semibold">{inSources.value ? '影片来源' : '影库'}</h2>
+                          <h2 class="m-0 text-base font-semibold">{title.value}</h2>
                         </div>
                       )}
                       {isShortcuts.value && <div ref={headerSearchElement} class="min-w-0 flex-1" />}
@@ -187,12 +197,12 @@ export const PreferencesDialog = defineComponent({
       <Dialog
         class={['app-preferences-dialog', isShortcuts.value && 'app-preferences-dialog--shortcuts']}
         open={state.visible.value}
-        label={title.value}
+        label={desktop.value ? '偏好设置' : title.value}
         size="lg"
         inset={false}
-        closeOnEscape={!inScopeSubpage.value && !inSources.value}
+        closeOnEscape={!librarySubpage.value}
         onKeydown={(event: KeyboardEvent) => {
-          if (event.key === 'Escape' && (inScopeSubpage.value || inSources.value)) {
+          if (event.key === 'Escape' && !event.defaultPrevented && librarySubpage.value) {
             event.preventDefault()
             goBack()
           }
