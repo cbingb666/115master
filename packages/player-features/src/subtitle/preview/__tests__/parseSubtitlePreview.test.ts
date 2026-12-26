@@ -1,6 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { parseSubtitlePreview } from '../parseSubtitlePreview.js'
+import { parseSubtitlePreview, parseSubtitleTimeline } from '../parseSubtitlePreview.js'
 import { assTimeline, ssaTimeline } from './fixtures/ass.js'
+
+it('recognizes repeated horizontal danmaku while preserving positioned and animated dialogue', () => {
+  const text = [
+    '[Script Info]',
+    'PlayResX: 640',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Text',
+    'Dialogue: 2,0:00:01.00,0:00:08.00,Overlay,{\\move(720,24,-80,24)}滚动一',
+    'Dialogue: 2,0:00:02.00,0:00:08.00,Overlay,{\\move(-80,48,720,48)}滚动二',
+    'Dialogue: 2,0:00:03.00,0:00:08.00,Overlay,{\\move(720,72,-80,72)}滚动三',
+    'Dialogue: 2,0:00:04.00,0:00:08.00,Overlay,{\\move(-80,96,720,96)}滚动四',
+    'Dialogue: 2,0:00:02.00,0:00:06.00,Overlay,{\\pos(320,60)}固定对白',
+    'Dialogue: 2,0:00:02.00,0:00:06.00,Overlay,{\\move(90,180,200,180)}短距移动对白',
+    'Dialogue: 0,0:00:02.00,0:00:06.00,Default,{\\move(720,250,-80,250)}独立动画',
+    'Dialogue: 2,0:00:02.00,0:00:06.00,Overlay,{\\move(720,240,-80,240)}双语\\NDialogue',
+  ].join('\n')
+
+  const { cues, hasDanmaku } = parseSubtitleTimeline(text, 'ass')
+  expect(hasDanmaku).toBe(true)
+  expect(cues.map(cue => cue.text)).toEqual(['固定对白', '短距移动对白', '独立动画', '双语\nDialogue'])
+  expect(parseSubtitlePreview(text, 'ass')).toHaveLength(8)
+})
 
 describe('parseSubtitlePreview', () => {
   it.each(['srt', 'vtt'])('preserves literal brackets and comparisons in %s dialogue', (format) => {

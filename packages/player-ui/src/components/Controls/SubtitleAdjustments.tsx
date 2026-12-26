@@ -185,7 +185,7 @@ export default defineComponent({
         >
           <FieldRow
             label="统一样式"
-            description="忽略字幕自带样式，统一用下方设置。"
+            description="普通字幕使用下方设置，带定位或移动的字幕保留原样。"
           >
             {{
               default: ({ id: controlId, describedBy }: FieldRowSlotProps) => (

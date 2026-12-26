@@ -1,5 +1,6 @@
+import type { AssSubtitleCue } from '../ass.js'
 import { subtitle } from '@115master/utils'
-import { parseAssSubtitle } from '../ass.js'
+import { parseAssSubtitle, parseAssTimeline } from '../ass.js'
 
 export interface SubtitlePreviewCue {
   start: string
@@ -65,25 +66,35 @@ function timestamp(seconds: number): string {
   return `${clock}.${String(milliseconds % 1000).padStart(3, '0')}`
 }
 
+function assPreviewCues(cues: AssSubtitleCue[]): SubtitlePreviewCue[] {
+  const seen = new Set<string>()
+  return cues
+    .filter((cue) => {
+      if (!cue.text)
+        return false
+      const key = JSON.stringify([cue.start, cue.end, cue.text])
+      if (seen.has(key))
+        return false
+      seen.add(key)
+      return true
+    })
+    .sort((a, b) => a.start - b.start)
+    .map(cue => ({ start: timestamp(cue.start), startSeconds: cue.start, end: timestamp(cue.end), endSeconds: cue.end, text: cue.text }))
+}
+
+export function parseSubtitleTimeline(text: string, format: string) {
+  if (!['ass', 'ssa'].includes(format.trim().toLowerCase()))
+    return { cues: parseSubtitlePreview(text, format), hasDanmaku: false }
+  const { cues, hasDanmaku } = parseAssTimeline(text)
+  return { cues: assPreviewCues(cues), hasDanmaku }
+}
+
 /** 将可识别的字幕整理为纯文本台词；其他内容由调用方保留原文阅读。 */
 export function parseSubtitlePreview(text: string, format: string): SubtitlePreviewCue[] {
   const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
   const extension = format.trim().toLowerCase()
-  if (extension === 'ass' || extension === 'ssa') {
-    const seen = new Set<string>()
-    return parseAssSubtitle(normalized)
-      .filter((cue) => {
-        if (!cue.text)
-          return false
-        const key = JSON.stringify([cue.start, cue.end, cue.text])
-        if (seen.has(key))
-          return false
-        seen.add(key)
-        return true
-      })
-      .sort((a, b) => a.start - b.start)
-      .map(cue => ({ start: timestamp(cue.start), startSeconds: cue.start, end: timestamp(cue.end), endSeconds: cue.end, text: cue.text }))
-  }
+  if (extension === 'ass' || extension === 'ssa')
+    return assPreviewCues(parseAssSubtitle(normalized))
   if (extension === 'srt') {
     return subtitle.parseSrt(normalized).flatMap((cue) => {
       const text = plainText(cue.text)
