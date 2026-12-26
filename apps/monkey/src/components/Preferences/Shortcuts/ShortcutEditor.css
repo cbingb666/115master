@@ -1,0 +1,243 @@
+.shortcut-editor {
+  --shortcut-editor-tint: color-mix(in oklab, var(--color-primary) 14%, var(--ui-surface-neutral-bg));
+  --shortcut-editor-line: color-mix(in oklab, var(--color-primary) 30%, var(--ui-surface-neutral-bg));
+}
+
+.shortcut-editor.ui-dialog--sm .ui-dialog__panel {
+  max-inline-size: 27.5rem;
+}
+
+.shortcut-editor .ui-dialog__header {
+  margin-block-end: 0;
+  padding-block-start: 1rem;
+}
+
+.shortcut-editor .ui-dialog__content {
+  padding-block: 0.25rem 0;
+}
+
+.shortcut-editor .ui-dialog__actions {
+  border-block-start: 0;
+  padding-block-start: 1rem;
+}
+
+.shortcut-editor-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin-block-end: 1rem;
+  font-size: 0.9375rem;
+}
+
+.shortcut-original {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  margin-inline-start: auto;
+  font-size: 0.8125rem;
+}
+
+.shortcut-original kbd {
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--ui-surface-subtle-bg);
+  color: var(--color-base-content);
+  font: 500 0.875rem/1.4 var(--font-sans);
+}
+
+.shortcut-recorder {
+  display: flex;
+  width: 100%;
+  min-block-size: 6.125rem;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem;
+  border: 1px solid var(--shortcut-editor-line);
+  border-radius: 0.6875rem;
+  background: var(--shortcut-editor-tint);
+  color: var(--color-primary);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.shortcut-recorder:focus {
+  outline: 2px solid currentcolor;
+  outline-offset: -2px;
+}
+
+.shortcut-recorder[data-invalid] {
+  --shortcut-editor-tint: color-mix(in oklab, var(--color-error) 9%, var(--ui-surface-neutral-bg));
+  --shortcut-editor-line: color-mix(in oklab, var(--color-error) 32%, var(--ui-surface-neutral-bg));
+  color: var(--color-error);
+}
+
+.shortcut-recorder > svg {
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+}
+
+.shortcut-chord,
+.shortcut-chord > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+}
+
+.shortcut-chord {
+  min-inline-size: 0;
+  flex-wrap: wrap;
+}
+
+.shortcut-chord kbd {
+  display: grid;
+  min-block-size: 2.5rem;
+  min-inline-size: 2.5rem;
+  place-items: center;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--shortcut-editor-line);
+  border-block-end-width: 3px;
+  border-radius: 0.5rem;
+  background: var(--ui-surface-neutral-bg);
+  font: 600 1rem/1.2 var(--font-sans);
+}
+
+.shortcut-chord .shortcut-chord-placeholder {
+  border-style: dashed;
+  border-block-end-width: 1px;
+  background: transparent;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.shortcut-feedback {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  min-block-size: 1.25rem;
+  margin: 0.625rem 0 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.shortcut-feedback > svg {
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.shortcut-editor .shortcut-keyboard-toggle {
+  --btn-soft-bg: var(--ui-surface-subtle-bg);
+  width: 100%;
+  min-block-size: 2.75rem;
+  justify-content: flex-start;
+  border-radius: 0.5625rem;
+  padding-inline: 0.75rem;
+}
+
+.shortcut-keyboard-toggle[aria-expanded='true'] > :last-child {
+  rotate: 180deg;
+}
+
+.shortcut-keyboard-toggle small {
+  margin-inline-start: auto;
+  font-size: 0.75rem;
+}
+
+.shortcut-keyboard {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-start: 0.75rem;
+  padding-block-end: 0.25rem;
+}
+
+.shortcut-keyboard[hidden] {
+  display: none;
+}
+
+.shortcut-keyboard-pad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.shortcut-keyboard-pad[data-category='letters'] {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.shortcut-keyboard-pad[data-category='numbers'] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.shortcut-keyboard-pad .ui-button {
+  --btn-soft-bg: var(--color-base-200);
+  min-block-size: 2.5rem;
+  padding-inline: 0.125rem;
+  border-radius: 0.5rem;
+}
+
+.shortcut-keyboard-pad .ui-button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--shortcut-editor-tint);
+  color: var(--color-primary);
+}
+
+.shortcut-editor-actions {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.shortcut-editor-actions .ui-button {
+  min-block-size: 2.5rem;
+}
+
+.shortcut-editor-actions .shortcut-retry,
+.shortcut-editor-actions .shortcut-remove {
+  padding-inline: 0.375rem;
+}
+
+.shortcut-editor-actions .shortcut-retry,
+.shortcut-editor-actions .shortcut-remove:first-child {
+  margin-inline-end: auto;
+}
+
+@media (width < 40rem) {
+  .shortcut-editor.ui-dialog--sm .ui-dialog__panel {
+    max-inline-size: none;
+  }
+  .shortcut-editor .ui-dialog__header {
+    padding-block-start: 0;
+  }
+  .shortcut-recorder {
+    min-block-size: 5.75rem;
+  }
+  .shortcut-editor-body[data-keyboard-open] .shortcut-recorder {
+    min-block-size: 3.375rem;
+    flex-direction: row;
+  }
+  .shortcut-editor-body[data-keyboard-open] .shortcut-recorder > svg {
+    inline-size: 1.375rem;
+  }
+  .shortcut-editor-body[data-keyboard-open] .shortcut-editor-target {
+    margin-block-end: 0.5rem;
+  }
+  .shortcut-editor-body[data-keyboard-open] .shortcut-feedback {
+    margin-block: 0.375rem 0.5rem;
+  }
+  .shortcut-editor .ui-dialog__content {
+    padding-inline: 1rem;
+  }
+  .shortcut-editor .ui-dialog__header,
+  .shortcut-editor .ui-dialog__actions {
+    padding-inline: 1rem;
+  }
+  .shortcut-editor-actions .ui-button {
+    gap: 0.25rem;
+  }
+}

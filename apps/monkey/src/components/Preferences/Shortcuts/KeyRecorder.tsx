@@ -2,7 +2,8 @@ import type { KeyBindingStr } from '@115master/shared/shortcuts'
 import type { ShortcutRecordingState } from '@115master/ui'
 import type { PropType } from 'vue'
 import { formatKeyDisplay, getKeyBindingStringFromEvent, isOnlyModifier, isUnresolvedShortcut } from '@115master/shared/shortcuts'
-import { computed, defineComponent, onBeforeUnmount, shallowRef, useId } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, shallowRef } from 'vue'
+import { I, Icon } from '@/icons'
 
 export interface KeyRecorderHandle {
   focus: () => void
@@ -13,6 +14,7 @@ export default defineComponent({
   props: {
     modelValue: { type: String, default: '' },
     error: Boolean,
+    feedbackId: { type: String, required: true },
     recordState: { type: Object as PropType<ShortcutRecordingState>, required: true },
   },
   emits: {
@@ -21,10 +23,11 @@ export default defineComponent({
   },
   setup(props, { emit, expose }) {
     const button = shallowRef<HTMLButtonElement>()
-    const instructionId = useId()
     const recording = shallowRef(false)
     const pressed = shallowRef('')
     const display = computed(() => pressed.value || props.modelValue)
+    const invalid = computed(() => !pressed.value && props.error)
+    const awaitingKey = computed(() => pressed.value && isOnlyModifier(pressed.value))
 
     function start() {
       if (!recording.value) {
@@ -81,20 +84,39 @@ export default defineComponent({
       <button
         ref={button}
         type="button"
-        class={[
-          'focus-visible:outline-primary flex min-h-11 w-full items-center rounded-lg px-3 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2',
-          props.error ? 'bg-error/10 text-error' : 'bg-primary/10 text-primary',
-        ]}
+        class="shortcut-recorder"
         aria-label="录入快捷键"
-        aria-describedby={instructionId}
-        aria-invalid={props.error || undefined}
+        aria-describedby={props.feedbackId}
+        aria-invalid={invalid.value || undefined}
+        data-invalid={invalid.value ? '' : undefined}
         onFocus={start}
         onBlur={stop}
         onKeydown={keydown}
         onKeyup={keyup}
       >
-        {display.value ? <kbd class="font-sans">{formatKeyDisplay(display.value)}</kbd> : '请按下新的快捷键'}
-        <span id={instructionId} class="sr-only">Enter 保存，Esc 取消</span>
+        {display.value
+          ? (
+              <span class="shortcut-chord" aria-hidden="true">
+                {display.value.split('+').map((part, index) => (
+                  <span key={index}>
+                    {index > 0 && <span>+</span>}
+                    <kbd>{part === 'Shift' || part === 'Enter' ? part : formatKeyDisplay(part)}</kbd>
+                  </span>
+                ))}
+                {awaitingKey.value && (
+                  <span>
+                    <span>+</span>
+                    <kbd class="shortcut-chord-placeholder">主键</kbd>
+                  </span>
+                )}
+              </span>
+            )
+          : (
+              <>
+                <Icon name={I.KEYBOARD} aria-hidden="true" />
+                按下新的快捷键
+              </>
+            )}
       </button>
     )
   },

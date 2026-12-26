@@ -35,6 +35,7 @@ export default defineComponent({
                         variant="soft"
                         size="sm"
                         class="shortcuts-key"
+                        data-shortcut-binding-index={index}
                         aria-label={`${action.name}${slots ? ` ${slots[index]}` : ''}：${key ? formatKeyDisplay(key) : '添加快捷键'}`}
                         onClick={() => emit('edit', index)}
                       >

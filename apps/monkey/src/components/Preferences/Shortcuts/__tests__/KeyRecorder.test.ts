@@ -22,6 +22,7 @@ function mount() {
   app = createApp({
     render: () => h(KeyRecorder, {
       'modelValue': value.value,
+      'feedbackId': 'feedback',
       'recordState': state,
       'onConfirm': confirm,
       'onUpdate:modelValue': candidate => value.value = candidate,

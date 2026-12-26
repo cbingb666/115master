@@ -18,7 +18,7 @@ import ShortcutsItem from './ShortcutsItem'
 import './ShortcutsPreferences.css'
 
 type Row = ReturnType<ShortcutsModel['getActionList']>[number] & { scope: ShortcutScope, modified: boolean }
-type EditState = ShortcutEdit & { id: string, model: ShortcutsModel, bindings: (key: string) => KeyBindings }
+type EditState = ShortcutEdit & { id: string, index: number, model: ShortcutsModel, bindings: (key: string) => KeyBindings }
 
 const scopes: ShortcutScope[] = ['drive', 'preview', 'player']
 const scopeOptions = scopes.map(value => ({ value, label: SHORTCUT_SCOPES[value] }))
@@ -134,6 +134,7 @@ export default defineComponent({
       editing.value = {
         scope: rowScope,
         id: row.key,
+        index,
         action: row.config,
         previous,
         slot,
@@ -154,16 +155,16 @@ export default defineComponent({
       }
     }
 
-    function restoreFocus(id: string, rowScope: ShortcutScope, preferOpener: boolean) {
+    function restoreFocus(id: string, rowScope: ShortcutScope, preferOpener: boolean, index?: number) {
       void nextTick(async () => {
         await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
         if (editing.value)
           return
+        const row = Array.from(list.value?.querySelectorAll<HTMLElement>('[data-shortcut-row]') ?? [])
+          .find(element => element.dataset.shortcutRow === `${rowScope}:${id}`)
         const target = preferOpener && opener?.isConnected
           ? opener
-          : Array.from(list.value?.querySelectorAll<HTMLElement>('[data-shortcut-row]') ?? [])
-              .find(element => element.dataset.shortcutRow === `${rowScope}:${id}`)
-              ?.querySelector('button')
+          : row?.querySelector<HTMLButtonElement>(`[data-shortcut-binding-index="${index}"]`) ?? row?.querySelector('button')
         if (target)
           target.focus({ preventScroll: true })
         else
@@ -190,7 +191,7 @@ export default defineComponent({
       }
       toast.success(key ? `「${current.action.name}」已设为 ${formatKeyDisplay(key)}` : '已移除按键')
       editing.value = undefined
-      restoreFocus(current.id, current.scope, false)
+      restoreFocus(current.id, current.scope, false, key || current.slot ? current.index : undefined)
     }
 
     function reset(row: Row) {
