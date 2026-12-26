@@ -1384,7 +1384,7 @@ async function verifyPanelOverlayAndOutsideClick(page, capture) {
   const legacySources = panel.locator('[data-ml-sources-btn]')
   await legacySources.click()
   const preferences = page.getByRole('dialog', { name: '偏好设置', exact: true })
-  await preferences.getByRole('region', { name: '来源顺序', exact: true }).waitFor()
+  await preferences.getByRole('region', { name: '首选在线来源', exact: true }).waitFor()
   await preferences.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
   await preferences.waitFor({ state: 'hidden' })
   assert.equal(await legacySources.evaluate(button => button === document.activeElement), true)
