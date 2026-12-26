@@ -582,7 +582,8 @@ export default defineComponent({
 
     function openAdvancedFilters() {
       const source = route.fullPath
-      openLibraryAdvancedFilters({
+      let navigation: Promise<void> | undefined
+      const dialog = openLibraryAdvancedFilters({
         modal,
         films: () => listSource.value,
         labels: () => data.tagsById,
@@ -590,13 +591,18 @@ export default defineComponent({
         category: category.value,
         initial: { genre: genre.value, tag: tag.value, refinements: routeState.value.refinements },
         apply: (selection) => {
-          if (route.fullPath === source) {
-            void setLibraryRouteFilter(router, selection, { keepView: true }).then(() => {
-              filtersRef.value?.querySelector<HTMLButtonElement>('.lib-list-filter-trigger')?.focus({ preventScroll: true })
-            })
-          }
+          if (route.fullPath === source)
+            navigation = setLibraryRouteFilter(router, selection, { keepView: true })
         },
       })
+      void dialog.closed.then(async () => {
+        if (!navigation)
+          return
+        await navigation
+        await nextTick()
+        if (document.activeElement === document.body)
+          filtersRef.value?.querySelector<HTMLButtonElement>('.lib-list-filter-trigger')?.focus({ preventScroll: true })
+      }).catch(() => {})
     }
 
     function renderHomeFilters() {
