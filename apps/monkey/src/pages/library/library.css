@@ -1812,7 +1812,7 @@ html[data-app-immersive] [data-app-task-entry] {
   overscroll-behavior-x: contain;
 }
 
-@media (pointer: coarse) {
+@media not (any-pointer: fine) {
   .lib-rail {
     scroll-snap-type: x proximity;
   }
