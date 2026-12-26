@@ -1,7 +1,7 @@
 import type { LibraryFilm } from './model'
 import { FloatingDock, Loading, Pagination, Skeleton, StatusFeedback } from '@115master/ui'
 import { onClickOutside, useEventListener, useResizeObserver } from '@vueuse/core'
-import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, Transition, watch, watchPostEffect } from 'vue'
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppModal } from '@/app/modalContext'
 import { Main } from '@/components'
@@ -17,13 +17,13 @@ import { useLibraryArtwork } from './artwork'
 import FilmArtwork from './components/FilmArtwork'
 import { FilmPosterCard } from './components/FilmCard'
 import { openLibraryAdvancedFilters } from './components/LibraryAdvancedFilters'
+import LibraryCategoryNav from './components/LibraryCategoryNav'
 import LibraryHero from './components/LibraryHero'
 import LibraryOnboarding from './components/LibraryOnboarding'
 import LibraryRail from './components/LibraryRail'
 import LibrarySortMenu from './components/LibrarySortMenu'
 import LibraryToolbar from './components/LibraryToolbar'
 import { useGridTaskOverlap } from './components/useGridTaskOverlap'
-import { heroPalette } from './heroPalette'
 import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from './listboxKeyboard'
 import {
   continueWatchingFilms,
@@ -51,11 +51,12 @@ import {
 import { closeLibraryOnboardingPreview, libraryUi } from './state'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
+import './libraryFront.css'
 import './components/libraryResults.css'
 
 type FilterMenu = 'genre' | 'tag'
 
-export const LIBRARY_RAIL_PREVIEW_LIMIT = 20
+export const LIBRARY_RAIL_PREVIEW_LIMIT = 16
 
 export function matchingPercent(snapshot: { counts: { processed: number, presentFiles: number }, progressTotal?: number }, fallback?: number): number | undefined {
   if (fallback !== undefined)
@@ -89,6 +90,7 @@ export default defineComponent({
     })
     const routeState = computed(() => readLibraryRouteState(route))
     const viewAllRail = computed(() => routeState.value.view)
+    const exploring = ref(false)
     const favoritesView = computed(() => viewAllRail.value === 'favorites')
     const filmFolderCids = computed(() => {
       const cids = new Set<string>()
@@ -122,6 +124,10 @@ export default defineComponent({
       ? data.films
       : data.films.filter(film => film.mediaType === category.value))
     const genres = computed(() => getGenreOptions(categoryFilms.value))
+    const exploreGenres = computed(() => genres.value
+      .filter(option => option.value !== 'all' && option.count > 0)
+      .slice(0, 6)
+      .map(option => ({ ...option, film: data.films.find(film => film.genres.includes(option.value)) })))
     const tags = computed(() => getTagOptions(data.films, data.tagsById))
     const labelsFailed = computed(() => filmFolderCids.value
       .some(cid => data.labelFolderStates[cid] === 'error'))
@@ -834,19 +840,6 @@ export default defineComponent({
       )
     }
 
-    function heroAmbientStyle(film: LibraryFilm) {
-      const palette = heroPalette(film)
-      const backdrop = heroArt.value
-      return {
-        '--glow-a': palette.a,
-        '--glow-b': palette.b,
-        '--glow-c': palette.c,
-        '--glow-a-pos': palette.aPos,
-        '--glow-b-pos': palette.bPos,
-        ...(backdrop ? { '--hero-art': `url("${backdrop}")` } : {}),
-      }
-    }
-
     function setHeroElement(element: HTMLElement | undefined) {
       heroElement.value = element
     }
@@ -871,14 +864,6 @@ export default defineComponent({
             onPlay={playFilm}
             onPick={selectHero}
           />
-          <Transition name="lib-hero-crossfade">
-            <div
-              key={film.mediaKey}
-              class={['lib-hero__ambient', heroPending.value && 'lib-hero-art-pending']}
-              style={heroAmbientStyle(film)}
-              aria-hidden="true"
-            />
-          </Transition>
         </div>
       )
     }
@@ -1123,6 +1108,39 @@ export default defineComponent({
               onViewAll={openViewAll}
             />
           )}
+          {exploreGenres.value.length > 0 && (
+            <section class="lib-explore">
+              <div class="lib-sec-head">
+                <h2>探索题材</h2>
+                <button
+                  type="button"
+                  class="lib-sec-more"
+                  data-explore=""
+                  aria-expanded={exploring.value}
+                  onClick={() => {
+                    exploring.value = !exploring.value
+                    void nextTick(() => {
+                      const scroll = position.scroll.value
+                      if (scroll)
+                        scroll.scrollTop = scroll.scrollHeight
+                    })
+                  }}
+                >
+                  {exploring.value ? '收起' : '展开'}
+                </button>
+              </div>
+              {exploring.value && (
+                <div class="lib-rail lib-rail--landscape" aria-label="探索题材">
+                  {exploreGenres.value.map(option => (
+                    <button type="button" key={option.value} class="lib-explore__tile" data-topic={option.value} onClick={() => void setLibraryRouteFilter(router, { genre: option.value })}>
+                      {option.film && <FilmArtwork film={option.film} />}
+                      <b>{option.label}</b>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </>
       )
     }
@@ -1132,6 +1150,8 @@ export default defineComponent({
         <div class={['lib-page', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
           <LibraryToolbar
             featured={showHero.value}
+            hideSort={filtersActive.value || Boolean(viewAllRail.value)}
+            v-slots={{ navigation: () => <LibraryCategoryNav /> }}
             mode={onboardingMode.value ? 'onboarding' : 'home'}
             pending={loadingHome.value && !enabled.value}
             scroll={position.scroll.value ?? undefined}
@@ -1162,12 +1182,12 @@ export default defineComponent({
             {onboardingMode.value
               ? <LibraryOnboarding preview={onboardingPreview.value} />
               : (
-                  <div class="lib-page__body">
+                  <div class={['lib-page__body', showHero.value && 'lib-front']}>
                     {loadingHero.value ? renderLoadingHero() : renderHeroArea()}
                     <div class={['lib-content', (filtersActive.value || viewAllRail.value) && 'lib-content--listing']}>
                       {scanning.value && renderScanBanner()}
                       {renderNotices()}
-                      {!filtersActive.value && !viewAllRail.value && renderHomeFilters()}
+                      {!showHero.value && !filtersActive.value && !viewAllRail.value && renderHomeFilters()}
                       <div key={position.scrollKey.value} class={homeState.value.kind === 'films' && revealOnLoad && 'lib-home-reveal'}>{renderContent()}</div>
                     </div>
                   </div>

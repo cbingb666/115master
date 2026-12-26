@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
-import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import { useDragScroll } from '@/hooks/useDragScroll'
 import { I, Icon } from '@/icons'
 import { FilmLandscapeCard, FilmPosterCard } from './FilmCard'
@@ -23,7 +23,6 @@ export default defineComponent({
     const visibleFilms = computed(() => props.limit > 0 && props.films.length > props.limit
       ? props.films.slice(0, props.limit)
       : props.films)
-    const hasMore = computed(() => Boolean(props.onViewAll) && props.films.length > visibleFilms.value.length)
     const overflowing = ref(false)
     const canScrollLeft = ref(false)
     const canScrollRight = ref(false)
@@ -31,7 +30,15 @@ export default defineComponent({
 
     const stopInertia = useDragScroll(track, { ignoreInteractive: false, inertia: true })
 
-    function updateScrollState() {
+    let maxScrollLeft = 0
+
+    function updateEdges() {
+      const left = track.value?.scrollLeft ?? 0
+      canScrollLeft.value = left > 1
+      canScrollRight.value = left < maxScrollLeft - 1
+    }
+
+    function measureTrack() {
       const el = track.value
       if (!el) {
         overflowing.value = false
@@ -39,10 +46,9 @@ export default defineComponent({
         canScrollRight.value = false
         return
       }
-      const maxScrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
+      maxScrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
       overflowing.value = maxScrollLeft > 1
-      canScrollLeft.value = el.scrollLeft > 1
-      canScrollRight.value = el.scrollLeft < maxScrollLeft - 1
+      updateEdges()
     }
 
     function scroll(direction: -1 | 1) {
@@ -50,43 +56,34 @@ export default defineComponent({
         return
       stopInertia()
       track.value?.scrollBy({ left: direction * Math.min(620, Math.max(260, track.value.clientWidth * 0.72)), behavior: 'smooth' })
-      updateScrollState()
     }
 
-    watch(track, (el, previous) => {
-      if (previous)
-        previous.removeEventListener('scroll', updateScrollState)
+    watch(track, (el, _, cleanup) => {
       if (!el)
         return
-      el.addEventListener('scroll', updateScrollState, { passive: true })
+      el.addEventListener('scroll', updateEdges, { passive: true })
       if (typeof ResizeObserver !== 'undefined') {
-        resizeObserver?.disconnect()
-        resizeObserver = new ResizeObserver(updateScrollState)
+        resizeObserver = new ResizeObserver(measureTrack)
         resizeObserver.observe(el)
       }
-      void nextTick(updateScrollState)
+      else {
+        window.addEventListener('resize', measureTrack)
+        measureTrack()
+      }
+      cleanup(() => {
+        el.removeEventListener('scroll', updateEdges)
+        window.removeEventListener('resize', measureTrack)
+        resizeObserver?.disconnect()
+      })
     }, { flush: 'post' })
 
-    watch(visibleFilms, () => {
-      void nextTick(updateScrollState)
-    })
-
-    onMounted(() => {
-      window.addEventListener('resize', updateScrollState)
-      updateScrollState()
-    })
-
-    onBeforeUnmount(() => {
-      track.value?.removeEventListener('scroll', updateScrollState)
-      resizeObserver?.disconnect()
-      window.removeEventListener('resize', updateScrollState)
-    })
+    watch(visibleFilms, () => nextTick(measureTrack))
 
     return () => {
       if (!props.films.length)
         return null
       return (
-        <section class="lib-rail-sec" data-rail-sec={props.railId}>
+        <section class="lib-rail-sec" data-rail-sec={props.railId} aria-label={`${props.title}，${props.films.length} 部`}>
           <div class="lib-sec-head">
             <div class="lib-sec-head__lead">
               <h2>{props.title}</h2>
@@ -98,7 +95,7 @@ export default defineComponent({
               {props.subtitle && <span class="lib-sec-sub">{props.subtitle}</span>}
             </div>
             <div class="lib-sec-head__tools">
-              {hasMore.value && (
+              {props.onViewAll && (
                 <button
                   type="button"
                   class="lib-sec-more"
@@ -148,6 +145,8 @@ export default defineComponent({
               props.kind === 'landscape' && 'lib-rail--landscape',
               overflowing.value && 'drag-scroll',
             ]}
+            tabindex={overflowing.value ? 0 : undefined}
+            aria-label={props.title}
             id={`rail-${props.railId}`}
             data-rail-id={props.railId}
             ref={track}

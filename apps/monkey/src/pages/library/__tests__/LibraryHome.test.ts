@@ -304,29 +304,29 @@ describe('library home', () => {
     document.body.replaceChildren()
   })
 
-  it('renders the hero, poster and landscape cards without star icons and deduplicates subtitles', async () => {
+  it('renders the hero, separate card actions, ratings and remaining playback time', async () => {
     const view = await mountHome()
     const hero = view.root.querySelector<HTMLElement>('[data-app-lib-hero]')!
     expect(hero).toBeTruthy()
     expect(hero.querySelector('h1')?.textContent).toBe('星际远航')
-    expect(hero.querySelector('.lib-hero__rate')?.textContent).toBe('8.6 分')
+    expect(hero.querySelector('.lib-hero__rate')?.getAttribute('aria-label')).toBe('8.6 分')
     expect(hero.textContent).not.toContain('★')
 
     const cw = view.root.querySelector<HTMLElement>('[data-rail-sec="cw"]')!
     expect(cw.textContent).toContain('继续观看')
     expect(cw.textContent).not.toContain('接着上次的进度')
-    expect(cw.querySelector('.lib-cwcard__meta')?.textContent).toContain('已看 42%')
-    expect(cw.querySelector('.lib-cwcard__meta')?.textContent).toContain('还剩 78 分钟')
+    expect(cw.querySelector('[role="meter"]')?.getAttribute('aria-valuenow')).toBe('42')
+    expect(cw.querySelector('.lib-cwcard__meta')?.textContent).toContain('剩余 78 分钟')
     expect(cw.querySelector('.lib-card-play')?.getAttribute('aria-label')).toBe('播放 星际远航')
 
     const all = view.root.querySelector<HTMLElement>('[data-rail-sec="all"]')!
     expect(all.textContent).toContain('最近加入')
     expect(all.textContent).not.toContain('新加入的排在前面')
     const metas = [...all.querySelectorAll('.lib-pcard__meta')].map(meta => meta.textContent)
-    expect(metas).toContain('2024 · 电影 · 科幻 / 冒险')
+    expect(metas).toContain('2024 · 科幻 / 冒险')
     expect(metas.some(meta => meta?.includes('8.6'))).toBe(false)
     const firstPoster = all.querySelector<HTMLElement>('.lib-pcard[data-film="douban:1"]')!
-    expect(firstPoster.querySelector('.lib-pcard__rate')?.textContent?.replace(/\s+/g, '')).toBe('8.6分')
+    expect(firstPoster.querySelector('.lib-pcard__rate')?.textContent?.replace(/\s+/g, '')).toBe('8.6')
     expect(all.textContent).not.toContain('★')
     const top = view.root.querySelector<HTMLElement>('[data-rail-sec="top"]')!
     expect(top.querySelector('.lib-sec-sub')).toBeNull()
@@ -337,32 +337,27 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('renders the full-bleed hero layers with a deterministic palette and swaps them with the film', async () => {
+  it('keeps the selected hero, description, artwork and pressed pick in sync', async () => {
     const view = await mountHome()
     const wrap = view.root.querySelector<HTMLElement>('.hero-wrap')!
     const hero = wrap.querySelector<HTMLElement>('[data-app-lib-hero]')!
     const bg = hero.querySelector<HTMLElement>('.lib-hero__bg')!
-    const ambient = wrap.querySelector<HTMLElement>('.lib-hero__ambient')!
     expect(hero.getAttribute('data-hero-film')).toBe('douban:1')
     expect(bg.style.backgroundImage).toContain('backdrop-a.jpg')
-    expect(ambient.style.getPropertyValue('--hero-art')).toContain('backdrop-a.jpg')
-    expect(ambient.style.getPropertyValue('--glow-a')).toBeTruthy()
-    expect(ambient.getAttribute('aria-hidden')).toBe('true')
+    expect(hero.querySelector('.lib-hero__syn')?.textContent).toBe(filmA.plot)
 
     libraryUi.heroId = 'douban:2'
     await settle()
     expect(wrap.querySelector('[data-app-lib-hero]')?.getAttribute('data-hero-film')).toBe('douban:2')
     await vi.waitFor(() => {
       expect(wrap.querySelectorAll('.lib-hero__bg')).toHaveLength(1)
-      expect(wrap.querySelectorAll('.lib-hero__ambient')).toHaveLength(1)
     })
     const backgrounds = wrap.querySelectorAll<HTMLElement>('.lib-hero__bg')
     expect(backgrounds).toHaveLength(1)
     expect(backgrounds[0]!.style.backgroundImage).toContain('backdrop-b.jpg')
-    const ambients = wrap.querySelectorAll<HTMLElement>('.lib-hero__ambient')
-    expect(ambients).toHaveLength(1)
-    expect(ambients[0]!.style.getPropertyValue('--hero-art')).toContain('backdrop-b.jpg')
-    expect(ambients[0]!.style.getPropertyValue('--glow-a')).toBeTruthy()
+    expect(hero.querySelector('.lib-hero__syn')?.textContent).toBe(filmB.plot)
+    expect(hero.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1)
+    expect(hero.querySelector('[aria-pressed="true"]')?.getAttribute('data-film')).toBe(filmB.mediaKey)
     view.dispose()
   })
 
@@ -493,7 +488,7 @@ describe('library home', () => {
     categories.querySelector<HTMLButtonElement>('[data-category="tv"]')!.click()
     await settle()
     expect(view.router.currentRoute.value.query.cat).toBe('tv')
-    expect(categories.querySelector('[aria-current="page"]')?.getAttribute('data-category')).toBe('tv')
+    expect(view.root.querySelector('nav [aria-current="page"]')?.getAttribute('data-category')).toBe('tv')
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
     const empty = view.root.querySelector<HTMLElement>('.lib-results .lib-empty-state')!
     expect(empty.textContent).toContain('没有符合条件的影片')
@@ -505,6 +500,8 @@ describe('library home', () => {
     expect(view.router.currentRoute.value.query.cat).toBeUndefined()
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
 
+    view.root.querySelector<HTMLButtonElement>('[data-category="movie"]')!.click()
+    await settle()
     view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="genre"]')!.click()
     await settle()
     const genrePop = view.root.querySelector<HTMLElement>('section.lib-filters [role="listbox"][aria-label="按类型筛选"]')!
@@ -531,7 +528,7 @@ describe('library home', () => {
   })
 
   it('closes filter menus on Escape and outside click and collapses the hero when searching', async () => {
-    const view = await mountHome()
+    const view = await mountHome({ view: 'all' })
     const genreButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="genre"]')!
     genreButton.click()
     await settle()
@@ -826,6 +823,8 @@ describe('library home', () => {
     expect(view.router.currentRoute.value.query.sort).toBe('title')
     expectUnrelated()
 
+    view.root.querySelector<HTMLButtonElement>('[data-category="movie"]')!.click()
+    await settle()
     view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!.click()
     await settle()
     view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort"][data-val="added"]')!.click()
@@ -1009,7 +1008,7 @@ describe('library home', () => {
     const missingPoster = view.root.querySelector<HTMLElement>('.lib-pcard[data-film="jav:missing"]')!
     expect(missingPoster.querySelector('.lib-card-code')).toBeNull()
     expect(missingPoster.querySelector('.lib-pcard__title')?.textContent).toBe('午後の人妻 ～ 未匹配')
-    expect(missingPoster.querySelector('.lib-pcard__meta')?.textContent).toContain('番号')
+    expect(missingPoster.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 剧情')
     expect(missingPoster.querySelector('.lib-pcard__open')?.getAttribute('aria-label')).toBe('午後の人妻 ～ 未匹配，2024 · 番号 · 剧情，7.1 分，查看详情')
 
     const cw = view.root.querySelector<HTMLElement>('[data-rail-sec="cw"]')!
@@ -1097,7 +1096,7 @@ describe('library home', () => {
     const invalid = await mountHome({ tag: 'missing-tag' })
     expect(invalid.root.querySelector('[data-app-lib-labels-loading]')).toBeNull()
     expect(invalid.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
-    expect(invalid.root.querySelector('[data-action="lib-filter-menu"][data-menu="tag"]')?.classList.contains('is-set')).toBe(false)
+    expect(invalid.root.querySelector('[data-menu="tag"].is-set')).toBeNull()
     invalid.dispose()
   })
 
@@ -1285,7 +1284,7 @@ describe('library home', () => {
   })
 
   it('supports arrow, Home/End, Enter and Escape keyboard navigation in filter menus', async () => {
-    const view = await mountHome()
+    const view = await mountHome({ view: 'all' })
     const trigger = view.root.querySelector<HTMLButtonElement>('[data-listbox-trigger][data-menu="genre"]')!
     trigger.focus()
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))

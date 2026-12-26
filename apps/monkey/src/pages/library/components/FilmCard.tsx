@@ -2,10 +2,12 @@ import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import { defineComponent, withMemo } from 'vue'
 import { I, Icon } from '@/icons'
+import { detailEpisode } from '../detailModel'
 import { filmDisplayTitle, formatRating, remainingMinutes, resolveLibraryPlayback } from '../model'
 
 import FilmArtwork from './FilmArtwork'
 import FilmCover from './FilmCover'
+import './filmCards.css'
 
 function filmMeta(film: LibraryFilm, poster: boolean): string {
   const parts: string[] = []
@@ -54,21 +56,14 @@ export const FilmPosterCard = defineComponent({
       () => {
         const film = props.film
         const playback = resolveLibraryPlayback(film)
-        const progress = playback?.progress
+        const primary = film.code || film.year
+        const [genre, secondGenre] = film.genres
         const meta = filmMeta(film, true)
         return (
-          <div class="lib-pcard" data-film={film.mediaKey}>
+          <div class="lib-pcard" data-film={film.mediaKey} data-numbered={film.code ? '' : undefined}>
             <span class="lib-pcard__media">
               <span class="lib-pcard__art">
                 <FilmCover film={film} />
-                {film.versions.length > 1 && (
-                  <span class="lib-pcard__badge">{`${film.versions.length} 个版本`}</span>
-                )}
-                {progress && (
-                  <span class="lib-pcard__prog" aria-hidden="true">
-                    <i style={{ width: `${progress.percent}%` }} />
-                  </span>
-                )}
               </span>
               <button
                 type="button"
@@ -85,11 +80,24 @@ export const FilmPosterCard = defineComponent({
             </span>
             <span class="lib-pcard__info">
               <span class="lib-pcard__title">{filmDisplayTitle(film)}</span>
-              {(meta || film.rating !== undefined) && (
+              {(primary || genre || film.rating !== undefined) && (
                 <span class="lib-pcard__details">
-                  {meta && <span class="lib-pcard__meta">{meta}</span>}
+                  {(primary || genre) && (
+                    <span class="lib-pcard__meta">
+                      {primary && <span>{primary}</span>}
+                      {genre && (
+                        <span class="lib-pcard__genres">
+                          {primary ? ` · ${genre}` : genre}
+                          {secondGenre && <span class="lib-pcard__genre-extra">{` / ${secondGenre}`}</span>}
+                        </span>
+                      )}
+                    </span>
+                  )}
                   {film.rating !== undefined && (
-                    <span class="lib-pcard__rate" data-pcard-rate="">{`${formatRating(film.rating)} 分`}</span>
+                    <span class="lib-pcard__rate" data-pcard-rate="">
+                      <Icon name={I.STAR_FILL} size="xs" aria-hidden="true" />
+                      {formatRating(film.rating)}
+                    </span>
                   )}
                 </span>
               )}
@@ -143,20 +151,12 @@ export const FilmLandscapeCard = defineComponent({
             <span class="lib-cwcard__media">
               <span class="lib-cwcard__art">
                 <FilmArtwork film={film} />
-                <span class="lib-cwcard__shade" aria-hidden="true" />
+                {progress && (
+                  <span class="lib-cwcard__prog" role="meter" aria-label="播放进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+                    <i style={{ width: `${percent}%` }} />
+                  </span>
+                )}
               </span>
-              <button
-                type="button"
-                class="lib-card-play"
-                data-action="play-film"
-                data-film={film.mediaKey}
-                aria-label={`播放 ${film.title}`}
-                title={progress ? '继续播放' : playback ? '播放' : '暂无可播放版本'}
-                disabled={!playback}
-                onClick={play}
-              >
-                <Icon name={I.PLAY} size="sm" aria-hidden="true" />
-              </button>
             </span>
             <span class="lib-cwcard__info">
               <b class="lib-cwcard__title">
@@ -165,13 +165,21 @@ export const FilmLandscapeCard = defineComponent({
                 {filmDisplayTitle(film)}
               </b>
               <span class="lib-cwcard__meta">
-                <span>{`已看 ${percent}%`}</span>
-                {remaining !== undefined && <span>{`还剩 ${remaining} 分钟`}</span>}
-              </span>
-              <span class="lib-cwcard__prog" aria-hidden="true">
-                <i style={{ width: `${percent}%` }} />
+                {[detailEpisode(playback?.version), remaining !== undefined && `剩余 ${remaining} 分钟`].filter(Boolean).join(' · ')}
               </span>
             </span>
+            <button
+              type="button"
+              class="lib-card-play"
+              data-action="play-film"
+              data-film={film.mediaKey}
+              aria-label={`播放 ${film.title}`}
+              title={progress ? '继续播放' : playback ? '播放' : '暂无可播放版本'}
+              disabled={!playback}
+              onClick={play}
+            >
+              <Icon name={I.PLAY} size="sm" aria-hidden="true" />
+            </button>
             <button
               type="button"
               class="lib-pcard__open lib-cwcard__open"

@@ -2,6 +2,7 @@ import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import { defineComponent, shallowRef, Transition, watchPostEffect } from 'vue'
 import { I, Icon } from '@/icons'
+import { heroPalette } from '../heroPalette'
 import { filmDisplayTitle, formatRating, formatRuntime, resolveLibraryPlayback } from '../model'
 import FilmArtwork from './FilmArtwork'
 
@@ -75,6 +76,7 @@ export default defineComponent({
           onTouchcancel={() => swipe = undefined}
           onKeydown={onKeydown}
           data-hero-film={film.mediaKey}
+          style={{ '--hero-tone': heroPalette(film).c }}
         >
           <Transition name="lib-hero-crossfade">
             <div
@@ -85,47 +87,28 @@ export default defineComponent({
             />
           </Transition>
           <div class="lib-hero__shade" aria-hidden="true" />
-          {progress && (
-            <span class="lib-hero__prog" aria-hidden="true">
-              <i style={{ width: `${progress.percent}%` }} />
-            </span>
-          )}
-          <div class="lib-hero__body">
-            <div class="lib-hero__kicker">
-              <span>
-                {film.code ? <span class="lib-hero__code">{film.code}</span> : film.categoryLabel}
-                {film.ratingSource ? ` · ${film.ratingSource}` : ''}
-              </span>
-              <i aria-hidden="true" />
-              <span>本期主推</span>
-            </div>
+          <div class="lib-hero__body" key={film.mediaKey}>
+            {(film.originalTitle || film.code || film.mediaType === 'jav') && (
+              <div class="lib-hero__kicker">
+                {film.originalTitle || (
+                  <span>
+                    {film.code ? <span class="lib-hero__code">{film.code}</span> : film.categoryLabel}
+                    {film.ratingSource && ` · ${film.ratingSource}`}
+                  </span>
+                )}
+              </div>
+            )}
             <h1>{filmDisplayTitle(film)}</h1>
             <div class="lib-hero__meta">
-              {film.year && <span>{film.year}</span>}
-              {runtime && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span>{runtime}</span>
-                </>
-              )}
-              {film.genres.length > 0 && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span>{film.genres.slice(0, 3).join(' / ')}</span>
-                </>
-              )}
               {film.rating !== undefined && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span class="lib-hero__rate">{`${formatRating(film.rating)} 分`}</span>
-                </>
+                <span class="lib-hero__rate" aria-label={`${formatRating(film.rating)} 分`}>
+                  <Icon name={I.STAR_FILL} size="xs" aria-hidden="true" />
+                  {formatRating(film.rating)}
+                </span>
               )}
-              {film.originalTitle && (
-                <>
-                  <i class="lib-dot-sep" aria-hidden="true" />
-                  <span class="lib-hero__original">{film.originalTitle}</span>
-                </>
-              )}
+              {film.year && <span>{film.year}</span>}
+              {film.genres.length > 0 && <span>{film.genres.join(' / ')}</span>}
+              {runtime && <span>{runtime}</span>}
             </div>
             {film.plot && <p class="lib-hero__syn">{film.plot}</p>}
             <div class="lib-hero__actions">
@@ -165,7 +148,6 @@ export default defineComponent({
                   onClick={() => props.onPick(pick.mediaKey)}
                 >
                   <FilmArtwork class="lib-hero-pick__art" film={pick} background />
-                  <span class="lib-hero-pick__title">{pick.title}</span>
                 </button>
               ))}
             </div>
