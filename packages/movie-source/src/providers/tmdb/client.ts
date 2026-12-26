@@ -1,4 +1,4 @@
-import type { NfoMovie, UniqueId } from '../../model/nfo.ts'
+import type { MovieCollection, NfoMovie, UniqueId } from '../../model/nfo.ts'
 import type { MovieSourceResult, MovieTransport, TmdbQuery } from '../../model/types.ts'
 import type { MediaLookupQuery, MovieSourceProvider, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
 import { z } from 'zod'
@@ -51,7 +51,11 @@ const externalIdsSchema = z.object({
   imdb_id: z.string().nullish(),
 }).optional()
 
+const collectionSummarySchema = namedSchema.extend({ id: z.number().int().positive() })
+const collectionSchema = collectionSummarySchema.extend({ parts: z.array(movieSchema) })
+
 const detailSchema = movieSchema.extend({
+  belongs_to_collection: z.unknown().optional(),
   translations: translationsSchema,
   external_ids: externalIdsSchema,
   overview: z.string().nullish(),
@@ -86,7 +90,7 @@ function image(path: string | undefined | null, size: string) {
   return undefined
 }
 
-function toMovieResult(data: z.infer<typeof detailSchema>): MovieSourceResult {
+function toMovieResult(data: z.infer<typeof detailSchema>, collection: MovieCollection | undefined): MovieSourceResult {
   const backdrops = new Set([data.backdrop_path, ...data.images?.backdrops.map(item => item.file_path) ?? []])
   const uniqueIds: UniqueId[] = [{ type: 'tmdb', value: String(data.id), default: true }]
   if (data.external_ids?.imdb_id)
@@ -94,6 +98,7 @@ function toMovieResult(data: z.infer<typeof detailSchema>): MovieSourceResult {
 
   const movie: NfoMovie = {
     kind: 'movie',
+    ...(collection ? { collection } : {}),
     uniqueIds,
     title: data.title,
     originalTitle: data.original_title ?? undefined,
@@ -381,7 +386,25 @@ export async function findTmdbMovie(
       date: data.release_date,
       translations: data.translations,
     }))) {
-      return toMovieResult(data)
+      const summary = collectionSummarySchema.safeParse(data.belongs_to_collection).data
+      if (!summary)
+        return toMovieResult(data, undefined)
+
+      const collection: MovieCollection = { id: String(summary.id), name: summary.name }
+      try {
+        const catalogue = collectionSchema.safeParse(await get(`collection/${summary.id}`, {})).data
+        if (catalogue?.id === summary.id && catalogue.parts.some(part => part.id === data.id)) {
+          collection.members = [...catalogue.parts]
+            .sort((a, b) => (a.release_date || '9999').localeCompare(b.release_date || '9999'))
+            .map(part => ({ tmdbId: String(part.id), title: part.title }))
+        }
+      }
+      catch (error) {
+        signal.throwIfAborted()
+        if (isScraperError(error) && (error.code === 'rate_limited' || error.code === 'challenge' || error.code === 'unauthorized'))
+          throw error
+      }
+      return toMovieResult(data, collection)
     }
     return undefined
   }

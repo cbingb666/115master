@@ -617,8 +617,20 @@ function sameProgress(a: LibraryPlaybackProgress | undefined, b: LibraryPlayback
     && a.version?.fileUid === b.version?.fileUid
 }
 
+function sameCollection(a: MediaRecordRow['collection'], b: MediaRecordRow['collection']): boolean {
+  return a?.id === b?.id && a?.name === b?.name
+    && a?.members?.length === b?.members?.length
+    && (a?.members?.every((member, index) => (
+      member.tmdbId === b?.members?.[index]?.tmdbId && member.title === b.members[index]?.title
+    )) ?? true)
+}
+
 function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
   return a.mediaKey === b.mediaKey
+    && a.record?.ids?.tmdb === b.record?.ids?.tmdb
+    && a.record?.seriesKey === b.record?.seriesKey
+    && a.record?.seriesName === b.record?.seriesName
+    && sameCollection(a.record?.collection, b.record?.collection)
     && a.title === b.title
     && a.originalTitle === b.originalTitle
     && a.code === b.code
