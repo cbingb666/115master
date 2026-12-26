@@ -401,7 +401,7 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('offers a single clear action in the empty state without a duplicate back-home button', async () => {
+  it('clears refinements in the empty state without leaving the current category', async () => {
     const view = await mountHome({ cat: 'tv' })
     const empty = view.root.querySelector<HTMLElement>('.lib-empty-state')!
     expect(empty).toBeTruthy()
@@ -409,8 +409,8 @@ describe('library home', () => {
     expect(empty.querySelectorAll('.empty-actions button')).toHaveLength(1)
     empty.querySelector<HTMLButtonElement>('.empty-actions [data-action="clear-filters"]')!.click()
     await settle()
-    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
-    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
+    expect(view.router.currentRoute.value.query.cat).toBe('tv')
+    expect(view.router.currentRoute.value.query.genre).toBeUndefined()
     view.dispose()
   })
 
@@ -487,26 +487,14 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('opens category, genre and tag dropdowns with counts, current checks and a clear action', async () => {
+  it('navigates categories directly and opens genre and tag dropdowns with counts', async () => {
     const view = await mountHome()
-    const categoryButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="cat"]')!
-    expect(categoryButton.textContent).toContain('分类')
-    expect(categoryButton.textContent).toContain('全部')
-    categoryButton.click()
-    await settle()
-    const pop = view.root.querySelector<HTMLElement>('section.lib-filters [role="listbox"][aria-label="按分类筛选"]')!
-    expect(pop).toBeTruthy()
-    expect([...pop.querySelectorAll('[role="option"]')].map(option => option.textContent?.replace(/\s+/g, ''))).toEqual([
-      '全部2',
-      '电影2',
-      '剧集0',
-      '动画0',
-      '番号0',
-    ])
-    expect(pop.querySelector('[data-val="all"]')?.classList.contains('is-on')).toBe(true)
-    pop.querySelector<HTMLButtonElement>('[data-val="tv"]')!.click()
+    const categories = view.root.querySelector('nav[aria-label="影库分类"]')!
+    expect(categories.querySelector('[aria-current="page"]')?.getAttribute('data-category')).toBe('all')
+    categories.querySelector<HTMLButtonElement>('[data-category="tv"]')!.click()
     await settle()
     expect(view.router.currentRoute.value.query.cat).toBe('tv')
+    expect(categories.querySelector('[aria-current="page"]')?.getAttribute('data-category')).toBe('tv')
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
     const empty = view.root.querySelector<HTMLElement>('.lib-results .lib-empty-state')!
     expect(empty.textContent).toContain('没有符合条件的影片')
@@ -545,20 +533,20 @@ describe('library home', () => {
 
   it('closes filter menus on Escape and outside click and collapses the hero when searching', async () => {
     const view = await mountHome()
-    const categoryButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="cat"]')!
-    categoryButton.click()
+    const genreButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="genre"]')!
+    genreButton.click()
     await settle()
-    expect(view.root.querySelector('[role="listbox"][aria-label="按分类筛选"]')).toBeTruthy()
+    expect(view.root.querySelector('[role="listbox"][aria-label="按类型筛选"]')).toBeTruthy()
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await settle()
-    expect(view.root.querySelector('[role="listbox"][aria-label="按分类筛选"]')).toBeNull()
+    expect(view.root.querySelector('[role="listbox"][aria-label="按类型筛选"]')).toBeNull()
 
-    categoryButton.click()
+    genreButton.click()
     await settle()
-    expect(view.root.querySelector('[role="listbox"][aria-label="按分类筛选"]')).toBeTruthy()
+    expect(view.root.querySelector('[role="listbox"][aria-label="按类型筛选"]')).toBeTruthy()
     document.body.click()
     await settle()
-    expect(view.root.querySelector('[role="listbox"][aria-label="按分类筛选"]')).toBeNull()
+    expect(view.root.querySelector('[role="listbox"][aria-label="按类型筛选"]')).toBeNull()
 
     const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
     setInput(input, '潮汐')
@@ -791,9 +779,7 @@ describe('library home', () => {
     expectUnrelated()
 
     push.mockClear()
-    view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="cat"]')!.click()
-    await settle()
-    view.root.querySelector<HTMLButtonElement>('[data-action="lib-cat"][data-val="tv"]')!.click()
+    view.root.querySelector<HTMLButtonElement>('[data-category="tv"]')!.click()
     await settle()
     expect(push).toHaveBeenCalledTimes(1)
     expect(view.router.currentRoute.value.query.cat).toBe('tv')
@@ -921,9 +907,7 @@ describe('library home', () => {
     expect(view.router.currentRoute.value.query.view).toBeUndefined()
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
 
-    view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="cat"]')!.click()
-    await settle()
-    view.root.querySelector<HTMLButtonElement>('[data-action="lib-cat"][data-val="tv"]')!.click()
+    view.root.querySelector<HTMLButtonElement>('[data-category="tv"]')!.click()
     await vi.waitFor(() => expect(view.router.currentRoute.value.query.cat).toBe('tv'))
     await settle()
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
@@ -1304,7 +1288,7 @@ describe('library home', () => {
 
   it('supports arrow, Home/End, Enter and Escape keyboard navigation in filter menus', async () => {
     const view = await mountHome()
-    const trigger = view.root.querySelector<HTMLButtonElement>('[data-listbox-trigger][data-menu="cat"]')!
+    const trigger = view.root.querySelector<HTMLButtonElement>('[data-listbox-trigger][data-menu="genre"]')!
     trigger.focus()
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
     await settle()
@@ -1312,27 +1296,27 @@ describe('library home', () => {
     expect(menu).toBeTruthy()
     expect(document.activeElement?.getAttribute('data-val')).toBe('all')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
-    expect(document.activeElement?.getAttribute('data-val')).toBe('movie')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('科幻')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
-    expect(document.activeElement?.getAttribute('data-val')).toBe('jav')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('惊悚')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
     expect(document.activeElement?.getAttribute('data-val')).toBe('all')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))
-    expect(document.activeElement?.getAttribute('data-val')).toBe('jav')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('惊悚')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))
     expect(document.activeElement?.getAttribute('data-val')).toBe('all')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
-    expect(document.activeElement?.getAttribute('data-val')).toBe('movie')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('科幻')
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     await settle()
-    expect(view.router.currentRoute.value.query.cat).toBe('movie')
+    expect(view.router.currentRoute.value.query.genre).toBe('科幻')
     expect(view.root.querySelector('[data-listbox-menu]')).toBeNull()
-    expect(document.activeElement).toBe(view.root.querySelector('[data-listbox-trigger][data-menu="cat"]'))
+    expect(document.activeElement).toBe(view.root.querySelector('[data-listbox-trigger][data-menu="genre"]'))
 
     const genreTrigger = view.root.querySelector<HTMLButtonElement>('[data-listbox-trigger][data-menu="genre"]')!
     genreTrigger.click()
     await settle()
-    expect(document.activeElement?.getAttribute('data-val')).toBe('all')
+    expect(document.activeElement?.getAttribute('data-val')).toBe('科幻')
     view.root.querySelector<HTMLElement>('[data-listbox-menu]')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     await settle()

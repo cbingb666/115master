@@ -18,6 +18,7 @@ export interface LibraryPosition {
   top: number
   anchor?: CardAnchor & { rail?: string }
   rails: Record<string, { left: number, anchor?: CardAnchor }>
+  focus?: { film: string, rail?: string }
   results?: LibraryResultWindow
 }
 
@@ -39,7 +40,7 @@ interface Navigation {
   source?: Source
 }
 
-const listKeys = ['q', 'cat', 'genre', 'tag', 'sort', 'view'] as const
+const listKeys = ['q', 'cat', 'genre', 'tag', 'refine', 'sort', 'view', 'profileFrom'] as const
 
 function listQuery(query: LocationQuery) {
   return Object.fromEntries(listKeys.flatMap(key => typeof query[key] === 'string' ? [[key, query[key]]] : []))
@@ -84,6 +85,11 @@ export function createLibraryVisitHistory(router: Router) {
           record.source = to.query.from === leaving?.path && from?.name === 'library'
             ? leaving
             : previous?.source?.path === to.query.from && from?.name === 'library-film' ? previous?.source : undefined
+        }
+        else if (to.query.profileFrom) {
+          record.source = from?.name === 'library-film' && to.query.profileFrom === leaving?.path
+            ? leaving
+            : previous?.source?.path === to.query.profileFrom ? previous?.source : sidebar?.source
         }
         else if (to.query.view) {
           record.source = sidebar?.source
