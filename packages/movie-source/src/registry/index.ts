@@ -62,6 +62,7 @@ export const ANILIST_API_ORIGIN = 'https://graphql.anilist.co'
 export const ANILIST_WEB_ORIGIN = 'https://anilist.co'
 export const ANILIST_IMAGE_ORIGIN = 'https://s4.anilist.co'
 
+const JAVBUS_SAMPLE_IMAGE_ORIGIN = 'https://pics.dmm.co.jp'
 export const JAVDB_AVATAR_ORIGIN = 'https://c0.jdbstatic.com'
 export const JAVDB_IMAGE_ORIGINS = Object.freeze([
   'https://c0.jdbstatic.com',
@@ -598,7 +599,7 @@ export function normalizeStashDBEndpoint(input: string): string | undefined {
 export function resolveSourceImageOrigins(id: MovieSourceId, origin: string): string[] {
   switch (id) {
     case 'JavBus':
-      return [origin]
+      return [...new Set([origin, JAVBUS_SAMPLE_IMAGE_ORIGIN])]
     case 'JavDB':
       return [origin, ...JAVDB_IMAGE_ORIGINS]
     case 'Douban':
