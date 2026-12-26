@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { LibraryFilm, LibraryVersion } from '../model'
+import type { LibraryVersion } from '../model'
 import { PopupHost } from '@115master/ui'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive } from 'vue'
@@ -69,22 +69,6 @@ async function settle() {
 async function mountCard(versionOverrides: Partial<LibraryVersion> = {}) {
   const version = reactive(makeVersion(versionOverrides))
   const labels = reactive([{ id: '1', name: '演示素材', color: '#2670FC' }])
-  const film: LibraryFilm = {
-    mediaKey: 'douban:1',
-    title: '星际远航',
-    aliases: [],
-    year: 2024,
-    mediaType: 'movie',
-    categoryLabel: '电影',
-    genres: ['科幻'],
-    recordTags: [],
-    directors: [],
-    actors: [],
-    versions: [version],
-    defaultVersion: version,
-    labelIds: [],
-    addedAtMs: 1,
-  }
   const onPlay = vi.fn()
   const onLocate = vi.fn()
   const onOpenFolder = vi.fn()
@@ -93,7 +77,7 @@ async function mountCard(versionOverrides: Partial<LibraryVersion> = {}) {
   const app = createApp({
     render: () => h(PopupHost, null, {
       default: () => h(VersionCard, {
-        film,
+        onSelect: vi.fn(),
         version,
         labels,
         onPlay,

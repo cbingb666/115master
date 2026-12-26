@@ -1136,7 +1136,12 @@ export default defineComponent({
             sourceErrorAction={transcode.sourceErrorAction.value}
             subtitles={DataSubtitles.state}
             startTime={previewHandoff.value?.seconds ?? params.startTime.value}
-            lastTime={resume.value && !resume.value.showPrompt.value ? 0 : DataHistory.lastTime.value}
+            lastTime={
+              (params.startTime.value !== undefined && router.options.history.state.libraryFileStart === true)
+              || (resume.value && !resume.value.showPrompt.value)
+                ? 0
+                : DataHistory.lastTime.value
+            }
             subtitlesLoading={DataSubtitles.isLoading}
             subtitlesReady={DataSubtitles.isReady}
             subtitlesFailedSources={DataSubtitles.failedSources}

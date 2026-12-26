@@ -1,25 +1,25 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
-import type { LibraryFileLabel, LibraryFilm, LibraryVersion } from '../model'
+import type { LibraryFileLabel, LibraryVersion } from '../model'
 import { ActionMenu } from '@115master/ui'
 import { computed, defineComponent, ref } from 'vue'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { versionQuality } from '../detailModel'
 import { isLocatableVersion, isPlayableVersion, versionSpec } from '../model'
 import { useLibraryDataStore } from '../store'
 
 export default defineComponent({
   name: 'LibraryVersionCard',
   props: {
-    film: { type: Object as PropType<LibraryFilm>, required: true },
     version: { type: Object as PropType<LibraryVersion>, required: true },
-    index: { type: Number, default: 0 },
+    selected: { type: Boolean, default: false },
+    onSelect: { type: Function as PropType<() => void>, required: true },
     isDefault: { type: Boolean, default: false },
     labels: { type: Array as PropType<readonly LibraryFileLabel[]>, default: undefined },
     folderName: { type: String, default: '' },
-    progressPercent: { type: Number, default: undefined },
     onPlay: { type: Function as PropType<(version: LibraryVersion) => void>, required: true },
     onLocate: { type: Function as PropType<(version: LibraryVersion) => void>, required: true },
     onOpenFolder: { type: Function as PropType<(version: LibraryVersion) => void>, default: undefined },
@@ -77,17 +77,18 @@ export default defineComponent({
     const specs = computed(() => {
       const version = props.version
       const parts = [versionSpec(version)]
-      if (version.qualityTags.length)
-        parts.push(version.qualityTags.slice(0, 3).join(' · '))
       if (version.season !== undefined || version.episode !== undefined) {
         const season = version.season !== undefined ? `S${String(version.season).padStart(2, '0')}` : ''
         const episode = version.episode !== undefined ? `E${String(version.episode).padStart(2, '0')}` : ''
         parts.unshift(`${season}${episode}`)
       }
-      if (version.edition)
-        parts.unshift(version.edition)
+      const edition = version.edition?.split(' · ').filter(tag => tag !== '4K').join(' · ')
+      if (edition)
+        parts.unshift(edition)
       return parts.filter(Boolean).join(' · ')
     })
+
+    const quality = computed(() => versionQuality(props.version))
 
     async function syncAfterMutation() {
       await mediaLibrary.triggerIncrementalSync({ reason: 'manual' }).catch(() => {})
@@ -197,7 +198,7 @@ export default defineComponent({
       const locatable = isLocatableVersion(version)
       const folderLabel = props.folderName || (version.parentNativeId === '0' ? '全部文件' : '')
       return (
-        <article class={['ver-row', missing && 'is-missing']} data-file-uid={version.fileUid}>
+        <article class={['ver-row', missing && 'is-missing', props.selected && 'is-selected']} data-file-uid={version.fileUid}>
           <button
             type="button"
             class="ver-play"
@@ -211,7 +212,9 @@ export default defineComponent({
           </button>
           <div class="ver-main">
             <div class="ver-name">
-              <b title={version.fileName}>{version.fileName}</b>
+              <button type="button" class="ver-select" aria-pressed={props.selected} title={version.fileName} onClick={props.onSelect}>
+                <b>{version.fileName}</b>
+              </button>
               {props.isDefault && <span class="def-tag" data-default-version="">默认</span>}
               {version.contentChangedWarning && <span class="ver-warning">文件已变化</span>}
               {missing && <span class="ver-warning">文件缺失</span>}
@@ -224,13 +227,12 @@ export default defineComponent({
                 </>
               )}
               <span>{specs.value}</span>
-              {typeof props.progressPercent === 'number' && (
-                <>
-                  <i class="ver-meta__dot" aria-hidden="true" />
-                  <span class="ver-meta__progress">{`已看 ${props.progressPercent}%`}</span>
-                </>
-              )}
             </div>
+            {quality.value.length > 0 && (
+              <div class="ver-quality">
+                {quality.value.map(tag => <span key={tag}>{tag}</span>)}
+              </div>
+            )}
           </div>
           <div class="ver-actions">
             <button

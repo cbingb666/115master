@@ -148,7 +148,17 @@ export function resolveLibraryReturnPath(router: Router, value: unknown): string
     return target.fullPath
 }
 
+export function hasLibrarySeriesReturn(router: Router): boolean {
+  const { state } = router.options.history
+  const back = resolveLibraryReturnPath(router, state.librarySeriesFrom)
+  return Boolean(back && back === state.back && router.resolve(back).name === 'library-film')
+}
+
 export function returnFromLibraryDetail(router: Router, from: unknown) {
+  if (hasLibrarySeriesReturn(router)) {
+    router.back()
+    return
+  }
   const source = resolveLibraryReturnPath(router, from)
   const back = router.options.history.state?.back
   if ((source && back === source) || (!source && isLibraryHomePath(back))) {

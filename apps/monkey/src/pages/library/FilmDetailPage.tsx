@@ -1,5 +1,5 @@
 import type { LibraryFilm, LibraryVersion } from './model'
-import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
+import { computed, defineComponent, ref, shallowRef, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
@@ -7,15 +7,8 @@ import FilmDetailSkeleton from './components/FilmDetailSkeleton'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
 import VersionCard from './components/VersionCard'
-import {
-  filmDisplayTitle,
-  formatRating,
-  formatRuntime,
-  relatedFilms,
-  remainingMinutes,
-  resolveLibraryLocateVersion,
-  resolveLibraryPlayback,
-} from './model'
+import { detailPlayback, detailSeries } from './detailModel'
+import { filmDisplayTitle, formatRating, formatRuntime, isLocatableVersion, relatedFilms, resolveLibraryPlayback } from './model'
 import { playLibraryFilm, playLibraryVersion } from './playback'
 import { resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
 import { useLibraryDataStore } from './store'
@@ -30,6 +23,20 @@ type FilmDetailState
     | { status: 'ready', film: LibraryFilm }
     | { status: 'missing' }
     | { status: 'error', message: string }
+
+interface FilmDetailVisit {
+  mediaKey: string
+  accountUid: string | null
+  fileUid?: string
+  seriesOpen?: boolean
+}
+
+const PLAY_LABEL = {
+  unavailable: '播放',
+  unwatched: '播放',
+  resume: '继续播放',
+  finished: '重新播放',
+} as const
 
 export default defineComponent({
   name: 'LibraryFilmDetailPage',
@@ -94,11 +101,50 @@ export default defineComponent({
       { immediate: true },
     )
 
-    function playVersion(version: LibraryVersion) {
+    const seriesId = useId()
+    const visit = shallowRef<FilmDetailVisit>()
+    const fileStates = computed(() => (film.value?.versions ?? []).map(version => ({
+      version,
+      playback: detailPlayback(version, data.recent),
+    })))
+    const selected = computed(() => {
       const current = film.value
       if (!current)
         return
-      playLibraryVersion(router, current, version, true)
+      const chosen = fileStates.value.find(file => file.version.fileUid === visit.value?.fileUid)
+      if (chosen)
+        return chosen
+
+      const latest = fileStates.value.reduce<(typeof fileStates.value)[number] | undefined>((best, file) => {
+        if (file.playback.status === 'resume' && (best?.playback.status !== 'resume'
+          || file.playback.recordIndex < best.playback.recordIndex)) {
+          return file
+        }
+        return best
+      }, undefined)
+      const defaultVersion = resolveLibraryPlayback(current, false)?.version
+        ?? current.versions.find(version => version.presence === 'present')
+        ?? current.defaultVersion
+      return latest ?? fileStates.value.find(file => file.version.fileUid === defaultVersion?.fileUid) ?? fileStates.value[0]
+    })
+    const series = computed(() => film.value ? detailSeries(film.value, data.films, !data.indexPending && !data.error) : undefined)
+
+    watch([router.currentRoute, () => data.accountUid], () => {
+      const saved = router.options.history.state.libraryFilmDetail as FilmDetailVisit | undefined
+      visit.value = saved?.mediaKey === mediaKey.value && saved.accountUid === (data.accountUid ?? null) ? saved : undefined
+    }, { immediate: true })
+
+    function updateVisit(patch: Pick<FilmDetailVisit, 'fileUid' | 'seriesOpen'>) {
+      visit.value = { mediaKey: mediaKey.value, accountUid: data.accountUid ?? null, ...visit.value, ...patch }
+      const history = router.options.history
+      history.replace(history.location, { libraryFilmDetail: { ...visit.value } })
+    }
+
+    function playVersion(version: LibraryVersion) {
+      const current = film.value
+      const target = fileStates.value.find(file => file.version.fileUid === version.fileUid)?.playback
+      if (current && target && target.status !== 'unavailable')
+        playLibraryVersion(router, current, version, { startTime: target.startTime })
     }
 
     function locateVersion(version: LibraryVersion) {
@@ -127,35 +173,18 @@ export default defineComponent({
       return resolveLibraryReturnPath(router, route.query.from)
     }
 
-    function openFilm(target: LibraryFilm) {
+    function openFilm(target: LibraryFilm, fromSeries = false) {
       const from = librarySourcePath()
       void router.push({
         name: 'library-film',
         params: { mediaKey: target.mediaKey },
         ...(from ? { query: { from } } : {}),
+        ...(fromSeries ? { state: { librarySeriesFrom: route.fullPath } } : {}),
       }).catch(() => {})
     }
 
     function playRelated(target: LibraryFilm) {
       playLibraryFilm(router, target, true)
-    }
-
-    function primaryPlay() {
-      const current = film.value
-      if (!current)
-        return
-      const target = resolveLibraryPlayback(current)
-      if (target)
-        playLibraryVersion(router, current, target.version, true)
-    }
-
-    function primaryLocate() {
-      const current = film.value
-      if (!current)
-        return
-      const version = resolveLibraryLocateVersion(current)
-      if (version)
-        locateVersion(version)
     }
 
     function retryLoad() {
@@ -199,13 +228,11 @@ export default defineComponent({
 
     function renderFilm(current: LibraryFilm) {
       const backdrop = current.backdropUrl || current.posterUrl
-      const playbackTarget = resolveLibraryPlayback(current)
-      const locateTarget = resolveLibraryLocateVersion(current)
-      const folderTarget = [current.defaultVersion, ...current.versions]
-        .find(version => version?.presence === 'present' && version.parentNativeId)
-      const progress = playbackTarget?.progress
+      const version = selected.value?.version
+      const play = selected.value?.playback ?? { status: 'unavailable' as const }
+      const canLocate = isLocatableVersion(version)
+      const folderTarget = version?.presence === 'present' ? version : undefined
       const runtime = formatRuntime(current.durationSec)
-      const remaining = progress ? remainingMinutes(current) : undefined
       const showKicker = Boolean(current.code || current.categoryLabel !== '番号' || current.originalTitle)
       return (
         <div key={current.mediaKey} class={reveal.value ? 'lib-detail-reveal' : undefined}>
@@ -273,32 +300,34 @@ export default defineComponent({
                     )}
                   </dl>
                 )}
-                {progress && (
-                  <div class="lib-dt-progress" data-app-detail-progress="">
-                    <span class="lib-dt-progline">{`已看 ${progress.percent}%`}</span>
-                    <span class="lib-dt-progbar" aria-hidden="true"><i style={{ width: `${progress.percent}%` }} /></span>
-                    {remaining !== undefined && <span>{`还剩 ${remaining} 分钟`}</span>}
-                  </div>
-                )}
                 <div class="lib-dt-actions">
-                  <button
-                    type="button"
-                    class="lib-btn lib-btn--primary lib-btn--lg"
-                    data-action="detail-play"
-                    disabled={!playbackTarget}
-                    title={!playbackTarget ? '暂无可播放版本' : undefined}
-                    onClick={primaryPlay}
-                  >
-                    <Icon name={I.PLAY} size="sm" aria-hidden="true" />
-                    {progress ? `继续播放 ${progress.percent}%` : '播放'}
-                  </button>
+                  <div class="lib-dt-play">
+                    <button
+                      type="button"
+                      class="lib-btn lib-btn--primary lib-btn--lg"
+                      data-action="detail-play"
+                      disabled={play.status === 'unavailable'}
+                      title={play.status === 'unavailable' ? '当前文件无法播放' : undefined}
+                      onClick={() => version && playVersion(version)}
+                    >
+                      <Icon name={I.PLAY} size="sm" aria-hidden="true" />
+                      {PLAY_LABEL[play.status]}
+                    </button>
+                    {play.status === 'finished' && <span class="lib-dt-play__progress">已看完</span>}
+                    {play.status === 'resume' && play.percent !== undefined && (
+                      <div class="lib-dt-play__progress" data-app-detail-progress="">
+                        <span>{`还剩 ${play.remaining} 分钟`}</span>
+                        <progress class="lib-dt-progbar" max="100" value={play.percent} aria-label="播放进度" />
+                      </div>
+                    )}
+                  </div>
                   <button
                     type="button"
                     class="lib-btn lib-btn--ghost lib-btn--lg"
                     data-action="locate"
-                    disabled={!locateTarget}
-                    title={!locateTarget ? '暂无可定位版本' : undefined}
-                    onClick={primaryLocate}
+                    disabled={!canLocate}
+                    title={!canLocate ? '当前文件无法定位' : undefined}
+                    onClick={() => version && locateVersion(version)}
                   >
                     <Icon name={I.LIBRARY_LOCATE} size="sm" aria-hidden="true" />
                     定位到网盘
@@ -316,6 +345,42 @@ export default defineComponent({
                   <span class="lib-banner__meta">{data.recentError}</span>
                 </div>
                 <button type="button" class="lib-banner__btn" onClick={() => void data.refreshRecentNow()}>重试</button>
+              </div>
+            )}
+            {series.value && (
+              <div class="lib-dt-series">
+                <button
+                  type="button"
+                  class="lib-dt-series__toggle"
+                  aria-controls={seriesId}
+                  aria-expanded={visit.value?.seriesOpen ?? false}
+                  onClick={() => updateVisit({ seriesOpen: !visit.value?.seriesOpen })}
+                >
+                  <span>
+                    系列 ·
+                    {series.value.title}
+                  </span>
+                  <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
+                </button>
+                <ul id={seriesId} hidden={!visit.value?.seriesOpen}>
+                  {series.value.members.map(member => (
+                    <li key={member.key} aria-current={member.status === 'current' ? 'true' : undefined}>
+                      {member.status === 'in-library'
+                        ? (
+                            <button type="button" onClick={() => openFilm(member.film, true)}>
+                              {member.title}
+                              <span>已入库</span>
+                            </button>
+                          )
+                        : (
+                            <div>
+                              {member.title}
+                              <span>{member.status === 'current' ? '当前影片' : '缺片'}</span>
+                            </div>
+                          )}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             <section class="lib-dt-files">
@@ -339,16 +404,15 @@ export default defineComponent({
                 </div>
               </div>
               <div class="ver-list">
-                {current.versions.map((version, index) => (
+                {current.versions.map(version => (
                   <VersionCard
                     key={version.fileUid}
-                    film={current}
                     version={version}
-                    index={index}
+                    selected={version.fileUid === selected.value?.version.fileUid}
                     isDefault={current.versions.length > 1 && current.defaultVersion?.fileUid === version.fileUid}
                     labels={data.labelsByFid[version.fid]}
                     folderName={data.folderNames[version.parentNativeId] ?? (version.parentNativeId === '0' ? '全部文件' : '')}
-                    progressPercent={progress?.version?.fileUid === version.fileUid ? progress.percent : undefined}
+                    onSelect={() => updateVisit({ fileUid: version.fileUid })}
                     onPlay={playVersion}
                     onLocate={locateVersion}
                     onOpenFolder={openFolder}
@@ -362,7 +426,7 @@ export default defineComponent({
                   railId="related"
                   title="相关影片"
                   films={related.value}
-                  onOpen={openFilm}
+                  onOpen={target => openFilm(target)}
                   onPlay={playRelated}
                 />
               </section>
