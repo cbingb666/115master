@@ -1331,6 +1331,40 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     library.dispose()
   })
 
+  it('returns the ordinary foreground miss while background title identity is pending and then persists its match', async () => {
+    const srcId = createSourceId('local', 'background-title-identity')
+    const uid = createFileUid(srcId, 'film')
+    const store = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [makeVideoInput('film', 'The Glass Orchard (2020).mkv')])
+    const index = createFileIndexEngine({ source, store: createMemoryFileIndexStore(), now: clock.now })
+    await index.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'root' })
+    let finish!: (result: ScrapeOutcome) => void
+    const completeTitleIdentity = vi.fn(() => new Promise<ScrapeOutcome>((resolve) => {
+      finish = resolve
+    }))
+    const scraper = createStubScraper(async () => ({ status: 'unmatched', elapsedMs: 0, completeTitleIdentity }))
+    const library = createMediaLibraryEngine({
+      indexReader: index.asReader(),
+      store,
+      scraper,
+      clock,
+      initialPolicy: makePolicy(),
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(10)
+    expect(completeTitleIdentity).toHaveBeenCalledTimes(1)
+    expect(await library.requestForeground(uid, 0)).toMatchObject({ hit: 'unmatched' })
+    expect(completeTitleIdentity).toHaveBeenCalledTimes(1)
+    finish({ status: 'matched', result: makeResult('The Glass Orchard', { tmdbId: '1234' }), matchedSource: 'JustWatch', elapsedMs: 15 })
+    await clock.advance(0)
+    expect(await library.getLocalRecordForFile(uid)).toMatchObject({ record: { title: 'The Glass Orchard' } })
+    library.dispose()
+  })
+
   it('commits record for shared inFlightByDedupeKey waiter even when the leader aborts before completion', async () => {
     const srcId = createSourceId('local', 'waiter-commit')
     const indexStore = createMemoryFileIndexStore()

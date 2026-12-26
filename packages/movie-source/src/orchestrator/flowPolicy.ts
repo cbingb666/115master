@@ -7,9 +7,11 @@ export type Drive115ChannelId
     | 'drive115:oshash'
     | 'drive115:playback'
 
-export type FlowMemberId = MovieSourceId | Drive115ChannelId
+export type IdentityFlowId = 'identity:wikidata' | 'identity:bangumi-data' | 'identity:anime-offline-database'
 
-export type FlowMemberKind = 'movie-source' | 'drive115-channel'
+export type FlowMemberId = MovieSourceId | Drive115ChannelId | IdentityFlowId
+
+export type FlowMemberKind = 'movie-source' | 'drive115-channel' | 'identity-source'
 
 export type FlowIsolationGroup = MovieSourceId | 'drive115:playback' | 'drive115:background' | (string & {})
 
@@ -148,7 +150,31 @@ function freezePolicy<Id extends FlowMemberId>(policy: MemberFlowPolicy<Id>): Me
   })
 }
 
+function identityFlowPolicy(id: IdentityFlowId, intervalMs: number, requestBudgetMs: number) {
+  return freezePolicy({
+    id,
+    kind: 'identity-source',
+    isolationGroup: id,
+    concurrency: { max: 1 },
+    pacing: { scope: 'http', foregroundMinIntervalMs: intervalMs, backgroundMinIntervalMs: intervalMs },
+    timeout: { queueBudgetMs: 0, requestBudgetMs },
+    circuitBreaker: {
+      failureThreshold: 2,
+      degradedLatencyMs: requestBudgetMs,
+      baseCooldownMs: 60_000,
+      maxCooldownMs: 15 * 60_000,
+      retryAfterClampMs: [60_000, 15 * 60_000],
+      jitterRatio: 0,
+    },
+    errorSignals: { rateLimitStatuses: [429, 503], challengeStatuses: [403, 418] },
+    cache: { bypassLimiterOnHit: true },
+  })
+}
+
 export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberFlowPolicy>> = Object.freeze({
+  'identity:wikidata': identityFlowPolicy('identity:wikidata', 650, 3_500),
+  'identity:bangumi-data': identityFlowPolicy('identity:bangumi-data', 1_000, 15_000),
+  'identity:anime-offline-database': identityFlowPolicy('identity:anime-offline-database', 1_000, 20_000),
   'JavDB': freezePolicy({
     id: 'JavDB',
     kind: 'movie-source',

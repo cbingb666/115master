@@ -110,6 +110,11 @@ export function getMovieCacheKey(
     prefix.push(`media=${mediaKey}`)
     if ((query.media.category === 'tv_episode' || query.media.category === 'anime') && query.media.season !== undefined)
       prefix.push(`season=s${query.media.season}`)
+    const animeId = sourceId === 'Bangumi'
+      ? query.media.animeIds?.bangumi
+      : sourceId === 'AniList' ? query.media.animeIds?.anilist : undefined
+    if (animeId)
+      prefix.push(`anime-id=${animeId}`)
     return prefix.join('|')
   }
 

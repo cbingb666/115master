@@ -23,6 +23,7 @@ pnpm dev
 `pnpm dev` 会通过 Turbo 并行监听 `@115master/monkey#dev` 与 `@115master/mcp#build`。常见入口如下：
 
 - 启动无需登录 115 的本地模拟页面：运行 `pnpm dev:mock`，详细参数与演示数据见[本地调试 MASTER 页面](development/local-mock.md)。
+- 复跑影库标题识别对照或更新第三方动画索引，见[影库标题识别](development/title-identity.md)。
 - 配置本地调试凭据（115 调试 Cookie 与 StashDB / ThePornDB / TMDB 密钥）：运行 `pnpm dev:setup`，统一写入 `~/.config/115master/credentials.env`（`0600`），详见[开发环境凭据配置](../CONTRIBUTING.md#开发环境凭据配置)。
 - 构建全仓应用与 workspace 包：运行 `pnpm build`。
 - 启动 `@115master/ui` 组件库预览：运行 `pnpm storybook:ui`。

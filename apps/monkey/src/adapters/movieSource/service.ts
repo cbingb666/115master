@@ -58,6 +58,7 @@ import { getEffectiveTmdbConfigId, getEffectiveTmdbToken } from '@/preferences/t
 import { dataCache, MOVIE_CACHE_TTL_MS, MOVIE_NEGATIVE_TTL_MS } from '@/utils/cache'
 import { userSettings } from '@/utils/userSettings'
 import { calculateDriveOshash } from './oshash'
+import { animeIndexes } from './titleIndexes'
 import { gmAnonymousTransport, gmBoundedTransport, gmRequestTransport } from './transport'
 
 export const HOST_USER_AGENT = '115Master/1.0 (https://github.com/cbingb666/115master)'
@@ -269,6 +270,7 @@ export const hostScraperEngine = createScraperEngine({
   parseHtml: browserParseHtml,
   parseXml: browserParseXml,
   userAgent: HOST_USER_AGENT,
+  titleIdentity: { wikidata: true, animeIndexes },
   rateLimiter: hostRateLimiter,
   circuitBreaker: hostCircuitBreaker,
   verification: hostOriginVerification,

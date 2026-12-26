@@ -1,5 +1,6 @@
 import type { MediaIdentity } from '@115master/movie-code'
 import type { WithMovieCacheOptions } from '../cache/middleware.ts'
+import type { TitleIdentityOptions } from '../identity/resolver.ts'
 import type { ScraperErrorCode } from '../model/errors.ts'
 import type { NfoDocument, NfoMovie } from '../model/nfo.ts'
 import type {
@@ -21,6 +22,7 @@ import type { MovieSourceClientConfigMap, MovieSourceClientFactory, MovieSourceC
 import type { MovieSourceConfigPort, MovieSourceConfigSnapshot, MovieTransportFactory } from './config.ts'
 import { identifyMedia } from '@115master/movie-code'
 import { lookupMovieCacheEntry } from '../cache/middleware.ts'
+import { createTitleIdentityResolver } from '../identity/resolver.ts'
 import { isScraperError } from '../model/errors.ts'
 import { decodeNfoDocument } from '../nfo/index.ts'
 import { parseNfo } from '../nfo/parse.ts'
@@ -37,6 +39,7 @@ import {
   shouldSkipSourceForTitle,
 } from '../registry/index.ts'
 import { createMovieSourceClient } from './clientFactory.ts'
+import { createPauseableClock } from './clock.ts'
 
 export type { ScrapePriority, SourceHealthSnapshot }
 
@@ -79,11 +82,12 @@ export interface ScrapeOneRequest {
   policy: ScrapePolicy
   priority: ScrapePriority
   signal: AbortSignal
+  deferTitleIdentity?: boolean
 }
 
 export type ScrapeOutcome
   = | { status: 'matched', result: MovieSourceResult, matchedSource: MovieSourceId | 'NFO', elapsedMs: number }
-    | { status: 'unmatched', failureReason?: string, elapsedMs: number }
+    | { status: 'unmatched', failureReason?: string, elapsedMs: number, completeTitleIdentity?: (signal: AbortSignal) => Promise<ScrapeOutcome> }
     | {
       status: 'failed'
       matchedSource?: MovieSourceId | 'NFO'
@@ -102,6 +106,7 @@ export interface ScraperEngineOptions {
   parseHtml?: HtmlDocumentParser
   parseXml?: XmlDocumentParser
   userAgent?: string
+  titleIdentity?: TitleIdentityOptions
   /** 可选共享限流池；默认在引擎内部创建唯一实例 */
   rateLimiter?: SourceRateLimiterPool
   /** 可选共享半开熔断器；默认在引擎内部创建唯一实例 */
@@ -118,6 +123,7 @@ export interface ScraperEngine {
   scrapeOne: (req: ScrapeOneRequest) => Promise<ScrapeOutcome>
   getSourceHealth: () => SourceHealthSnapshot[]
   parseNfo: (raw: string) => NfoDocument
+  refreshTitleIndexes?: () => Promise<void>
   dispose: () => void
 }
 
@@ -327,6 +333,16 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
   const doubanFallbackCooldown = options.doubanFallbackCooldown ?? createDoubanFallbackCooldownState()
   const challengeGuard = createOriginChallengeGuard(verification, 15 * 60_000)
   const inFlight = new Map<string, InFlightScrapeEntry>()
+  const titleIdentity = options.titleIdentity && createTitleIdentityResolver({
+    ...options.titleIdentity,
+    rateLimiter,
+    circuitBreaker,
+    transport: options.transports.bounded,
+    userAgent: options.userAgent,
+    cache: options.cache?.cache,
+    now,
+  })
+  const identityClock = createPauseableClock({ now })
 
   const localNfoHelpers: ScrapeLocalNfoHelpers = {
     parseNfo: raw => parseNfo(raw, options.parseXml),
@@ -602,8 +618,31 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     })
   }
 
+  function share(
+    key: string,
+    signal: AbortSignal,
+    startedAt: number,
+    execute: (signal: AbortSignal) => Promise<SharedScrapeResult>,
+  ): Promise<ScrapeOutcome> {
+    signal.throwIfAborted()
+    const existing = inFlight.get(key)
+    if (existing && !existing.controller.signal.aborted)
+      return awaitWithCallerSignal(existing, signal, startedAt)
+    const controller = new AbortController()
+    const entry: InFlightScrapeEntry = {
+      controller,
+      subscribers: new Set<AbortSignal>(),
+      promise: execute(controller.signal).finally(() => {
+        if (inFlight.get(key) === entry)
+          inFlight.delete(key)
+      }),
+    }
+    inFlight.set(key, entry)
+    return awaitWithCallerSignal(entry, signal, startedAt)
+  }
+
   async function scrapeOne(req: ScrapeOneRequest): Promise<ScrapeOutcome> {
-    const { input, policy, priority, signal } = req
+    const { input, policy, priority, signal, deferTitleIdentity } = req
     signal.throwIfAborted()
     const startedAt = now()
 
@@ -655,6 +694,10 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
 
     const snapshot = options.config.getSnapshot()
     const mediaQuery = category ? buildMediaQuery(category, effectiveInput.identity) : undefined
+    if (titleIdentity && mediaQuery?.category === 'anime' && orderedIds.some(id => id === 'Bangumi' || id === 'AniList')) {
+      mediaQuery.animeIds = titleIdentity.resolveAnime(mediaQuery)
+      void titleIdentity.refreshIndexes()
+    }
 
     let cachedOshashPromise: Promise<string | null> | undefined
     const loadOshash = (activeSignal: AbortSignal): Promise<string | null> => {
@@ -669,7 +712,8 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
 
     const candidates: HedgedCandidate<MovieSourceResult>[] = []
     for (const id of orderedIds) {
-      if (shouldSkipSourceForTitle(id, effectiveInput.identity.parsed.title, effectiveInput.identity.parsed.altTitle))
+      const hasAnimeId = id === 'Bangumi' ? mediaQuery?.animeIds?.bangumi : id === 'AniList' && mediaQuery?.animeIds?.anilist
+      if (!hasAnimeId && shouldSkipSourceForTitle(id, effectiveInput.identity.parsed.title, effectiveInput.identity.parsed.altTitle))
         continue
       const candidate = createCandidate(id, snapshot, effectiveInput, mediaQuery, loadOshash)
       if (candidate)
@@ -685,19 +729,14 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     }
 
     const candidateIds = candidates.map(candidate => candidate.id)
+    const hardDeadlineMs = policy.hardDeadlineMs ?? DEFAULT_HARD_DEADLINE_MS
     const canDedupe = !input.computeOshash
-    const dedupeKey = canDedupe && category
+    const rawDedupeKey = canDedupe && category
       ? buildDedupeQueryKey(policy.version, category, candidateIds, effectiveInput.identity)
       : undefined
-
-    if (dedupeKey) {
-      const existing = inFlight.get(dedupeKey)
-      if (existing && !existing.controller.signal.aborted)
-        return awaitWithCallerSignal(existing, signal, startedAt)
-    }
+    const dedupeKey = rawDedupeKey && JSON.stringify([rawDedupeKey, hardDeadlineMs, mediaQuery?.animeIds])
 
     const isBackgroundConservative = policy.backgroundConservative ?? (priority >= 2)
-    const hardDeadlineMs = policy.hardDeadlineMs ?? DEFAULT_HARD_DEADLINE_MS
     const hedgeDelayMs = policy.hedgeDelayMs ?? (isBackgroundConservative ? hardDeadlineMs : DEFAULT_HEDGE_DELAY_MS)
 
     const executeOnline = async (runSignal: AbortSignal): Promise<SharedScrapeResult> => {
@@ -804,27 +843,79 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       }
     }
 
-    if (!dedupeKey) {
-      const shared = await executeOnline(signal)
+    function withElapsed(shared: SharedScrapeResult): ScrapeOutcome {
       return {
         ...shared.outcome,
         elapsedMs: Math.max(shared.outcome.elapsedMs ?? 0, Math.max(0, now() - startedAt)),
       }
     }
 
-    const sharedController = new AbortController()
-    const entry: InFlightScrapeEntry = {
-      controller: sharedController,
-      subscribers: new Set<AbortSignal>(),
-      promise: executeOnline(sharedController.signal).finally(() => {
-        if (inFlight.get(dedupeKey) === entry)
-          inFlight.delete(dedupeKey)
-      }),
+    if (!dedupeKey) {
+      const shared = await executeOnline(signal)
+      return withElapsed(shared)
     }
-    void entry.promise.catch(() => {})
-    inFlight.set(dedupeKey, entry)
 
-    return awaitWithCallerSignal(entry, signal, startedAt)
+    const primary = await share(dedupeKey, signal, startedAt, executeOnline)
+    if (primary.status !== 'unmatched' || (!deferTitleIdentity && priority < 2) || !options.titleIdentity?.wikidata || !titleIdentity
+      || !mediaQuery || mediaQuery.category === 'anime' || mediaQuery.year === undefined || mediaQuery.explicitIds) {
+      return primary
+    }
+    const followupIds = candidateIds.filter(id => id === 'Cinemeta' || id === 'IMDb' || (id === 'TMDB' && category === 'movie'))
+    const remaining = hardDeadlineMs - (now() - startedAt)
+    if (!followupIds.length || remaining <= 0)
+      return primary
+
+    const resolver = titleIdentity
+    const deadline = startedAt + hardDeadlineMs
+    const completeTitleIdentity = async (callerSignal: AbortSignal): Promise<ScrapeOutcome> => {
+      const remaining = deadline - now()
+      if (remaining <= 0)
+        return primary
+      try {
+        return await identityClock.within(deadline, callerSignal, async (active) => {
+          const evidence = await resolver.resolveWikidata(mediaQuery, active)
+          const id = followupIds.find(id => id === 'TMDB' ? evidence?.ids.tmdb : evidence?.ids.imdb)
+          if (!id || !evidence)
+            return primary
+          const altTitle = evidence.aliases.find(alias => /[a-z]/i.test(alias))
+          const query = { ...mediaQuery, altTitle, explicitIds: evidence.ids }
+          const key = JSON.stringify(['identity', policy.version, mediaQuery.category, mediaQuery.season, id, evidence.entity])
+          return share(key, active, startedAt, async (sharedSignal) => {
+            const candidate = createCandidate(id, snapshot, {
+              ...effectiveInput,
+              identity: { ...effectiveInput.identity, tmdb: undefined },
+            }, query, loadOshash)
+            if (!candidate)
+              return { outcome: primary }
+            const { value } = await runHedgedCandidates({
+              candidates: [candidate],
+              signal: sharedSignal,
+              hardDeadlineMs,
+              hedgeDelayMs: hardDeadlineMs,
+              priority: 3,
+              rateLimiter,
+              circuitBreaker,
+              now,
+              isAccepted: value => Boolean(value?.movie?.title),
+            })
+            const idType = id === 'TMDB' ? 'tmdb' : 'imdb'
+            if (!value?.movie.title || !value.movie.uniqueIds?.some(item => item.type === idType && item.value === evidence.ids[idType]))
+              return { outcome: primary }
+            const uniqueIds = [...value.movie.uniqueIds]
+            for (const [type, value] of Object.entries({ ...evidence.ids, wikidata: evidence.entity })) {
+              if (!uniqueIds.some(item => item.type === type))
+                uniqueIds.push({ type, value })
+            }
+            return { outcome: { status: 'matched', result: { ...value, movie: { ...value.movie, uniqueIds } }, matchedSource: id } }
+          })
+        })
+      }
+      catch {
+        callerSignal.throwIfAborted()
+        return { ...primary, elapsedMs: Math.max(primary.elapsedMs, now() - startedAt) }
+      }
+    }
+    return deferTitleIdentity ? { ...primary, completeTitleIdentity } : completeTitleIdentity(signal)
   }
 
   function getSourceHealth(): SourceHealthSnapshot[] {
@@ -832,6 +923,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
   }
 
   function dispose() {
+    titleIdentity?.dispose()
     for (const entry of inFlight.values())
       entry.controller.abort(new DOMException('ScraperEngine disposed', 'AbortError'))
     inFlight.clear()
@@ -843,6 +935,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     scrapeOne,
     getSourceHealth,
     parseNfo: localNfoHelpers.parseNfo,
+    refreshTitleIndexes: () => titleIdentity?.refreshIndexes() ?? Promise.resolve(),
     dispose,
   }
 }
