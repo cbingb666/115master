@@ -1310,22 +1310,18 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     return buildMediaVersionGroup(mediaKey, bindings, record)
   }
 
-  async function listVersionGroups(
-    groupOptions?: { sourceId?: SourceId, includeMissing?: boolean },
-  ): Promise<MediaVersionGroup[]> {
-    const [bindings, records] = await Promise.all([
-      groupOptions?.sourceId !== undefined
-        ? store.listBindingsBySource(groupOptions.sourceId)
-        : store.listAllBindings(),
-      store.listAllRecords(),
-    ])
+  function readBindings(sourceId?: SourceId) {
+    return sourceId === undefined ? store.listAllBindings() : store.listBindingsBySource(sourceId)
+  }
+
+  function groupVersions(bindings: MediaBinding[], records: MediaRecordRow[], includeMissing?: boolean) {
     const recordMap = new Map<MediaKey, MediaRecordRow>(records.map(r => [r.mediaKey, r]))
     const grouped = new Map<MediaKey, MediaBinding[]>()
 
     for (const binding of bindings) {
       if (!binding.mediaKey)
         continue
-      if (!groupOptions?.includeMissing && binding.presence !== 'present')
+      if (!includeMissing && binding.presence !== 'present')
         continue
       const list = grouped.get(binding.mediaKey)
       if (list)
@@ -1346,12 +1342,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     return groups
   }
 
-  async function listFolderSummaries(
-    groupOptions?: { sourceId?: SourceId },
-  ): Promise<FolderBindingSummary[]> {
-    const bindings = groupOptions?.sourceId !== undefined
-      ? await store.listBindingsBySource(groupOptions.sourceId)
-      : await store.listAllBindings()
+  function summarizeFolders(bindings: MediaBinding[]): FolderBindingSummary[] {
     const folders = new Map<string, {
       videoCount: number
       matchedCount: number
@@ -1359,6 +1350,8 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       mediaKeys: Set<MediaKey>
     }>()
     for (const binding of bindings) {
+      if (binding.presence !== 'present')
+        continue
       const parentNativeId = binding.fileSnapshot.parentNativeId || '0'
       let folder = folders.get(parentNativeId)
       if (!folder) {
@@ -1388,6 +1381,20 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         || b.matchedCount - a.matchedCount
         || a.parentNativeId.localeCompare(b.parentNativeId)
       ))
+  }
+
+  async function listVersionGroups(options?: { sourceId?: SourceId, includeMissing?: boolean }) {
+    const [bindings, records] = await Promise.all([readBindings(options?.sourceId), store.listAllRecords()])
+    return groupVersions(bindings, records, options?.includeMissing)
+  }
+
+  async function listFolderSummaries(options?: { sourceId?: SourceId }) {
+    return summarizeFolders(await readBindings(options?.sourceId))
+  }
+
+  async function getLibraryOverview(sourceId: SourceId) {
+    const [bindings, records] = await Promise.all([readBindings(sourceId), store.listAllRecords()])
+    return { groups: groupVersions(bindings, records), folderSummaries: summarizeFolders(bindings) }
   }
 
   function dispose() {
@@ -1440,6 +1447,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     getMediaVersions,
     listVersionGroups,
     listFolderSummaries,
+    getLibraryOverview,
     dispose,
   }
 }

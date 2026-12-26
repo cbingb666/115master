@@ -42,7 +42,7 @@ async function openSiderPreferences(page) {
 
 async function verifyOnboardingAndScan(page, origin, capture) {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(`${origin}/?mlDelay=600#/library`)
+  await page.goto(`${origin}/?mlDelay=600&recent=library#/library`)
   const onboarding = page.locator('[data-app-library-onboarding]')
   await onboarding.waitFor()
   await onboarding.getByRole('heading', { name: '网盘里的视频，自动变成一座影库', exact: true }).waitFor()
@@ -1240,7 +1240,10 @@ async function verifyRecordsAndRetry(page, capture) {
   assert.match(await returnBar.textContent() ?? '', /已从影库定位：家庭录像 2024\.mp4/)
   await capture?.('library-unmatched-located')
   await returnBar.locator('[data-action="back-to-library"]').click()
-  await page.waitForURL(/#\/library$/)
+  await page.waitForURL(/#\/library\?/)
+  await panel.getByRole('heading', { name: '匹配记录', exact: true }).waitFor()
+  assert.equal(await panel.locator('[data-ml-audit-tabs] input[value="unmatched"]').isChecked(), true)
+  await panel.getByRole('button', { name: '关闭面板' }).click()
   await page.locator('[data-app-lib-hero]').waitFor()
   assert.equal(await activeNavText(page), '影库')
   process.stdout.write('v4 扫描面板待处理条、匹配记录搜索/重试与未匹配定位通过。\n')

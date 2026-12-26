@@ -16,7 +16,7 @@ import {
   resolveLibraryPlayback,
 } from './model'
 import { playLibraryFilm, playLibraryVersion } from './playback'
-import { isLibraryReturnPath } from './routeState'
+import { resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
 import { useLibraryDataStore } from './store'
 
 export default defineComponent({
@@ -112,8 +112,7 @@ export default defineComponent({
     }
 
     function librarySourcePath(): string | undefined {
-      const from = route.query.from
-      return typeof from === 'string' && isLibraryReturnPath(from) ? from : undefined
+      return resolveLibraryReturnPath(router, route.query.from)
     }
 
     function openFilm(target: LibraryFilm) {
@@ -175,7 +174,7 @@ export default defineComponent({
             title="这部影片不在影库里"
             description="链接里的记录可能已移出影库，或者还在匹配中。"
             primaryLabel="返回影库"
-            onPrimary={() => router.push({ name: 'library' })}
+            onPrimary={() => returnFromLibraryDetail(router, route.query.from)}
           />
         </div>
       )
@@ -220,6 +219,8 @@ export default defineComponent({
       const backdrop = current.backdropUrl || current.posterUrl
       const playbackTarget = resolveLibraryPlayback(current)
       const locateTarget = resolveLibraryLocateVersion(current)
+      const folderTarget = [current.defaultVersion, ...current.versions]
+        .find(version => version?.presence === 'present' && version.parentNativeId)
       const progress = playbackTarget?.progress
       const runtime = formatRuntime(current.durationSec)
       const remaining = progress ? remainingMinutes(current) : undefined
@@ -329,6 +330,15 @@ export default defineComponent({
               </section>
               <div class="lib-detail-body">
                 {renderErrorBanner()}
+                {data.recentError && (
+                  <div class="lib-banner lib-banner--error" role="status" data-app-lib-recent-error="">
+                    <div class="lib-banner__main">
+                      <span class="lib-banner__title">最近播放加载失败</span>
+                      <span class="lib-banner__meta">{data.recentError}</span>
+                    </div>
+                    <button type="button" class="lib-banner__btn" onClick={() => void data.refreshRecentNow()}>重试</button>
+                  </div>
+                )}
                 <section class="lib-dt-files">
                   <div class="lib-sec-head lib-dt-files-head">
                     <div class="lib-sec-head__lead">
@@ -340,9 +350,9 @@ export default defineComponent({
                         type="button"
                         class="lib-dt-files-link"
                         data-action="open-in-drive"
-                        disabled={!locateTarget}
-                        title={!locateTarget ? '暂无可打开目录' : undefined}
-                        onClick={() => openFolder(locateTarget)}
+                        disabled={!folderTarget}
+                        title={!folderTarget ? '暂无可打开目录' : undefined}
+                        onClick={() => openFolder(folderTarget)}
                       >
                         在网盘中打开
                         <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
@@ -357,7 +367,7 @@ export default defineComponent({
                         version={version}
                         index={index}
                         isDefault={current.versions.length > 1 && current.defaultVersion?.fileUid === version.fileUid}
-                        labels={data.labelsByFid[version.fid] ?? []}
+                        labels={data.labelsByFid[version.fid]}
                         folderName={data.folderNames[version.parentNativeId] ?? (version.parentNativeId === '0' ? '全部文件' : '')}
                         progressPercent={progress?.version?.fileUid === version.fileUid ? progress.percent : undefined}
                         onPlay={playVersion}

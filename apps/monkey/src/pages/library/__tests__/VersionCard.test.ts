@@ -31,20 +31,23 @@ const mocks = vi.hoisted(() => ({
     starBatch: vi.fn(async (_items: Array<{ m?: number }>) => true),
     moveBatch: vi.fn(async () => ({ success: false })),
     deleteBatch: vi.fn(async () => false),
-    lastOptions: undefined as undefined | { onTagApplied?: () => Promise<void> | void },
+    lastOptions: undefined as undefined | { onTagApplied?: (changes: readonly { fileId: string, labelIds: string[] }[]) => Promise<void> | void },
   },
   data: {
     reloadFolderLabels: vi.fn(async () => {}),
+    applyVersionLabels: vi.fn(),
+    ensureFolderLabels: vi.fn(async () => {}),
     refresh: vi.fn(async () => {}),
     setVersionStarred: vi.fn(),
   },
   media: {
+    invalidateFolderLabels: vi.fn(),
     triggerIncrementalSync: vi.fn(async () => {}),
   },
 }))
 
 vi.mock('@/hooks/useDriveAction', () => ({
-  useDriveAction: (options?: { onTagApplied?: () => Promise<void> | void }) => {
+  useDriveAction: (options?: { onTagApplied?: (changes: readonly { fileId: string, labelIds: string[] }[]) => Promise<void> | void }) => {
     mocks.actions.lastOptions = options
     return mocks.actions
   },
@@ -65,6 +68,7 @@ async function settle() {
 
 async function mountCard(versionOverrides: Partial<LibraryVersion> = {}) {
   const version = reactive(makeVersion(versionOverrides))
+  const labels = reactive([{ id: '1', name: '演示素材', color: '#2670FC' }])
   const film: LibraryFilm = {
     mediaKey: 'douban:1',
     title: '星际远航',
@@ -91,7 +95,7 @@ async function mountCard(versionOverrides: Partial<LibraryVersion> = {}) {
       default: () => h(VersionCard, {
         film,
         version,
-        labels: [{ id: '1', name: '演示素材', color: '#2670FC' }],
+        labels,
         onPlay,
         onLocate,
         onOpenFolder,
@@ -103,6 +107,7 @@ async function mountCard(versionOverrides: Partial<LibraryVersion> = {}) {
   return {
     root,
     version,
+    labels,
     onPlay,
     onLocate,
     onOpenFolder,
@@ -139,7 +144,7 @@ describe('library version card actions', () => {
     document.body.replaceChildren()
   })
 
-  it('reloads labels and library data only after tag application succeeds', async () => {
+  it('reopens the tag picker with the first successful replacement in the second submission', async () => {
     const view = await mountCard()
     expect(typeof mocks.actions.lastOptions?.onTagApplied).toBe('function')
     await openMenu()
@@ -152,9 +157,18 @@ describe('library version card actions', () => {
       n: '星际远航.2024.mkv',
       fl: [{ id: '1', name: '演示素材' }],
     })
-    await mocks.actions.lastOptions?.onTagApplied?.()
-    expect(mocks.data.reloadFolderLabels).toHaveBeenCalledWith(['10'])
-    expect(mocks.data.refresh).toHaveBeenCalledTimes(1)
+    mocks.data.applyVersionLabels.mockImplementationOnce(() =>
+      view.labels.push({ id: '2', name: '刚添加', color: '' }))
+    await mocks.actions.lastOptions?.onTagApplied?.([{ fileId: '100', labelIds: ['1', '2'] }])
+    expect(mocks.data.applyVersionLabels).toHaveBeenCalledWith([{ fileId: '100', labelIds: ['1', '2'] }])
+    expect(mocks.data.refresh).not.toHaveBeenCalled()
+    await openMenu()
+    menuItem('tag').click()
+    await settle()
+    expect(mocks.actions.tagBatch.mock.calls[1]?.[0]?.[0]?.fl).toEqual([
+      expect.objectContaining({ id: '1' }),
+      expect.objectContaining({ id: '2' }),
+    ])
     view.dispose()
   })
 
@@ -181,7 +195,7 @@ describe('library version card actions', () => {
   it('initializes the star menu label from the version and writes successful toggles back', async () => {
     const view = await mountCard({ starred: true })
     mocks.data.setVersionStarred.mockImplementation((_uid: string, starred: boolean) => {
-      view.version.starred = starred ? true : undefined
+      view.version.starred = starred
     })
     await openMenu()
     expect(menuItem('star').textContent).toContain('取消收藏')
@@ -189,7 +203,7 @@ describe('library version card actions', () => {
     await settle()
     expect(mocks.actions.starBatch.mock.calls[0]?.[0]?.[0]?.m).toBe(1)
     expect(mocks.data.setVersionStarred).toHaveBeenCalledWith('uid-1', false)
-    expect(view.version.starred).toBeUndefined()
+    expect(view.version.starred).toBe(false)
 
     await openMenu()
     expect(menuItem('star').textContent).toContain('收藏')
@@ -201,11 +215,29 @@ describe('library version card actions', () => {
 
     mocks.actions.starBatch.mockResolvedValueOnce(false)
     mocks.data.setVersionStarred.mockClear()
-    view.version.starred = undefined
+    view.version.starred = false
     await openMenu()
     menuItem('star').click()
     await settle()
     expect(mocks.data.setVersionStarred).not.toHaveBeenCalled()
+    view.dispose()
+  })
+
+  it('reads the existing favorite flag for a legacy index before offering to remove it', async () => {
+    const view = await mountCard()
+    mocks.data.ensureFolderLabels.mockImplementationOnce(async () => {
+      view.version.starred = true
+    })
+    await openMenu()
+    expect(menuItem('star').textContent).toContain('读取收藏状态')
+    menuItem('star').click()
+    await settle()
+    expect(mocks.actions.starBatch).not.toHaveBeenCalled()
+    await openMenu()
+    expect(menuItem('star').textContent).toContain('取消收藏')
+    menuItem('star').click()
+    await settle()
+    expect(mocks.actions.starBatch.mock.calls[0]?.[0]?.[0]?.m).toBe(1)
     view.dispose()
   })
 

@@ -828,9 +828,12 @@ describe('mediaLibrary UI components', () => {
     expect(router.currentRoute.value.query).toEqual({
       locate: '2',
       from: 'library',
-      return: '/library/film/douban:mock_interstellar?from=/',
+      return: '/library/film/douban:mock_interstellar?from=/?panel=results&panel=results',
     })
     expect(store.panelOpen).toBe(false)
+    await router.push(router.currentRoute.value.query.return as string)
+    await vi.waitFor(() => expect(store.panelView).toBe('results'))
+    expect(store.panelOpen).toBe(true)
   })
 
   it('re-queries and replaces stale audit rows when the active account changes', async () => {

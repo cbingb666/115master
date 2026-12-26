@@ -12,7 +12,6 @@ import { useMediaLibraryAuditQueryState } from './panelRoute'
 
 const AUDIT_REFRESH_THROTTLE_MS = 120
 const AUDIT_SEARCH_DEBOUNCE_MS = 250
-const PANEL_QUERY_KEY_SET = new Set(['panel', 'panelTab', 'panelQ', 'panelPage', 'panelSize'])
 
 const AUDIT_TABS = [
   { value: 'all', label: '全部', counts: ['matched', 'unmatched', 'failed', 'pending'] },
@@ -405,23 +404,6 @@ export const MediaLibraryAuditView = defineComponent({
       }
     }
 
-    function currentReturnPath(): string {
-      const query: Record<string, string | string[]> = {}
-      for (const [key, value] of Object.entries(route.query)) {
-        if (PANEL_QUERY_KEY_SET.has(key) || value === null || value === undefined)
-          continue
-        if (typeof value === 'string') {
-          query[key] = value
-        }
-        else if (Array.isArray(value)) {
-          const values = value.filter((item): item is string => typeof item === 'string')
-          if (values.length)
-            query[key] = values
-        }
-      }
-      return router.resolve({ path: route.path, query, hash: route.hash }).fullPath
-    }
-
     async function activateRow(action: AuditRowAction) {
       if (locating.value)
         return
@@ -431,7 +413,7 @@ export const MediaLibraryAuditView = defineComponent({
       }
       locating.value = true
       try {
-        const returnPath = currentReturnPath()
+        const returnPath = route.fullPath
         if (action.kind === 'detail') {
           await router.push({
             name: 'library-film',

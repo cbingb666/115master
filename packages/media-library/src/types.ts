@@ -544,5 +544,7 @@ export interface MediaLibraryEngine {
   /** 按目录聚合影库全部绑定，避免影库主页受审计分页上限截断 */
   listFolderSummaries: (options?: { sourceId?: SourceId }) => Promise<FolderBindingSummary[]>
 
+  getLibraryOverview: (sourceId: SourceId) => Promise<{ groups: MediaVersionGroup[], folderSummaries: FolderBindingSummary[] }>
+
   dispose: () => void
 }

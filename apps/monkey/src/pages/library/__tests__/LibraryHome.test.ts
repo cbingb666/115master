@@ -149,6 +149,7 @@ const mocks = vi.hoisted(() => ({
     ensureLoaded: vi.fn(async () => {}),
     ensureFolderNames: vi.fn(async (_cids: string[]) => {}),
     ensureFolderLabels: vi.fn(async (_cids: string[]) => {}),
+    needsFolderLabels: vi.fn(() => true),
     refresh: vi.fn(async () => {}),
     refreshRecentNow: vi.fn(async () => {}),
     reloadFolderLabels: vi.fn(async () => {}),
@@ -1073,6 +1074,57 @@ describe('library home', () => {
     expect(invalid.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
     expect(invalid.root.querySelector('[data-action="lib-filter-menu"][data-menu="tag"]')?.classList.contains('is-set')).toBe(false)
     invalid.dispose()
+  })
+
+  it('does not reopen a sorted view-all after closing it and going back', async () => {
+    mocks.data.films = makeManyFilms(LIBRARY_RAIL_PREVIEW_LIMIT + 5)
+    const view = await mountHome()
+    view.root.querySelector<HTMLButtonElement>('[data-action="rail-view-all"][data-rail="all"]')!.click()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.query.view).toBe('all'))
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!.click()
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort"][data-val="year"]')!.click()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.query.sort).toBe('year'))
+    view.root.querySelector<HTMLButtonElement>('[data-app-lib-view-all] [data-action="back-home"]')!.click()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.query.view).toBeUndefined())
+    view.router.back()
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-view-all]')).toBeNull()
+    expect(view.router.currentRoute.value.query.view).toBeUndefined()
+    view.dispose()
+  })
+
+  it('filters by indexed labels without reading the folder again', async () => {
+    mocks.data.needsFolderLabels.mockReturnValue(false)
+    try {
+      const view = await mountHome({ tag: '2' })
+      expect(mocks.data.ensureFolderLabels).not.toHaveBeenCalled()
+      expect(view.root.querySelector('.lib-results h2')?.textContent).toBe('筛选结果')
+      expect(view.root.querySelectorAll('.lib-results .lib-pcard')).toHaveLength(1)
+      view.dispose()
+    }
+    finally {
+      mocks.data.needsFolderLabels.mockReturnValue(true)
+    }
+  })
+
+  it('keeps a deep-linked tag while folder reads fail and offers a retry', async () => {
+    const original = mocks.data.ensureFolderLabels.getMockImplementation()!
+    mocks.data.labelFolderStates = { 10: 'error', 11: 'error' }
+    mocks.data.ensureFolderLabels.mockImplementation(async () => {})
+    try {
+      const view = await mountHome({ tag: 'unseen' })
+      expect(view.router.currentRoute.value.query.tag).toBe('unseen')
+      expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
+      const error = view.root.querySelector('[data-app-lib-labels-error]')!
+      expect(error.textContent).toContain('标签筛选可能不完整')
+      error.querySelector('button')!.click()
+      expect(mocks.data.ensureFolderLabels).toHaveBeenLastCalledWith(expect.arrayContaining(['10']), { retry: true })
+      view.dispose()
+    }
+    finally {
+      mocks.data.ensureFolderLabels.mockImplementation(original)
+    }
   })
 
   it('closes a directly opened view-all route by replacing it instead of pushing history', async () => {

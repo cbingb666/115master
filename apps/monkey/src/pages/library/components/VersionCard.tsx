@@ -17,7 +17,7 @@ export default defineComponent({
     version: { type: Object as PropType<LibraryVersion>, required: true },
     index: { type: Number, default: 0 },
     isDefault: { type: Boolean, default: false },
-    labels: { type: Array as PropType<readonly LibraryFileLabel[]>, default: () => [] },
+    labels: { type: Array as PropType<readonly LibraryFileLabel[]>, default: undefined },
     folderName: { type: String, default: '' },
     progressPercent: { type: Number, default: undefined },
     onPlay: { type: Function as PropType<(version: LibraryVersion) => void>, required: true },
@@ -27,19 +27,23 @@ export default defineComponent({
   setup(props) {
     const mediaLibrary = useMediaLibraryStore()
     const data = useLibraryDataStore()
+    const initialUid = mediaLibrary.snapshot?.uid
     const actions = useDriveAction({
-      onTagApplied: async () => {
-        await data.reloadFolderLabels([props.version.parentNativeId])
-        await data.refresh()
+      onTagApplied: (changes) => {
+        if (initialUid !== mediaLibrary.snapshot?.uid)
+          return
+        data.applyVersionLabels(changes)
+        mediaLibrary.invalidateFolderLabels(props.version.parentNativeId)
       },
     })
     const manageRef = ref<HTMLButtonElement | null>(null)
     const menuOpen = ref(false)
+    const starring = ref(false)
     const starred = computed(() => props.version.starred === true)
 
     const driveItem = computed<Share.Entity.FilesItem>(() => {
       const version = props.version
-      const fl = props.labels.map(label => ({
+      const fl = (props.labels ?? []).map(label => ({
         id: label.id,
         name: label.name,
         color: label.color,
@@ -133,20 +137,34 @@ export default defineComponent({
         },
         {
           id: 'tag',
-          label: '打标签',
+          label: props.labels === undefined ? '读取标签' : '打标签',
           leading: () => <Icon name={I.TAG} size="sm" />,
-          onSelect: () => {
-            void actions.tagBatch([driveItem.value])
+          onSelect: async () => {
+            if (props.labels === undefined)
+              await data.ensureFolderLabels([props.version.parentNativeId], { retry: true })
+            if (props.labels !== undefined)
+              void actions.tagBatch([driveItem.value])
           },
         },
         {
           id: 'star',
-          label: starred.value ? '取消收藏' : '收藏',
+          label: props.version.starred === undefined ? '读取收藏状态' : starred.value ? '取消收藏' : '收藏',
+          disabled: () => starring.value,
           leading: () => <Icon name={starred.value ? I.BOOKMARK_FILL : I.BOOKMARK} size="sm" />,
           onSelect: async () => {
-            const nextStarred = !starred.value
-            if (await actions.starBatch([driveItem.value]))
-              data.setVersionStarred(props.version.fileUid, nextStarred)
+            if (props.version.starred === undefined) {
+              await data.ensureFolderLabels([props.version.parentNativeId], { retry: true })
+              return
+            }
+            starring.value = true
+            try {
+              const nextStarred = !starred.value
+              if (await actions.starBatch([driveItem.value]) && initialUid === mediaLibrary.snapshot?.uid)
+                data.setVersionStarred(props.version.fileUid, nextStarred)
+            }
+            finally {
+              starring.value = false
+            }
           },
         },
         {

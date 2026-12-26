@@ -78,6 +78,8 @@ export default defineComponent({
       const cids = new Set<string>()
       for (const film of data.films) {
         for (const version of film.versions) {
+          if (!data.needsFolderLabels(version))
+            continue
           const cid = version.parentNativeId || '0'
           if (cid)
             cids.add(cid)
@@ -96,6 +98,8 @@ export default defineComponent({
     const categories = computed(() => getCategoryOptions(data.films))
     const genres = computed(() => getGenreOptions(data.films))
     const tags = computed(() => getTagOptions(data.films, data.tagsById))
+    const labelsFailed = computed(() => filmFolderCids.value
+      .some(cid => data.labelFolderStates[cid] === 'error'))
     const query = computed(() => routeState.value.query)
     const category = computed(() => routeState.value.category)
     const genre = computed(() => {
@@ -108,7 +112,7 @@ export default defineComponent({
         return 'all'
       if (tags.value.some(option => option.value === value))
         return value
-      return labelsPending.value ? value : 'all'
+      return labelsPending.value || labelsFailed.value || scanning.value || !data.initialized ? value : 'all'
     })
     const sort = computed(() => routeState.value.sort)
     const viewAllRail = computed(() => routeState.value.view)
@@ -180,7 +184,7 @@ export default defineComponent({
       const matched = tags.value.find(option => option.value === tag.value)?.label
       if (matched)
         return matched
-      return labelsPending.value ? '加载中…' : '全部'
+      return labelsPending.value ? '加载中…' : data.tagsById[tag.value]?.name ?? '所选标签'
     })
 
     onClickOutside(filtersRef, () => {
@@ -232,14 +236,14 @@ export default defineComponent({
 
     watch(
       [
-        () => filmFolderCids.value.join(','),
+        () => [...filmFolderCids.value].sort().join(','),
         scanning,
         enabled,
       ],
       () => {
         if (!enabled.value || scanning.value)
           return
-        const labelCids = filmFolderCids.value
+        const labelCids = filmFolderCids.value.filter(cid => data.labelFolderStates[cid] !== 'error')
         if (labelCids.length)
           void data.ensureFolderLabels(labelCids).catch(() => {})
       },
@@ -659,6 +663,17 @@ export default defineComponent({
                   重试
                 </button>
               </div>
+            </div>
+          )}
+          {labelsFailed.value && (
+            <div class="lib-banner lib-banner--error" role="status" data-app-lib-labels-error="">
+              <div class="lib-banner__main">
+                <span class="lib-banner__title">部分 115 标签加载失败</span>
+                <span class="lib-banner__meta">标签筛选可能不完整。</span>
+              </div>
+              <button type="button" class="lib-banner__btn" onClick={() => void data.ensureFolderLabels(filmFolderCids.value, { retry: true })}>
+                重试
+              </button>
             </div>
           )}
           {data.recentError && (

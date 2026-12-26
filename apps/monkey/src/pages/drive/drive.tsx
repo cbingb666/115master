@@ -57,7 +57,7 @@ import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
 import { I, Icon } from '@/icons'
-import { isLibraryReturnPath } from '@/pages/library/routeState'
+import { resolveLibraryReturnPath } from '@/pages/library/routeState'
 import { locateMovedFile } from '@/pages/recent/folder'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
@@ -453,19 +453,17 @@ const Drive = defineComponent({
       const item = located
         ? items.value.find(entry => entry.fc === 1 && entry.fid === located)
         : undefined
-      const rawReturn = store.route.query.return
-      const safeReturn = typeof rawReturn === 'string'
-        && rawReturn.startsWith('/')
-        && !rawReturn.startsWith('//')
-      const target = isLibraryReturnPath(rawReturn)
-        ? rawReturn
-        : safeReturn ? rawReturn : '/library'
+      const target = resolveLibraryReturnPath(router, store.route.query.return) ?? '/library'
       return { name: item?.n, target, located: Boolean(located) }
     })
     function backToLibrary() {
       const target = libraryReturn.value?.target
-      if (target)
-        void router.push(target)
+      if (!target)
+        return
+      if (router.options.history.state?.back === target)
+        router.back()
+      else
+        void router.push(target).catch(() => {})
     }
     const headerHeight = useFixedHeaderHeight(headerRef, () => store.active)
     useRestoreDriveScroll({

@@ -242,7 +242,7 @@ describe('buildLibraryFilms', () => {
     expect(multi.categoryLabel).toBe('电影')
     expect(multi.addedAtMs).toBe(400)
     expect(multi.progress).toMatchObject({ percent: 50, seconds: 30, version: { fileUid: 'drive::211' } })
-    expect(multi.labelIds).toEqual(['1', '2', '最近'])
+    expect(multi.labelIds).toEqual(['1', '2'])
     expect(multi.directors).toEqual(['陈知远'])
     expect(multi.actors).toEqual([{ name: '周野', role: '摄影师' }, { name: '林栖' }])
 
@@ -395,7 +395,6 @@ describe('library sorting and filtering', () => {
       { value: 'all', label: '全部', count: 4 },
       { value: '2', label: '待整理', count: 1 },
       { value: '1', label: '演示素材', count: 1 },
-      { value: '最近', label: '最近', count: 1 },
     ])
   })
 
@@ -566,7 +565,7 @@ describe('library playback progress matching', () => {
         recent({ eventId: 'ep2-spaced', name: '三体 · 第 02 集.mkv', seconds: 50, duration: 100, watchedAt: 20 }),
       ],
     })
-    expect(films.find(film => film.mediaKey === 'douban:tide-plain')?.progress).toMatchObject({ percent: 10 })
+    expect(films.find(film => film.mediaKey === 'douban:tide-plain')?.progress).toBeUndefined()
     expect(films.find(film => film.mediaKey === 'douban:three-body-1')?.progress).toBeUndefined()
     expect(films.find(film => film.mediaKey === 'douban:three-body-2')?.progress).toMatchObject({ percent: 50 })
   })
@@ -586,7 +585,7 @@ describe('library playback progress matching', () => {
         recent({ eventId: 'shared', name: '同名文件.mkv', seconds: 50, duration: 100, watchedAt: 10 }),
       ],
     })
-    expect(films.filter(film => film.progress).map(film => film.mediaKey)).toEqual(['douban:shared-a'])
+    expect(films.filter(film => film.progress)).toEqual([])
 
     const exact = buildLibraryFilms({
       groups: [
@@ -607,6 +606,65 @@ describe('library playback progress matching', () => {
     })
     expect(exact.find(film => film.mediaKey === 'douban:exact-fid')?.progress).toMatchObject({ percent: 30 })
     expect(exact.find(film => film.mediaKey === 'douban:exact-pick')?.progress).toMatchObject({ percent: 60 })
+  })
+
+  it('leaves progress unassigned for conflicting file IDs and ambiguous seasons or release years', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        filmGroup('movie:one', '信号', 2020, [version('drive::1', '信号.2020.mkv', 100)]),
+        filmGroup('movie:two', '信号', 2025, [version('drive::2', '信号.2025.mkv', 100)]),
+        filmGroup('tv:one', '远航', 2021, [version('drive::3', '远航.S01E02.mkv', 100)]),
+        filmGroup('tv:two', '远航', 2021, [version('drive::4', '远航.S02E02.mkv', 100)]),
+      ],
+      entries: ['drive::1', 'drive::2', 'drive::3', 'drive::4'].map(uid => entry(uid)),
+      recent: [
+        recent({ name: '信号.2020.mkv', fid: '99', pickCode: 'other', seconds: 60, duration: 100 }),
+        recent({ name: '信号.2025.mkv', fid: '2', pickCode: 'other', seconds: 60, duration: 100 }),
+        recent({ name: '信号.1080p.mkv', seconds: 70, duration: 100 }),
+        recent({ name: '远航.E02', seconds: 80, duration: 100 }),
+      ],
+    })
+    expect(continueWatchingFilms(films)).toEqual([])
+    expect(films.every(film => film.progress === undefined)).toBe(true)
+  })
+
+  it('resumes the right episode and retains words inside titles when parsing release suffixes', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        filmGroup('tv:first', '远航', 2023, [version('drive::11', '远航.S01E01.WEB-DL.mkv', 100)]),
+        filmGroup('tv:second', '远航', 2023, [version('drive::12', '远航.S01E02.WEB-DL.mkv', 100)]),
+        filmGroup('movie:short', '夜航计划', 2023, [version('drive::13', '夜航 计划.mkv', 100)]),
+        filmGroup('movie:long', '纪事', 2023, [version('drive::14', '纪事.mkv', 100)]),
+      ],
+      entries: ['drive::11', 'drive::12', 'drive::13', 'drive::14'].map(uid => entry(uid)),
+      recent: [
+        recent({ name: '远航.S01E02.WEBRip.mkv', seconds: 55, duration: 100 }),
+        recent({ name: '夜航 HD 计划.mkv', seconds: 65, duration: 100 }),
+        recent({ name: '纪事.1990.1991.1992.1993.1994.1995.1996.1997.1998.1999.2000.2001.2002.2003.2004.2005.2006.2007.mkv', seconds: 75, duration: 100 }),
+      ],
+    })
+    const watching = continueWatchingFilms(films)
+    expect(watching.map(film => film.mediaKey)).toEqual(['tv:second'])
+    expect(resolveLibraryPlayback(watching[0]!)).toMatchObject({ startTime: 55, version: { fid: '12' } })
+  })
+
+  it('keeps an older playable resume and honors authoritative removal of all labels', () => {
+    const [film] = buildLibraryFilms({
+      groups: [filmGroup('movie:one', '夜航', 2020, [
+        version('drive::1', '夜航.mkv', 100),
+        version('drive::2', '夜航.webm', 100),
+      ])],
+      entries: [entry('drive::1')],
+      recent: [
+        recent({ name: '夜航.mkv', fid: '1', seconds: 30, duration: 100, watchedAt: 1, tags: ['removed'] }),
+        recent({ name: '夜航.webm', fid: '2', seconds: 60, duration: 100, watchedAt: 2 }),
+      ],
+      labelsByFid: { 1: [] },
+    })
+    expect(continueWatchingFilms([film!])).toHaveLength(1)
+    expect(resolveLibraryPlayback(film!)).toMatchObject({ startTime: 30, version: { fid: '1' } })
+    expect(film?.labelIds).toEqual([])
+    expect(tagOptions([film!], { removed: { id: 'removed', name: '已移除', color: '' } })).toHaveLength(1)
   })
 
   it('sorts continue watching by watchedAt then percent and keeps missing timestamps last', () => {
@@ -716,6 +774,19 @@ describe('library playable and locatable versions', () => {
     expect(resolveLibraryPlayback(film)?.progress).toBeUndefined()
     expect(resolveLibraryPlayback(film)?.startTime).toBeUndefined()
     expect(resolveLibraryLocateVersion(film)?.fileUid).toBe('uid-fallback')
+  })
+
+  it('plays from the start without a resume label when the stored progress exceeds the current file length', () => {
+    const film = sampleFilms().find(film => film.mediaKey === 'douban:mock_multi')!
+    const version = { ...film.progress!.version!, durationSec: 20 }
+    const changed = {
+      ...film,
+      versions: [version],
+      defaultVersion: version,
+      progress: { ...film.progress!, version },
+    }
+    expect(resolveLibraryPlayback(changed)).toEqual({ version })
+    expect(continueWatchingFilms([changed])).toEqual([])
   })
 
   it('does not resume when the progress version lacks a pickCode and no version is playable', () => {

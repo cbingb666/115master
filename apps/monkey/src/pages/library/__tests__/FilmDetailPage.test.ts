@@ -105,6 +105,7 @@ const mocks = vi.hoisted(() => ({
     loading: false,
     refreshing: false,
     error: '',
+    recentError: '',
     films: [] as LibraryFilm[],
     tagsById: {
       1: { id: '1', name: '科幻收藏', color: '#2670FC' },
@@ -390,6 +391,29 @@ describe('library film detail page', () => {
     view.dispose()
   })
 
+  it('returns from related and missing details to the original filtered drive route', async () => {
+    const view = await mountDetail()
+    const origin = '/drive?panel=results&panelTab=matched&panelQ=星际'
+    await view.router.push({ name: 'library-film', params: { mediaKey: 'douban:1' }, query: { from: origin } })
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-rail-sec="related"] [data-action="open-film"]')!.click()
+    await settle()
+    expect(decodeURI(String(view.router.currentRoute.value.query.from))).toBe(origin)
+    view.root.querySelector<HTMLButtonElement>('[data-action="back-home"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.name).toBe('drive')
+    expect(view.router.currentRoute.value.query.panelQ).toBe('星际')
+
+    await view.router.push({ name: 'library-film', params: { mediaKey: 'missing' }, query: { from: origin } })
+    await settle()
+    const primary = [...view.root.querySelectorAll<HTMLButtonElement>('button')]
+      .find(button => button.textContent?.trim() === '返回影库')!
+    primary.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.panelTab).toBe('matched')
+    view.dispose()
+  })
+
   it('shows a load failure instead of a missing-film message and retries the load', async () => {
     mocks.data.films = []
     mocks.data.error = '影库离线：无法读取本地数据'
@@ -416,6 +440,22 @@ describe('library film detail page', () => {
     view.dispose()
   })
 
+  it('keeps the film usable when recent history fails and allows a retry from detail', async () => {
+    mocks.data.recentError = '暂时无法确认播放历史所属账号。'
+    try {
+      const view = await mountDetail()
+      const notice = view.root.querySelector<HTMLElement>('[data-app-lib-recent-error]')!
+      expect(notice.textContent).toContain('最近播放加载失败')
+      expect(view.root.querySelector('.lib-dt-info h1')?.textContent).toBe('星际远航')
+      notice.querySelector('button')!.click()
+      expect(mocks.data.refreshRecentNow).toHaveBeenCalled()
+      view.dispose()
+    }
+    finally {
+      mocks.data.recentError = ''
+    }
+  })
+
   it('disables playback and locate for missing or pickCode-less versions and does not resume a fallback version', async () => {
     const missing = makeVersion({ fileUid: 'uid-missing', fid: '400', pickCode: 'pick-missing', presence: 'missing' })
     const noPick = makeVersion({ fileUid: 'uid-nopick', fid: '401', pickCode: undefined })
@@ -440,7 +480,8 @@ describe('library film detail page', () => {
     expect(play.getAttribute('title')).toBe('暂无可播放版本')
     const locate = view.root.querySelector<HTMLButtonElement>('[data-action="locate"]')!
     expect(locate.disabled).toBe(true)
-    expect(view.root.querySelector<HTMLButtonElement>('[data-action="open-in-drive"]')!.disabled).toBe(true)
+    const openFolder = view.root.querySelector<HTMLButtonElement>('[data-action="open-in-drive"]')!
+    expect(openFolder.disabled).toBe(false)
     expect(view.root.querySelector('[data-app-detail-progress]')).toBeNull()
 
     const rows = [...view.root.querySelectorAll<HTMLElement>('.ver-row')]
@@ -449,6 +490,10 @@ describe('library film detail page', () => {
     expect(rows[0]!.querySelector<HTMLButtonElement>('[data-action="play-file"]')!.getAttribute('title')).toBe('文件缺失')
     expect(rows[0]!.querySelector<HTMLButtonElement>('[data-action="locate"]')!.disabled).toBe(true)
     expect(rows[1]!.querySelector<HTMLButtonElement>('[data-action="play-file"]')!.disabled).toBe(true)
+    openFolder.click()
+    await settle()
+    expect(view.router.currentRoute.value.path).toBe('/drive/10')
+    expect(view.router.currentRoute.value.query.locate).toBeUndefined()
     expect(rows[1]!.querySelector<HTMLButtonElement>('[data-action="play-file"]')!.getAttribute('title')).toBe('缺少播放地址')
     expect(rows[1]!.querySelector<HTMLButtonElement>('[data-action="locate"]')!.disabled).toBe(true)
     view.dispose()

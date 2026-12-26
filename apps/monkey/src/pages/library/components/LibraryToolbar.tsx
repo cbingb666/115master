@@ -8,7 +8,7 @@ import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from '../listboxKeyboard'
 import { LIBRARY_SORT_OPTIONS, librarySortLabel } from '../model'
-import { isLibraryHomePath, isLibraryReturnPath, readLibraryRouteState, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
+import { readLibraryRouteState, returnFromLibraryDetail, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
 import { libraryUi, toggleLibraryImmersive } from '../state'
 
 export default defineComponent({
@@ -75,26 +75,8 @@ export default defineComponent({
     const sortLabel = computed(() => librarySortLabel(routeState.value.sort))
     const showSort = computed(() => routeState.value.view !== 'cw' && routeState.value.view !== 'top')
 
-    function safeReturnPath(value: unknown): string | undefined {
-      if (isLibraryReturnPath(value))
-        return value
-      if (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//'))
-        return value
-      return undefined
-    }
-
     function goHome() {
-      const from = safeReturnPath(route.query.from)
-      if (from) {
-        void router.push(from).catch(() => {})
-        return
-      }
-      const back = (router.options.history.state as { back?: unknown } | undefined)?.back
-      if (isLibraryHomePath(back)) {
-        router.back()
-        return
-      }
-      void router.push({ name: 'library' }).catch(() => {})
+      returnFromLibraryDetail(router, route.query.from)
     }
 
     function openScanPanel() {

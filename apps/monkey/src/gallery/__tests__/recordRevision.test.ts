@@ -11,6 +11,7 @@ import { provideGalleryPage, useGalleryRows } from '../useGalleryRows'
 const holder = vi.hoisted(() => ({
   enabled: null as unknown as { value: boolean },
   revision: null as unknown as { value: number },
+  listener: undefined as undefined | ((event: { fid?: string, mediaKey?: string }) => void),
   sourceFromRecord: vi.fn(),
 }))
 
@@ -36,12 +37,19 @@ vi.mock('@/mediaLibrary', async () => {
     filesItemToIndexedEntry: vi.fn(() => ({})),
     useMediaLibraryStore: () => ({
       get isEnabled() { return holder.enabled.value },
-      get recordRevision() { return holder.revision.value },
+      onRecordUpdated: (listener: typeof holder.listener) => {
+        holder.listener = listener
+        return () => {
+          holder.listener = undefined
+        }
+      },
       snapshot: { uid: '101' },
       getCurrentSourceId: () => '115:101',
-      getLocalRecordForFile: vi.fn(async () => holder.revision.value > 0
-        ? { record: { title: '新标题', mediaKey: 'douban:1' } }
-        : {}),
+      getLocalRecordForFile: vi.fn(async (fid: string) => {
+        if (fid === '2')
+          return { record: { title: '另一部影片', mediaKey: 'douban:2' } }
+        return holder.revision.value > 0 ? { record: { title: '新标题', mediaKey: 'douban:1' } } : {}
+      }),
       requestForeground: vi.fn(async () => ({ hit: 'unmatched', elapsedMs: 1, failureReason: '无命中', onlineCompleted: true })),
     }),
   }
@@ -57,10 +65,12 @@ function mountGallery(store: GalleryList, pinia: ReturnType<typeof createPinia>)
         setup() {
           const directory = useGalleryDirectory(store, ref('101'), ref('gallery'), () => false)
           const row = useGalleryRows(store, directory, ref(false))
-          directory.onViewport({ start: 0, end: 1, scrollTop: 0, height: 400, scrolling: false })
+          directory.onViewport({ start: 0, end: store.items.length, scrollTop: 0, height: 400, scrolling: false })
           return () => {
-            const data = row(store.items[0]!)
-            return data.movie?.title ?? data.message ?? ''
+            return store.items.map((file) => {
+              const data = row(file)
+              return data.movie?.title ?? data.message ?? ''
+            }).join('|')
           }
         },
       })
@@ -106,10 +116,51 @@ describe('gallery rows media library revision scope', () => {
       expect(createSources).toHaveBeenCalledTimes(1)
 
       holder.revision!.value = 1
+      holder.listener?.({ fid: '1', mediaKey: 'douban:1' })
       await nextTick()
       await vi.advanceTimersByTimeAsync(150)
       expect(holder.sourceFromRecord).toHaveBeenCalledWith(expect.objectContaining({ title: '新标题' }))
       expect(view.root.textContent).toBe('新标题')
+    }
+    finally {
+      view.dispose()
+      setActivePinia(undefined as never)
+    }
+  })
+
+  it('keeps unrelated artwork and sources when a single row updates', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    holder.enabled!.value = true
+    holder.revision!.value = 0
+    const store = reactive({
+      active: true,
+      query: {},
+      nav: { cid: '12' },
+      items: [
+        { fid: '1', cid: '12', fc: 1, iv: 1, n: '示例.mkv', pc: 'pc1' },
+        { fid: '2', cid: '12', fc: 1, iv: 1, n: '另一部影片.mkv', pc: 'pc2' },
+      ],
+      total: 2,
+    }) as unknown as GalleryList & DriveStore
+    vi.useFakeTimers()
+    const view = mountGallery(store, pinia)
+    try {
+      await vi.advanceTimersByTimeAsync(150)
+      expect(view.root.textContent).toBe('|另一部影片')
+      createSources.mockClear()
+      holder.sourceFromRecord.mockClear()
+      holder.revision!.value = 1
+      holder.listener?.({ fid: 'outside', mediaKey: 'douban:outside' })
+      await nextTick()
+      expect(view.root.textContent).toBe('|另一部影片')
+      holder.listener?.({ fid: '1', mediaKey: 'douban:1' })
+      await nextTick()
+      expect(view.root.textContent).toContain('另一部影片')
+      await vi.advanceTimersByTimeAsync(150)
+      expect(view.root.textContent).toBe('新标题|另一部影片')
+      expect(createSources).not.toHaveBeenCalled()
+      expect(holder.sourceFromRecord).toHaveBeenCalledTimes(1)
     }
     finally {
       view.dispose()
@@ -137,6 +188,7 @@ describe('gallery rows media library revision scope', () => {
       expect(view.root.textContent).toBe('旧标题')
       const callsBefore = createSources.mock.calls.length
       holder.revision!.value = 1
+      holder.listener?.({ fid: '1', mediaKey: 'douban:1' })
       await nextTick()
       await vi.advanceTimersByTimeAsync(150)
       expect(createSources).toHaveBeenCalledTimes(callsBefore)

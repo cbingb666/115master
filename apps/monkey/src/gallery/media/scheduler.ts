@@ -111,13 +111,18 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
       directory.abort()
       directory = new AbortController()
     }
-    const added = value.rows.some(input =>
-      (input.resolve || input.pickCode) && !visible.has(rowKey(value.scope, input)))
+    const oldIds = new Set([...visible.values()].map(row => row.input.id))
+    const newIds = new Set(value.rows.map(input => input.id))
+    const added = changed || value.rows.some(input => (input.resolve || input.pickCode) && !oldIds.has(input.id))
     current = value
     for (const [key, row] of visible) {
       if (!inputs.has(key)) {
         visible.delete(key)
         remove(row)
+        if (!changed && newIds.has(row.input.id)) {
+          row.dispose()
+          records.delete(key)
+        }
       }
       else if ((added || value.scrolling || inputs.get(key)?.ahead) && row.items.length && row.running) {
         row.cancel()

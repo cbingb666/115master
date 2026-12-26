@@ -715,9 +715,16 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     bindings.push(binding(srcId, 'small-matched', 'dir-small', 'matched', 'tmdb:movie:99'))
     bindings.push(binding(srcId, 'small-pending', 'dir-small', 'failed'))
     bindings.push(binding(otherSrcId, 'other-1', 'dir-other', 'matched', 'tmdb:movie:100'))
+    bindings.push({
+      ...binding(srcId, 'deleted', 'dir-deleted', 'matched', 'tmdb:movie:101'),
+      presence: 'missing',
+    })
     await libStore.upsertBindings(bindings)
 
-    const summaries = await library.listFolderSummaries({ sourceId: srcId })
+    const readBindings = vi.spyOn(libStore, 'listBindingsBySource')
+    const { folderSummaries: summaries, groups } = await library.getLibraryOverview(srcId)
+    expect(readBindings).toHaveBeenCalledTimes(1)
+    expect(groups).toHaveLength(5)
     expect(summaries).toEqual([
       {
         parentNativeId: 'dir-big',

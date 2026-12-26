@@ -105,12 +105,17 @@ export function setLibraryRouteSearch(router: Router, query: string): Promise<vo
   return setLibraryRouteFilter(router, { query }, { replace: true })
 }
 
+const viewAllNavigations = new WeakMap<Router, { source: string, openedPath: string }>()
+
 export function setLibraryRouteSort(router: Router, sort: LibrarySort): Promise<void> {
   const next: LibraryRouteState = { ...currentLibraryRouteState(router), sort }
-  return commitLibraryRoute(router, next, 'push')
+  const tracked = viewAllNavigations.get(router)
+  const isTracked = tracked?.openedPath === router.currentRoute.value.fullPath
+  return commitLibraryRoute(router, next, next.view ? 'replace' : 'push').then(() => {
+    if (next.view && tracked && isTracked)
+      tracked.openedPath = router.currentRoute.value.fullPath
+  })
 }
-
-const viewAllNavigations = new WeakMap<Router, { source: string, openedPath: string }>()
 
 export async function openLibraryRouteViewAll(router: Router, rail: string): Promise<void> {
   if (!LIBRARY_VIEW_ALL_RAILS.has(rail))
@@ -131,11 +136,26 @@ export async function openLibraryRouteViewAll(router: Router, rail: string): Pro
   })
 }
 
-export function isLibraryReturnPath(value: unknown): value is string {
-  if (typeof value !== 'string' || !value.startsWith('/'))
-    return false
-  const path = value.split('#')[0]!.split('?')[0]!
-  return path === '/library' || path.startsWith('/library/')
+export function resolveLibraryReturnPath(router: Router, value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//'))
+    return
+  const path = value.split(/[?#]/, 1)[0]!
+  if ([...path].some(char => char.charCodeAt(0) <= 32 || char === '\\') || /%(?:2f|5c)/i.test(path))
+    return
+  const target = router.resolve(value)
+  const routes = ['library', 'library-film', 'drive', 'home', 'tags', 'trash']
+  if (typeof target.name === 'string' && routes.includes(target.name))
+    return target.fullPath
+}
+
+export function returnFromLibraryDetail(router: Router, from: unknown) {
+  const source = resolveLibraryReturnPath(router, from)
+  const back = router.options.history.state?.back
+  if ((source && back === source) || (!source && isLibraryHomePath(back))) {
+    router.back()
+    return
+  }
+  void router.push(source ?? { name: 'library' }).catch(() => {})
 }
 
 export function isLibraryHomePath(value: unknown): value is string {
