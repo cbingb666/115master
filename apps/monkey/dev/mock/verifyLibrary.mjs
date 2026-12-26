@@ -1427,7 +1427,7 @@ async function verifyMobilePreferencesScope(page, capture) {
   await menu.locator('[data-ui-mobile-sider] button[aria-label="偏好设置"]').click()
   const settings = page.locator('dialog[open]').filter({ has: page.locator('[data-pref-library]') })
   await settings.waitFor()
-  const prefsRoot = settings.locator('[data-pref-library]')
+  const prefsRoot = settings.locator('[data-pref-page="library"] [data-pref-library]')
   assert.equal(await prefsRoot.locator('[data-pref-library-scope-summary]').textContent(), '整个网盘')
   await prefsRoot.locator('[data-action="pref-scope-open"]').click()
   const scopePage = settings.locator('[data-pref-library-scope]')
