@@ -99,7 +99,7 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
   api.file.getFiles = (params, signal) => perform(() => success(world.list(params)), signal, true)
   api.file.getFilesWithFallback = api.file.getFiles
   api.file.apsGetNatsortFiles = params => api.file.getFiles(params)
-  api.file.searchFiles = (params, signal) => perform(() => success(world.list(params, true)), signal, true)
+  api.file.searchFiles = (params, signal) => perform(() => success({ ...world.list(params, true), order: params.o ?? 'file_name' }), signal, true)
   api.file.getPlaylist = (cid, offset = 0) => api.file.getFiles({ aid: 1, cid, offset, limit: 1150, show_dir: 0, type: 4, cur: 1 })
   api.file.getFileInfo = (params, signal) => perform(() => {
     const node = world.get(params.cid)
@@ -165,7 +165,12 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
     return success({ data: { file_name: node.name, file_size: String(node.kind === 'file' ? node.size : 0) } })
   })
   api.file.starFiles = params => perform(() => {
-    (Array.isArray(params.file_id) ? params.file_id : params.file_id.split(',')).forEach(id => world.get(id).starred = params.star === '1')
+    (Array.isArray(params.file_id) ? params.file_id : params.file_id.split(',')).forEach((id) => {
+      const node = world.get(id)
+      if (!node.starred && params.star === '1')
+        node.starredAt = Math.floor(Date.now() / 1000)
+      node.starred = params.star === '1'
+    })
     return success({})
   })
   api.file.topFiles = params => perform(() => {

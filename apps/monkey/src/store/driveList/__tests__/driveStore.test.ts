@@ -16,6 +16,7 @@ vi.mock('@/utils/drive115Instance', () => ({
   drive115: {
     file: {
       getFilesWithFallback: vi.fn(),
+      getFiles: vi.fn(),
       searchFiles: vi.fn(),
       setFilesOrder: vi.fn(),
     },
@@ -260,13 +261,13 @@ describe('driveStore actions', () => {
 
   it('star 区使用收藏参数与虚拟路径', async () => {
     navArea.value = 'star'
-    const items = [item('a', { m: 1 }), item('b', { m: 1 })]
-    vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes(items))
+    const items = [item('a', { m: 1, star_time: 2 }), item('b', { m: 1, star_time: 1 })]
+    vi.mocked(file.getFiles).mockResolvedValue({ ...filesRes(items), order: 'star_time' })
     const store = useDriveStore()
     await vi.waitFor(() => expect(store.items).toHaveLength(2))
 
-    expect(file.getFilesWithFallback).toHaveBeenCalledWith(
-      expect.objectContaining({ star: 1 }),
+    expect(file.getFiles).toHaveBeenCalledWith(
+      expect.objectContaining({ star: 1, asc: 0 }),
       expect.anything(),
     )
     expect(store.path).toEqual([expect.objectContaining({ name: '收藏' })])

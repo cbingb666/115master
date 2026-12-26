@@ -71,7 +71,7 @@ export type Files = ApiResponseBase<{
   /** 是否升序 */
   is_asc: Sorter['asc']
   /** 排序方式 */
-  order: Sorter['o']
+  order: Sorter['o'] | 'star_time'
   /** 目录置顶 (是否混合排序) */
   fc_mix: Sorter['fc_mix']
   /** 偏移量 */

@@ -102,3 +102,13 @@ export const SORT_OPTIONS: Sort[] = [
     typeIcon: I.SORT_SIZE_MAX,
   },
 ]
+
+const FAVORITE_SORT_OPTIONS: Sort[] = [
+  { name: '最近收藏', order: 'star_time', asc: 0, typeIcon: I.BOOKMARK },
+  { name: '最早收藏', order: 'star_time', asc: 1, typeIcon: I.BOOKMARK },
+  ...SORT_OPTIONS,
+]
+
+export function getSortOptions(favorites: boolean) {
+  return favorites ? FAVORITE_SORT_OPTIONS : SORT_OPTIONS
+}

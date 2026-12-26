@@ -29,7 +29,6 @@ import {
   FileViewType,
   FilterOptions,
   Main,
-  SORT_OPTIONS,
   SortOptions,
   TagFilterOptions,
   TagFilterSelector,
@@ -39,7 +38,7 @@ import {
 } from '@/components'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import FilePageSizeField from '@/components/FilePageSizeField'
-import { FAVORITE_ONLY_LABEL, getFileFilterPresentation } from '@/components/FileSortSelector/config'
+import { FAVORITE_ONLY_LABEL, getFileFilterPresentation, getSortOptions, SORT_OPTIONS } from '@/components/FileSortSelector/config'
 import DriveLayoutMenu from '@/components/FileViewType/DriveLayoutMenu'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
@@ -677,10 +676,11 @@ const Drive = defineComponent({
       addTag: (tagId, files) => action.addTag(files, tagId),
     }, () => store.active)
 
+    const favoriteSort = computed(() => store.nav.area === 'star' && !store.tagIds.length)
     const sorter = computed(() => ({
       asc: store.asc ?? 0,
       fc_mix: store.fc_mix ?? 0,
-      order: store.order ?? 'user_ptime',
+      order: store.order ?? (favoriteSort.value ? undefined : 'user_ptime'),
     }))
     const directoryStar = computed(() => store.nav.area === 'all' && store.query.star === '1')
     const filter = computed(() => getFileFilterPresentation({ type: store.query.type, favoriteOnly: directoryStar.value }))
@@ -731,7 +731,7 @@ const Drive = defineComponent({
       }
       void store.clearFilters(key)
     }
-    const sort = computed(() => SORT_OPTIONS.find(option => (
+    const sort = computed(() => getSortOptions(favoriteSort.value).find(option => (
       option.order === sorter.value.order && option.asc === sorter.value.asc
     )) ?? SORT_OPTIONS[0]!)
 
@@ -785,6 +785,7 @@ const Drive = defineComponent({
         return (
           <div class="-mx-5">
             <SortOptions
+              favorites={favoriteSort.value}
               {...sorter.value}
               onSort={(order, asc, fc_mix) => {
                 store.changeSort(order, asc, fc_mix)
@@ -1267,7 +1268,7 @@ const Drive = defineComponent({
                       <FileFilterSelector {...starOptions.value} variant="ghost" value={store.query.type} onFilter={store.changeType} />
                     </div>
                     <div class="hidden @[480px]:inline-flex">
-                      <FileSortSelector {...sorter.value} variant="ghost" onSort={store.changeSort} />
+                      <FileSortSelector favorites={favoriteSort.value} {...sorter.value} variant="ghost" onSort={store.changeSort} />
                     </div>
                     <div class="hidden @[480px]:inline-flex">
                       {renderLayout()}

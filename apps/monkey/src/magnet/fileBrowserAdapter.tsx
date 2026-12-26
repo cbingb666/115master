@@ -215,7 +215,7 @@ export function createOffsiteFileBrowserRuntime(options: {
     try {
       const fallback = await callApi<Api.FileApi.Res.Files>(listNatsortFiles(request, {
         ...params,
-        ...(primary.order !== undefined && { o: primary.order }),
+        ...(primary.order !== undefined && primary.order !== 'star_time' && { o: primary.order }),
         ...(primary.is_asc !== undefined && { asc: primary.is_asc }),
       }, signal))
       if (fallback.state)

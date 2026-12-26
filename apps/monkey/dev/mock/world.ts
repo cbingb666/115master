@@ -13,6 +13,7 @@ interface NodeBase {
   modified: number
   labels: string[]
   starred: boolean
+  starredAt?: number
   top: boolean
   score: number
   deleted: number | null
@@ -36,8 +37,10 @@ export const defaultMockVideoMetadata: Readonly<MockVideoMetadata> = { width: 16
 type Query = Api.FileApi.Req.GetFiles & Partial<Api.FileApi.Req.GetFilesSearch>
 const created = 1794873600
 
-function compareNodes(a: MockNode, b: MockNode, order: NonNullable<Query['o']>): number {
+function compareNodes(a: MockNode, b: MockNode, order: NonNullable<Api.FileApi.Res.Files['order']>): number {
   switch (order) {
+    case 'star_time':
+      return (a.starredAt ?? a.created) - (b.starredAt ?? b.created)
     case 'file_name':
       return a.name.localeCompare(b.name, 'zh-CN', { numeric: true })
     case 'file_size':
@@ -292,6 +295,7 @@ export class MockWorld {
       n: node.name,
       ns: node.name,
       m: node.starred ? 1 : 0,
+      ...(node.starred && { star_time: node.starredAt ?? node.created }),
       pc: node.kind === 'file' ? node.pickcode : '',
       s: node.kind === 'file' ? node.size : 0,
       t: node.created,
@@ -337,12 +341,12 @@ export class MockWorld {
       const type = getMockFileType(item.ico)
       return !params.type || (node.kind === 'file' && type === params.type)
     })
-    const asc = Number(params.asc ?? 1) === 0 ? 0 : 1
-    const order = params.o ?? 'file_name'
+    const order = params.o ?? (params.star && !params.cur && !search ? 'star_time' : 'file_name')
+    const asc = Number(params.asc ?? (order === 'star_time' ? 0 : 1)) === 0 ? 0 : 1
     nodes.sort((a, b) => {
       if (a.top !== b.top)
         return Number(b.top) - Number(a.top)
-      if (!Number(params.fc_mix) && a.kind !== b.kind)
+      if (order !== 'star_time' && !Number(params.fc_mix) && a.kind !== b.kind)
         return a.kind === 'folder' ? -1 : 1
       const compare = compareNodes(a, b, order)
       return asc ? compare : -compare

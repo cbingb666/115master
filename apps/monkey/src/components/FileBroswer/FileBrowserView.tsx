@@ -563,7 +563,7 @@ const FileBrowserView = defineComponent({
     })
 
     async function handleSort(
-      order: Share.Base.Sorter['o'],
+      order: Parameters<typeof explorer.changeSort>[0],
       asc: Share.Base.Sorter['asc'],
       fc_mix: Share.Base.Sorter['fc_mix'],
     ) {

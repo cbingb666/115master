@@ -162,7 +162,8 @@ export function createDriveHistory(router: Router, options: CreateDriveHistoryOp
       entry.active.value = true
       if (!travelling)
         entry.route.value = route
-      if (travelling && retained && target > cursor.value && previous !== entry)
+      const favorite = 'area' in route.params && route.params.area === 'star'
+      if (travelling && retained && target > cursor.value && previous !== entry && !favorite)
         entry.refresh.value++
       touch(entry)
       evictSupersededRoute(entry, route)

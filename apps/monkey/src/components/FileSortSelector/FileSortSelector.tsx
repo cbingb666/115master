@@ -1,16 +1,18 @@
 import type { Share } from '@115master/drive115'
 import type { ButtonProps, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
+import type { DriveListOrder } from '@/hooks/useDriveList/queryCore'
 import { Button, ResponsivePanel, Tooltip } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import { I, Icon } from '@/icons'
-import { SORT_OPTIONS } from './config'
+import { getSortOptions } from './config'
 import SortOptions from './SortOptions'
 
 /** 文件排序选择器（触发钮 + 响应式面板）。 */
 const FileSortSelector = defineComponent({
   name: 'FileSortSelector',
   props: {
+    favorites: Boolean,
     variant: {
       type: String as PropType<ButtonProps['variant']>,
       default: 'ghost',
@@ -19,8 +21,7 @@ const FileSortSelector = defineComponent({
      * 排序方式
      */
     order: {
-      type: String as PropType<Share.Base.Sorter['o']>,
-      required: true,
+      type: String as PropType<DriveListOrder>,
     },
     /**
      * 升序
@@ -40,13 +41,13 @@ const FileSortSelector = defineComponent({
      * 切换排序
      */
     onSort: {
-      type: Function as PropType<(order: Share.Base.Sorter['o'], asc: Share.Base.Sorter['asc'], fc_mix: Share.Base.Sorter['fc_mix']) => void>,
+      type: Function as PropType<(order: DriveListOrder, asc: Share.Base.Sorter['asc'], fc_mix: Share.Base.Sorter['fc_mix']) => void>,
       required: true,
     },
   },
   setup: (props) => {
     const current = computed(() => {
-      return SORT_OPTIONS.find(option => option.order === props.order && option.asc === props.asc)
+      return getSortOptions(props.favorites).find(option => option.order === props.order && option.asc === props.asc)
     })
 
     const sortLabel = computed(() => {
@@ -69,7 +70,7 @@ const FileSortSelector = defineComponent({
               >
                 <span class="relative inline-flex items-center">
                   {
-                    props.fc_mix === 0
+                    props.order !== 'star_time' && props.fc_mix === 0
                     && <div class="bg-primary absolute top-0 -left-1 size-1.5 -translate-y-1/2 rounded-full" />
                   }
                   <Icon class="text-xl" name={I.SORT} />
@@ -84,6 +85,7 @@ const FileSortSelector = defineComponent({
             }
             return (
               <SortOptions
+                favorites={props.favorites}
                 order={props.order}
                 asc={props.asc}
                 fc_mix={props.fc_mix}

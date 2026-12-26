@@ -1,6 +1,7 @@
 /// <reference lib="es2021.weakref" />
 
 import type { Share } from '@115master/drive115'
+import type { ReadDrivePage } from './favoriteTimePages'
 import type { DriveListPage, DriveListRequest } from './query'
 import { schedulePreviewRequest } from '@/components/ImagePreviewer/previewRequests'
 import { getFilesItemId } from '@/utils/filesItem'
@@ -37,6 +38,7 @@ export interface ImagePreviewSource {
 interface ImagePreviewSourceOptions {
   request: DriveListRequest
   pages: DriveListPage[]
+  readPage?: ReadDrivePage
   startItem: Share.Entity.FilesItem
   /** 同一列表快照共享原分页大小的元数据；关闭预览不清空。 */
   cache?: ReturnType<typeof createImagePreviewCache>
@@ -190,6 +192,8 @@ export function createImagePreviewSource(options: ImagePreviewSourceOptions) {
 
   /** 只索引元数据，不推进预览前后游标；每批单独排队，导航可以插入队列。 */
   function prepareImagePositions(): Promise<void> {
+    if (options.readPage)
+      return Promise.resolve()
     if (preparation)
       return preparation
     preparation = (async () => {
@@ -292,10 +296,13 @@ export function createImagePreviewSource(options: ImagePreviewSourceOptions) {
         data = cached.get(number)
       }
       if (!data) {
-        const task = schedulePreviewRequest(
-          requestSignal => fetchDriveListPage({ ...request, page: number }, requestSignal, { singleEndpoint: true }),
-          active.signal,
-        ).then((page) => {
+        const requestPage = options.readPage
+          ? options.readPage(number, active.signal)
+          : schedulePreviewRequest(
+              requestSignal => fetchDriveListPage({ ...request, page: number }, requestSignal, { singleEndpoint: true }),
+              active.signal,
+            )
+        const task = requestPage.then((page) => {
           active.signal.throwIfAborted()
           cached.set(number, page)
           positions = undefined
