@@ -4,7 +4,7 @@ import { parseFileUid } from '@115master/file-index'
 import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
 import { Button, Input, Loading, Pagination, SegmentedControl, useToast } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
@@ -179,6 +179,7 @@ export const MediaLibraryAuditView = defineComponent({
   name: 'MediaLibraryAuditView',
   setup() {
     const mediaLibrary = useMediaLibraryStore()
+    const route = useRoute()
     const router = useRouter()
     const toast = useToast()
     const auditQueryState = useMediaLibraryAuditQueryState()
@@ -421,6 +422,19 @@ export const MediaLibraryAuditView = defineComponent({
     const canRetryFailed = computed(() =>
       activeTab.value === 'failed' && !queryError.value && failedCount.value > 0 && !retrying.value,
     )
+    const gcResultText = computed(() => {
+      const gc = mediaLibrary.snapshot.lastGcResult
+      if (!gc)
+        return ''
+      const parts: string[] = []
+      if (gc.purgedBindings > 0)
+        parts.push(`${gc.purgedBindings} 条失效记录`)
+      if (gc.purgedOverrides > 0)
+        parts.push(`${gc.purgedOverrides} 条纠错记录`)
+      if (gc.purgedRecords > 0)
+        parts.push(`${gc.purgedRecords} 条孤立影片`)
+      return parts.length ? `上次清理已移除 ${parts.join('、')}` : ''
+    })
 
     async function handleRetryFailed() {
       if (!canRetryFailed.value)
@@ -462,13 +476,18 @@ export const MediaLibraryAuditView = defineComponent({
       }
       locating.value = true
       try {
+        const returnPath = route.fullPath
         if (action.kind === 'detail') {
-          await router.push({ name: 'library-film', params: { mediaKey: action.mediaKey } })
+          await router.push({
+            name: 'library-film',
+            params: { mediaKey: action.mediaKey },
+            query: { from: returnPath },
+          })
         }
         else {
           await router.push({
             path: `/drive/${action.parentId}`,
-            query: { locate: action.fileId, from: 'library', return: '/library' },
+            query: { locate: action.fileId, from: 'library', return: returnPath },
           })
         }
       }
@@ -578,6 +597,12 @@ export const MediaLibraryAuditView = defineComponent({
             ),
           }}
         />
+
+        {gcResultText.value && (
+          <p class="ui-text-muted text-xs" data-ml-audit-gc="">
+            {gcResultText.value}
+          </p>
+        )}
 
         {activeTab.value === 'failed' && failedCount.value > 0 && (
           <div class="flex items-center justify-end pt-1">

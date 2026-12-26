@@ -1,9 +1,9 @@
 import type { IndexedEntry } from '@115master/file-index'
-import type { AuditRow, MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
+import type { MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
+import type { LibraryFilm, LibraryVersion } from '../model'
 import type { RecentItem } from '@/pages/recent/model'
 import { describe, expect, it } from 'vitest'
 import {
-  buildFolderSummaries,
   buildLibraryFilms,
   categoryOptions,
   continueWatchingFilms,
@@ -18,11 +18,16 @@ import {
   hasActiveLibraryFilter,
   heroCandidates,
   highRatedFilms,
+  isLocatableVersion,
+  isPlayableVersion,
   librarySortLabel,
   matchesLibraryFilters,
   nextLibrarySort,
+  playbackProgressForVersion,
   progressPercent,
   relatedFilms,
+  resolveLibraryLocateVersion,
+  resolveLibraryPlayback,
   resolveStartTime,
   sortLibraryFilms,
   stripExtension,
@@ -70,20 +75,6 @@ function recent(overrides: Partial<RecentItem> = {}): RecentItem {
     tags: [],
     ...overrides,
   }
-}
-
-function audit(fileUid: string, parentNativeId: string | null, status: AuditRow['status'], mediaKey?: string): AuditRow {
-  return {
-    fileUid,
-    sourceId: 'drive',
-    parentNativeId,
-    fileName: 'file.mp4',
-    presence: 'present',
-    parsedIdentity: {} as AuditRow['parsedIdentity'],
-    status,
-    ...(mediaKey ? { mediaKey } : {}),
-    retryCount: 0,
-  } as AuditRow
 }
 
 function sampleFilms() {
@@ -236,7 +227,7 @@ describe('buildLibraryFilms', () => {
     expect(multi.categoryLabel).toBe('电影')
     expect(multi.addedAtMs).toBe(400)
     expect(multi.progress).toMatchObject({ percent: 50, seconds: 30, version: { fileUid: 'drive::211' } })
-    expect(multi.labelIds).toEqual(['1', '2', '最近'])
+    expect(multi.labelIds).toEqual(['1', '2'])
     expect(multi.directors).toEqual(['陈知远'])
     expect(multi.actors).toEqual([{ name: '周野', role: '摄影师' }, { name: '林栖' }])
 
@@ -389,7 +380,6 @@ describe('library sorting and filtering', () => {
       { value: 'all', label: '全部', count: 4 },
       { value: '2', label: '待整理', count: 1 },
       { value: '1', label: '演示素材', count: 1 },
-      { value: '最近', label: '最近', count: 1 },
     ])
   })
 
@@ -415,7 +405,7 @@ describe('library sorting and filtering', () => {
   })
 })
 
-describe('library shelves and folders', () => {
+describe('library shelves', () => {
   it('hero 取评分最高前 3，高分推荐取 8 分以上，继续观看按进度排序', () => {
     const films = sampleFilms()
     expect(heroCandidates(films).map(film => film.title)).toEqual(['星际远航', '潮汐来信', '多格式演示'])
@@ -433,26 +423,6 @@ describe('library shelves and folders', () => {
     expect(relatedFilms(films.find(film => film.title === '多格式演示')!, films).map(film => film.title)).toEqual(['本地演示', '潮汐来信', '星际远航'])
   })
 
-  it('按网盘目录汇总影片、视频与待匹配数量', () => {
-    const films = sampleFilms()
-    const summaries = buildFolderSummaries(films, [
-      audit('drive::212', '103', 'matched', 'douban:mock_multi'),
-      audit('drive::211', '103', 'matched', 'douban:mock_multi'),
-      audit('drive::210', '103', 'matched', 'douban:mock_multi'),
-      audit('drive::250', '103', 'matched', 'nfo:tide'),
-      audit('drive::264', '107', 'unmatched'),
-      audit('drive::260', '107', 'matched', 'douban:mock_interstellar'),
-      audit('drive::999', null, 'failed'),
-      audit('drive::900', '109', 'matched', 'unknown:film'),
-    ])
-    expect(summaries).toEqual([
-      { cid: '103', videoCount: 4, matchedCount: 4, pendingCount: 0, filmKeys: ['douban:mock_multi', 'nfo:tide'] },
-      { cid: '107', videoCount: 2, matchedCount: 1, pendingCount: 1, filmKeys: ['douban:mock_interstellar'] },
-      { cid: '109', videoCount: 1, matchedCount: 1, pendingCount: 0, filmKeys: ['unknown:film'] },
-      { cid: '0', videoCount: 1, matchedCount: 0, pendingCount: 1, filmKeys: [] },
-    ])
-  })
-
   it('恢复播放时不从进度末尾开始', () => {
     const films = sampleFilms()
     const tide = films.find(film => film.title === '潮汐来信')!
@@ -461,5 +431,346 @@ describe('library shelves and folders', () => {
     expect(resolveStartTime(progress, tide.defaultVersion)).toBe(1)
     expect(resolveStartTime(progress, { ...tide.defaultVersion!, durationSec: 1 })).toBeUndefined()
     expect(resolveStartTime(progress, { ...tide.defaultVersion!, durationSec: undefined })).toBe(1)
+  })
+})
+
+describe('library playback progress matching', () => {
+  function filmGroup(
+    mediaKey: string,
+    title: string,
+    year: number | undefined,
+    versions: MediaVersionItem[],
+  ): MediaVersionGroup {
+    return group(mediaKey, { title, ...(year !== undefined ? { year } : {}) }, versions)
+  }
+
+  it('keeps prefix-related films on separate progress records', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        filmGroup('douban:wandering', '流浪地球', 2019, [
+          version('drive::1', '流浪地球.mkv', 100, { qualityTags: [] }),
+        ]),
+        filmGroup('douban:wandering2', '流浪地球2', 2023, [
+          version('drive::2', '流浪地球2.mkv', 100, { qualityTags: [] }),
+        ]),
+      ],
+      entries: [],
+      recent: [
+        recent({ eventId: 'earth1', name: '流浪地球.mkv', seconds: 30, duration: 100, watchedAt: 10 }),
+        recent({ eventId: 'earth2', name: '流浪地球2.mkv', seconds: 20, duration: 100, watchedAt: 20 }),
+      ],
+    })
+    const earth1 = films.find(film => film.mediaKey === 'douban:wandering')!
+    const earth2 = films.find(film => film.mediaKey === 'douban:wandering2')!
+    expect(earth1.progress).toMatchObject({ percent: 30, version: { fileUid: 'drive::1' } })
+    expect(earth2.progress).toMatchObject({ percent: 20, version: { fileUid: 'drive::2' } })
+  })
+
+  it('matches only whitelisted year, quality and episode suffix tokens and rejects unbounded prefixes', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        filmGroup('douban:earth', '流浪地球', 2019, [
+          version('drive::1', '流浪地球.2019.mkv', 100, { qualityTags: [] }),
+        ]),
+        filmGroup('douban:earth-extra', '流浪地球导演剪辑版', 2019, [
+          version('drive::2', '流浪地球导演剪辑版.mkv', 100, { qualityTags: [] }),
+        ]),
+      ],
+      entries: [],
+      recent: [
+        recent({ eventId: 'suffix', name: '流浪地球.2019.1080p.BluRay.HDR.mkv', seconds: 40, duration: 100, watchedAt: 10 }),
+        recent({ eventId: 'prefix', name: '流浪地球2.mkv', seconds: 60, duration: 100, watchedAt: 20 }),
+        recent({ eventId: 'extra-token', name: '流浪地球导演剪辑版 国语.mkv', seconds: 70, duration: 100, watchedAt: 30 }),
+      ],
+    })
+    const earth = films.find(film => film.mediaKey === 'douban:earth')!
+    const extra = films.find(film => film.mediaKey === 'douban:earth-extra')!
+    expect(earth.progress).toMatchObject({ percent: 40, version: { fileUid: 'drive::1' } })
+    // 「国语」不在白名单内，不能被宽松匹配吞掉
+    expect(extra.progress).toBeUndefined()
+  })
+
+  it('does not share an episode progress between separate series groups', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        filmGroup('douban:three-body-1', '三体', 2023, [
+          version('drive::11', '三体.S01E01.mkv', 100, { season: 1, episode: 1, qualityTags: [] }),
+        ]),
+        filmGroup('douban:three-body-2', '三体', 2023, [
+          version('drive::12', '三体.S01E02.mkv', 100, { season: 1, episode: 2, qualityTags: [] }),
+        ]),
+      ],
+      entries: [],
+      recent: [
+        recent({ eventId: 'ep1', name: '三体.S01E01.1080p.mkv', seconds: 15, duration: 100, watchedAt: 10 }),
+      ],
+    })
+    const episode1 = films.find(film => film.mediaKey === 'douban:three-body-1')!
+    const episode2 = films.find(film => film.mediaKey === 'douban:three-body-2')!
+    expect(episode1.progress).toMatchObject({ percent: 15, version: { fileUid: 'drive::11' } })
+    expect(episode2.progress).toBeUndefined()
+  })
+
+  it('matches spaced Chinese episode suffixes only for the matching episode', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        filmGroup('douban:tide-plain', '潮汐来信', 2024, [
+          version('drive::13', '潮汐来信.mp4', 100, { qualityTags: [] }),
+        ]),
+        filmGroup('douban:three-body-1', '三体', 2023, [
+          version('drive::14', '三体.S01E01.mkv', 100, { season: 1, episode: 1, qualityTags: [] }),
+        ]),
+        filmGroup('douban:three-body-2', '三体', 2023, [
+          version('drive::15', '三体.S01E02.mkv', 100, { season: 1, episode: 2, qualityTags: [] }),
+        ]),
+      ],
+      entries: [],
+      recent: [
+        recent({ eventId: 'tide-spaced', name: '潮汐来信 · 第 10 集.mkv', seconds: 10, duration: 100, watchedAt: 10 }),
+        recent({ eventId: 'ep2-spaced', name: '三体 · 第 02 集.mkv', seconds: 50, duration: 100, watchedAt: 20 }),
+      ],
+    })
+    expect(films.find(film => film.mediaKey === 'douban:tide-plain')?.progress).toBeUndefined()
+    expect(films.find(film => film.mediaKey === 'douban:three-body-1')?.progress).toBeUndefined()
+    expect(films.find(film => film.mediaKey === 'douban:three-body-2')?.progress).toMatchObject({ percent: 50 })
+  })
+
+  it('assigns each history record to a single highest-scoring film and keeps exact ids working', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        filmGroup('douban:shared-a', '同名影片甲', 2024, [
+          version('drive::21', '同名文件.mkv', 100, { qualityTags: [] }),
+        ]),
+        filmGroup('douban:shared-b', '同名影片乙', 2024, [
+          version('drive::22', '同名文件.mkv', 100, { qualityTags: [] }),
+        ]),
+      ],
+      entries: [],
+      recent: [
+        recent({ eventId: 'shared', name: '同名文件.mkv', seconds: 50, duration: 100, watchedAt: 10 }),
+      ],
+    })
+    expect(films.filter(film => film.progress)).toEqual([])
+
+    const exact = buildLibraryFilms({
+      groups: [
+        filmGroup('douban:exact-fid', '按文件编号', 2024, [
+          version('drive::31', '任意名字.mkv', 100, { qualityTags: [] }),
+        ]),
+        filmGroup('douban:exact-pick', '按播放码', 2024, [
+          version('drive::32', '另一个名字.mkv', 100, { qualityTags: [] }),
+        ]),
+      ],
+      entries: [
+        entry('drive::32', { ext: { pickCode: 'pick-32' } }),
+      ],
+      recent: [
+        recent({ eventId: 'by-fid', fid: '31', name: '完全不同的历史名.mkv', seconds: 30, duration: 100, watchedAt: 10 }),
+        recent({ eventId: 'by-pick', pickCode: 'pick-32', name: '完全不同的历史名2.mkv', seconds: 60, duration: 100, watchedAt: 20 }),
+      ],
+    })
+    expect(exact.find(film => film.mediaKey === 'douban:exact-fid')?.progress).toMatchObject({ percent: 30 })
+    expect(exact.find(film => film.mediaKey === 'douban:exact-pick')?.progress).toMatchObject({ percent: 60 })
+  })
+
+  it('leaves progress unassigned for conflicting file IDs and ambiguous seasons or release years', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        filmGroup('movie:one', '信号', 2020, [version('drive::1', '信号.2020.mkv', 100)]),
+        filmGroup('movie:two', '信号', 2025, [version('drive::2', '信号.2025.mkv', 100)]),
+        filmGroup('tv:one', '远航', 2021, [version('drive::3', '远航.S01E02.mkv', 100)]),
+        filmGroup('tv:two', '远航', 2021, [version('drive::4', '远航.S02E02.mkv', 100)]),
+      ],
+      entries: ['drive::1', 'drive::2', 'drive::3', 'drive::4'].map(uid => entry(uid)),
+      recent: [
+        recent({ name: '信号.2020.mkv', fid: '99', pickCode: 'other', seconds: 60, duration: 100 }),
+        recent({ name: '信号.2025.mkv', fid: '2', pickCode: 'other', seconds: 60, duration: 100 }),
+        recent({ name: '信号.1080p.mkv', seconds: 70, duration: 100 }),
+        recent({ name: '远航.E02', seconds: 80, duration: 100 }),
+      ],
+    })
+    expect(continueWatchingFilms(films)).toEqual([])
+    expect(films.every(film => film.progress === undefined)).toBe(true)
+  })
+
+  it('resumes the right episode and retains words inside titles when parsing release suffixes', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        filmGroup('tv:first', '远航', 2023, [version('drive::11', '远航.S01E01.WEB-DL.mkv', 100)]),
+        filmGroup('tv:second', '远航', 2023, [version('drive::12', '远航.S01E02.WEB-DL.mkv', 100)]),
+        filmGroup('movie:short', '夜航计划', 2023, [version('drive::13', '夜航 计划.mkv', 100)]),
+        filmGroup('movie:long', '纪事', 2023, [version('drive::14', '纪事.mkv', 100)]),
+      ],
+      entries: ['drive::11', 'drive::12', 'drive::13', 'drive::14'].map(uid => entry(uid)),
+      recent: [
+        recent({ name: '远航.S01E02.WEBRip.mkv', seconds: 55, duration: 100 }),
+        recent({ name: '夜航 HD 计划.mkv', seconds: 65, duration: 100 }),
+        recent({ name: '纪事.1990.1991.1992.1993.1994.1995.1996.1997.1998.1999.2000.2001.2002.2003.2004.2005.2006.2007.mkv', seconds: 75, duration: 100 }),
+      ],
+    })
+    const watching = continueWatchingFilms(films)
+    expect(watching.map(film => film.mediaKey)).toEqual(['tv:second'])
+    expect(resolveLibraryPlayback(watching[0]!)).toMatchObject({ startTime: 55, version: { fid: '12' } })
+  })
+
+  it('keeps an older playable resume and honors authoritative removal of all labels', () => {
+    const [film] = buildLibraryFilms({
+      groups: [filmGroup('movie:one', '夜航', 2020, [
+        version('drive::1', '夜航.mkv', 100),
+        version('drive::2', '夜航.webm', 100),
+      ])],
+      entries: [entry('drive::1')],
+      recent: [
+        recent({ name: '夜航.mkv', fid: '1', seconds: 30, duration: 100, watchedAt: 1, tags: ['removed'] }),
+        recent({ name: '夜航.webm', fid: '2', seconds: 60, duration: 100, watchedAt: 2 }),
+      ],
+      labelsByFid: { 1: [] },
+    })
+    expect(continueWatchingFilms([film!])).toHaveLength(1)
+    expect(resolveLibraryPlayback(film!)).toMatchObject({ startTime: 30, version: { fid: '1' } })
+    expect(film?.labelIds).toEqual([])
+    expect(tagOptions([film!], { removed: { id: 'removed', name: '已移除', color: '' } })).toHaveLength(1)
+  })
+
+  it('sorts continue watching by watchedAt then percent and keeps missing timestamps last', () => {
+    const films = sampleFilms()
+    const multi = films.find(film => film.title === '多格式演示')!
+    const tide = films.find(film => film.title === '潮汐来信')!
+    const lowRecent = {
+      ...multi,
+      mediaKey: 'douban:low-recent' as LibraryFilm['mediaKey'],
+      progress: {
+        ...multi.progress!,
+        percent: 8,
+        watchedAt: 1_000_000_000_000,
+      },
+    }
+    const highOld = {
+      ...tide,
+      mediaKey: 'douban:high-old' as LibraryFilm['mediaKey'],
+      progress: {
+        ...tide.progress!,
+        percent: 92,
+        watchedAt: 1_000,
+      },
+    }
+    const tieLow = {
+      ...lowRecent,
+      mediaKey: 'douban:tie-low' as LibraryFilm['mediaKey'],
+      progress: { ...lowRecent.progress, percent: 20, watchedAt: 1_000_000_000_000 },
+    }
+    const noTime = {
+      ...highOld,
+      mediaKey: 'douban:no-time' as LibraryFilm['mediaKey'],
+      progress: { ...highOld.progress, percent: 99, watchedAt: undefined },
+    }
+    expect(continueWatchingFilms([noTime, highOld, lowRecent, tieLow]).map(film => film.mediaKey)).toEqual([
+      'douban:tie-low',
+      'douban:low-recent',
+      'douban:high-old',
+      'douban:no-time',
+    ])
+  })
+})
+
+describe('library playable and locatable versions', () => {
+  function filmWith(versions: LibraryVersion[], progressVersion?: LibraryVersion): LibraryFilm {
+    return {
+      mediaKey: 'douban:playable',
+      title: '可播放性',
+      aliases: [],
+      mediaType: 'movie',
+      categoryLabel: '电影',
+      genres: [],
+      recordTags: [],
+      directors: [],
+      actors: [],
+      versions,
+      defaultVersion: versions[0],
+      labelIds: [],
+      addedAtMs: 1,
+      ...(progressVersion
+        ? {
+            progress: {
+              percent: 50,
+              seconds: 1800,
+              duration: 3600,
+              recent: {} as never,
+              version: progressVersion,
+            },
+          }
+        : {}),
+    }
+  }
+  function lv(overrides: Partial<LibraryVersion>): LibraryVersion {
+    return {
+      fileUid: 'uid-1',
+      fid: '1',
+      sourceId: '115:1',
+      fileName: '影片.mkv',
+      extension: 'mkv',
+      formatLabel: 'MKV',
+      sizeBytes: 100,
+      parentNativeId: '10',
+      pickCode: 'pick-1',
+      durationSec: 3600,
+      qualityTags: [],
+      presence: 'present',
+      ...overrides,
+    }
+  }
+
+  it('requires present presence and pickCode for both playback and locate', () => {
+    expect(isPlayableVersion(lv({}))).toBe(true)
+    expect(isPlayableVersion(lv({ presence: 'missing' }))).toBe(false)
+    expect(isPlayableVersion(lv({ pickCode: undefined }))).toBe(false)
+    expect(isLocatableVersion(lv({ presence: 'missing' }))).toBe(false)
+    expect(isLocatableVersion(lv({ pickCode: undefined }))).toBe(false)
+    expect(isLocatableVersion(lv({}))).toBe(true)
+    expect(isPlayableVersion(undefined)).toBe(false)
+  })
+
+  it('falls back to a playable version without carrying another version progress', () => {
+    const missing = lv({ fileUid: 'uid-missing', fid: '1', presence: 'missing' })
+    const fallback = lv({ fileUid: 'uid-fallback', fid: '2', pickCode: 'pick-2' })
+    const film = filmWith([missing, fallback], missing)
+    expect(playbackProgressForVersion(film, missing)).toBeUndefined()
+    expect(resolveLibraryPlayback(film)).toMatchObject({ version: { fileUid: 'uid-fallback' } })
+    expect(resolveLibraryPlayback(film)?.progress).toBeUndefined()
+    expect(resolveLibraryPlayback(film)?.startTime).toBeUndefined()
+    expect(resolveLibraryLocateVersion(film)?.fileUid).toBe('uid-fallback')
+  })
+
+  it('plays from the start without a resume label when the stored progress exceeds the current file length', () => {
+    const film = sampleFilms().find(film => film.mediaKey === 'douban:mock_multi')!
+    const version = { ...film.progress!.version!, durationSec: 20 }
+    const changed = {
+      ...film,
+      versions: [version],
+      defaultVersion: version,
+      progress: { ...film.progress!, version },
+    }
+    expect(resolveLibraryPlayback(changed)).toEqual({ version })
+    expect(continueWatchingFilms([changed])).toEqual([])
+  })
+
+  it('does not resume when the progress version lacks a pickCode and no version is playable', () => {
+    const noPick = lv({ fileUid: 'uid-nopick', fid: '1', pickCode: undefined })
+    const fallback = lv({ fileUid: 'uid-fallback', fid: '2', pickCode: 'pick-2' })
+    const film = filmWith([noPick, fallback], noPick)
+    expect(resolveLibraryPlayback(film)?.version.fileUid).toBe('uid-fallback')
+    expect(resolveLibraryPlayback(film)?.progress).toBeUndefined()
+    expect(resolveLibraryLocateVersion(film)?.fileUid).toBe('uid-fallback')
+
+    const onlyNoPick = filmWith([noPick])
+    expect(resolveLibraryPlayback(onlyNoPick)).toBeUndefined()
+    expect(resolveLibraryLocateVersion(onlyNoPick)).toBeUndefined()
+  })
+
+  it('keeps starred only when the index extension marks the file starred', () => {
+    const unstarred = toLibraryVersion(version('drive::1', '影片.mkv', 100), entry('drive::1', { ext: { pickCode: 'pick-1' } }))
+    const starred = toLibraryVersion(version('drive::1', '影片.mkv', 100), entry('drive::1', { ext: { pickCode: 'pick-1', starred: true } }))
+    expect(unstarred.starred).toBeUndefined()
+    expect(starred.starred).toBe(true)
   })
 })

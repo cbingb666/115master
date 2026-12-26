@@ -57,6 +57,8 @@ const RECENT_MATCHED_REFRESH_DELAY_MS = 120
 const RECORD_EVENT_FLUSH_DELAY_MS = 120
 const SCOPE_STORAGE_PREFIX = '115Master_media_library_scope_'
 const ENABLED_HINT_STORAGE_PREFIX = '115Master_media_library_enabled_'
+const HOST_ERROR_STORAGE_PREFIX = '115Master_media_library_error_'
+const VALID_LIBRARY_ERROR_KINDS = new Set(['network', 'auth', 'captcha', 'rate_limit', 'folder_unavailable', 'unknown'])
 
 export function hasStoredMediaLibraryEnabledHint(uid: string | undefined): boolean {
   if (!uid || typeof localStorage === 'undefined')
@@ -111,14 +113,69 @@ function readStoredScope(uid: string): LibraryScope {
   }
 }
 
-function writeStoredScope(uid: string, scope: LibraryScope): void {
+function writeStoredScope(uid: string, scope: LibraryScope): boolean {
+  if (!uid || typeof localStorage === 'undefined')
+    return false
+  try {
+    localStorage.setItem(`${SCOPE_STORAGE_PREFIX}${uid}`, JSON.stringify(normalizeLibraryScope(scope)))
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+function readStoredHostError(uid: string): HostLibraryErrorInfo | undefined {
+  if (!uid || typeof localStorage === 'undefined')
+    return undefined
+  try {
+    const raw = localStorage.getItem(`${HOST_ERROR_STORAGE_PREFIX}${uid}`)
+    if (!raw)
+      return undefined
+    const parsed = JSON.parse(raw) as Partial<HostLibraryErrorInfo>
+    if (
+      !parsed
+      || typeof parsed.message !== 'string'
+      || typeof parsed.kind !== 'string'
+      || !VALID_LIBRARY_ERROR_KINDS.has(parsed.kind)
+    ) {
+      return undefined
+    }
+    return {
+      kind: parsed.kind as HostLibraryErrorInfo['kind'],
+      message: parsed.message,
+      ...(Array.isArray(parsed.unavailableFolderIds)
+        ? { unavailableFolderIds: parsed.unavailableFolderIds.filter(id => typeof id === 'string') }
+        : {}),
+      ...(typeof parsed.retryAfterMs === 'number' ? { retryAfterMs: parsed.retryAfterMs } : {}),
+    }
+  }
+  catch {
+    return undefined
+  }
+}
+
+function writeStoredHostError(uid: string, error: HostLibraryErrorInfo | undefined): void {
   if (!uid || typeof localStorage === 'undefined')
     return
   try {
-    localStorage.setItem(`${SCOPE_STORAGE_PREFIX}${uid}`, JSON.stringify(normalizeLibraryScope(scope)))
+    if (error)
+      localStorage.setItem(`${HOST_ERROR_STORAGE_PREFIX}${uid}`, JSON.stringify(error))
+    else
+      localStorage.removeItem(`${HOST_ERROR_STORAGE_PREFIX}${uid}`)
   }
   catch {
     // Ignore storage quota or private mode errors
+  }
+}
+
+function classifyHostError(error: unknown): HostLibraryErrorInfo {
+  const classified = classifyDrive115Error(error)
+  return {
+    kind: classified.kind,
+    message: classified.message,
+    ...(classified.unavailableFolderIds ? { unavailableFolderIds: classified.unavailableFolderIds } : {}),
+    ...(classified.retryAfterMs !== undefined ? { retryAfterMs: classified.retryAfterMs } : {}),
   }
 }
 
@@ -428,6 +485,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const { signal } = controller
 
     active.hostError = undefined
+    writeStoredHostError(active.uid, undefined)
     active.indexPhase = options.mode === 'full' ? 'scanning_full' : 'syncing_incremental'
     if (options.mode === 'full') {
       active.scanDiscoveredVideos = 0
@@ -438,6 +496,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     active.coordinator.broadcast({
       type: 'state-changed',
       syncing: true,
+      error: null,
       ...(options.mode === 'full' ? { totalKnown: false } : {}),
     })
 
@@ -495,21 +554,29 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       active.lastSyncAtMs = Date.now()
       active.indexPhase = 'idle'
       active.hostError = undefined
+      writeStoredHostError(active.uid, undefined)
       publishSnapshot(active)
-      active.coordinator.broadcast({ type: 'state-changed', syncing: false, totalKnown: true })
+      active.coordinator.broadcast({
+        type: 'state-changed',
+        syncing: false,
+        totalKnown: true,
+        error: null,
+        indexPhase: 'idle',
+      })
     }
     catch (error) {
       if (isAbortLike(error, signal) || runtime !== active)
         return
-      const classified = classifyDrive115Error(error)
-      active.hostError = {
-        kind: classified.kind,
-        message: classified.message,
-        ...(classified.unavailableFolderIds ? { unavailableFolderIds: classified.unavailableFolderIds } : {}),
-      }
+      active.hostError = classifyHostError(error)
+      writeStoredHostError(active.uid, active.hostError)
       active.indexPhase = 'error'
       publishSnapshot(active)
-      active.coordinator.broadcast({ type: 'state-changed', syncing: false })
+      active.coordinator.broadcast({
+        type: 'state-changed',
+        syncing: false,
+        error: active.hostError,
+        indexPhase: 'error',
+      })
     }
     finally {
       if (active.activeSyncController === controller)
@@ -559,11 +626,13 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       resolveReady = resolve
     })
 
+    const storedHostError = readStoredHostError(uid)
     const nextRuntime: AccountRuntime = {
       uid,
       sourceId,
       scope: readStoredScope(uid),
-      indexPhase: 'idle',
+      indexPhase: storedHostError ? 'error' : 'idle',
+      ...(storedHostError ? { hostError: storedHostError } : {}),
       totalKnown: false,
       scanDiscoveredVideos: 0,
       driveSource,
@@ -732,6 +801,10 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         scheduleFollowerBroadcastRefresh(nextRuntime)
         return
       }
+      if (message.type === 'retry-requested') {
+        scheduleFollowerBroadcastRefresh(nextRuntime)
+        return
+      }
       nextRuntime.scope = readStoredScope(uid)
       if (message.type === 'cleared') {
         nextRuntime.totalKnown = false
@@ -740,6 +813,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         nextRuntime.scanTotalHintVideos = undefined
         nextRuntime.lastSyncAtMs = undefined
         nextRuntime.hostError = undefined
+        writeStoredHostError(uid, undefined)
         nextRuntime.indexPhase = 'idle'
         nextRuntime.remoteSyncing = false
         nextRuntime.remoteTotalKnownInvalidated = false
@@ -764,6 +838,20 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
             if (message.syncing === true)
               nextRuntime.remoteTotalKnownInvalidated = true
           }
+        }
+        if (message.error !== undefined) {
+          const nextError = message.error ?? undefined
+          nextRuntime.hostError = nextError
+          writeStoredHostError(uid, nextError)
+          if (nextError)
+            nextRuntime.indexPhase = message.indexPhase ?? 'error'
+          else if (message.indexPhase)
+            nextRuntime.indexPhase = message.indexPhase
+          else if (nextRuntime.indexPhase === 'error')
+            nextRuntime.indexPhase = 'idle'
+        }
+        else if (message.indexPhase !== undefined && nextRuntime.indexPhase !== 'error') {
+          nextRuntime.indexPhase = message.indexPhase
         }
       }
       scheduleFollowerBroadcastRefresh(nextRuntime)
@@ -870,6 +958,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       scheduleRecentMatchedRefresh()
     else
       invalidateRecentMatchedRefresh()
+    if (snapshot.value.enabled && runtime)
+      void runtime.libraryEngine.runGcIfDue().catch(() => {})
   }
 
   function closePanel() {
@@ -947,35 +1037,41 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   async function disable() {
-    if (!runtime)
-      return
-    const active = runtime
+    const active = await waitForAccountRuntime()
+    if (!active)
+      throw new Error('账号信息尚未就绪，请稍后重试')
     abortActiveSync(active)
     active.indexPhase = 'idle'
     active.hostError = undefined
+    writeStoredHostError(active.uid, undefined)
     await active.libraryEngine.disable()
     if (runtime !== active)
       return
     active.remoteSyncing = false
     writeStoredEnabledHint(active.uid, false)
     publishSnapshot(active)
-    active.coordinator.broadcast({ type: 'state-changed', syncing: false })
+    active.coordinator.broadcast({ type: 'state-changed', syncing: false, error: null, indexPhase: 'idle' })
   }
 
   async function updateScope(scope: LibraryScope) {
-    if (!runtime)
-      return
-    const active = runtime
-    active.scope = normalizeLibraryScope(scope)
-    writeStoredScope(active.uid, active.scope)
+    const active = await waitForAccountRuntime()
+    if (!active)
+      throw new Error('账号信息尚未就绪，请稍后重试')
+    const nextScope = normalizeLibraryScope(scope)
+    if (!writeStoredScope(active.uid, nextScope))
+      throw new Error('保存扫描范围失败，请检查浏览器存储空间后重试')
+    active.scope = nextScope
     active.totalKnown = false
     active.progressTotal = undefined
     active.scanDiscoveredVideos = 0
     active.scanTotalHintVideos = undefined
     publishSnapshot(active)
     active.coordinator.broadcast({ type: 'state-changed', totalKnown: false })
-    if (active.libraryEngine.getSnapshot().enabled)
-      await runIndexSync(active, { mode: 'full', forcePrune: true })
+    if (active.libraryEngine.getSnapshot().enabled) {
+      // Scope persistence is already committed; full rescan continues in the
+      // background and reports failures through hostError/indexPhase.
+      void runIndexSync(active, { mode: 'full', forcePrune: true }).catch(() => {})
+    }
   }
 
   async function pauseBackground() {
@@ -994,18 +1090,22 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     const active = runtime
     const engineHadError = Boolean(active.libraryEngine.getSnapshot().error)
+    const hadHostError = active.indexPhase === 'error'
     active.hostError = undefined
+    writeStoredHostError(active.uid, undefined)
+    if (hadHostError)
+      active.indexPhase = 'idle'
     await active.libraryEngine.resumeBackground()
     if (runtime !== active)
       return
     publishSnapshot(active)
-    active.coordinator.broadcast({ type: 'state-changed' })
+    active.coordinator.broadcast({ type: 'state-changed', error: null, indexPhase: active.indexPhase })
     const syncInFlight = active.indexPhase === 'scanning_full' || active.indexPhase === 'syncing_incremental'
-    if (!syncInFlight && (engineHadError || active.indexPhase === 'error' || !active.totalKnown))
+    if (!syncInFlight && (engineHadError || hadHostError || !active.totalKnown))
       await runIndexSync(active, { mode: 'delta' })
   }
 
-  async function triggerIncrementalSync(options?: { force?: boolean, reason?: 'open' | 'idle' | 'manual' }) {
+  async function triggerIncrementalSync(options?: { force?: boolean, reason?: 'open' | 'idle' | 'background' | 'manual' }) {
     if (!runtime || !snapshot.value.enabled)
       return
     if (options?.reason !== 'manual' && !browsing.autoMatchNewVideos.value)
@@ -1029,6 +1129,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     if (runtime !== active)
       return 0
     publishSnapshot(active)
+    active.coordinator.broadcast({ type: 'retry-requested' })
     return count
   }
 
@@ -1040,13 +1141,14 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     if (runtime !== active)
       return 0
     publishSnapshot(active)
+    active.coordinator.broadcast({ type: 'retry-requested' })
     return count
   }
 
   async function clearLibraryData() {
-    if (!runtime)
-      return
-    const active = runtime
+    const active = await waitForAccountRuntime()
+    if (!active)
+      throw new Error('账号信息尚未就绪，请稍后重试')
     abortActiveSync(active)
     active.scope = { mode: 'all', folders: [] }
     writeStoredScope(active.uid, active.scope)
@@ -1064,6 +1166,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     active.scanTotalHintVideos = undefined
     active.lastSyncAtMs = undefined
     active.hostError = undefined
+    writeStoredHostError(active.uid, undefined)
     invalidateRecentMatchedRefresh()
     recentMatched.value = []
     const refreshed = await active.libraryEngine.init()

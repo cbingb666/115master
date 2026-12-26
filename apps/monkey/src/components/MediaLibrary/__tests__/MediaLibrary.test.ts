@@ -834,8 +834,15 @@ describe('mediaLibrary UI components', () => {
     unmatched.dispatchEvent(space)
     expect(space.defaultPrevented).toBe(true)
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/20'))
-    expect(router.currentRoute.value.query).toEqual({ locate: '2', from: 'library', return: '/library' })
+    expect(router.currentRoute.value.query).toEqual({
+      locate: '2',
+      from: 'library',
+      return: '/library/film/douban:mock_interstellar?from=/?panel=results&panel=results',
+    })
     expect(store.panelOpen).toBe(false)
+    await router.push(router.currentRoute.value.query.return as string)
+    await vi.waitFor(() => expect(store.panelView).toBe('results'))
+    expect(store.panelOpen).toBe(true)
   })
 
   it('re-queries and replaces stale audit rows when the active account changes', async () => {
@@ -1218,6 +1225,68 @@ describe('mediaLibrary UI components', () => {
     await vi.waitFor(() => expect(mockState.triggerIncrementalSync).toHaveBeenCalledTimes(1))
     expect(mockState.triggerIncrementalSync).toHaveBeenCalledWith({ reason: 'manual' })
     expect(mockState.resumeBackground).not.toHaveBeenCalled()
+  })
+
+  it('shows distinct titles, specific messages and matching actions for each sync error kind', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    const counts = { totalFiles: 10, presentFiles: 10, missingFiles: 0, matched: 5, unmatched: 0, failed: 0, pending: 5, processed: 5, pendingRetry: 0, retrying: 0 }
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts,
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('home')
+    await nextTick()
+
+    const cases = [
+      { kind: 'auth' as const, message: '登录状态已失效，请重新登录后重试。', title: '登录状态已失效', action: '重新登录' },
+      { kind: 'captcha' as const, message: '请完成人机验证后重试。', title: '需要完成人机验证', action: '去验证' },
+      { kind: 'rate_limit' as const, message: '网盘请求过于频繁，请稍后重试。', title: '网盘请求过于频繁', action: '稍后重试' },
+      { kind: 'folder_unavailable' as const, message: '所选目录已不可用，请重新选择目录。', title: '所选目录已不可用', action: '重新选择' },
+    ]
+    for (const testCase of cases) {
+      store.snapshot = makeSnapshot({
+        enabled: true,
+        totalKnown: true,
+        counts,
+        error: { kind: testCase.kind, message: testCase.message },
+        lastSyncAt: Date.now(),
+      })
+      await nextTick()
+      const errorView = host.querySelector('[data-ml-view="error"]')
+      expect(errorView?.textContent).toContain(testCase.title)
+      expect(errorView?.textContent).toContain(testCase.message)
+      expect(host.querySelector<HTMLButtonElement>('[data-ml-retry-btn]')?.textContent).toContain(testCase.action)
+    }
+
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts,
+      error: { kind: 'rate_limit', message: '网盘请求过于频繁，请稍后重试。' },
+      lastSyncAt: Date.now(),
+    })
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('[data-ml-retry-btn]')!.click()
+    await vi.waitFor(() => expect(mockState.resumeBackground).toHaveBeenCalledTimes(1))
+  })
+
+  it('shows the last cleanup summary in the audit view when GC removed stale rows', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: mockState.auditResult.counts,
+      lastGcResult: { purgedBindings: 2, purgedOverrides: 0, markedOrphans: 1, purgedRecords: 1 },
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-gc]')?.textContent).toBe('上次清理已移除 2 条失效记录、1 条孤立影片'))
   })
 
   it('shows waiting-for-auto-retry count on home and converges to fully ready when retrying clears', async () => {
@@ -1656,7 +1725,7 @@ describe('mediaLibrary UI components', () => {
     trigger.remove()
   })
 
-  it('applies a scope change immediately and reports async update failures from home', async () => {
+  it('applies a scope change immediately and passes through async update errors from home', async () => {
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
     const store = useMediaLibraryStore()
@@ -1678,8 +1747,8 @@ describe('mediaLibrary UI components', () => {
     expect(host.querySelector('[data-ml-view="scope"]')).toBeNull()
     expect(host.querySelector('[data-ml-view="ready"]')).toBeTruthy()
 
-    updating.reject(new Error('sync failed'))
-    await vi.waitFor(() => expect(mockState.toastError).toHaveBeenCalledWith('更新扫描范围失败，请稍后重试'))
+    updating.reject(new Error('所选目录已不可用，请重新选择目录。'))
+    await vi.waitFor(() => expect(mockState.toastError).toHaveBeenCalledWith('所选目录已不可用，请重新选择目录。'))
   })
 
   it('drops unavailable folders from the draft when reopening the picker from a folder error', async () => {

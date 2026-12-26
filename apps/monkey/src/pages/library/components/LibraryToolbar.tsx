@@ -1,13 +1,14 @@
 import { Header, HeaderEnd, HeaderStart } from '@115master/ui'
 import { onClickOutside, useEventListener } from '@vueuse/core'
-import { computed, defineComponent, ref } from 'vue'
+import { computed, defineComponent, nextTick, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { usePreferencesDialog } from '@/components/Preferences/dialog'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from '../listboxKeyboard'
 import { LIBRARY_SORT_OPTIONS, librarySortLabel } from '../model'
-import { readLibraryRouteState, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
+import { readLibraryRouteState, returnFromLibraryDetail, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
 import { libraryUi, toggleLibraryImmersive } from '../state'
 
 export default defineComponent({
@@ -52,29 +53,23 @@ export default defineComponent({
       return Math.max(0, Math.min(99, Math.floor((snapshot.counts.processed / denominator) * 100)))
     })
     const pendingCount = computed(() => mediaLibrary.snapshot.counts.unmatched + mediaLibrary.snapshot.counts.failed)
-    const scanLabel = computed(() => {
-      if (!enabled.value)
-        return '扫描与匹配'
+    const scanStatus = computed(() => {
       if (scanning.value) {
         const percent = scanPercent.value
-        return percent !== undefined ? `扫描与匹配，匹配中 ${percent}%` : '扫描与匹配，匹配中'
+        return percent !== undefined ? `匹配中 ${percent}%` : '匹配中'
       }
-      return pendingCount.value > 0
-        ? `扫描与匹配 · ${pendingCount.value} 个视频待处理`
-        : '扫描与匹配'
+      return pendingCount.value > 0 ? `${pendingCount.value} 个视频待处理` : ''
     })
-    const scanTitle = computed(() => {
-      if (scanning.value) {
-        const percent = scanPercent.value
-        return percent !== undefined ? `扫描与匹配 · 匹配中 ${percent}%` : '扫描与匹配 · 匹配中'
-      }
-      return pendingCount.value > 0 ? `扫描与匹配 · ${pendingCount.value} 个视频待处理` : '扫描与匹配'
-    })
+    const scanLabel = computed(() => scanStatus.value ? `扫描管理 · ${scanStatus.value}` : '扫描管理')
+    const scanTitle = computed(() => scanStatus.value
+      ? `打开扫描与匹配面板 · ${scanStatus.value}`
+      : '打开扫描与匹配面板')
     const routeState = computed(() => readLibraryRouteState(route))
     const sortLabel = computed(() => librarySortLabel(routeState.value.sort))
+    const showSort = computed(() => routeState.value.view !== 'cw' && routeState.value.view !== 'top')
 
     function goHome() {
-      void router.push({ name: 'library' }).catch(() => {})
+      returnFromLibraryDetail(router, route.query.from)
     }
 
     function openScanPanel(event?: MouseEvent) {
@@ -94,22 +89,37 @@ export default defineComponent({
 
     function renderSort() {
       return (
-        <div class="lib-flt lib-sortwrap" ref={sortWrapRef}>
+        <div class="lib-flt lib-sortwrap" ref={sortWrapRef} data-listbox-root="">
           <button
             type="button"
             class={['lib-icon-btn lib-sortbtn', sortOpen.value && 'is-open']}
             data-action="lib-sort-menu"
+            data-listbox-trigger=""
             data-menu="sort"
             aria-haspopup="listbox"
             aria-expanded={sortOpen.value}
             aria-label={`排序：${sortLabel.value}`}
             title={`排序：${sortLabel.value}`}
-            onClick={() => sortOpen.value = !sortOpen.value}
+            onClick={(event) => {
+              const opening = !sortOpen.value
+              sortOpen.value = opening
+              if (opening) {
+                const root = (event.currentTarget as HTMLElement).closest<HTMLElement>('[data-listbox-root]')
+                void nextTick(() => focusOpenListbox(root))
+              }
+            }}
+            onKeydown={handleListboxTriggerKeydown}
           >
             <Icon name={I.SORT} size="md" aria-hidden="true" />
           </button>
           {sortOpen.value && (
-            <div class="lib-flt-pop lib-flt-pop--right" role="listbox" aria-label="排序">
+            <div
+              class="lib-flt-pop lib-flt-pop--right"
+              role="listbox"
+              aria-label="排序"
+              data-listbox-menu=""
+              onKeydown={handleListboxMenuKeydown}
+            >
               {LIBRARY_SORT_OPTIONS.map(option => (
                 <button
                   type="button"
@@ -119,13 +129,17 @@ export default defineComponent({
                   aria-selected={routeState.value.sort === option.value}
                   data-action="lib-sort"
                   data-val={option.value}
-                  onClick={() => {
+                  onClick={(event) => {
+                    const trigger = (event.currentTarget as HTMLElement)
+                      .closest<HTMLElement>('[data-listbox-root]')
+                      ?.querySelector<HTMLElement>('[data-listbox-trigger]')
                     void setLibraryRouteSort(router, option.value)
                     sortOpen.value = false
+                    restoreListboxTriggerSoon(trigger)
                   }}
                 >
                   <Icon name={I.APPLY} size="xs" aria-hidden="true" />
-                  <span>{option.label}</span>
+                  <span class="lib-flt-opt__label">{option.label}</span>
                 </button>
               ))}
             </div>
@@ -138,14 +152,15 @@ export default defineComponent({
       return (
         <button
           type="button"
-          class={['lib-icon-btn lib-immersive', libraryUi.immersive && 'is-on']}
+          class={['lib-icon-btn lib-labeled-btn lib-immersive', libraryUi.immersive && 'is-on']}
           data-action="toggle-immersive"
           aria-label={libraryUi.immersive ? '退出沉浸模式' : '进入沉浸模式'}
           aria-pressed={libraryUi.immersive}
-          title={libraryUi.immersive ? '退出沉浸模式：恢复侧栏' : '沉浸模式：隐藏侧栏，整屏逛影库'}
+          title={libraryUi.immersive ? '退出沉浸模式：恢复侧栏' : '进入沉浸模式：隐藏侧栏，整屏逛影库'}
           onClick={toggleLibraryImmersive}
         >
-          <Icon name={libraryUi.immersive ? I.LIBRARY_EXIT_IMMERSIVE : I.LIBRARY_IMMERSIVE} size="md" aria-hidden="true" />
+          <Icon name={I.LIBRARY_IMMERSIVE} size="sm" aria-hidden="true" />
+          <span>沉浸</span>
         </button>
       )
     }
@@ -154,13 +169,15 @@ export default defineComponent({
       return (
         <button
           type="button"
-          class={['lib-icon-btn lib-scan', scanning.value && 'is-busy']}
+          class={['lib-icon-btn lib-labeled-btn', scanning.value && 'is-busy']}
           data-action="open-panel"
           aria-label={scanLabel.value}
+          aria-expanded={mediaLibrary.panelOpen}
+          aria-controls={mediaLibrary.panelOpen ? 'app-media-library-panel' : undefined}
           title={scanTitle.value}
           onClick={(event: MouseEvent) => openScanPanel(event)}
         >
-          <Icon name={I.LIBRARY_SCAN} size="md" aria-hidden="true" />
+          <span>扫描管理</span>
           <span
             class={[
               'lib-tb-dot',
@@ -255,7 +272,7 @@ export default defineComponent({
         {props.mode !== 'onboarding' && (
           <HeaderEnd class="lib-toolbar__end">
             <div class="lib-toolbar__actions">
-              {props.mode === 'home' && enabled.value && renderSort()}
+              {props.mode === 'home' && enabled.value && showSort.value && renderSort()}
               {renderImmersive()}
               {enabled.value && renderScan()}
               {libraryUi.immersive && renderGear()}

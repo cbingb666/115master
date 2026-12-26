@@ -2,7 +2,7 @@
 import type { Drive115 } from '@115master/drive115'
 import { Core } from '@115master/drive115'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { classifyDrive115Error, createDrive115FileSource } from '../driveAdapter'
+import { classifyDrive115Error, createDrive115FileSource, DRIVE115_PAGE_LIMIT, extractDrive115Ext, filesItemToSourceEntryInput } from '../driveAdapter'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -16,7 +16,8 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
       { statusCode: 429, retryAfterMs: 12_000, retryable: true },
     )
     const classified429 = classifyDrive115Error(rateLimited)
-    expect(classified429.kind).toBe('network')
+    expect(classified429.kind).toBe('rate_limit')
+    expect(classified429.message).toBe('网盘请求过于频繁，请稍后重试。')
     expect(classified429.rateLimited).toBe(true)
     expect(classified429.retryable).toBe(true)
     expect(classified429.retryAfterMs).toBe(12_000)
@@ -40,9 +41,15 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
       '请通过人机验证',
       Core.Drive115ErrorCode.CaptchaRequired,
     ))
+    expect(captcha911.kind).toBe('captcha')
+    expect(captcha911.message).toBe('请通过人机验证')
     expect(captcha911.captchaRequired).toBe(true)
     expect(captcha911.retryable).toBe(false)
     expect(captcha911.code).toBe(Core.Drive115ErrorCode.CaptchaRequired)
+
+    const auth = classifyDrive115Error({ action: 'relogin', message: '会话过期' })
+    expect(auth.kind).toBe('auth')
+    expect(auth.message).toBe('登录状态已失效，请重新登录后重试。')
   })
 
   it('stops retrying immediately on 911 captcha error and paces multi-page listEntries requests', async () => {
@@ -169,5 +176,40 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
     expect(r2).toEqual(['Season 1', 'Breaking Bad'])
     expect(r3).toEqual(['Season 1', 'Breaking Bad'])
     expect(getFileInfo).toHaveBeenCalledTimes(1)
+  })
+
+  it('persists the starred flag from files items and extracts it from indexed entries', () => {
+    const item = { fc: 1, fid: '1', cid: '10', n: '示例.mkv', iv: 1, pc: 'pc-1', m: 1 }
+    const input = filesItemToSourceEntryInput(item as never)
+    expect(input.ext).toMatchObject({ pickCode: 'pc-1', starred: true })
+    expect(extractDrive115Ext({ ext: input.ext })).toMatchObject({ starred: true })
+    const unstarred = filesItemToSourceEntryInput({ ...item, m: 0 } as never)
+    expect(extractDrive115Ext({ ext: unstarred.ext }).starred).toBe(false)
+  })
+
+  it('loads tags and favorite state from later folder pages without bypassing pacing', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const getFiles = vi.fn(async ({ offset }: { offset: number }) => ({
+      state: true,
+      count: DRIVE115_PAGE_LIMIT + 1,
+      data: offset === 0
+        ? Array.from({ length: DRIVE115_PAGE_LIMIT }, (_, i) => ({ fc: 1, fid: String(i), m: 0 }))
+        : [{ fc: 1, fid: 'last', m: 1, fl: [{ id: 'rare', name: '收藏片', color: '' }] }],
+    }))
+    const source = createDrive115FileSource({ file: { getFiles } } as unknown as Drive115, 'mock')
+    const signal = new AbortController().signal
+    const result = source.getFolderFileLabels('12', signal)
+    await vi.advanceTimersByTimeAsync(199)
+    expect(getFiles).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await result)[DRIVE115_PAGE_LIMIT]).toEqual({
+      fid: 'last',
+      starred: true,
+      labels: [{ id: 'rare', name: '收藏片', color: '' }],
+    })
+    expect(getFiles.mock.calls.map(([request]) => request.offset)).toEqual([0, DRIVE115_PAGE_LIMIT])
+    expect(await source.getFolderFileLabels('12', signal)).toHaveLength(DRIVE115_PAGE_LIMIT + 1)
+    expect(getFiles).toHaveBeenCalledTimes(2)
   })
 })

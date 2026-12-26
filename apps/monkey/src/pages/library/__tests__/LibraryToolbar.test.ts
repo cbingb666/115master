@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     percent: undefined as number | undefined,
     displayState: 'ready',
     openPanel: vi.fn(),
+    panelOpen: false,
   },
   openPreferences: vi.fn(),
 }))
@@ -81,7 +82,7 @@ describe('library toolbar', () => {
     document.body.replaceChildren()
   })
 
-  it('renders a plain title, search field and three round icon actions without a gear', async () => {
+  it('renders the search, sort and labeled library controls without a gear', async () => {
     const view = await mountToolbar()
     const toolbar = view.root.querySelector<HTMLElement>('[data-app-library-toolbar]')!
     expect(toolbar.getAttribute('data-mode')).toBe('home')
@@ -92,7 +93,10 @@ describe('library toolbar', () => {
     expect(toolbar.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label')).toBe('排序：最近加入')
     expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.getAttribute('title')).toContain('沉浸模式')
     expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.getAttribute('aria-pressed')).toBe('false')
-    expect(toolbar.querySelector('[data-action="open-panel"]')?.getAttribute('title')).toBe('扫描与匹配')
+    expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.textContent).toBe('沉浸')
+    expect(toolbar.querySelector('[data-action="open-panel"]')?.textContent).toBe('扫描管理')
+    expect(toolbar.querySelector('[data-action="open-panel"]')?.getAttribute('title')).toBe('打开扫描与匹配面板')
+    expect(toolbar.querySelector('[data-action="open-panel"]')?.getAttribute('aria-expanded')).toBe('false')
     expect(toolbar.querySelector('.lib-tb-dot')?.className).toContain('is-ok')
     expect(toolbar.querySelector('[data-action="open-prefs"]')).toBeNull()
     view.dispose()
@@ -199,13 +203,13 @@ describe('library toolbar', () => {
     view.dispose()
   })
 
-  it('shows pending state on the scan icon and exposes the count in label and tooltip', async () => {
+  it('shows pending state and opens the management panel from its labeled button', async () => {
     mocks.mediaStore.snapshot.counts.unmatched = 1
     mocks.mediaStore.snapshot.counts.failed = 2
     const view = await mountToolbar()
     const scan = view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!
-    expect(scan.getAttribute('aria-label')).toBe('扫描与匹配 · 3 个视频待处理')
-    expect(scan.getAttribute('title')).toBe('扫描与匹配 · 3 个视频待处理')
+    expect(scan.getAttribute('aria-label')).toBe('扫描管理 · 3 个视频待处理')
+    expect(scan.getAttribute('title')).toBe('打开扫描与匹配面板 · 3 个视频待处理')
     expect(scan.querySelector('.lib-tb-dot')?.classList.contains('is-warn')).toBe(true)
     scan.click()
     expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home', scan)
@@ -218,8 +222,8 @@ describe('library toolbar', () => {
     mocks.mediaStore.percent = 42
     const view = await mountToolbar()
     const scan = view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!
-    expect(scan.getAttribute('aria-label')).toBe('扫描与匹配，匹配中 42%')
-    expect(scan.getAttribute('title')).toBe('扫描与匹配 · 匹配中 42%')
+    expect(scan.getAttribute('aria-label')).toBe('扫描管理 · 匹配中 42%')
+    expect(scan.getAttribute('title')).toBe('打开扫描与匹配面板 · 匹配中 42%')
     expect(scan.querySelector('.lib-tb-dot')?.classList.contains('is-busy')).toBe(true)
     view.dispose()
   })
@@ -266,6 +270,67 @@ describe('library toolbar', () => {
     expect(note?.textContent).toContain('正在预览开启引导 · 不会改动影库状态')
     expect(view.root.querySelector('.lib-toolbar__actions')).toBeNull()
     expect(view.root.querySelector('[data-action="open-prefs"]')).toBeNull()
+    view.dispose()
+  })
+
+  it('returns detail pages to their saved library path with filters intact', async () => {
+    const view = await mountToolbar({ mode: 'detail', title: '星际远航' })
+    await view.router.push({
+      path: '/library/film/douban%3A1',
+      query: { from: '/library?cat=movie&genre=%E7%A7%91%E5%B9%BB&sort=year' },
+    })
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="back-home"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.path).toBe('/library')
+    expect(view.router.currentRoute.value.query).toEqual({ cat: 'movie', genre: '科幻', sort: 'year' })
+    view.dispose()
+  })
+
+  it('hides the sort menu in fixed-order view-all rails', async () => {
+    for (const view of ['cw', 'top'] as const) {
+      const mounted = await mountToolbar({}, { view })
+      expect(mounted.root.querySelector('[data-action="lib-sort-menu"]')).toBeNull()
+      mounted.dispose()
+    }
+    const all = await mountToolbar({}, { view: 'all' })
+    expect(all.root.querySelector('[data-action="lib-sort-menu"]')).toBeTruthy()
+    all.dispose()
+  })
+
+  it('moves focus into the sort listbox and returns it on selection and Escape', async () => {
+    const view = await mountToolbar({}, { sort: 'rating' })
+    const sortButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
+    sortButton.focus()
+    sortButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    await settle()
+    const menu = view.root.querySelector<HTMLElement>('[data-listbox-menu]')!
+    expect(menu).toBeTruthy()
+    expect(document.activeElement?.getAttribute('data-val')).toBe('rating')
+
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    expect(document.activeElement?.getAttribute('data-val')).toBe('year')
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
+    expect(document.activeElement?.getAttribute('data-val')).toBe('title')
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))
+    expect(document.activeElement?.getAttribute('data-val')).toBe('added')
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))
+    expect(document.activeElement?.getAttribute('data-val')).toBe('title')
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await settle()
+    expect(view.router.currentRoute.value.query.sort).toBe('title')
+    expect(view.root.querySelector('[data-listbox-menu]')).toBeNull()
+    expect(document.activeElement).toBe(view.root.querySelector('[data-action="lib-sort-menu"]'))
+
+    const reopened = view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
+    reopened.click()
+    await settle()
+    expect(document.activeElement?.getAttribute('data-val')).toBe('title')
+    view.root.querySelector<HTMLElement>('[data-listbox-menu]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await settle()
+    expect(view.root.querySelector('[data-listbox-menu]')).toBeNull()
+    expect(document.activeElement).toBe(reopened)
     view.dispose()
   })
 })

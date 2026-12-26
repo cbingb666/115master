@@ -8,6 +8,15 @@ import { GMRequest } from '@/utils/request/gmRequest'
 
 let captchaApi: Parameters<typeof showCaptcha>[0] | undefined
 
+/** 主动打开 115 人机验证弹窗，供影库等已识别 captcha 错误的入口调用 */
+export function openDrive115Captcha(): Promise<boolean> {
+  if (!captchaApi)
+    getDrive115()
+  if (!captchaApi)
+    return Promise.resolve(false)
+  return showCaptcha(captchaApi)
+}
+
 export function handleDrive115Error(result: Core.ErrorResult) {
   if (result.action === 'relogin') {
     showLogin(result.message)

@@ -1,10 +1,11 @@
 import type { DraftScopeFolder } from './MediaLibraryFolderPicker'
-import type { LibraryScope } from '@/mediaLibrary'
+import type { HostLibraryErrorInfo, LibraryScope } from '@/mediaLibrary'
 import { Button, Loading, SegmentedControl, useToast } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { usePreferencesDialog, usePreferencesDialogState } from '@/components/Preferences/dialog'
+import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import MediaLibraryAuditView from './MediaLibraryAuditView'
@@ -46,6 +47,41 @@ function toScopeFolders(folders: readonly DraftScopeFolder[]) {
   }))
 }
 
+function describeLibraryError(error: HostLibraryErrorInfo | undefined) {
+  switch (error?.kind) {
+    case 'auth':
+      return {
+        title: '登录状态已失效',
+        description: error.message || '请重新登录后重试。',
+        action: '重新登录',
+      }
+    case 'captcha':
+      return {
+        title: '需要完成人机验证',
+        description: error.message || '请完成人机验证后重试。',
+        action: '去验证',
+      }
+    case 'rate_limit':
+      return {
+        title: '网盘请求过于频繁',
+        description: error.message || '请稍后重试。',
+        action: '稍后重试',
+      }
+    case 'folder_unavailable':
+      return {
+        title: '所选目录已不可用',
+        description: error.message || '原目录可能已被移动或删除，请重新选择扫描目录。',
+        action: '重新选择',
+      }
+    default:
+      return {
+        title: '暂时无法连接网盘',
+        description: error?.message || '请检查网络后重试。已匹配的影片仍可查看。',
+        action: '重试',
+      }
+  }
+}
+
 function formatUpdatedRelative(timestampMs: number | undefined): string {
   if (!timestampMs)
     return '刚刚更新'
@@ -67,6 +103,7 @@ export const MediaLibraryPanel = defineComponent({
       return () => null
 
     const mediaLibrary = useMediaLibraryStore()
+    const browsing = useBrowsingPreferences()
     const auditQueryState = createMediaLibraryAuditQueryState()
     provideMediaLibraryAuditQueryState(auditQueryState)
     useMediaLibraryPanelRoute(mediaLibrary, auditQueryState, () => handleBack())
@@ -361,7 +398,7 @@ export const MediaLibraryPanel = defineComponent({
       }
     }
 
-    function handleApplyScope() {
+    async function handleApplyScope() {
       if (submitting.value)
         return
       if (draftMode.value === 'folders' && draftFolders.value.length === 0)
@@ -376,12 +413,12 @@ export const MediaLibraryPanel = defineComponent({
       try {
         const pending = mediaLibrary.updateScope(nextScope)
         mediaLibrary.setPanelView('home')
-        void Promise.resolve(pending).catch(() => {
-          toast.error('更新扫描范围失败，请稍后重试')
-        })
+        await pending
       }
-      catch {
-        toast.error('更新扫描范围失败，请稍后重试')
+      catch (error) {
+        toast.error(error instanceof Error && /[\u4E00-\u9FFF]/.test(error.message)
+          ? error.message
+          : '更新扫描范围失败，请稍后重试')
       }
       finally {
         submitting.value = false
@@ -406,6 +443,43 @@ export const MediaLibraryPanel = defineComponent({
       finally {
         actionPending.value = false
       }
+    }
+
+    async function handleErrorAction() {
+      if (actionPending.value)
+        return
+      const error = mediaLibrary.snapshot.error
+      if (error?.kind === 'folder_unavailable') {
+        syncDraftFromSnapshot()
+        openFolderPicker()
+        return
+      }
+      if (error?.kind === 'auth') {
+        actionPending.value = true
+        try {
+          const { showLogin } = await import('@/app/login')
+          await showLogin(error.message || '登录已过期，请重新登录。')
+        }
+        finally {
+          actionPending.value = false
+        }
+        return
+      }
+      if (error?.kind === 'captcha') {
+        actionPending.value = true
+        try {
+          const { openDrive115Captcha } = await import('@/utils/drive115Instance')
+          await openDrive115Captcha()
+        }
+        catch {
+          // 验证弹窗失败时保留当前错误提示，由用户重试
+        }
+        finally {
+          actionPending.value = false
+        }
+        return
+      }
+      await handleRetry()
     }
 
     async function handlePause() {
@@ -609,12 +683,14 @@ export const MediaLibraryPanel = defineComponent({
       const showProgress = !isScanning && state !== 'ready' && state !== 'retrying' && snap.totalKnown && total > 0 && pct !== undefined
       const isEmptyReady = state === 'ready' && snap.counts.presentFiles === 0
       const isFolderError = state === 'error' && snap.error?.kind === 'folder_unavailable'
+      const errorMeta = describeLibraryError(snap.error)
       const scanCountText = discoveredVideos > 0
         ? totalHintVideos !== undefined && totalHintVideos > 0
           ? `已发现 ${formatCount(discoveredVideos)} / ${formatCount(totalHintVideos)} 个视频`
           : `已发现 ${formatCount(discoveredVideos)} 个视频`
         : '正在统计视频总数'
 
+      const autoMatchEnabled = browsing.autoMatchNewVideos.value
       const heroMeta = (() => {
         if (state === 'building') {
           if (isScanning) {
@@ -622,9 +698,11 @@ export const MediaLibraryPanel = defineComponent({
               icon: I.MEDIA_LIBRARY,
               iconClass: 'ml-state-icon',
               title: '正在扫描网盘视频目录',
-              description: discoveredVideos > 0
-                ? '扫描完成后会自动匹配海报与简介。'
-                : '正在统计视频总数，扫描完成后会自动匹配海报与简介。',
+              description: autoMatchEnabled
+                ? discoveredVideos > 0
+                  ? '扫描完成后会自动匹配海报与简介。'
+                  : '正在统计视频总数，扫描完成后会自动匹配海报与简介。'
+                : '自动匹配已关闭，扫描完成后可手动立即同步。',
             }
           }
           if (!snap.totalKnown) {
@@ -662,10 +740,8 @@ export const MediaLibraryPanel = defineComponent({
           return {
             icon: I.MEDIA_LIBRARY_WARN,
             iconClass: 'ml-state-icon ml-state-icon--warn',
-            title: isFolderError ? '所选目录已不可用' : '暂时无法连接网盘',
-            description: isFolderError
-              ? '原目录可能已被移动或删除，请重新选择扫描目录。'
-              : '请检查网络后重试。已匹配的影片仍可查看。',
+            title: errorMeta.title,
+            description: errorMeta.description,
           }
         }
         return {
@@ -673,8 +749,12 @@ export const MediaLibraryPanel = defineComponent({
           iconClass: 'ml-state-icon ml-state-icon--ok',
           title: '影库已更新',
           description: isEmptyReady
-            ? '这个范围里还没有视频。添加后会自动匹配。'
-            : '新视频会自动匹配海报与简介。',
+            ? autoMatchEnabled
+              ? '这个范围里还没有视频。添加后会自动匹配。'
+              : '这个范围里还没有视频。添加后可手动立即同步。'
+            : autoMatchEnabled
+              ? '新视频会自动匹配海报与简介。'
+              : '自动匹配已关闭，可手动立即同步。',
         }
       })()
 
@@ -765,9 +845,9 @@ export const MediaLibraryPanel = defineComponent({
                 class="mt-5 h-11 w-full rounded-xl font-semibold"
                 data-ml-retry-btn=""
                 disabled={actionPending.value}
-                onClick={handleRetry}
+                onClick={handleErrorAction}
               >
-                {isFolderError ? '重新选择' : '重试'}
+                {isFolderError ? '重新选择' : errorMeta.action}
               </Button>
             )}
 

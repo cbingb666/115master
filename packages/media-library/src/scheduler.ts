@@ -290,6 +290,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   const foregroundControllers = new Map<FileUid, AbortController>()
   const FOREGROUND_CANCELLED = Symbol('media-library-foreground-cancelled')
   let foregroundGeneration = 0
+  let queueClearGeneration = 0
   const resolvedParentNamesByDir = new Map<string, readonly string[]>()
   const parentDirInFlight = new Map<string, {
     controller: AbortController
@@ -466,7 +467,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   }
 
   let disposed = false
-  let bgPaused = false
   let bgTimer: ReturnType<typeof setTimeout> | undefined
   let fgActiveCount = 0
 
@@ -1574,7 +1574,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
   function scheduleNextBgTick(delayMs = backgroundTickDelayMs) {
     clearBgTimer()
-    if (disposed || bgPaused || !isBackgroundAllowed() || bgQueue.size === 0)
+    if (disposed || !isBackgroundAllowed() || bgQueue.size === 0)
       return
     if (activeBgTasks.size >= getEffectiveBgConcurrency())
       return
@@ -1689,20 +1689,17 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
             bgQueue.set(next.fileUid, { ...next, priority: 3, notBeforeMs: nextRetryAtMs })
         }
       }
-      else if (controller.signal.aborted && !disposed && bgPaused) {
-        bgQueue.set(next.fileUid, next)
-      }
     }
     finally {
       if (activeBgTasks.get(next.fileUid)?.controller === controller)
         activeBgTasks.delete(next.fileUid)
-      if (!disposed && !bgPaused && isBackgroundAllowed() && bgQueue.size > 0)
+      if (!disposed && isBackgroundAllowed() && bgQueue.size > 0)
         scheduleNextBgTick(0)
     }
   }
 
   function pumpBackground() {
-    if (disposed || bgPaused || !isBackgroundAllowed())
+    if (disposed || !isBackgroundAllowed())
       return
 
     const capacity = getEffectiveBgConcurrency()
@@ -1826,15 +1823,19 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   }
 
   function pauseBackground() {
-    bgPaused = true
     clearBgTimer()
-    abortAllActiveBg('Background paused')
+    const tasks = [...activeBgTasks.values()]
+    activeBgTasks.clear()
+    for (const task of tasks) {
+      if (!bgQueue.has(task.item.fileUid))
+        bgQueue.set(task.item.fileUid, task.item)
+      task.controller.abort(createAbortError('Background paused'))
+    }
   }
 
   function resumeBackground() {
     if (disposed)
       return
-    bgPaused = false
     void loadPendingFromStore().then(() => {
       scheduleNextBgTick(0)
     })
@@ -1895,7 +1896,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           bgQueue.set(fileUid, { fileUid, priority: 3, enqueuedAt: now })
       }
       onProgressChanged?.()
-      if (!bgPaused && isBackgroundAllowed())
+      if (isBackgroundAllowed())
         scheduleNextBgTick(0)
     }
     return toRequeue.length
@@ -2009,6 +2010,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     const startedAt = clock.now()
     const generation = foregroundGeneration
+    const queueGeneration = queueClearGeneration
 
     const existing = await store.getBinding(binding.fileUid)
     if (disposed || generation !== foregroundGeneration)
@@ -2059,15 +2061,38 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           reqOptions.signal.addEventListener('abort', onExternalAbort, { once: true })
       }
 
+      let foregroundUid: FileUid | undefined
+      let removedQueueItem: BackgroundQueueItem | undefined
+      let removedFromQueue = false
+      const restoreQueuedItem = (notBeforeMs?: number) => {
+        if (!removedFromQueue || disposed || foregroundUid === undefined || queueGeneration !== queueClearGeneration)
+          return
+        if (bgQueue.has(foregroundUid))
+          return
+        const base: BackgroundQueueItem = removedQueueItem ?? {
+          fileUid: foregroundUid,
+          priority: 3,
+          enqueuedAt: clock.now(),
+        }
+        const nextItem: BackgroundQueueItem = {
+          ...base,
+          ...(notBeforeMs !== undefined ? { notBeforeMs } : {}),
+        }
+        bgQueue.set(foregroundUid, nextItem)
+      }
+
       try {
         if (disposed || generation !== foregroundGeneration)
           return createForegroundCancelledResult(startedAt)
         const storedBinding = existing ?? binding
+        foregroundUid = storedBinding.fileUid
         if (!existing)
           await store.upsertBindings([storedBinding])
         if (disposed || generation !== foregroundGeneration)
           return createForegroundCancelledResult(startedAt)
 
+        removedQueueItem = bgQueue.get(storedBinding.fileUid)
+        removedFromQueue = true
         bgQueue.delete(storedBinding.fileUid)
         const result = await executeScrapeForBinding(
           storedBinding,
@@ -2075,6 +2100,11 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           timeoutController.signal,
           reqOptions?.parentDirNames,
         )
+        if (result.hit === 'failed') {
+          const retryAtMs = result.nextRetryAtMs
+            ?? (result.retryAfterMs !== undefined ? clock.now() + result.retryAfterMs : undefined)
+          restoreQueuedItem(retryAtMs)
+        }
         if (disposed || generation !== foregroundGeneration)
           return createForegroundCancelledResult(startedAt)
         return {
@@ -2089,13 +2119,16 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         }
       }
       catch (error) {
-        if (reqOptions?.signal?.aborted)
+        if (reqOptions?.signal?.aborted) {
+          restoreQueuedItem()
           throw error
+        }
         if (
           timeoutController.signal.reason === FOREGROUND_CANCELLED
           || disposed
           || generation !== foregroundGeneration
         ) {
+          restoreQueuedItem()
           return createForegroundCancelledResult(startedAt)
         }
         const elapsedMs = Math.max(0, clock.now() - startedAt)
@@ -2103,13 +2136,14 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         const reason = isTimeout ? '超时 5s' : (error instanceof Error ? error.message : '刮削失败')
         const policy = getPolicy()
         const currentBinding = (await store.getBinding(binding.fileUid)) ?? binding
-        const { binding: settled } = await settleBindingFailedWithBackoff(
+        const { binding: settled, nextRetryAtMs } = await settleBindingFailedWithBackoff(
           currentBinding,
           undefined,
           reason,
           elapsedMs,
           policy.version,
         )
+        restoreQueuedItem(nextRetryAtMs)
         return { hit: 'failed', binding: settled, elapsedMs, failureReason: reason, onlineCompleted: true }
       }
       finally {
@@ -2125,7 +2159,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
             activeFgSources.set(fgPrimarySource, remaining)
         }
         fgActiveCount = Math.max(0, fgActiveCount - 1)
-        if (!bgPaused && !disposed && isBackgroundAllowed() && bgQueue.size > 0)
+        if (!disposed && isBackgroundAllowed() && bgQueue.size > 0)
           scheduleNextBgTick(0)
       }
     })()
@@ -2153,6 +2187,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     requestForeground,
     waitForForeground,
     clearQueues() {
+      queueClearGeneration += 1
       bgQueue.clear()
       categoryCooldownUntil.clear()
       clearBgTimer()
@@ -2161,7 +2196,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     },
     dispose() {
       disposed = true
-      bgPaused = true
       clearBgTimer()
       bgQueue.clear()
       categoryByUid.clear()

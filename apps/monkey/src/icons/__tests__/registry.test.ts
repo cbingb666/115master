@@ -9,9 +9,3 @@ it('keeps custom icons and registry entries in sync', () => {
 
   expect(new Set(registered), '在 icons/registry.ts 登记 custom:<文件名> 并提供对应 SVG').toEqual(new Set(files))
 })
-
-it('uses glasses and wand icons for library visual controls', () => {
-  expect(I.LIBRARY_IMMERSIVE).toBe('ion:glasses-outline')
-  expect(I.LIBRARY_EXIT_IMMERSIVE).toBe('ion:glasses')
-  expect(I.LIBRARY_SCAN).toBe('ion:color-wand-outline')
-})

@@ -529,6 +529,33 @@ describe('preferences navigation rows', () => {
       expect(buttons.map(b => b.textContent?.trim())).toEqual(['磁力下载'])
     }
   })
+
+  it('filters sections by concrete sub-setting keywords for library and sources', async () => {
+    const root = mountPreferences({ section: ['display'] })
+    const search = getByLabelText(root, '搜索偏好设置') as HTMLInputElement
+    const cases: Array<[string, string[]]> = [
+      ['扫描范围', ['影库']],
+      ['自动匹配', ['影库']],
+      ['开启引导', ['影库']],
+      ['关闭影库', ['影库']],
+      ['清空', ['影库']],
+      ['匹配记录', ['影库']],
+      ['NFO', ['影片来源']],
+      ['StashDB', ['影片来源']],
+      ['ThePornDB', ['影片来源']],
+      ['TMDB', ['影片来源']],
+      ['来源顺序', ['影片来源']],
+      ['快捷键', ['播放器']],
+    ]
+    for (const [keyword, expected] of cases) {
+      search.value = keyword
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+      await nextTick()
+      const nav = getNav(root, '偏好设置分类')
+      const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button')]
+      expect(buttons.map(b => b.textContent?.trim()), keyword).toEqual(expected)
+    }
+  })
 })
 
 describe('release history', () => {

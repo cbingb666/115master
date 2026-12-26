@@ -57,6 +57,7 @@ import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
 import { I, Icon } from '@/icons'
+import { resolveLibraryReturnPath } from '@/pages/library/routeState'
 import { locateMovedFile } from '@/pages/recent/folder'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
@@ -446,19 +447,23 @@ const Drive = defineComponent({
         listRef.value?.scrollToItem(index)
     }, { immediate: true, flush: 'post' })
     const libraryReturn = computed(() => {
-      if (store.route.query.from !== 'library' || !locatedId.value)
+      if (store.route.query.from !== 'library')
         return undefined
-      const item = items.value.find(entry => entry.fc === 1 && entry.fid === locatedId.value)
-      const target = typeof store.route.query.return === 'string'
-        && (store.route.query.return === '/library' || store.route.query.return.startsWith('/library/'))
-        ? store.route.query.return
-        : '/library'
-      return { name: item?.n, target }
+      const located = locatedId.value
+      const item = located
+        ? items.value.find(entry => entry.fc === 1 && entry.fid === located)
+        : undefined
+      const target = resolveLibraryReturnPath(router, store.route.query.return) ?? '/library'
+      return { name: item?.n, target, located: Boolean(located) }
     })
     function backToLibrary() {
       const target = libraryReturn.value?.target
-      if (target)
-        void router.push(target)
+      if (!target)
+        return
+      if (router.options.history.state?.back === target)
+        router.back()
+      else
+        void router.push(target).catch(() => {})
     }
     const headerHeight = useFixedHeaderHeight(headerRef, () => store.active)
     useRestoreDriveScroll({
@@ -1639,7 +1644,7 @@ const Drive = defineComponent({
                   <div class="drive-library-return" data-app-drive-library-return="">
                     <span class="drive-library-return__text">
                       <Icon name={I.MEDIA_LIBRARY} size="sm" aria-hidden="true" />
-                      已从影库定位
+                      {libraryReturn.value.located ? '已从影库定位' : '从影库打开'}
                       {libraryReturn.value.name ? `：${libraryReturn.value.name}` : ''}
                     </span>
                     <button

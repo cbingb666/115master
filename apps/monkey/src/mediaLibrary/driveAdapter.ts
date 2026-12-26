@@ -37,6 +37,8 @@ export interface Drive115EntryExt {
   vdi?: number
   /** 115 `user_ptime`（毫秒），与 `o: 'user_ptime'` 倒序增量水位线严格同源 */
   ptimeMs?: number
+  starred?: boolean
+  labels?: DriveFolderFileLabels['labels']
 }
 
 export interface Drive115SourceErrorMeta {
@@ -118,7 +120,7 @@ export function classifyDrive115Error(error: unknown): Drive115SourceError {
     || (!Number.isNaN(numericCode) && Boolean(policy.errorSignals.challengeCodes?.includes(numericCode)))
   if (isCaptcha) {
     return new Drive115SourceError(
-      'network',
+      'captcha',
       err?.message || '网盘操作过于频繁，请完成人机验证后重试。',
       undefined,
       undefined,
@@ -145,7 +147,7 @@ export function classifyDrive115Error(error: unknown): Drive115SourceError {
     ))
   if (isRateLimited) {
     return new Drive115SourceError(
-      'network',
+      'rate_limit',
       '网盘请求过于频繁，请稍后重试。',
       undefined,
       clampDrive115RetryAfterMs(err?.retryAfterMs),
@@ -176,7 +178,17 @@ export function extractDrive115Ext(entry: Pick<IndexedEntry, 'ext'>): Drive115En
     ...(typeof raw.durationSec === 'number' && Number.isFinite(raw.durationSec) ? { durationSec: raw.durationSec } : {}),
     ...(typeof raw.vdi === 'number' && Number.isFinite(raw.vdi) ? { vdi: raw.vdi } : {}),
     ...(typeof raw.ptimeMs === 'number' && Number.isFinite(raw.ptimeMs) && raw.ptimeMs > 0 ? { ptimeMs: raw.ptimeMs } : {}),
+    ...(typeof raw.starred === 'boolean' ? { starred: raw.starred } : {}),
+    ...(Array.isArray(raw.labels) ? { labels: raw.labels } : {}),
   }
+}
+
+function fileLabels(tags: Share.Entity.FileItem['fl']): DriveFolderFileLabels['labels'] {
+  return (Array.isArray(tags) ? tags : []).map(tag => ({
+    id: String(tag.id ?? ''),
+    name: String(tag.name ?? ''),
+    color: String(tag.color ?? ''),
+  })).filter(tag => tag.id && tag.name)
 }
 
 export function filesItemToSourceEntryInput(item: Share.Entity.FilesItem): SourceEntryInput {
@@ -197,6 +209,8 @@ export function filesItemToSourceEntryInput(item: Share.Entity.FilesItem): Sourc
         ...(typeof item.play_long === 'number' && item.play_long > 0 ? { durationSec: item.play_long } : {}),
         ...(typeof item.vdi === 'number' ? { vdi: item.vdi } : {}),
         ...(ptimeMs > 0 ? { ptimeMs } : {}),
+        starred: Number(item.m) === 1,
+        labels: fileLabels(item.fl),
       }
 
   const modifiedAtMs = Math.max(ptimeMs, utimeMs)
@@ -315,6 +329,7 @@ async function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
 
 export interface DriveFolderFileLabels {
   fid: string
+  starred: boolean
   labels: Array<{ id: string, name: string, color: string }>
 }
 
@@ -826,36 +841,34 @@ export function createDrive115FileSource(
     const cached = fileLabelCache.get(cid)
     if (cached)
       return cached
-    await pacePageRequest(signal)
-    signal.throwIfAborted()
-    const response = await drive.file.getFiles({
-      aid: 1,
-      cid,
-      offset: 0,
-      limit: DRIVE115_PAGE_LIMIT,
-      show_dir: 0,
-      cur: 1,
-      fc_mix: 1,
-      o: 'file_name',
-      asc: 1,
-      custom_order: 1,
-    }, signal)
-    assertDriveResponseOk(response, '无法加载目录标签')
-    const labels = (response.data ?? []).flatMap((item): DriveFolderFileLabels[] => {
-      if (item.fc !== 1)
-        return []
-      const fid = item.fid !== undefined ? String(item.fid) : ''
-      if (!fid)
-        return []
-      const fl = Array.isArray(item.fl)
-        ? item.fl.map(tag => ({
-            id: String(tag.id ?? ''),
-            name: String(tag.name ?? ''),
-            color: String(tag.color ?? ''),
-          })).filter(tag => tag.id && tag.name)
-        : []
-      return [{ fid, labels: fl }]
-    })
+    const labels: DriveFolderFileLabels[] = []
+    let offset = 0
+    while (true) {
+      await pacePageRequest(signal)
+      signal.throwIfAborted()
+      const response = await drive.file.getFiles({
+        aid: 1,
+        cid,
+        offset,
+        limit: DRIVE115_PAGE_LIMIT,
+        show_dir: 0,
+        cur: 1,
+        fc_mix: 1,
+        o: 'file_name',
+        asc: 1,
+        custom_order: 1,
+      }, signal)
+      assertDriveResponseOk(response, '无法加载目录标签')
+      const items = response.data ?? []
+      for (const item of items) {
+        if (item.fc === 1 && item.fid !== undefined)
+          labels.push({ fid: String(item.fid), labels: fileLabels(item.fl), starred: Number(item.m) === 1 })
+      }
+      offset += items.length
+      const total = response.count == null ? undefined : Number(response.count)
+      if (!items.length || (Number.isFinite(total) ? offset >= total! : items.length < DRIVE115_PAGE_LIMIT))
+        break
+    }
     fileLabelCache.set(cid, labels)
     return labels
   }

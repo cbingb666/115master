@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, shallowRef } from 'vue'
 import { FilmLandscapeCard, FilmPosterCard } from '../components/FilmCard'
 
-function makeVersion(): LibraryVersion {
+function makeVersion(overrides: Partial<LibraryVersion> = {}): LibraryVersion {
   return {
     fileUid: 'uid-a',
     fid: '100',
@@ -19,6 +19,7 @@ function makeVersion(): LibraryVersion {
     durationSec: 7200,
     qualityTags: ['4K'],
     presence: 'present',
+    ...overrides,
   }
 }
 
@@ -126,8 +127,10 @@ describe('film card memoization', () => {
     app.mount(root)
     await nextTick()
     const card = root.querySelector<HTMLElement>('.lib-pcard')!
-    expect(card.getAttribute('role')).toBe('button')
-    expect(card.getAttribute('aria-label')).toBe(`${film.title}，查看详情`)
+    const open = card.querySelector<HTMLElement>('.lib-pcard__open')!
+    expect(card.getAttribute('role')).toBeNull()
+    expect(card.getAttribute('aria-label')).toBeNull()
+    expect(open.getAttribute('aria-label')).toBe(`${film.title}，2024 · 电影 · 科幻 / 冒险 / 悬疑，9.1 分，查看详情`)
     expect(card.querySelector('.lib-pcard__rate')?.textContent?.replace(/\s+/g, '')).toBe('9.1分')
     expect(card.querySelector('.lib-pcard__title')?.textContent).toBe(film.title)
     expect(card.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 电影 · 科幻 / 冒险 / 悬疑')
@@ -154,7 +157,7 @@ describe('film card memoization', () => {
     app.mount(root)
     await nextTick()
     const card = root.querySelector<HTMLElement>('.lib-pcard')!
-    expect(card.getAttribute('aria-label')).toBe('RBD-827 奴隷ソープに堕とされた人妻16，查看详情')
+    expect(card.querySelector('.lib-pcard__open')?.getAttribute('aria-label')).toBe('RBD-827 奴隷ソープに堕とされた人妻16，2024 · 剧情，8.6 分，查看详情')
     expect(card.querySelector('.lib-card-code')?.textContent).toBe('RBD-827')
     expect(card.querySelector('.lib-pcard__title')?.textContent).toBe('RBD-827 奴隷ソープに堕とされた人妻16')
     expect(card.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 剧情')
@@ -169,7 +172,7 @@ describe('film card memoization', () => {
     landscapeApp.mount(landscapeRoot)
     await nextTick()
     const landscape = landscapeRoot.querySelector<HTMLElement>('.lib-cwcard')!
-    expect(landscape.getAttribute('aria-label')).toBe('RBD-827 奴隷ソープに堕とされた人妻16，查看详情')
+    expect(landscape.querySelector('.lib-cwcard__open')?.getAttribute('aria-label')).toBe('RBD-827 奴隷ソープに堕とされた人妻16，2024 · 剧情，8.6 分，查看详情')
     expect(landscape.querySelector('.lib-card-code')?.textContent).toBe('RBD-827')
     expect(landscape.querySelector('.lib-cwcard__title')?.textContent).toBe('RBD-827 奴隷ソープに堕とされた人妻16')
     landscapeApp.unmount()
@@ -194,7 +197,7 @@ describe('film card memoization', () => {
     app.mount(root)
     await nextTick()
     const card = root.querySelector<HTMLElement>('.lib-pcard')!
-    expect(card.getAttribute('aria-label')).toBe('SSIS-001 静かな雨の夜に，查看详情')
+    expect(card.querySelector('.lib-pcard__open')?.getAttribute('aria-label')).toBe('SSIS-001 静かな雨の夜に，2024 · 剧情，8.6 分，查看详情')
     expect(card.querySelector('.lib-pcard__title')?.textContent).toBe('SSIS-001 静かな雨の夜に')
     app.unmount()
     root.remove()
@@ -219,7 +222,7 @@ describe('film card memoization', () => {
     expect(missingCard.querySelector('.lib-card-code')).toBeNull()
     expect(missingCard.querySelector('.lib-pcard__title')?.textContent).toBe('温泉宿の記録')
     expect(missingCard.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 番号 · 剧情')
-    expect(missingCard.getAttribute('aria-label')).toBe('温泉宿の記録，查看详情')
+    expect(missingCard.querySelector('.lib-pcard__open')?.getAttribute('aria-label')).toBe('温泉宿の記録，2024 · 番号 · 剧情，8.6 分，查看详情')
     missingApp.unmount()
     missingRoot.remove()
   })
@@ -237,5 +240,85 @@ describe('film card memoization', () => {
     expect(root.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 电影 · 科幻')
     app.unmount()
     root.remove()
+  })
+
+  it('keeps open and play as sibling buttons without nested interactive elements or card roles', async () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      render: () => h('div', [
+        h(FilmPosterCard, { film: makeFilm(), onOpen: vi.fn(), onPlay: vi.fn() }),
+        h(FilmLandscapeCard, { film: makeFilm(), onOpen: vi.fn(), onPlay: vi.fn() }),
+      ]),
+    })
+    app.mount(root)
+    await nextTick()
+    for (const selector of ['.lib-pcard', '.lib-cwcard']) {
+      const card = root.querySelector<HTMLElement>(selector)!
+      expect(card.getAttribute('role')).toBeNull()
+      expect(card.getAttribute('tabindex')).toBeNull()
+      const open = card.querySelector<HTMLButtonElement>('.lib-pcard__open')!
+      const play = card.querySelector<HTMLButtonElement>('.lib-card-play')!
+      expect(open.tagName).toBe('BUTTON')
+      expect(play.tagName).toBe('BUTTON')
+      expect(open.contains(play)).toBe(false)
+      expect(play.contains(open)).toBe(false)
+      expect(open.parentElement).toBe(card)
+      expect(open.getAttribute('aria-label')).toContain('2024 · 电影 · 科幻')
+      expect(open.getAttribute('aria-label')).toContain('8.6 分')
+      expect(open.getAttribute('aria-label')).toContain('查看详情')
+    }
+    app.unmount()
+    root.remove()
+  })
+
+  it('disables play controls when no version is playable and never shows stale resume metadata', async () => {
+    const missing = makeVersion({ fileUid: 'uid-missing', fid: '200', pickCode: 'pick-missing', presence: 'missing' })
+    const unplayableFilm = { ...makeFilm(), versions: [missing], defaultVersion: missing, progress: undefined }
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      render: () => h('div', [
+        h(FilmPosterCard, { film: unplayableFilm, onOpen: vi.fn(), onPlay: vi.fn() }),
+        h(FilmLandscapeCard, { film: unplayableFilm, onOpen: vi.fn(), onPlay: vi.fn() }),
+      ]),
+    })
+    app.mount(root)
+    await nextTick()
+    for (const play of root.querySelectorAll<HTMLButtonElement>('.lib-card-play')) {
+      expect(play.disabled).toBe(true)
+      expect(play.getAttribute('title')).toBe('暂无可播放版本')
+    }
+    app.unmount()
+    root.remove()
+
+    const fallbackFilm = {
+      ...makeFilm(),
+      versions: [missing, makeVersion()],
+      defaultVersion: makeVersion(),
+      progress: {
+        percent: 42,
+        seconds: 2520,
+        duration: 7200,
+        recent: {} as never,
+        version: missing,
+      },
+    }
+    const fallbackRoot = document.createElement('div')
+    document.body.append(fallbackRoot)
+    const fallbackApp = createApp({
+      render: () => h(FilmLandscapeCard, { film: fallbackFilm, onOpen: vi.fn(), onPlay: vi.fn() }),
+    })
+    fallbackApp.mount(fallbackRoot)
+    await nextTick()
+    const fallbackPlay = fallbackRoot.querySelector<HTMLButtonElement>('.lib-card-play')!
+    expect(fallbackPlay.disabled).toBe(false)
+    expect(fallbackPlay.getAttribute('title')).toBe('播放')
+    const meta = fallbackRoot.querySelector('.lib-cwcard__meta')?.textContent ?? ''
+    expect(meta).toContain('已看 0%')
+    expect(meta).not.toContain('还剩')
+    expect(meta).not.toContain('42%')
+    fallbackApp.unmount()
+    fallbackRoot.remove()
   })
 })

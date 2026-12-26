@@ -3,6 +3,7 @@ import type { LibraryScope } from '@/mediaLibrary'
 import { Button, SegmentedControl } from '@115master/ui'
 import { computed, defineComponent, ref, watch } from 'vue'
 import { MediaLibraryFolderPicker } from '@/components/MediaLibrary'
+import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { closeLibraryOnboardingPreview } from '../state'
@@ -40,6 +41,7 @@ export default defineComponent({
 
   setup(props) {
     const mediaLibrary = useMediaLibraryStore()
+    const browsing = useBrowsingPreferences()
 
     const mode = ref<LibraryScope['mode']>(mediaLibrary.snapshot.scope.mode)
     const folders = ref<DraftScopeFolder[]>(mediaLibrary.snapshot.scope.folders.map(item => ({ ...item })))
@@ -68,6 +70,12 @@ export default defineComponent({
     })
 
     const scopeInvalid = computed(() => mode.value === 'folders' && folders.value.length === 0)
+    const previewScopeSummary = computed(() => {
+      const scope = mediaLibrary.snapshot.scope
+      if (scope.mode === 'all' || scope.folders.length === 0)
+        return '整个网盘'
+      return `已选 ${scope.folders.length} 个目录`
+    })
 
     function handleModeChange(next: 'all' | 'folders') {
       mode.value = next
@@ -208,45 +216,59 @@ export default defineComponent({
           </div>
 
           <div class="lib-onb-setup">
-            <div class="lib-onb-scope" data-app-lib-onb-scope="">
-              <div class="lib-onb-label">扫描范围</div>
-              <SegmentedControl
-                data-app-lib-onb-scope-choice=""
-                class="lib-onb-seg"
-                size="sm"
-                aria-label="扫描范围"
-                options={SCOPE_OPTIONS}
-                modelValue={mode.value}
-                onUpdate:modelValue={handleModeChange}
-              />
-              {mode.value === 'all'
-                ? (
-                    <p class="lib-onb-hint" data-app-lib-onb-scope-hint="">
-                      网盘里现有的和以后新增的视频。可在 偏好设置 → 影库 里修改。
+            {props.preview
+              ? (
+                  <div class="lib-onb-scope" data-app-lib-onb-scope="" data-readonly="true">
+                    <div class="lib-onb-label">扫描范围</div>
+                    <p class="lib-onb-selected" data-app-lib-onb-scope-summary="">
+                      {`当前范围：${previewScopeSummary.value}`}
                     </p>
-                  )
-                : (
-                    <>
-                      <p
-                        class={['lib-onb-selected', !folders.value.length && 'is-warning']}
-                        data-app-lib-onb-selected=""
-                      >
-                        {folders.value.length ? `已选 ${folders.value.length} 个目录` : '至少选择一个目录，或改为整个网盘。'}
-                      </p>
-                      <div class="lib-onb-folder-picker">
-                        <MediaLibraryFolderPicker
-                          draft={folders.value}
-                          hideConfirm
-                          onUpdateDraft={next => folders.value = next}
-                          onConfirm={() => {}}
-                        />
-                      </div>
-                      <p class="lib-onb-hint" data-app-lib-onb-scope-hint="">
-                        只扫描选中的目录。可在 偏好设置 → 影库 里修改。
-                      </p>
-                    </>
-                  )}
-            </div>
+                    <p class="lib-onb-hint" data-app-lib-onb-scope-hint="">
+                      预览只展示当前范围，可在 偏好设置 → 影库 里修改。
+                    </p>
+                  </div>
+                )
+              : (
+                  <div class="lib-onb-scope" data-app-lib-onb-scope="">
+                    <div class="lib-onb-label">扫描范围</div>
+                    <SegmentedControl
+                      data-app-lib-onb-scope-choice=""
+                      class="lib-onb-seg"
+                      size="sm"
+                      aria-label="扫描范围"
+                      options={SCOPE_OPTIONS}
+                      modelValue={mode.value}
+                      onUpdate:modelValue={handleModeChange}
+                    />
+                    {mode.value === 'all'
+                      ? (
+                          <p class="lib-onb-hint" data-app-lib-onb-scope-hint="">
+                            网盘里现有的和以后新增的视频。可在 偏好设置 → 影库 里修改。
+                          </p>
+                        )
+                      : (
+                          <>
+                            <p
+                              class={['lib-onb-selected', !folders.value.length && 'is-warning']}
+                              data-app-lib-onb-selected=""
+                            >
+                              {folders.value.length ? `已选 ${folders.value.length} 个目录` : '至少选择一个目录，或改为整个网盘。'}
+                            </p>
+                            <div class="lib-onb-folder-picker">
+                              <MediaLibraryFolderPicker
+                                draft={folders.value}
+                                hideConfirm
+                                onUpdateDraft={next => folders.value = next}
+                                onConfirm={() => {}}
+                              />
+                            </div>
+                            <p class="lib-onb-hint" data-app-lib-onb-scope-hint="">
+                              只扫描选中的目录。可在 偏好设置 → 影库 里修改。
+                            </p>
+                          </>
+                        )}
+                  </div>
+                )}
           </div>
 
           <div class="lib-onb-actions">
@@ -276,7 +298,11 @@ export default defineComponent({
                     >
                       开启影库
                     </Button>
-                    <span class="lib-onb-hint">后台扫描，随时可以暂停。</span>
+                    <span class="lib-onb-hint">
+                      {browsing.autoMatchNewVideos.value
+                        ? '后台扫描并自动匹配，可在扫描与匹配中暂停。'
+                        : '开启后扫描网盘；自动匹配已关闭，可在扫描与匹配中手动同步。'}
+                    </span>
                   </>
                 )}
           </div>

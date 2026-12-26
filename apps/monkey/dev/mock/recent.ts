@@ -15,6 +15,8 @@ export function createMockRecent(world: MockWorld) {
     if (codes.length || world.scenario === 'empty' || scenario === 'empty')
       return
     const now = new Date()
+    if (scenario === 'library')
+      world.history.set('mock-tide', 1)
     for (let i = 0; i < 65; i++) {
       const folder = String(600 + Math.floor(i / 10))
       if (i % 10 === 0)
@@ -57,8 +59,10 @@ export function createMockRecent(world: MockWorld) {
     }
     seed()
     const rows = codes.map((code, index) => {
-      const node = world.get(String(700 + index))
-      const position = world.history.get(code)
+      /** Exercise real file identity in the library without altering the standalone recent fixture. */
+      const pickCode = scenario === 'library' && index === 16 ? 'mock-tide' : code
+      const node = pickCode === code ? world.get(String(700 + index)) : world.byPickcode(pickCode)
+      const position = world.history.get(pickCode)
       const blocked = index === 7 ? 1 : index === 8 ? 2 : index === 9 ? 3 : 0
       return {
         id: String(99000 - index),
@@ -67,7 +71,7 @@ export function createMockRecent(world: MockWorld) {
           ? { user_id: 100000001, is_private: 0, source: 3, file_category: 1, parent_id: node.parentId, is_mark: Number(node.starred) }
           : { aid: 1, share_id: '0' }),
         file_id: node.id,
-        pick_code: code,
+        pick_code: pickCode,
         file_name: node.name,
         file_size: node.kind === 'file' ? node.size : undefined,
         update_time: index === 64 ? undefined : stamps.get(code),

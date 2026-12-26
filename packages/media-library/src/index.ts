@@ -26,6 +26,7 @@ export type { MediaScrapeScheduler, MediaScrapeSchedulerOptions } from './schedu
 export {
   createMediaKey,
   DEFAULT_FILE_BACKOFF_SCHEDULE_MS,
+  DEFAULT_GC_INTERVAL_MS,
   DEFAULT_MAX_AUTO_RETRIES,
   DEFAULT_MISSING_GRACE_MS,
   DEFAULT_ORPHAN_GRACE_MS,

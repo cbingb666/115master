@@ -2,7 +2,7 @@ import type { MediaLibrarySnapshot } from '@115master/media-library'
 
 export type LibraryScopeMode = 'all' | 'folders'
 export type LibraryIndexPhase = 'idle' | 'scanning_full' | 'syncing_incremental' | 'error'
-export type LibraryErrorKind = 'network' | 'auth' | 'folder_unavailable' | 'unknown'
+export type LibraryErrorKind = 'network' | 'auth' | 'captcha' | 'rate_limit' | 'folder_unavailable' | 'unknown'
 
 export interface LibraryScopeFolder {
   cid: string
@@ -44,6 +44,8 @@ export interface HostLibraryErrorInfo {
   kind: LibraryErrorKind
   message: string
   unavailableFolderIds?: string[]
+  /** 限流时建议的最短等待时间（毫秒） */
+  retryAfterMs?: number
 }
 
 export interface HostScanProgress {

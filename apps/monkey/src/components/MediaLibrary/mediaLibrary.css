@@ -1,5 +1,11 @@
 @reference '../../styles/main.css';
 
+@media (pointer: coarse) {
+  .ui-input__control[data-ml-audit-search] {
+    font-size: 16px;
+  }
+}
+
 :root {
   --ml-panel-width: clamp(366px, 30vw, 438px);
 }

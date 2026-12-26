@@ -201,8 +201,10 @@ const PreferencesContent = defineComponent({
       const query = filter.value.trim().toLowerCase()
       if (!query)
         return PREFERENCE_SECTIONS
-      return PREFERENCE_SECTIONS.filter(({ id, label }) => label.toLowerCase().includes(query)
-        || (id === 'magnet' && '磁力 磁力下载 magnet ed2k 电驴 电驴磁力 离线下载 离线任务 一键打开 一键离线 磁力链接 电驴链接 站外检测 拦截 排除 裸哈希'.includes(query)))
+      return PREFERENCE_SECTIONS.filter(({ id, label, keywords }) =>
+        label.toLowerCase().includes(query)
+        || id.includes(query)
+        || keywords.some(keyword => keyword.toLowerCase().includes(query)))
     })
 
     function renderFilter() {

@@ -1,6 +1,6 @@
 import type { ChangeBatch, FileIndexReader, FileSourcePort, LeaderGuardPort, SourceEntryInput, SourceId } from '@115master/file-index'
 import type { MovieSourceResult, ScrapeInput, ScrapeOutcome, ScrapePolicy, ScraperEngine } from '@115master/movie-source'
-import type { FileCapabilitiesPort, LibraryClockPort, LibraryCounts, MediaLibraryStore } from './types.ts'
+import type { FileCapabilitiesPort, LibraryClockPort, LibraryCounts, MediaBinding, MediaLibraryStore } from './types.ts'
 import { createFileIndexEngine, createFileUid, createMemoryFileIndexStore, createSourceId } from '@115master/file-index'
 import { createDefaultCategorySourceOrders, createScraperEngine, decodeNfoDocument, DEFAULT_KEY_FREE_MOVIE_SOURCES, parseNfo } from '@115master/movie-source'
 import { JSDOM } from 'jsdom'
@@ -662,6 +662,75 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(gc2.purgedRecords).toBe(1)
     expect(await libStore.getRecord(key)).toBeUndefined()
 
+    library.dispose()
+  })
+
+  it('groups the full library for the requested source and excludes missing bindings', async () => {
+    const srcId = createSourceId('local', 'folder-summary')
+    const otherSrcId = createSourceId('local', 'folder-summary-other')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(1_000_000)
+    const { source } = createMutableSource(srcId, [])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper: createStubScraper(async () => ({ status: 'unmatched', elapsedMs: 1 })),
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+    const binding = (
+      sourceId: SourceId,
+      id: string,
+      parentNativeId: string,
+      status: 'matched' | 'pending' | 'failed',
+      mediaKey?: string,
+    ): MediaBinding => ({
+      fileUid: createFileUid(sourceId, id),
+      sourceId,
+      fileSnapshot: {
+        name: `${id}.mkv`,
+        parentNativeId,
+        path: `/${parentNativeId}/${id}.mkv`,
+        sizeBytes: 1_000,
+        modifiedAtMs: 1,
+      },
+      presence: 'present',
+      parsedIdentity: { category: 'unknown', qualityTags: [], confidence: 'low' },
+      qualityTags: [],
+      status,
+      ...(mediaKey ? { mediaKey: createMediaKey(mediaKey) } : {}),
+      policyVersion: 1,
+      retryCount: 0,
+      updatedAtMs: 1,
+    }) as unknown as MediaBinding
+    const bindings: MediaBinding[] = []
+    for (let i = 0; i < 505; i += 1) {
+      const matched = i < 503
+      bindings.push(binding(srcId, `big-${i}`, 'dir-big', matched ? 'matched' : 'pending', matched ? `tmdb:movie:${i % 4}` : undefined))
+    }
+    bindings.push(binding(srcId, 'small-matched', 'dir-small', 'matched', 'tmdb:movie:99'))
+    bindings.push(binding(srcId, 'small-pending', 'dir-small', 'failed'))
+    bindings.push(binding(otherSrcId, 'other-1', 'dir-other', 'matched', 'tmdb:movie:100'))
+    bindings.push({
+      ...binding(srcId, 'deleted', 'dir-deleted', 'matched', 'tmdb:movie:101'),
+      presence: 'missing',
+    })
+    await libStore.upsertBindings(bindings)
+
+    const readBindings = vi.spyOn(libStore, 'listBindingsBySource')
+    const groups = await library.listVersionGroups({ sourceId: srcId })
+    expect(readBindings).toHaveBeenCalledOnce()
+    expect(groups.map(group => group.mediaKey)).toEqual([
+      'tmdb:movie:0',
+      'tmdb:movie:1',
+      'tmdb:movie:2',
+      'tmdb:movie:3',
+      'tmdb:movie:99',
+    ])
     library.dispose()
   })
 
@@ -2914,5 +2983,328 @@ describe('@115master/media-library v2 engine & scheduler', () => {
       library.dispose()
     }
     expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('resumes background scheduling after another tab pauses then resumes through persisted settings', async () => {
+    const srcId = createSourceId('local', 'multi-tab-pause')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('v1', 'Arrival.2016.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let grantLeaderA: (() => void) | undefined
+    const guardA: LeaderGuardPort = {
+      acquireLeader(_key, _signal, onGranted) {
+        const controller = new AbortController()
+        grantLeaderA = () => {
+          void onGranted(controller.signal)
+        }
+        return () => controller.abort()
+      },
+    }
+    const guardB: LeaderGuardPort = {
+      acquireLeader() {
+        return () => {}
+      },
+    }
+    const scrapeSpy = vi.fn(async (): Promise<ScrapeOutcome> => ({
+      status: 'matched',
+      result: makeResult('降临', { tmdbId: '329865' }),
+      matchedSource: 'JustWatch',
+      elapsedMs: 10,
+    }))
+    const scraper = createStubScraper(scrapeSpy)
+    const tabA = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      leaderGuard: guardA,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+    const tabB = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      leaderGuard: guardB,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    try {
+      await tabA.enable()
+      await tabA.syncFromIndex(srcId)
+      await tabB.init()
+      await tabB.pauseBackground()
+      await tabA.init()
+      grantLeaderA?.()
+      for (let i = 0; i < 20; i += 1)
+        await Promise.resolve()
+      await clock.advance(30)
+      expect(scrapeSpy).not.toHaveBeenCalled()
+
+      await tabB.resumeBackground()
+      await tabA.init()
+      await clock.advance(60)
+      expect(scrapeSpy).toHaveBeenCalledTimes(1)
+      const binding = await libStore.getBinding(createFileUid(srcId, 'v1'))
+      expect(binding?.status).toBe('matched')
+      expect(tabA.getSnapshot().backgroundPaused).toBe(false)
+    }
+    finally {
+      tabA.dispose()
+      tabB.dispose()
+    }
+  })
+
+  it('runs pending background work when a follower takes over after previously observing pause', async () => {
+    const srcId = createSourceId('local', 'takeover-pause')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('v1', 'Arrival.2016.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let grantLeader: (() => void) | undefined
+    const leaderGuard: LeaderGuardPort = {
+      acquireLeader(_key, _signal, onGranted) {
+        const controller = new AbortController()
+        grantLeader = () => {
+          void onGranted(controller.signal)
+        }
+        return () => controller.abort()
+      },
+    }
+    const scrapeSpy = vi.fn(async (): Promise<ScrapeOutcome> => ({
+      status: 'matched',
+      result: makeResult('降临', { tmdbId: '329865' }),
+      matchedSource: 'JustWatch',
+      elapsedMs: 10,
+    }))
+    await libStore.saveSettings({
+      key: 'config',
+      enabled: true,
+      backgroundPaused: true,
+      policyVersion: 1,
+      updatedAtMs: clock.now(),
+    })
+    const follower = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper: createStubScraper(scrapeSpy),
+      leaderGuard,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    try {
+      await follower.init()
+      await libStore.saveSettings({
+        key: 'config',
+        enabled: true,
+        backgroundPaused: false,
+        policyVersion: 1,
+        updatedAtMs: clock.now(),
+      })
+      await follower.init()
+      await follower.syncFromIndex(srcId)
+      grantLeader?.()
+      for (let i = 0; i < 20; i += 1)
+        await Promise.resolve()
+      await clock.advance(80)
+      expect(scrapeSpy).toHaveBeenCalledTimes(1)
+      const binding = await libStore.getBinding(createFileUid(srcId, 'v1'))
+      expect(binding?.status).toBe('matched')
+    }
+    finally {
+      follower.dispose()
+    }
+  })
+
+  it('requeues a foreground-preempted video after cancellation and retries it in background', async () => {
+    const srcId = createSourceId('local', 'foreground-cancel-requeue')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('v1', 'Arrival.2016.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let calls = 0
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    const scraper = createStubScraper(async ({ signal }) => {
+      calls += 1
+      if (calls === 1) {
+        markStarted()
+        await new Promise<never>((_, reject) => {
+          signal.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'))
+          }, { once: true })
+        })
+      }
+      return {
+        status: 'matched',
+        result: makeResult('降临', { tmdbId: '329865' }),
+        matchedSource: 'JustWatch',
+        elapsedMs: 10,
+      }
+    })
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    try {
+      await library.enable()
+      await library.syncFromIndex(srcId)
+      const controller = new AbortController()
+      const fgPromise = library.requestForeground(createFileUid(srcId, 'v1'), 0, { signal: controller.signal })
+      await started
+      controller.abort()
+      await expect(fgPromise).rejects.toBeTruthy()
+
+      await clock.advance(80)
+      expect(calls).toBe(2)
+      const binding = await libStore.getBinding(createFileUid(srcId, 'v1'))
+      expect(binding?.status).toBe('matched')
+    }
+    finally {
+      library.dispose()
+    }
+  })
+
+  it('requeues a failed foreground scrape with backoff so background auto-retry recovers it', async () => {
+    const srcId = createSourceId('local', 'foreground-failed-requeue')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('v1', 'Arrival.2016.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let calls = 0
+    const scraper = createStubScraper(async () => {
+      calls += 1
+      if (calls === 1)
+        return { status: 'failed', failureReason: '网络错误', elapsedMs: 5 }
+      return {
+        status: 'matched',
+        result: makeResult('降临', { tmdbId: '329865' }),
+        matchedSource: 'JustWatch',
+        elapsedMs: 10,
+      }
+    })
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    try {
+      await library.enable()
+      await library.syncFromIndex(srcId)
+      const fg = await library.requestForeground(createFileUid(srcId, 'v1'), 0)
+      expect(fg.hit).toBe('failed')
+      expect(fg.binding?.status).toBe('failed')
+      expect(fg.binding?.retryNotBeforeMs).toBe(clock.now() + 5 * 60_000)
+
+      await clock.advance(4 * 60_000)
+      expect(calls).toBe(1)
+      await clock.advance(2 * 60_000)
+      expect(calls).toBe(2)
+      const binding = await libStore.getBinding(createFileUid(srcId, 'v1'))
+      expect(binding?.status).toBe('matched')
+    }
+    finally {
+      library.dispose()
+    }
+  })
+
+  it('runs throttled GC automatically on leader sync and persists cleanup summary', async () => {
+    const srcId = createSourceId('local', 'auto-gc')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source, setItems } = createMutableSource(srcId, [
+      makeVideoInput('v1', 'Arrival.2016.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    const gcSpy = vi.spyOn(libStore, 'gcMissingAndOrphans')
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper: createStubScraper(async () => ({
+        status: 'matched',
+        result: makeResult('降临', { tmdbId: '329865' }),
+        matchedSource: 'JustWatch',
+        elapsedMs: 10,
+      })),
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    try {
+      await library.enable()
+      await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+      await library.syncFromIndex(srcId)
+      await clock.advance(100)
+      const v1Uid = createFileUid(srcId, 'v1')
+      expect((await libStore.getBinding(v1Uid))?.status).toBe('matched')
+      const gcCallsAfterFirstSync = gcSpy.mock.calls.length
+      expect(gcCallsAfterFirstSync).toBeGreaterThan(0)
+
+      setItems([])
+      await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+      await library.syncFromIndex(srcId)
+      expect((await libStore.getBinding(v1Uid))?.presence).toBe('missing')
+
+      await clock.advance(DEFAULT_MISSING_GRACE_MS + 1_000)
+      await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+      await library.syncFromIndex(srcId)
+      expect(await libStore.getBinding(v1Uid)).toBeUndefined()
+      expect(library.getSnapshot().lastGcResult?.purgedBindings).toBeGreaterThanOrEqual(1)
+      expect(library.getSnapshot().lastGcAtMs).toBe(clock.now())
+      expect((await libStore.getSettings())?.lastGcAtMs).toBe(clock.now())
+
+      await clock.advance(DEFAULT_ORPHAN_GRACE_MS + 1_000)
+      await library.syncFromIndex(srcId)
+      expect(library.getSnapshot().lastGcResult?.purgedRecords).toBeGreaterThanOrEqual(1)
+      expect(await libStore.listAllRecords()).toEqual([])
+    }
+    finally {
+      library.dispose()
+      gcSpy.mockRestore()
+    }
   })
 })
