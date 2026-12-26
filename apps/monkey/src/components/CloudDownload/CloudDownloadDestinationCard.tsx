@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
-import { FileName } from '@115master/ui'
+import { FileName, Image } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import LocationIcon from '@/components/LocationIcon/LocationIcon'
@@ -30,6 +30,10 @@ const CloudDownloadDestinationCard = defineComponent({
       }
     })
 
+    const renderIcon = () => (
+      <LocationIcon icon={pathParts.value.lastPath?.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER} size="lg" />
+    )
+
     return () => (
       <div class="flex min-w-0 basis-full flex-col gap-1 sm:gap-2 max-sm:[&~.ui-button]:basis-0">
         <h3 class="leading-tight font-medium sm:leading-normal">保存到</h3>
@@ -40,13 +44,20 @@ const CloudDownloadDestinationCard = defineComponent({
           disabled={props.disabled}
           onClick={props.onSelectDirectory}
         >
-          <div class="flex size-10 shrink-0 items-center justify-center">
+          <div class="flex size-10 shrink-0 items-center justify-center" aria-hidden="true">
             {pathParts.value.lastPath && (
-              <LocationIcon
-                avatar={props.avatar}
-                icon={pathParts.value.lastPath.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER}
-                size="lg"
-              />
+              props.avatar
+                ? (
+                    <Image
+                      src={props.avatar}
+                      class="size-full rounded-full"
+                      imgClass="object-top"
+                      fit="cover"
+                      draggable={false}
+                      fallback={() => <span class="grid size-full place-items-center">{renderIcon()}</span>}
+                    />
+                  )
+                : renderIcon()
             )}
           </div>
           <div class="flex min-w-0 flex-1 flex-col">
