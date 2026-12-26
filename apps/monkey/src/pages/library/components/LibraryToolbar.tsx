@@ -53,34 +53,23 @@ export default defineComponent({
       return Math.max(0, Math.min(99, Math.floor((snapshot.counts.processed / denominator) * 100)))
     })
     const pendingCount = computed(() => mediaLibrary.snapshot.counts.unmatched + mediaLibrary.snapshot.counts.failed)
-    const scanLabel = computed(() => {
-      if (!enabled.value)
-        return '扫描与匹配'
+    const scanStatus = computed(() => {
       if (scanning.value) {
         const percent = scanPercent.value
-        return percent !== undefined ? `扫描与匹配，匹配中 ${percent}%` : '扫描与匹配，匹配中'
+        return percent !== undefined ? `匹配中 ${percent}%` : '匹配中'
       }
-      return pendingCount.value > 0
-        ? `扫描与匹配 · ${pendingCount.value} 个视频待处理`
-        : '扫描与匹配'
+      return pendingCount.value > 0 ? `${pendingCount.value} 个视频待处理` : ''
     })
-    const scanTitle = computed(() => {
-      if (scanning.value) {
-        const percent = scanPercent.value
-        return percent !== undefined ? `扫描与匹配 · 匹配中 ${percent}%` : '扫描与匹配 · 匹配中'
-      }
-      return pendingCount.value > 0 ? `扫描与匹配 · ${pendingCount.value} 个视频待处理` : '扫描与匹配'
-    })
+    const scanLabel = computed(() => scanStatus.value ? `扫描管理 · ${scanStatus.value}` : '扫描管理')
+    const scanTitle = computed(() => scanStatus.value
+      ? `打开扫描与匹配面板 · ${scanStatus.value}`
+      : '打开扫描与匹配面板')
     const routeState = computed(() => readLibraryRouteState(route))
     const sortLabel = computed(() => librarySortLabel(routeState.value.sort))
     const showSort = computed(() => routeState.value.view !== 'cw' && routeState.value.view !== 'top')
 
     function goHome() {
       returnFromLibraryDetail(router, route.query.from)
-    }
-
-    function openScanPanel() {
-      mediaLibrary.openPanel('home')
     }
 
     function closeSort() {
@@ -158,14 +147,15 @@ export default defineComponent({
       return (
         <button
           type="button"
-          class={['lib-icon-btn lib-immersive', libraryUi.immersive && 'is-on']}
+          class={['lib-icon-btn lib-labeled-btn lib-immersive', libraryUi.immersive && 'is-on']}
           data-action="toggle-immersive"
           aria-label={libraryUi.immersive ? '退出沉浸模式' : '进入沉浸模式'}
           aria-pressed={libraryUi.immersive}
           title={libraryUi.immersive ? '退出沉浸模式：恢复侧栏' : '进入沉浸模式：隐藏侧栏，整屏逛影库'}
           onClick={toggleLibraryImmersive}
         >
-          <Icon name={I.LIBRARY_IMMERSIVE} size="md" aria-hidden="true" />
+          <Icon name={I.LIBRARY_IMMERSIVE} size="sm" aria-hidden="true" />
+          <span>沉浸</span>
         </button>
       )
     }
@@ -174,13 +164,15 @@ export default defineComponent({
       return (
         <button
           type="button"
-          class={['lib-icon-btn lib-scan', scanning.value && 'is-busy']}
+          class={['lib-icon-btn lib-labeled-btn', scanning.value && 'is-busy']}
           data-action="open-panel"
           aria-label={scanLabel.value}
+          aria-expanded={mediaLibrary.panelOpen}
+          aria-controls={mediaLibrary.panelOpen ? 'app-media-library-panel' : undefined}
           title={scanTitle.value}
-          onClick={openScanPanel}
+          onClick={event => mediaLibrary.openPanel('home', event.currentTarget as HTMLElement)}
         >
-          <Icon name={I.LIBRARY_SCAN} size="md" aria-hidden="true" />
+          <span>扫描管理</span>
           <span
             class={[
               'lib-tb-dot',

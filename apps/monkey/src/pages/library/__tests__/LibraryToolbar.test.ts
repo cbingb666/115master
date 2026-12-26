@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     percent: undefined as number | undefined,
     displayState: 'ready',
     openPanel: vi.fn(),
+    panelOpen: false,
   },
   openPreferences: vi.fn(),
 }))
@@ -81,7 +82,7 @@ describe('library toolbar', () => {
     document.body.replaceChildren()
   })
 
-  it('renders a plain title, search field and three round icon actions without a gear', async () => {
+  it('renders the search, sort and labeled library controls without a gear', async () => {
     const view = await mountToolbar()
     const toolbar = view.root.querySelector<HTMLElement>('[data-app-library-toolbar]')!
     expect(toolbar.getAttribute('data-mode')).toBe('home')
@@ -92,7 +93,10 @@ describe('library toolbar', () => {
     expect(toolbar.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label')).toBe('排序：最近加入')
     expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.getAttribute('title')).toContain('沉浸模式')
     expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.getAttribute('aria-pressed')).toBe('false')
-    expect(toolbar.querySelector('[data-action="open-panel"]')?.getAttribute('title')).toBe('扫描与匹配')
+    expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.textContent).toBe('沉浸')
+    expect(toolbar.querySelector('[data-action="open-panel"]')?.textContent).toBe('扫描管理')
+    expect(toolbar.querySelector('[data-action="open-panel"]')?.getAttribute('title')).toBe('打开扫描与匹配面板')
+    expect(toolbar.querySelector('[data-action="open-panel"]')?.getAttribute('aria-expanded')).toBe('false')
     expect(toolbar.querySelector('.lib-tb-dot')?.className).toContain('is-ok')
     expect(toolbar.querySelector('[data-action="open-prefs"]')).toBeNull()
     view.dispose()
@@ -199,16 +203,16 @@ describe('library toolbar', () => {
     view.dispose()
   })
 
-  it('shows pending state on the scan icon and exposes the count in label and tooltip', async () => {
+  it('shows pending state and opens the management panel from its labeled button', async () => {
     mocks.mediaStore.snapshot.counts.unmatched = 1
     mocks.mediaStore.snapshot.counts.failed = 2
     const view = await mountToolbar()
     const scan = view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!
-    expect(scan.getAttribute('aria-label')).toBe('扫描与匹配 · 3 个视频待处理')
-    expect(scan.getAttribute('title')).toBe('扫描与匹配 · 3 个视频待处理')
+    expect(scan.getAttribute('aria-label')).toBe('扫描管理 · 3 个视频待处理')
+    expect(scan.getAttribute('title')).toBe('打开扫描与匹配面板 · 3 个视频待处理')
     expect(scan.querySelector('.lib-tb-dot')?.classList.contains('is-warn')).toBe(true)
     scan.click()
-    expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home')
+    expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home', scan)
     view.dispose()
   })
 
@@ -218,8 +222,8 @@ describe('library toolbar', () => {
     mocks.mediaStore.percent = 42
     const view = await mountToolbar()
     const scan = view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!
-    expect(scan.getAttribute('aria-label')).toBe('扫描与匹配，匹配中 42%')
-    expect(scan.getAttribute('title')).toBe('扫描与匹配 · 匹配中 42%')
+    expect(scan.getAttribute('aria-label')).toBe('扫描管理 · 匹配中 42%')
+    expect(scan.getAttribute('title')).toBe('打开扫描与匹配面板 · 匹配中 42%')
     expect(scan.querySelector('.lib-tb-dot')?.classList.contains('is-busy')).toBe(true)
     view.dispose()
   })
