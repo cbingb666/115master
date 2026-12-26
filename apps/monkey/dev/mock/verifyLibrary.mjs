@@ -1906,6 +1906,23 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   await page.keyboard.press('Escape')
   await viewer.waitFor({ state: 'detached' })
 
+  if (!touch) {
+    await page.reload()
+    await section.getByText('1 张', { exact: true }).waitFor()
+    const detail = page.locator('[data-app-library-detail]')
+    const play = detail.locator('[data-action="play-file"]').first()
+    const top = () => detail.locator('[data-app-library-scroll]').evaluate(el => el.scrollTop)
+    await play.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    const before = await top()
+    assert.ok(before > 0)
+    await play.click()
+    await page.locator('video').first().waitFor()
+    await page.mouse.move(40, 30)
+    await page.getByRole('button', { name: '返回', exact: true }).click()
+    await section.getByText('1 张', { exact: true }).waitFor()
+    assert.equal(await top(), before, '播放后返回，剧照加载完成时应恢复文件与版本的位置')
+  }
+
   await page.goto(`${origin}/#/library/film/douban:mock_orbital_chronicle`)
   await page.locator('.lib-dt-files').waitFor()
   assert.equal(await section.count(), 0)
