@@ -108,6 +108,8 @@ export interface ScraperEngineOptions {
   parseXml?: XmlDocumentParser
   userAgent?: string
   titleIdentity?: TitleIdentityOptions
+  /** 按原片名搜索无结果后，允许 IMDb 多查一次片名和年份。 */
+  imdbYearFallback?: boolean
   /** 可选共享限流池；默认在引擎内部创建唯一实例 */
   rateLimiter?: SourceRateLimiterPool
   /** 可选共享半开熔断器；默认在引擎内部创建唯一实例 */
@@ -441,7 +443,11 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     if (KEY_FREE_MEDIA_SOURCES.has(sourceId)) {
       if (!mediaQuery)
         return undefined
-      const readCache = createCacheReader(sourceId, { media: mediaQuery })
+      const lookupQuery: ProviderLookupQuery = {
+        media: mediaQuery,
+        ...(sourceId === 'IMDb' && options.imdbYearFallback ? { imdbYearFallback: true } : {}),
+      }
+      const readCache = createCacheReader(sourceId, lookupQuery)
       if (sourceId === 'Douban') {
         return {
           id: sourceId,
@@ -487,7 +493,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         readCache,
         run: (signal, meta?: HedgedCandidateRunMeta) => {
           const client = instantiateClient(sourceId, {} as never, meta)
-          return client.lookup({ media: mediaQuery }, { signal, strict: false })
+          return client.lookup(lookupQuery, { signal, strict: false })
         },
       }
     }

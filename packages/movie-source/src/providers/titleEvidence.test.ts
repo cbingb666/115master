@@ -11,6 +11,69 @@ function suggestionResponse(items: Array<{ id: string, l: string, qid?: string, 
 }
 
 describe('低信息量片名匹配验收门槛', () => {
+  it('imdb 保留首轮顺序，只在启用且无结果时尝试一个片名年份查询', async () => {
+    const titles: string[] = []
+    const transport: MovieTransport = async (url) => {
+      const title = decodeURIComponent(new URL(url).pathname.split('/').at(-1)!.slice(0, -5))
+      titles.push(title)
+      return suggestionResponse(title === 'Glass Harbor 2018'
+        ? [{ id: 'tt9000110', l: 'Glass Harbor', qid: 'movie', y: 2018 }]
+        : [])
+    }
+    const client = createImdbClient({ transport })
+    const media = { category: 'movie' as const, title: '玻璃港', altTitle: 'Glass Harbor', year: 2018 }
+    const signal = new AbortController().signal
+
+    expect(await client.lookup({ media }, { signal })).toBeUndefined()
+    expect(titles.splice(0)).toEqual(['Glass Harbor', '玻璃港'])
+    expect(await client.lookup({ media, imdbYearFallback: true }, { signal })).toMatchObject({
+      movie: { uniqueIds: [{ type: 'imdb', value: 'tt9000110', default: true }] },
+    })
+    expect(titles).toEqual(['Glass Harbor', '玻璃港', 'Glass Harbor 2018'])
+  })
+
+  it('imdb 补查拒绝无年份支持、模糊标题和多个同名同年作品', async () => {
+    const media = { category: 'movie' as const, title: 'Glass Harbor', year: 2018 }
+    const signal = new AbortController().signal
+    const matching = { id: 'tt9000110', l: 'Glass Harbor', qid: 'movie', y: 2018 }
+    for (const items of [
+      [{ ...matching, y: 2019 }],
+      [{ ...matching, l: 'Glass Harbor Returns' }],
+      [matching, { ...matching, id: 'tt9000111' }],
+    ]) {
+      let calls = 0
+      const client = createImdbClient({
+        transport: async () => suggestionResponse(++calls === 1 ? [] : items),
+      })
+      expect(await client.lookup({ media, imdbYearFallback: true }, { signal })).toBeUndefined()
+      expect(calls).toBe(2)
+    }
+  })
+
+  it('imdb 不补查原请求已包含的片名年份，也不在无有效响应后补查', async () => {
+    const signal = new AbortController().signal
+    const query = { media: { category: 'movie' as const, title: 'Glass Harbor', altTitle: 'Glass Harbor 2018', year: 2018 }, imdbYearFallback: true }
+    const titles: string[] = []
+    const client = createImdbClient({
+      async transport(url) {
+        titles.push(decodeURIComponent(new URL(url).pathname.split('/').at(-1)!.slice(0, -5)))
+        return suggestionResponse([])
+      },
+    })
+    expect(await client.lookup(query, { signal })).toBeUndefined()
+    expect(titles).toEqual(['Glass Harbor 2018', 'Glass Harbor'])
+
+    let calls = 0
+    const unavailable = createImdbClient({
+      async transport() {
+        calls++
+        return Response.json(null)
+      },
+    })
+    expect(await unavailable.lookup({ ...query, media: { ...query.media, altTitle: undefined } }, { signal })).toBeUndefined()
+    expect(calls).toBe(1)
+  })
+
   it('imdb rejects top-ranked unrelated candidates for generic titles and keeps exact full-title matches', async () => {
     const transport: MovieTransport = async (url) => {
       if (url.includes(encodeURIComponent('Sometimes I Want to Be a Porn Star'))) {

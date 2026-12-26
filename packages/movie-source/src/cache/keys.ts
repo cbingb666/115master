@@ -115,6 +115,8 @@ export function getMovieCacheKey(
       : sourceId === 'AniList' ? query.media.animeIds?.anilist : undefined
     if (animeId)
       prefix.push(`anime-id=${animeId}`)
+    if (sourceId === 'IMDb' && query.imdbYearFallback)
+      prefix.push('year-fallback')
     return prefix.join('|')
   }
 

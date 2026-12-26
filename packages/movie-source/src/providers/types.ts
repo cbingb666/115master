@@ -21,6 +21,7 @@ export interface ProviderLookupQuery {
   oshash?: string
   tmdb?: TmdbQuery
   media?: MediaLookupQuery
+  imdbYearFallback?: boolean
 }
 
 export interface ProviderLookupOptions {
