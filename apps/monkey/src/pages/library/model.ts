@@ -33,6 +33,7 @@ export interface LibraryVersion {
   sizeBytes: number
   parentNativeId: string
   pickCode?: string
+  sha1?: string
   durationSec?: number
   vdi?: number
   qualityTags: string[]
@@ -284,6 +285,7 @@ export function toLibraryVersion(version: MediaVersionItem, entry?: IndexedEntry
     sizeBytes: version.sizeBytes,
     parentNativeId: entry?.parentNativeId ?? '0',
     ...(nonEmpty(ext.pickCode) ? { pickCode: nonEmpty(ext.pickCode) } : {}),
+    ...(entry?.contentHash?.algo === 'sha1' ? { sha1: entry.contentHash.value } : {}),
     ...(finiteNumber(ext.durationSec) !== undefined ? { durationSec: finiteNumber(ext.durationSec) } : {}),
     ...(finiteNumber(ext.vdi) !== undefined ? { vdi: finiteNumber(ext.vdi) } : {}),
     qualityTags: [...version.qualityTags],
@@ -591,6 +593,7 @@ function sameVersion(a: LibraryVersion, b: LibraryVersion): boolean {
     && a.sizeBytes === b.sizeBytes
     && a.parentNativeId === b.parentNativeId
     && a.pickCode === b.pickCode
+    && a.sha1 === b.sha1
     && a.durationSec === b.durationSec
     && a.vdi === b.vdi
     && sameStringList(a.qualityTags, b.qualityTags)
@@ -630,6 +633,7 @@ function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
     && a.record?.ids?.tmdb === b.record?.ids?.tmdb
     && a.record?.seriesKey === b.record?.seriesKey
     && a.record?.seriesName === b.record?.seriesName
+    && a.record?.totalEpisodes === b.record?.totalEpisodes
     && sameCollection(a.record?.collection, b.record?.collection)
     && a.title === b.title
     && a.originalTitle === b.originalTitle

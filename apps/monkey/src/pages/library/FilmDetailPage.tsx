@@ -3,6 +3,7 @@ import { computed, defineComponent, ref, shallowRef, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
+import FilmCover from './components/FilmCover'
 import FilmDetailSkeleton from './components/FilmDetailSkeleton'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
@@ -244,9 +245,7 @@ export default defineComponent({
             <div class="lib-dt-hero__shade" aria-hidden="true" />
             <div class="lib-dt-hero__content">
               <div class="lib-dt-poster">
-                {current.posterUrl
-                  ? <img src={current.posterUrl} alt={`${current.title} 海报`} onError={(event) => { (event.currentTarget as HTMLImageElement).style.opacity = '0' }} />
-                  : <span class="lib-dt-poster__fallback"><Icon name={I.FILE_VIDEO} size="lg" aria-hidden="true" /></span>}
+                <FilmCover film={current} eager />
               </div>
               <div class={['lib-dt-info', !showKicker && 'no-kicker']}>
                 {showKicker && (
