@@ -511,7 +511,7 @@ async function verifyHomeContent(page, origin, capture) {
   await page.locator('[data-action="toggle-immersive"]').click()
   await page.waitForFunction(() => !document.querySelector('.app-library-immersive'))
   assert.equal(await page.locator('html').getAttribute('data-app-immersive'), null)
-  assert.equal(await page.locator('[data-app-sider]').isVisible(), true, '退出沉浸模式后恢复侧栏')
+  await page.locator('[data-app-sider]').waitFor()
   assert.equal(await page.locator('[data-app-library-toolbar] [data-action="open-prefs"]').count(), 0)
   assert.equal(await page.locator('[data-action="toggle-immersive"]').evaluate(el => el.classList.contains('is-on')), false)
   process.stdout.write('沉浸模式切换、工具栏设置与侧栏恢复通过。\n')
