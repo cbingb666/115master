@@ -195,6 +195,24 @@ describe('library data store refresh and folder metadata', () => {
     await expect(store.loadFilm('douban:a', { retry: true })).resolves.toMatchObject({ title: '影片甲' })
   })
 
+  it('reads films added during the first playback history request before returning', async () => {
+    let finishRecent!: () => void
+    mocks.fetchRecentPage.mockReturnValueOnce(new Promise((resolve) => {
+      finishRecent = () => resolve({ items: [] })
+    }))
+    mocks.media.listVersionGroups.mockResolvedValueOnce(makeGroups().slice(0, 1))
+    const store = useLibraryDataStore()
+    const lookup = store.loadFilm('douban:b')
+    await vi.waitFor(() => expect(store.films).toHaveLength(1))
+
+    mediaLibrary.recordRevision += 1
+    await nextTick()
+    finishRecent()
+    await expect(lookup).resolves.toMatchObject({ title: '影片乙' })
+    expect(store.films).toHaveLength(2)
+    expect(mocks.fetchRecentPage).toHaveBeenCalledTimes(1)
+  })
+
   it('reuses unchanged film objects and replaces only the changed film after a revision refresh', async () => {
     let changed = false
     mocks.media.listVersionGroups = vi.fn(async () => makeGroups(changed))

@@ -227,14 +227,15 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       return
     }
     const isCurrent = () => seq === refreshSeq && accountUid.value === uid && mediaLibrary.snapshot.enabled
+    let readRecent = false
     refreshing.value = true
-    indexReading.value = true
     if (!initialized.value)
       loading.value = true
     if (!tagStore.tags.length && !tagStore.loading)
       void tagStore.load().catch(() => {})
     try {
       while (isCurrent()) {
+        indexReading.value = true
         const revision = indexRevision.value
         try {
           const rawGroups = await mediaLibrary.listVersionGroups()
@@ -253,11 +254,14 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
           const settled = !snapshot.syncing
             && snapshot.counts.pending === 0
             && snapshot.counts.pendingRetry === 0
-          if (!options?.reuseRecent && settled && (rawGroups.length > 0 || snapshot.counts.matched > 0))
+          const shouldReadRecent = options?.forceRecent
+            || (!options?.reuseRecent && settled && (rawGroups.length > 0 || snapshot.counts.matched > 0))
+          if (!readRecent && shouldReadRecent) {
+            readRecent = true
             await loadRecent(seq)
-          else if (options?.forceRecent && snapshot.enabled)
-            await loadRecent(seq)
-          return
+          }
+          if (revision === indexRevision.value)
+            return
         }
         catch (cause) {
           if (!isCurrent())
