@@ -40,7 +40,7 @@ interface Navigation {
   source?: Source
 }
 
-const listKeys = ['q', 'cat', 'genre', 'tag', 'refine', 'sort', 'view', 'profileFrom'] as const
+const listKeys = ['q', 'cat', 'genre', 'tag', 'refine', 'sort', 'view', 'profileFrom', 'searchFrom'] as const
 
 function listQuery(query: LocationQuery) {
   return Object.fromEntries(listKeys.flatMap(key => typeof query[key] === 'string' ? [[key, query[key]]] : []))
@@ -89,6 +89,11 @@ export function createLibraryVisitHistory(router: Router) {
           record.source = to.query.from === leaving?.path && from?.name === 'library'
             ? leaving
             : previous?.source?.path === to.query.from && from?.name === 'library-film' ? previous?.source : undefined
+        }
+        else if (to.query.searchFrom && to.query.q) {
+          record.source = from?.name === 'library' && leaving?.path === to.query.searchFrom
+            ? leaving
+            : previous?.source?.path === to.query.searchFrom ? previous.source : sidebar?.source
         }
         else if (to.query.profileFrom) {
           record.source = from?.name === 'library-film' && to.query.profileFrom === leaving?.path

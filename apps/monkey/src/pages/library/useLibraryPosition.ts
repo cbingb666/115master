@@ -129,6 +129,8 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
     const saved = visit.value?.position
     pending.value = saved && compatible(saved) ? saved : undefined
     batch.value = 1
+    if (!pending.value && scroll.value?.scrollTop)
+      resetScroll()
   }, { immediate: true, flush: 'sync' })
 
   watch([mode, size], () => {
@@ -216,8 +218,6 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
     if (!el || (snapshot && !ready()))
       return
     if (!snapshot) {
-      if (renderedKey !== key)
-        el.scrollTop = 0
       renderedKey = key
       return
     }

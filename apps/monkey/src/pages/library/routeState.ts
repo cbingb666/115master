@@ -90,6 +90,8 @@ export function buildLibraryRouteQuery(currentQuery: LocationQuery, state: Libra
   const normalized = normalizeLibraryRouteState(state)
   const next: LocationQueryRaw = { ...currentQuery }
   delete next.q
+  if (!normalized.query)
+    delete next.searchFrom
   delete next.cat
   delete next.genre
   delete next.tag
@@ -143,7 +145,19 @@ export function setLibraryRouteFilter(
 }
 
 export function setLibraryRouteSearch(router: Router, query: string): Promise<void> {
-  return setLibraryRouteFilter(router, { query }, { replace: true })
+  const route = router.currentRoute.value
+  const source = resolveLibraryReturnPath(router, route.query.searchFrom)
+  if (!query.trim() && source && isLibraryHomePath(source)) {
+    if (libraryVisitHistory(router)?.backToSource(source))
+      return Promise.resolve()
+    return router.replace(source).then(() => undefined)
+  }
+  if (route.query.q || !query.trim())
+    return setLibraryRouteFilter(router, { query: query.trim() ? query : '' }, { replace: true })
+
+  const next = buildLibraryRouteQuery(route.query, { ...DEFAULT_LIBRARY_ROUTE_STATE, query })
+  delete next.profileFrom
+  return router.push({ path: route.path, query: { ...next, searchFrom: route.fullPath } }).then(() => undefined)
 }
 
 const viewAllNavigations = new WeakMap<Router, { source: string, openedPath: string }>()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { effectScope } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { libraryFilmTarget, openLibraryProfile, readLibraryRouteState, returnFromLibraryProfile, setLibraryRouteFilter, setLibraryRouteSort } from '../routeState'
+import { libraryFilmTarget, openLibraryProfile, readLibraryRouteState, returnFromLibraryProfile, setLibraryRouteFilter, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
 import { createLibraryVisitHistory } from '../visitHistory'
 
 async function withLibrary(run: (router: ReturnType<typeof createRouter>, visits: ReturnType<typeof createLibraryVisitHistory>) => Promise<void>) {
@@ -64,6 +64,21 @@ describe('library visit history', () => {
       await router.push('/drive/recent')
       await router.push('/library')
       expect(visits.active.value?.position).toBeUndefined()
+    })
+  })
+
+  it('searches across categories and restores the filtered source visit when cleared', async () => {
+    await withLibrary(async (router, visits) => {
+      await router.push('/library?cat=jav&genre=旅行')
+      const source = router.currentRoute.value.fullPath
+      const visit = visits.active.value
+      await setLibraryRouteSearch(router, 'S02E03')
+      expect(readLibraryRouteState(router.currentRoute.value)).toMatchObject({ query: 'S02E03', category: 'all', genre: 'all' })
+      await setLibraryRouteSearch(router, '演员')
+      const returned = navigation(router)
+      await setLibraryRouteSearch(router, '')
+      expect(await returned).toBe(source)
+      expect(visits.active.value).toBe(visit)
     })
   })
 

@@ -78,6 +78,7 @@ export interface LibraryFilm {
   backdropUrl?: string
   directors: string[]
   actors: Array<{ name: string, role?: string, url?: string }>
+  actorAliases?: string[]
   versions: LibraryVersion[]
   defaultVersion?: LibraryVersion
   progress?: LibraryPlaybackProgress
@@ -407,6 +408,8 @@ function getFilmSearchMeta(film: LibraryFilm): FilmSearchMeta {
     add(value)
   for (const actor of film.actors)
     add(actor.name)
+  for (const name of film.actorAliases ?? [])
+    add(name)
   for (const version of film.versions)
     add(version.fileName)
   const meta: FilmSearchMeta = { normalizedHaystack: haystack }
@@ -680,6 +683,7 @@ function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
     && a.backdropUrl === b.backdropUrl
     && sameStringList(a.directors, b.directors)
     && sameActors(a.actors, b.actors)
+    && sameStringList(a.actorAliases ?? [], b.actorAliases ?? [])
     && a.versions.length === b.versions.length
     && a.versions.every((version, index) => sameVersion(version, b.versions[index]!))
     && a.defaultVersion?.fileUid === b.defaultVersion?.fileUid
@@ -704,6 +708,7 @@ export function buildLibraryFilms(input: {
   const progressIndex = buildRecentProgressIndex(input.recent)
   const recentTags = buildRecentTagIndex(input.recent)
   const films: LibraryFilm[] = []
+  const namesByActorUrl = new Map<string, Set<string>>()
   const assignments = new Map<number, { filmIndex: number, match: ProgressMatch, ambiguous: boolean }>()
 
   for (const group of input.groups) {
@@ -725,8 +730,19 @@ export function buildLibraryFilms(input: {
     }
     const ratingSource = ratingSourceLabel(record, primaryRating)
     const directors = record?.directors?.map(person => person.name).filter(Boolean) ?? []
-    const actors = record?.actors?.map(actor => ({ name: actor.name, ...(actor.role ? { role: actor.role } : {}), ...(actor.url ? { url: actor.url } : {}) }))
-      ?? record?.actorNames?.map(name => ({ name })) ?? []
+    const actors: LibraryFilm['actors'] = record?.actors?.length
+      ? record.actors.map(actor => ({ name: actor.name, ...(actor.role ? { role: actor.role } : {}), ...(actor.url ? { url: actor.url } : {}) }))
+      : record?.actorNames?.map(name => ({ name })) ?? []
+    for (const actor of actors) {
+      const url = actor.url?.trim()
+      if (url && actor.name.trim()) {
+        const names = namesByActorUrl.get(url)
+        if (names)
+          names.add(actor.name)
+        else
+          namesByActorUrl.set(url, new Set([actor.name]))
+      }
+    }
     const film: LibraryFilm = {
       mediaKey: group.mediaKey,
       ...(record ? { record } : {}),
@@ -780,6 +796,15 @@ export function buildLibraryFilms(input: {
   }
 
   return sortLibraryFilms(films.map((film, filmIndex) => {
+    const aliases = new Set<string>()
+    for (const actor of film.actors) {
+      for (const name of namesByActorUrl.get(actor.url?.trim() ?? '') ?? []) {
+        if (name !== actor.name)
+          aliases.add(name)
+      }
+    }
+    if (aliases.size)
+      film.actorAliases = [...aliases].sort()
     const progress = buildProgressFromMatches(progressIndex, assignedByFilm.get(filmIndex) ?? new Map())
     if (progress)
       film.progress = progress

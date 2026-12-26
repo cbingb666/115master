@@ -759,10 +759,9 @@ describe('library home', () => {
     const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
     setInput(input, '星际')
     await settle()
-    expect(replace).toHaveBeenCalled()
-    expect(push).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledTimes(1)
     expect(view.router.currentRoute.value.query.q).toBe('星际')
-    expect(view.router.currentRoute.value.query.cat).toBe('tv')
+    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
     expectUnrelated()
 
     replace.mockClear()

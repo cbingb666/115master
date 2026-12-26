@@ -466,6 +466,16 @@ describe('library profile filters', () => {
     expect(libraryReleaseDate('2024-02-30')).toBeUndefined()
   })
 
+  it('finds linked credits under other names and expires aliases when a credit changes', () => {
+    const alias = group('jav:three', { ...record, actors: [{ ...actor, name: '晴夏' }] }, [version('drive::4', '另片.mp4', 4)])
+    const groups = [row, second, alias]
+    const initial = buildLibraryFilms({ groups, entries: [], recent: [] })
+    const filters = { query: '晴夏 山河', category: 'all', genre: 'all', tag: 'all' }
+    expect(filterLibraryFilms(initial, filters, 'title').map(film => film.mediaKey).sort()).toEqual(['jav:one', 'jav:three'])
+    const updated = buildLibraryFilms({ groups: [row, second], entries: [], recent: [], previous: initial })
+    expect(filterLibraryFilms(updated, filters, 'title')).toEqual([])
+  })
+
   it('updates indexed studio, date and actor link at the same record timestamp', () => {
     const previous = buildLibraryFilms({ groups: [row], entries: [], recent: [] })
     const revised = group('jav:one', { ...record, studio: '新片商', releaseDate: '2024-04-01', actors: [other, costar] }, row.versions)
