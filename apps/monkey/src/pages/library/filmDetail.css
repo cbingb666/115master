@@ -273,25 +273,46 @@
 }
 
 .lib-page--detail .lib-dt-series ul:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  gap: 2px;
   margin: 4px 0;
   border: 0;
   background: transparent;
 }
 
 .lib-page--detail .lib-dt-series li {
+  min-width: 0;
   border: 0;
 }
 
 .lib-page--detail .lib-dt-series li > * {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   min-height: 40px;
   gap: 12px;
-  padding: 0 14px;
+  padding: 8px 14px;
   border-radius: 8px;
-  background: var(--lib-panel);
+  color: var(--lib-ink);
   font-size: 14px;
+}
+
+.lib-page--detail .lib-dt-series li[aria-current] > * {
+  background: color-mix(in srgb, var(--color-primary) 7%, transparent);
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+
+.lib-page--detail .lib-dt-series__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: inherit;
+  line-height: 1.5;
+}
+
+.lib-page--detail .lib-dt-series li > * > :last-child {
+  color: var(--ui-content-muted);
+  white-space: nowrap;
 }
 
 .lib-page--detail .lib-detail-body .lib-dt-files {

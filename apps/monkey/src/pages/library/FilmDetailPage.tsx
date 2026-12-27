@@ -488,13 +488,13 @@ export default defineComponent({
                       {member.status === 'in-library'
                         ? (
                             <button type="button" onClick={() => openFilm(member.film, true)}>
-                              {member.title}
+                              <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
                               <span>已入库</span>
                             </button>
                           )
                         : (
                             <div>
-                              {member.title}
+                              <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
                               <span>{member.status === 'current' ? '当前影片' : '缺片'}</span>
                             </div>
                           )}
