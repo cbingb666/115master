@@ -56,6 +56,8 @@ import './components/libraryResults.css'
 
 type FilterMenu = 'genre' | 'tag'
 
+const QUICK_GENRE_ORDER = ['科幻', '冒险', '剧情', '动作', '悬疑', '喜剧', '爱情', '奇幻', '犯罪', '惊悚', '音乐', '历史', '战争']
+
 export const LIBRARY_RAIL_PREVIEW_LIMIT = 16
 
 export function matchingPercent(snapshot: { counts: { processed: number, presentFiles: number }, progressTotal?: number }, fallback?: number): number | undefined {
@@ -225,7 +227,8 @@ export default defineComponent({
     const quickGenres = computed(() => {
       const films = searchFilms.value
       const available = new Set(films.flatMap(film => film.genres))
-      return [{ value: 'all', label: '全部' }, ...[...available].map(value => ({ value, label: value }))]
+      const ordered = new Set([...QUICK_GENRE_ORDER.filter(genre => available.has(genre)), ...available])
+      return [{ value: 'all', label: '全部' }, ...[...ordered].map(value => ({ value, label: value }))]
     })
     const visibleFilms = computed(() => filterLibraryFilms(listSource.value, {
       query: query.value,

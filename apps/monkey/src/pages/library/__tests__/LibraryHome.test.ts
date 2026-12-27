@@ -466,6 +466,7 @@ describe('library home', () => {
   })
 
   it('navigates categories and filters the real cards using the visible genre choices', async () => {
+    mocks.data.films = [filmB, { ...filmA, genres: ['自定义', '冒险', '科幻'] }]
     const view = await mountHome()
     const category = (key: string) => view.root.querySelector<HTMLButtonElement>(`nav [data-category="${key}"]`)!
     expect(category('all').getAttribute('aria-current')).toBe('page')
@@ -478,7 +479,7 @@ describe('library home', () => {
     await settle()
     expect(view.router.currentRoute.value.query.cat).toBe('movie')
     const chips = [...view.root.querySelectorAll<HTMLButtonElement>('.lib-quick-genres button')]
-    expect(chips.map(button => button.textContent)).toContain('科幻')
+    expect(chips.map(button => button.textContent)).toEqual(['全部', '科幻', '冒险', '剧情', '自定义'])
     chips.find(button => button.textContent === '剧情')!.click()
     await settle()
     expect(view.router.currentRoute.value.query.genre).toBe('剧情')
