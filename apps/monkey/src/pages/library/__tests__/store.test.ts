@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
       modifiedAtMs: 1_000,
       ext: { pickCode: `pick-${uid}`, durationSec: 7_200, vdi: 1 },
     }) as unknown as IndexedEntry)),
+    getFavoriteVideoUids: vi.fn(async (): Promise<string[]> => []),
     getFolderInfo: vi.fn(async (): Promise<{ name: string } | undefined> => undefined),
     getFolderFileLabels: vi.fn(async (): Promise<unknown[]> => []),
     invalidateFolderLabels: vi.fn(),
@@ -161,6 +162,7 @@ describe('library data store refresh and folder metadata', () => {
     mocks.fetchRecentPage.mockResolvedValue({ items: [] })
     mocks.tags.load.mockClear()
     mocks.media.queryAudit.mockClear()
+    mocks.media.getFavoriteVideoUids.mockReset()
     mocks.media.getFolderInfo.mockReset()
     mocks.media.getFolderFileLabels.mockReset()
     mocks.media.invalidateFolderLabels.mockReset()
@@ -169,6 +171,61 @@ describe('library data store refresh and folder metadata', () => {
   afterEach(() => {
     disposePinia(pinia)
     vi.useRealTimers()
+  })
+
+  it('收藏读取合并并发、覆盖索引并接收本地变更，过期后以服务端空收藏为准', async () => {
+    vi.useFakeTimers()
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    const first = () => store.films.find(film => film.mediaKey === 'douban:a')!.versions[0]!
+    const read = mocks.media.getFavoriteVideoUids.mockResolvedValueOnce(['drive::1'])
+    await Promise.all([store.refreshFavorites(), store.refreshFavorites()])
+    expect(first().starred).toBe(true)
+    store.setVersionStars(['drive::2'], true)
+    expect(store.favoriteRanks.get('drive::2')).toBeLessThan(store.favoriteRanks.get('drive::1')!)
+    store.setVersionStars(['drive::1'], false)
+    expect(first().starred).toBe(false)
+    store.setVersionStars(['drive::1'], true)
+    expect(store.favoriteRanks.get('drive::1')).toBeLessThan(store.favoriteRanks.get('drive::2')!)
+    await store.refreshFavorites()
+    expect(read).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(30_000)
+    await store.refreshFavorites()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(store.favoriteRanks.size).toBe(0)
+    expect(first().starred).toBe(false)
+  })
+
+  it.each([{ status: 418 }, { code: 770004 }, { code: 911 }, { code: 99 }])('收藏读取遇到 %o 后停止当前账号的元数据队列', async (error) => {
+    vi.useFakeTimers()
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    const read = mocks.media.getFavoriteVideoUids.mockRejectedValueOnce(error)
+    await Promise.all([store.refreshFavorites(), store.ensureFolderLabels(['10'])])
+    expect(mocks.media.getFolderFileLabels).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await store.refreshFavorites()
+    expect(read).toHaveBeenCalledOnce()
+    expect(store.films).toHaveLength(2)
+  })
+
+  it('收藏响应不能回滚请求期间的取消收藏或写入另一个账号', async () => {
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    mocks.media.getFavoriteVideoUids.mockImplementationOnce(async () => {
+      store.setVersionStars(['drive::1'], false)
+      return ['drive::1', 'drive::2']
+    })
+    await store.refreshFavorites()
+    expect([...store.favoriteRanks.keys()]).toEqual(['drive::2'])
+    mediaLibrary.snapshot = makeSnapshot({ uid: 'second' })
+    expect(store.favoriteRanks.size).toBe(0)
+    mocks.media.getFavoriteVideoUids.mockImplementationOnce(async () => {
+      mediaLibrary.snapshot = makeSnapshot({ uid: 'third' })
+      return ['drive::1']
+    })
+    await store.refreshFavorites()
+    expect(store.favoriteRanks.size).toBe(0)
   })
 
   it('waits for the account index before resolving a film deep link', async () => {

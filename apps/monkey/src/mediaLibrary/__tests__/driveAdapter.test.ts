@@ -187,6 +187,57 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
     expect(extractDrive115Ext({ ext: unstarred.ext }).starred).toBe(false)
   })
 
+  it('按收藏时间归并置顶视频与普通视频，跨页串行并沿用列表节流', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const getFiles = vi.fn(async ({ offset }: { offset: number }) => ({
+      state: true,
+      order: 'star_time',
+      is_asc: 0,
+      count: DRIVE115_PAGE_LIMIT + 1,
+      data: offset === 0
+        ? Array.from({ length: DRIVE115_PAGE_LIMIT }, (_, i) => ({ fc: 1, fid: String(i), is_top: 1, star_time: DRIVE115_PAGE_LIMIT - i }))
+        : [{ fc: 1, fid: 'latest', star_time: '2000' }],
+    }))
+    const source = createDrive115FileSource({ file: { getFiles } } as unknown as Drive115, 'mock')
+    const result = source.getFavoriteVideoUids(new AbortController().signal)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(getFiles).toHaveBeenCalledTimes(1)
+    expect(getFiles.mock.calls[0]![0]).toMatchObject({ star: 1, type: 4, asc: 0, fc_mix: 1, cid: '0', offset: 0 })
+    expect(getFiles.mock.calls[0]![0]).not.toHaveProperty('o')
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await result).slice(0, 2)).toEqual([`${source.sourceId}::latest`, `${source.sourceId}::0`])
+    expect(getFiles).toHaveBeenCalledTimes(2)
+  })
+
+  it('列表遇到归一化的限流业务码时停止，不在后台自动重试', async () => {
+    vi.useFakeTimers()
+    const getFiles = vi.fn().mockResolvedValue({ state: false, code: 770004 })
+    const source = createDrive115FileSource({ file: { getFiles } } as unknown as Drive115, 'mock')
+    const stopped = expect(source.listEntries({
+      rootNativeId: '0',
+      recursive: true,
+      signal: new AbortController().signal,
+    })).rejects.toMatchObject({ rateLimited: true })
+    await vi.runAllTimersAsync()
+    await stopped
+    expect(getFiles).toHaveBeenCalledOnce()
+  })
+
+  it('收藏为空时返回空列表，遇到限流停止读取', async () => {
+    const getFiles = vi.fn()
+      .mockResolvedValueOnce({ state: true, count: 0, order: 'star_time', is_asc: 0, data: [] })
+      .mockResolvedValueOnce({ state: false, errNo: 590075 })
+    const source = createDrive115FileSource({ file: { getFiles } } as unknown as Drive115, 'mock')
+    const signal = new AbortController().signal
+    vi.useFakeTimers()
+    await expect(source.getFavoriteVideoUids(signal)).resolves.toEqual([])
+    const stopped = expect(source.getFavoriteVideoUids(signal)).rejects.toMatchObject({ rateLimited: true })
+    await vi.advanceTimersByTimeAsync(1000)
+    await stopped
+    expect(getFiles).toHaveBeenCalledTimes(2)
+  })
+
   it('loads tags and favorite state from later folder pages without bypassing pacing', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
