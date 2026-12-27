@@ -3003,18 +3003,6 @@ html[data-app-immersive] [data-app-task-entry] {
   margin-top: 15px;
 }
 
-.lib-detail-body {
-  width: 100%;
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 0 28px 52px;
-}
-
-.app-library-immersive .lib-detail-body {
-  max-width: 1320px;
-  padding: 0 44px 56px;
-}
-
 .lib-dt-series {
   max-width: 440px;
   margin-bottom: 14px;
@@ -3620,10 +3608,6 @@ html[data-app-immersive] [data-app-task-entry] {
     min-height: 560px;
     padding: 106px 22px 150px;
   }
-
-  .app-library-immersive .lib-detail-body {
-    padding: 0 22px 44px;
-  }
 }
 
 @media (max-width: 680px) {
@@ -3815,13 +3799,6 @@ html[data-app-immersive] [data-app-task-entry] {
     height: 168px;
   }
 
-  .lib-page--detail .lib-dt-series,
-  .lib-page--detail .lib-dt-files {
-    margin-inline-end: 48px;
-  }
-
-  .app-library-immersive .lib-page--detail .lib-dt-series,
-  .app-library-immersive .lib-page--detail .lib-dt-files,
   .lib-dt-files-head .lib-sec-head__tools,
   .ver-actions {
     margin-inline-end: 0;

@@ -14,17 +14,9 @@
   display: flex;
 }
 
-.lib-stills__track {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.lib-stills__track > button {
+.lib-stills .lib-rail > button {
   position: relative;
-  flex: 0 0 min(90%, clamp(258px, 27cqw, 380px));
+  width: 100%;
   aspect-ratio: 2.42;
   overflow: hidden;
   border-radius: 9px;
@@ -32,18 +24,18 @@
   cursor: pointer;
 }
 
-.lib-stills__track > button:focus-visible {
+.lib-stills .lib-rail > button:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -3px;
 }
 
-.lib-stills__track.is-dragging,
-.lib-stills__track.is-dragging > button {
+.lib-stills .lib-rail.is-dragging,
+.lib-stills .lib-rail.is-dragging > button {
   cursor: grabbing;
   user-select: none;
 }
 
-.lib-stills__track img {
+.lib-stills .lib-rail img {
   position: absolute;
   inset: 0;
   display: block;
@@ -56,20 +48,16 @@
   .lib-stills {
     margin-top: 16px;
   }
-
-  .lib-stills__track > button {
-    flex-basis: min(84%, 252px);
-  }
 }
 
 @media (hover: hover) {
-  .lib-stills__track img {
+  .lib-stills .lib-rail img {
     @variant motion-safe {
       transition: transform 0.24s;
     }
   }
 
-  .lib-stills__track:not(.is-dragging) > button:hover img {
+  .lib-stills .lib-rail:not(.is-rail-moving) > button:hover img {
     @variant motion-safe {
       transform: scale(1.035);
     }
