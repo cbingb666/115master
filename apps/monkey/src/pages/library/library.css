@@ -346,12 +346,6 @@ html[data-app-immersive] [data-app-task-entry] {
   overflow-anchor: none;
 }
 
-[data-app-library-home] .lib-toolbar:not([data-featured]) ~ .lib-page__scroll::before {
-  display: block;
-  height: var(--lib-filters-top);
-  content: '';
-}
-
 .lib-toolbar .ui-header__content {
   min-height: 60px;
   gap: 8px;
@@ -728,6 +722,10 @@ html[data-app-immersive] [data-app-task-entry] {
   min-height: 100%;
 }
 
+.lib-page__body:not(.lib-front) {
+  padding-top: var(--lib-filters-top);
+}
+
 .lib-loading-hero,
 .lib-home-ready .lib-hero:has(.lib-hero-art-pending) {
   background:
@@ -886,6 +884,7 @@ html[data-app-immersive] [data-app-task-entry] {
 
 .lib-onboarding {
   width: 100%;
+  margin-top: var(--lib-filters-top);
   padding: 18px 24px 40px;
   color: var(--color-base-content);
 }

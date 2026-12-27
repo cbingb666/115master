@@ -1847,6 +1847,48 @@ export async function verifyLibraryFilters(page, origin, capture) {
     await confirm.click()
     await page.waitForURL(url => !url.hash.includes('refine='))
   }
+
+  await page.goto(`${origin}/bench.html`)
+  await page.evaluate(() => window.__guiBench.seedApp({ size: 300, pending: 0, failed: 0 }))
+  for (const [width, query] of [[1280, 'cat=tv'], [375, 'cat=jav&sort=rating']]) {
+    await page.setViewportSize({ width, height: 760 })
+    await page.goto(`${origin}/#/library?${query}`)
+    await page.locator('.lib-poster-grid .lib-pcard').first().waitFor()
+    const scroll = page.locator('[data-app-library-scroll]')
+    const filters = page.locator('.lib-list-filters')
+    const posterGap = await filters.evaluate((el) => {
+      const chip = el.querySelector('.lib-genre-chip').getBoundingClientRect()
+      return document.querySelector('.lib-poster-grid .lib-pcard').getBoundingClientRect().top - chip.bottom
+    })
+    assert.ok(posterGap >= 0 && posterGap <= 20, `首张海报与题材按钮间距异常：${posterGap}px`)
+    await scroll.evaluate(el => el.scrollTop = 210)
+    await page.locator('.lib-home-header[data-scrolled]').waitFor()
+    await page.waitForFunction(() => {
+      const header = document.querySelector('.lib-home-header')
+      const filters = document.querySelector('.lib-list-filters')
+      return !header.getAnimations().length && Math.abs(header.getBoundingClientRect().bottom - filters.getBoundingClientRect().top) < 1
+    })
+    const layout = await filters.evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      const chip = el.querySelector('.lib-genre-chip').getBoundingClientRect()
+      const tools = el.querySelector('.lib-list-tools').getBoundingClientRect()
+      return {
+        top: chip.top - rect.top,
+        bottom: rect.bottom - chip.bottom,
+        inline: tools.left >= chip.right && tools.top < chip.bottom && tools.bottom > chip.top,
+      }
+    })
+    assert.ok(layout.inline, '吸顶后题材和操作按钮应同排')
+    assert.ok(layout.top >= 0 && layout.top <= 10 && layout.bottom >= 0 && layout.bottom <= 12, `吸顶后题材行上下留白异常：${JSON.stringify(layout)}`)
+    assert.equal(await scroll.evaluate(el => el.scrollTop), 210)
+    assert.equal(await scroll.evaluate(el => el.getBoundingClientRect().top), await page.locator('.lib-home-header').evaluate(el => el.getBoundingClientRect().top), '列表应能滚动到导航下方')
+    await capture?.(`library-sticky-${width}`)
+    await filters.locator('.lib-sortbtn').click()
+    await filters.getByRole('option', { name: '评分最高' }).waitFor()
+    await page.keyboard.press('Escape')
+    await open.click()
+    await dialog.getByRole('button', { name: '取消' }).click()
+  }
 }
 
 export async function verifyLibraryStills(page, origin, capture) {

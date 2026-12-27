@@ -122,10 +122,9 @@
   --list-soft: #12152a0c;
   --list-hover: #12152a16;
   --list-accent: #006ade;
-  --list-tools-room: 210px;
 
-  margin: 0 0 15px;
-  padding: 14px var(--lib-list-pad) 19px;
+  margin: 0;
+  padding: 2px var(--lib-list-pad) 8px;
   border: 0;
 }
 [data-theme='dark'] .lib-content--listing .lib-results .lib-list-filters {
@@ -247,31 +246,40 @@
   margin: 0;
   white-space: nowrap;
 }
-.lib-content--listing .lib-list-filters--folded .lib-list-genre-bar {
-  @variant motion-safe {
-    margin-right: var(--list-tools-room);
-    transform: translateY(-43px);
+.lib-home-header[data-scrolled] ~ .lib-page__scroll .lib-list-filters--collapsible {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+
+  & .lib-result-head {
+    position: static;
+    grid-area: 1 / 2;
+    min-height: 38px;
   }
-}
-.lib-content--listing .lib-list-filters--folded .lib-result-head :is(h2, .lib-result-cnt) {
-  @variant motion-safe {
-    opacity: 0;
-    transform: translateY(-43px);
+
+  & .lib-result-head :is(h2, .lib-result-cnt) {
+    @apply sr-only;
   }
-}
-.lib-list-genre-bar,
-.lib-list-filters .lib-result-head :is(h2, .lib-result-cnt) {
-  transition:
-    transform 248ms,
-    opacity 180ms,
-    margin-right 248ms;
+
+  & .lib-list-genre-bar {
+    grid-area: 1 / 1;
+    min-width: 0;
+    margin-top: 0;
+  }
+
+  & .lib-applied-filters {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  @container library-list (width <= 740px) {
+    & :is(.lib-sortbtn, .lib-list-filter-trigger) > span {
+      display: none;
+    }
+  }
 }
 @container library-list (width <= 740px) {
-  .lib-content--listing .lib-results .lib-list-filters {
-    --list-tools-room: 86px;
-    margin-bottom: 8px;
-    padding-block: 8px 10px;
-  }
   .lib-content--listing .lib-list-filters .lib-result-head {
     gap: 5px;
     min-height: 38px;
@@ -295,12 +303,6 @@
   }
   .lib-genre-chip {
     height: 33px;
-  }
-  .lib-list-filters--folded .lib-list-tools button > span {
-    display: none;
-  }
-  .lib-content--listing .lib-list-filters--folded .lib-list-genre-bar {
-    transform: translateY(-40px);
   }
 }
 @container library-list (width <= 365px) {

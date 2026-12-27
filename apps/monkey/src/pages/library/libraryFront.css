@@ -535,7 +535,7 @@
   .lib-home-header[data-scrolled] nav button {
     font-size: 13px;
   }
-  .lib-home-header[data-scrolled] .lib-home-header__tools > :not(.lib-home-header__more),
+  .lib-home-header[data-scrolled]:not(.app-library-immersive *) .lib-home-header__tools > :not(.lib-home-header__more),
   .lib-home-header[data-searching] nav,
   .lib-home-header[data-searching] .lib-home-header__tools > :is(.lib-home-header__more, [data-action]) {
     display: none;
@@ -551,7 +551,7 @@
     left: 12px;
     right: 52px;
   }
-  .app-library-immersive .lib-home-header .lib-home-header__tools > :not([data-action]) {
+  .app-library-immersive .lib-home-header:not([data-searching]) .lib-home-header__tools > :not([data-action]) {
     display: none;
   }
   .lib-front {

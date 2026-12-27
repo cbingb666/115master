@@ -79,7 +79,7 @@ describe('library theme styles', () => {
     expect(backdrop).toContain('.lib-filters {')
     expect(backdrop).toContain('backdrop-filter: blur(')
     expect(backdrop).toContain('var(--lib-header-strength')
-    expect(css).toContain('height: var(--lib-filters-top)')
+    expect(css).toContain('padding-top: var(--lib-filters-top)')
   })
 
   it('沉浸模式保留窄屏换行、卡片覆盖按钮与轨道禁用样式', () => {

@@ -364,6 +364,7 @@ export default defineComponent({
     const toolbar = ref<InstanceType<typeof LibraryToolbar>>()
     const { height: filterTop } = useElementSize(toolbar, undefined, { box: 'border-box' })
     const { height: filterHeight } = useElementSize(filtersRef, undefined, { box: 'border-box' })
+    watch([filterTop, filterHeight], position.realign, { flush: 'post' })
     const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
     const categoryLabel = computed(() => category.value === 'tv' ? '电视剧' : category.value === 'anime' ? '动漫' : categories.value.find(option => option.value === category.value)?.label ?? '全部')
@@ -757,13 +758,6 @@ export default defineComponent({
       ))
     }
 
-    const folded = ref(false)
-    useEventListener(position.scroll, 'scroll', () => {
-      const top = position.scroll.value?.scrollTop ?? 0
-      if (top > 35 || top < 16)
-        folded.value = top > 35
-    }, { passive: true })
-
     function renderListFilters() {
       const search = Boolean(query.value.trim())
       const title = seriesListing.value?.title ?? (search ? '搜索结果' : viewAllRail.value ? viewAllTitle.value : category.value === 'all' ? '筛选结果' : categoryLabel.value)
@@ -773,7 +767,7 @@ export default defineComponent({
       const badge = LIBRARY_PROFILE_FIELDS.filter(field => fields?.[field]?.length).length + Number(tag.value !== 'all') + (selectedGenres > 1 ? selectedGenres : 0)
       const showTools = viewAllRail.value !== 'cw' && Boolean(searchFilms.value.length || badge || selectedGenres || genre.value !== 'all')
       return (
-        <section class={['lib-filters lib-list-filters', folded.value && !back && 'lib-list-filters--folded']} aria-label="影库筛选" ref={filtersRef}>
+        <section class={['lib-filters lib-list-filters', showTools && !back && 'lib-list-filters--collapsible']} aria-label="影库筛选" ref={filtersRef}>
           <div class="lib-result-head">
             {back && (
               <button
