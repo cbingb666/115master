@@ -1898,6 +1898,40 @@ async function verifyQuickGenres(page, capture) {
   }
 }
 
+async function verifyCrossSourceActors(page, origin, capture) {
+  await page.goto(`${origin}/#/library?cat=jav`)
+  await page.locator('.lib-poster-grid .lib-pcard').first().waitFor()
+  await page.locator('.lib-list-filter-trigger').click()
+  const dialog = page.getByRole('dialog', { name: '筛选', exact: true })
+  await dialog.getByRole('button', { name: /^演员/ }).click()
+  const picker = page.getByRole('dialog', { name: /^演员/ })
+  const choice = picker.locator('.lib-advanced-choices button').filter({ hasText: '夏川' })
+  await choice.first().waitFor()
+  assert.equal(await choice.count(), 1)
+  assert.equal(await choice.locator('small').textContent(), '3')
+  await choice.click()
+  await picker.getByRole('button', { name: /^完成/ }).click()
+  await dialog.getByRole('button', { name: /^查看/ }).click()
+  await page.waitForURL(/refine=/)
+  const cards = page.locator('.lib-poster-grid .lib-pcard')
+  const ids = () => cards.evaluateAll(nodes => nodes.map(node => node.dataset.film).sort())
+  const expected = await ids()
+  assert.equal(expected.length, 3)
+  await capture?.('library-actor-both-sources')
+  for (const key of expected) {
+    await page.locator(`.lib-poster-grid [data-film="${key}"] .lib-pcard__open`).click()
+    await page.getByRole('button', { name: '夏川', exact: true }).click()
+    await page.waitForURL(url => url.hash.startsWith('#/library?') && url.hash.includes('profileFrom='))
+    await cards.first().waitFor()
+    assert.deepEqual(await ids(), expected)
+  }
+  const refine = encodeURIComponent(JSON.stringify({ actor: ['url:https://bus.example/star/b'] }))
+  await page.goto(`${origin}/#/library?cat=jav&refine=${refine}`)
+  await page.reload()
+  await cards.first().waitFor()
+  assert.deepEqual(await ids(), expected)
+}
+
 export async function verifyLibraryFilters(page, origin, capture) {
   await scanVideoFolder(page, `${origin}/?mlGenres=long#/library`)
   await verifyQuickGenres(page, capture)
@@ -1984,7 +2018,8 @@ export async function verifyLibraryFilters(page, origin, capture) {
   await capture?.('library-genres-detail-375')
 
   await page.goto(`${origin}/bench.html`)
-  await page.evaluate(() => window.__guiBench.seedApp({ size: 300, pending: 0, failed: 0 }))
+  await page.evaluate(() => window.__guiBench.seedApp({ size: 300, pending: 0, failed: 0, crossSourceActors: true }))
+  await verifyCrossSourceActors(page, origin, capture)
   for (const [width, query] of [[1280, 'cat=tv'], [375, 'cat=jav&sort=rating']]) {
     await page.setViewportSize({ width, height: 760 })
     await page.goto(`${origin}/#/library?${query}`)

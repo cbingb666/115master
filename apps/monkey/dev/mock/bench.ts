@@ -21,6 +21,7 @@ const STORE_INCARNATION = 'bench-inc-v1'
 interface SeedOptions {
   namespace?: string
   size: number
+  crossSourceActors?: boolean
   pending?: number
   failed?: number
 }
@@ -265,6 +266,7 @@ function buildFixture(options: SeedOptions) {
   const bindings: MediaBinding[] = []
   const records: MediaRecordRow[] = []
   let serial = 0
+  let javCount = 0
 
   const addMatched = (
     name: string,
@@ -277,6 +279,14 @@ function buildFixture(options: SeedOptions) {
     serial += 1
     const binding = buildMediaBindingFromEntry(entry, { policyVersion: 1, nowMs: timestamp })
     const result = makeResult(binding, variant, recordSerial)
+    if (options.crossSourceActors && variant === 'jav' && javCount < 3) {
+      const db = javCount++ === 0
+      const source = db ? 'JavDB' : 'JavBus'
+      const baseUrl = db ? 'https://db.example' : 'https://bus.example'
+      result.provider = { id: source, name: source, baseUrl }
+      result.sources = [source]
+      result.movie.actors = [{ name: '夏川', url: baseUrl + (db ? '/actors/a' : '/star/b') }]
+    }
     const record = buildMediaRecordFromResult(binding, result, scrapedAtMs)
     binding.status = 'matched'
     binding.mediaKey = record.mediaKey
