@@ -314,33 +314,35 @@ it('同一图片主机跨来源和图种共享名额，慢请求不阻塞另一�
   expect(starts).toEqual([['first', 0], ['other', 0], ['next', 1000]])
   slow.resolve(new Response('img'))
   await first
-  expect(starts.at(-1)).toEqual(['second', 1200])
+  expect(starts[starts.length - 1]).toEqual(['second', 1200])
   await vi.advanceTimersByTimeAsync(1000)
   await Promise.all([second, third, other, next])
-  expect(starts.at(-1)).toEqual(['third', 2200])
+  expect(starts[starts.length - 1]).toEqual(['third', 2200])
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('各图片主机按自身截止时间唤醒，后排的较早期限不会错过', async () => {
+it.each(['WWW.JAVBUS.COM.:8443', 'pics.dmm.co.jp'])('%s 按图片主机独立唤醒，后排的较早期限不会错过', async (host) => {
   vi.useFakeTimers()
   vi.setSystemTime(0)
   const pool = new GalleryPool(undefined, true)
   const starts: number[] = []
-  const read = (host: string) => pool.read({
+  const read = (domain: string) => pool.read({
     kind: 'poster',
-    url: `https://${host}.example.test/image.jpg`,
+    url: `https://${domain}/image.jpg`,
+    referer: 'https://www.javbus.com/',
     send: async () => {
       starts.push(Date.now())
       return new Response('img')
     },
-  }, host, signal)
-  await read('a')
+  }, domain, signal)
+  const unknown = 'www.javbus.com.example.test'
+  await read(host)
   await vi.advanceTimersByTimeAsync(300)
-  await read('b')
-  const pending = Promise.all([read('b'), read('a')])
+  await read(unknown)
+  const pending = Promise.all([read(unknown), read(host)])
   await vi.advanceTimersByTimeAsync(1000)
   await pending
-  expect(starts).toEqual([0, 300, 1000, 1300])
+  expect(starts).toEqual([0, 300, 500, 1300])
 })
 
 it.each([429, 403, 503])('图片 HTTP %i 只冷却同主机，跨端口遵守较长的 Retry-After', async (status) => {

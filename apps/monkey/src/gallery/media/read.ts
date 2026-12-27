@@ -109,8 +109,17 @@ function expectedLength(response: Response, { range, size }: GalleryRequest, lim
 
 interface Job { kind: GalleryRequest['kind'] | 'decode', video: string, scope?: string, interactive?: GalleryRequest['interactive'] }
 
-const IMAGE_POLICY = { concurrency: 1, intervalMs: 1000 }
+const DEFAULT_IMAGE_POLICY = { concurrency: 1, intervalMs: 1000 }
+/** 仅对实测的图片主机调整节拍，自定义来源和其他图床沿用保守值。 */
+const IMAGE_HOST_POLICIES = new Map([
+  ['www.javbus.com', { concurrency: 1, intervalMs: 500 }],
+  ['pics.dmm.co.jp', { concurrency: 1, intervalMs: 500 }],
+])
 const IMAGE_COOLDOWN_MS = 30_000
+
+function imagePolicy(host: string) {
+  return IMAGE_HOST_POLICIES.get(host) ?? DEFAULT_IMAGE_POLICY
+}
 
 function isDriveIoKind(kind: Job['kind']): boolean {
   return kind === 'directory' || kind === 'nfo' || kind === 'source' || kind === 'playlist' || kind === 'segment'
@@ -179,7 +188,7 @@ export class GalleryPool {
         throw error
       }
       if (paced)
-        this.imageStarts.set(scope, { nextAt: Date.now() + IMAGE_POLICY.intervalMs })
+        this.imageStarts.set(scope, { nextAt: Date.now() + imagePolicy(scope).intervalMs })
       return this.transfer(request, active).catch((cause: unknown) => {
         const transient = this.paceImages && !active.aborted
           && (cause instanceof TypeError || (cause instanceof DOMException && cause.name === 'TimeoutError'))
@@ -228,7 +237,7 @@ export class GalleryPool {
         // 冷却中的任务直接返回 retryAt，不占用网络名额或推进下一次启动时间。
         if ((this.retryAt.get(scope) ?? 0) > Date.now())
           return true
-        if (images.filter(job => job.scope === scope).length >= IMAGE_POLICY.concurrency)
+        if (images.filter(job => job.scope === scope).length >= imagePolicy(scope).concurrency)
           return false
         const start = this.imageStarts.get(scope)
         const delay = (start?.nextAt ?? 0) - Date.now()
