@@ -51,7 +51,7 @@ export default defineComponent({
       tightHome.value = !reducedMotion.value && (y > 44 || (tightHome.value && y >= 14))
     }
 
-    watch([() => props.scroll, () => props.restoreTop, reducedMotion], updateScrollTop)
+    watch([() => props.scroll, () => props.restoreTop, reducedMotion], updateScrollTop, { immediate: true })
     useEventListener(() => props.scroll, 'scroll', updateScrollTop, { passive: true })
     const sortWrapRef = ref<HTMLElement | null>(null)
 
