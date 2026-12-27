@@ -1,6 +1,7 @@
 import type { MediaRecordRow } from '@115master/media-library'
 import type { PropType } from 'vue'
 import type { IconValue } from '@/icons'
+import { useReducedMotion } from '@115master/ui'
 import { useEventListener, useMediaQuery, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -26,7 +27,7 @@ export default defineComponent({
     const preferences = usePreferencesDialog()
     const data = useMediaLibraryStore()
     const mobile = useMediaQuery('(max-width: 740px)')
-    const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
+    const reduced = useReducedMotion()
     const trigger = ref<HTMLButtonElement>()
     const panel = ref<HTMLDialogElement>()
     const heading = ref<HTMLElement>()
