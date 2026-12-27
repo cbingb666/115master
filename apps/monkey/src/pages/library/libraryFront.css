@@ -397,6 +397,7 @@
   gap: 3px;
 }
 .lib-front .lib-rail-nav {
+  display: flex;
   margin-left: auto;
   gap: 10px;
 }
