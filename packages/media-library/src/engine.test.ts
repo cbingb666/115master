@@ -2,7 +2,8 @@ import type { ChangeBatch, FileIndexReader, FileSourcePort, LeaderGuardPort, Sou
 import type { MovieSourceResult, ScrapeInput, ScrapeOutcome, ScrapePolicy, ScraperEngine } from '@115master/movie-source'
 import type { FileCapabilitiesPort, LibraryClockPort, LibraryCounts, MediaBinding, MediaLibraryStore } from './types.ts'
 import { createFileIndexEngine, createFileUid, createMemoryFileIndexStore, createSourceId } from '@115master/file-index'
-import { createDefaultCategorySourceOrders, createScraperEngine, decodeNfoDocument, DEFAULT_KEY_FREE_MOVIE_SOURCES, parseNfo } from '@115master/movie-source'
+import { AVBASE_ORIGIN, CINEMETA_API_ORIGIN, createDefaultCategorySourceOrders, createScraperEngine, decodeNfoDocument, DEFAULT_JAV_ORIGINS, DEFAULT_KEY_FREE_MOVIE_SOURCES, parseNfo } from '@115master/movie-source'
+import { DEFAULT_STASHDB_CONFIG, DEFAULT_THEPORNDB_CONFIG } from '@115master/movie-source/service'
 import { JSDOM } from 'jsdom'
 import { describe, expect, it, vi } from 'vitest'
 import { createMediaLibraryEngine } from './engine.ts'
@@ -1037,6 +1038,79 @@ describe('@115master/media-library v2 engine & scheduler', () => {
 
     library.dispose()
     expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('persists the exact AVBase work after two misses and keeps ordinary movies on Cinemeta', async () => {
+    const sourceId = createSourceId('local', 'fallback')
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(sourceId, [
+      makeVideoInput('code', 'demo0123.mp4'),
+      makeVideoInput('film', 'Summer Lake.2022.[imdb-tt9000101].mkv'),
+    ])
+    const index = createFileIndexEngine({ source, store: createMemoryFileIndexStore(), now: clock.now })
+    await index.syncFull({ id: 'root', sourceId, rootNativeId: 'root' })
+
+    const requests: string[] = []
+    const transport = async (url: string) => {
+      requests.push(url)
+      if (url.startsWith(CINEMETA_API_ORIGIN))
+        return Response.json({ meta: { imdb_id: 'tt9000101', type: 'movie', name: 'Summer Lake', year: '2022' } })
+      if (url !== `${AVBASE_ORIGIN}/works?q=DEMO-0123`)
+        return new Response('', { status: 404 })
+      const work = {
+        id: 42,
+        work_id: 'DEMO-123',
+        prefix: 'studio',
+        title: '演示作品',
+        products: [{ image_url: 'https://pics.dmm.co.jp/demo/cover.jpg', iteminfo: { volume: '90' } }],
+      }
+      const pageProps = { q: 'DEMO-0123', total: 1, works: [work] }
+      return new Response(`<script id="__NEXT_DATA__">${JSON.stringify({ props: { pageProps } })}</script>`)
+    }
+    const scraper = createScraperEngine({
+      config: { getSnapshot: () => ({ javOrigins: DEFAULT_JAV_ORIGINS, stashDB: DEFAULT_STASHDB_CONFIG, thePornDB: DEFAULT_THEPORNDB_CONFIG }) },
+      transports: { anonymous: transport, bounded: transport, credential: transport },
+      parseHtml: raw => new JSDOM(raw).window.document,
+      now: clock.now,
+    })
+    const library = createMediaLibraryEngine({
+      indexReader: index.asReader(),
+      store: createMemoryMediaLibraryStore(),
+      scraper,
+      initialPolicy: makePolicy(1, { enabledSources: ['JavDB', 'JavBus', 'AVBase', 'Cinemeta'] }),
+      clock,
+      autoSyncOnChanges: false,
+    })
+    try {
+      await library.enable()
+      await library.syncFromIndex(sourceId)
+      const codeFile = createFileUid(sourceId, 'code')
+      await library.requestForeground(codeFile, 0)
+      expect(await library.getLocalRecordForFile(codeFile)).toMatchObject({
+        binding: { matchedSource: 'AVBase' },
+        record: {
+          mediaType: 'jav',
+          ids: { javCode: 'DEMO-0123' },
+          title: '演示作品',
+          durationSec: 5400,
+          sources: ['AVBase'],
+          detailUrl: `${AVBASE_ORIGIN}/works/studio:DEMO-123`,
+          backdrop: { source: 'AVBase', url: 'https://pics.dmm.co.jp/demo/cover.jpg' },
+        },
+      })
+      const film = await library.requestForeground(createFileUid(sourceId, 'film'), 0)
+      expect(film.record).toMatchObject({ title: 'Summer Lake', mediaType: 'movie', sources: ['Cinemeta'] })
+      expect(requests).toEqual([
+        `${DEFAULT_JAV_ORIGINS.JavDB}/search?q=DEMO-0123`,
+        `${DEFAULT_JAV_ORIGINS.JavBus}/DEMO-0123`,
+        `${AVBASE_ORIGIN}/works?q=DEMO-0123`,
+        `${CINEMETA_API_ORIGIN}/meta/movie/tt9000101.json`,
+      ])
+    }
+    finally {
+      library.dispose()
+      scraper.dispose()
+    }
   })
 
   it('coalesces 40 concurrent TV episodes into <= 1 external HTTP request through real ScraperEngine and supports custom_query override + single-video movie.nfo', async () => {

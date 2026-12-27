@@ -171,14 +171,11 @@ function identityFlowPolicy(id: IdentityFlowId, intervalMs: number, requestBudge
   })
 }
 
-export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberFlowPolicy>> = Object.freeze({
-  'identity:wikidata': identityFlowPolicy('identity:wikidata', 650, 3_500),
-  'identity:bangumi-data': identityFlowPolicy('identity:bangumi-data', 1_000, 15_000),
-  'identity:anime-offline-database': identityFlowPolicy('identity:anime-offline-database', 1_000, 20_000),
-  'JavDB': freezePolicy({
-    id: 'JavDB',
+function javLookupPolicy(id: 'JavDB' | 'AVBase') {
+  return freezePolicy({
+    id,
     kind: 'movie-source',
-    isolationGroup: 'JavDB',
+    isolationGroup: id,
     concurrency: { max: 1 },
     pacing: {
       scope: 'lookup',
@@ -206,7 +203,15 @@ export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberF
       allowRedirect: false,
     },
     cache: { bypassLimiterOnHit: true },
-  }),
+  })
+}
+
+export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberFlowPolicy>> = Object.freeze({
+  'identity:wikidata': identityFlowPolicy('identity:wikidata', 650, 3_500),
+  'identity:bangumi-data': identityFlowPolicy('identity:bangumi-data', 1_000, 15_000),
+  'identity:anime-offline-database': identityFlowPolicy('identity:anime-offline-database', 1_000, 20_000),
+  'JavDB': javLookupPolicy('JavDB'),
+  'AVBase': javLookupPolicy('AVBase'),
   'JavBus': freezePolicy({
     id: 'JavBus',
     kind: 'movie-source',

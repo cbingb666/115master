@@ -198,6 +198,8 @@ export type {
 
 export { createAniListClient, findAniListAnime } from './providers/anilist/client.ts'
 export type { AniListClientOptions, AniListRateLimitInfo } from './providers/anilist/client.ts'
+export { createAVBaseClient } from './providers/avbase/client.ts'
+export type { AVBaseClientOptions } from './providers/avbase/client.ts'
 export { createBangumiClient, DEFAULT_BANGUMI_USER_AGENT, findBangumiMedia } from './providers/bangumi/client.ts'
 export type { BangumiClientOptions } from './providers/bangumi/client.ts'
 export { createCinemetaClient, findCinemetaMedia } from './providers/cinemeta/client.ts'
@@ -277,6 +279,8 @@ export {
   ANILIST_IMAGE_ORIGIN,
   ANILIST_WEB_ORIGIN,
   areCategorySourceOrdersDefault,
+  AVBASE_IMAGE_ORIGINS,
+  AVBASE_ORIGIN,
   BANGUMI_API_ORIGIN,
   BANGUMI_IMAGE_ORIGIN,
   BANGUMI_WEB_ORIGIN,

@@ -181,7 +181,7 @@ it('appends a first key in applicable categories and keeps independent order aft
   saveTmdb(tmdbConfigId(), '')
   expect(settings.categoryEnabled.movie[0]).toBe('IMDb')
   expect(settings.categorySources.tv_episode.available).not.toContain('TMDB')
-  expect(settings.onlineSourceCount).toBe(9)
+  expect(settings.onlineSourceCount).toBe(10)
   saveTmdb(undefined, 'fixture-third-key')
   expect(settings.categoryEnabled.movie.slice(-1)).toEqual(['TMDB'])
   expect(settings.categoryEnabled.tv_episode).toContain('TMDB')

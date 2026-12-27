@@ -91,6 +91,7 @@ describe('配置归一化与可用来源计算', () => {
     expect(sources.map(item => item.id)).toEqual([
       'JavDB',
       'JavBus',
+      'AVBase',
       'Douban',
       'JustWatch',
       'Cinemeta',
@@ -335,6 +336,7 @@ describe('createMovieScraperService 统一服务门面', () => {
       ['TMDB', true],
       ['JavDB', false],
       ['JavBus', false],
+      ['AVBase', true],
     ])
     expect(plan.selectPrimarySource({})).toBe('TMDB')
     expect(selectPrimaryMovieSource({

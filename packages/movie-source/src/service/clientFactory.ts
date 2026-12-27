@@ -12,6 +12,7 @@ import type { TvMazeClientOptions } from '../providers/tvmaze/client.ts'
 import type { ThePornDBConfig } from './config.ts'
 import { withMovieCache } from '../cache/middleware.ts'
 import { createAniListClient } from '../providers/anilist/client.ts'
+import { createAVBaseClient } from '../providers/avbase/client.ts'
 import { createBangumiClient } from '../providers/bangumi/client.ts'
 import { createCinemetaClient } from '../providers/cinemeta/client.ts'
 import { createDoubanClient } from '../providers/douban/client.ts'
@@ -55,6 +56,7 @@ export type AniListProviderConfig = Omit<AniListClientOptions, 'transport'>
 export interface MovieSourceClientConfigMap {
   JavBus: JavBusProviderConfig
   JavDB: JavDBProviderConfig
+  AVBase: { parseHtml?: HtmlDocumentParser }
   Douban: DoubanProviderConfig
   JustWatch: JustWatchProviderConfig
   Cinemeta: CinemetaProviderConfig
@@ -70,6 +72,7 @@ export interface MovieSourceClientConfigMap {
 export interface MovieSourceClientMap {
   JavBus: ReturnType<typeof createJavBusClient>
   JavDB: ReturnType<typeof createJavDBClient>
+  AVBase: ReturnType<typeof createAVBaseClient>
   Douban: ReturnType<typeof createDoubanClient>
   JustWatch: ReturnType<typeof createJustWatchClient>
   Cinemeta: ReturnType<typeof createCinemetaClient>
@@ -90,7 +93,7 @@ export type MovieSourceClientFactory = <Id extends MovieSourceId>(
 ) => MovieSourceClientMap[Id]
 
 /**
- * 统一影片源 Provider 工厂：收口全部 11 个外部数据源实例化与可选缓存中间件装配。
+ * 统一影片源 Provider 工厂：收口全部外部数据源实例化与可选缓存中间件装配。
  */
 export function createMovieSourceClient<Id extends MovieSourceId>(
   sourceId: Id,
@@ -114,6 +117,11 @@ export function createMovieSourceClient<Id extends MovieSourceId>(
         ...options,
         transport,
       })
+      break
+    }
+    case 'AVBase': {
+      const options = config as MovieSourceClientConfigMap['AVBase']
+      client = createAVBaseClient({ ...options, transport })
       break
     }
     case 'Douban': {

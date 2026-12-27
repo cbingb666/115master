@@ -303,7 +303,7 @@ export function createMovieBatchSession<
     duration: number | undefined,
     ctx: Ctx,
   ): Promise<BatchMergeSitePayload<Ctx> | undefined> {
-    if (source.id === 'JavBus' || source.id === 'JavDB') {
+    if (source.id === 'JavBus' || source.id === 'JavDB' || source.id === 'AVBase') {
       if (!isSupportedHttpsOrigin(source.origin))
         throw new LookupError('unavailable', { reason: '来源地址无效，仅支持标准 HTTPS 主站地址' })
       if (typeof query !== 'string')
@@ -319,11 +319,13 @@ export function createMovieBatchSession<
             challengeGuard,
             parseHtml: deps.parseHtml,
           }, transport, cacheOptions)
-        : createMovieSourceClient('JavDB', {
-            baseUrl: source.origin,
-            allowRedirect: false,
-            parseHtml: deps.parseHtml,
-          }, transport, cacheOptions)
+        : source.id === 'JavDB'
+          ? createMovieSourceClient('JavDB', {
+              baseUrl: source.origin,
+              allowRedirect: false,
+              parseHtml: deps.parseHtml,
+            }, transport, cacheOptions)
+          : createMovieSourceClient('AVBase', { parseHtml: deps.parseHtml }, transport, cacheOptions)
       const data = await client.lookup({ code: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
       return data ? wrapOnlineArtwork(source, data) : undefined
     }

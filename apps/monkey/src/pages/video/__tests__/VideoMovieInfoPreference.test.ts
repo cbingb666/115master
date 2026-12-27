@@ -356,7 +356,7 @@ describe('video page movie info preference gating', () => {
     expect(settings.apply([], settings.permission.revision, ['ThePornDB', 'JavBus', 'StashDB', 'JavDB'])).toBe(true)
     expect(labels()).toEqual(['ThePornDB', 'JavBus', 'StashDB', 'JavDB'])
     user.state.data.uid = '102'
-    expect(labels()).toEqual(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'])
+    expect(labels()).toEqual(['JavDB', 'JavBus', 'AVBase', 'StashDB', 'ThePornDB'])
     user.state.data.uid = '101'
     expect(labels()).toEqual(['ThePornDB', 'JavBus', 'StashDB', 'JavDB'])
     expect(mocks.javDBGetInfo).toHaveBeenCalledOnce()

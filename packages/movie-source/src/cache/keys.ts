@@ -2,6 +2,7 @@ import type { MovieSourceId } from '../model/types.ts'
 import type { ProviderLookupQuery } from '../providers/types.ts'
 import {
   ANILIST_API_ORIGIN,
+  AVBASE_ORIGIN,
   BANGUMI_API_ORIGIN,
   CINEMETA_API_ORIGIN,
   DEFAULT_JAV_ORIGINS,
@@ -21,6 +22,7 @@ export const GFRIENDS_CACHE_KEY = 'gfriends:filetree'
 const DEFAULT_ORIGINS: Record<MovieSourceId, string> = {
   JavBus: DEFAULT_JAV_ORIGINS.JavBus,
   JavDB: DEFAULT_JAV_ORIGINS.JavDB,
+  AVBase: AVBASE_ORIGIN,
   Douban: DOUBAN_REXXAR_ORIGIN,
   JustWatch: JUSTWATCH_API_ORIGIN,
   Cinemeta: CINEMETA_API_ORIGIN,
