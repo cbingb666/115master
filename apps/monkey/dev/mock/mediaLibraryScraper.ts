@@ -339,6 +339,9 @@ export function createMockScraperEngine(): ScraperEngine {
 
       if (fixed?.kind === 'matched') {
         const film = fixed.film
+        const genres = film.code && typeof location !== 'undefined' && new URLSearchParams(location.search).get('mlGenres') === 'long'
+          ? [...film.genres, ...Array.from({ length: 200 }, (_, index) => `演示题材 ${index + 1}`)]
+          : film.genres
         const uniqueIds = film.code
           ? [{ type: 'jav', value: film.code, default: true }]
           : [{ type: 'douban', value: `mock_${film.key}`, default: true }]
@@ -360,7 +363,7 @@ export function createMockScraperEngine(): ScraperEngine {
               premiered: `${film.year}-06-15`,
               runtime: film.runtimeMin,
               plot: film.plot,
-              genres: film.genres.map(name => ({ name })),
+              genres: genres.map(name => ({ name })),
               directors: film.directors.map(name => ({ name })),
               actors: film.actors.map((actor, order) => ({
                 name: actor.name,

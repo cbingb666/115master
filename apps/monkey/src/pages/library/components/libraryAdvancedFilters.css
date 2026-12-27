@@ -88,7 +88,6 @@
   }
   .ui-dialog__content {
     padding: 0 3px 3px;
-    scrollbar-width: thin;
   }
   .ui-dialog__actions {
     flex-wrap: nowrap;
@@ -234,7 +233,6 @@
   max-height: calc(85dvh - 231px);
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 .lib-advanced-choices button {
   justify-content: space-between;

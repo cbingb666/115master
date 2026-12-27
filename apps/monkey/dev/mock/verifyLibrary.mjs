@@ -1775,8 +1775,8 @@ export async function verifyLibrary(page, _context, origin, capture) {
   await verifyMobilePreferencesScope(page, capture)
 }
 
-export async function verifyLibraryStills(page, origin, capture) {
-  await page.goto(`${origin}/#/library`)
+async function scanVideoFolder(page, url) {
+  await page.goto(url)
   const onboarding = page.locator('[data-app-library-onboarding]')
   await onboarding.locator('[data-app-lib-onb-scope-choice] input[value="folders"]').click()
   await onboarding.locator('[data-ml-folder-checkbox="100"]').click()
@@ -1785,6 +1785,72 @@ export async function verifyLibraryStills(page, origin, capture) {
   await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
   await panel.locator('[data-ml-close-btn]').click()
   await page.locator('#rail-all .lib-pcard[data-film="douban:mock_multi_format"]').waitFor()
+}
+
+export async function verifyLibraryFilters(page, origin, capture) {
+  await scanVideoFolder(page, `${origin}/?mlGenres=long#/library`)
+  const open = page.locator('.lib-list-filter-trigger')
+  const dialog = page.getByRole('dialog', { name: '筛选', exact: true })
+  const content = dialog.locator('.ui-dialog__content')
+  const genres = dialog.locator('.lib-advanced-genres button')
+  const confirm = dialog.getByRole('button', { name: /^查看/ })
+  const track = dialog.locator('[data-ui-scrollbar-track="y"]:visible')
+
+  await page.locator('[data-category="movie"]').click()
+  await open.click()
+  await content.hover()
+  assert.equal(await content.evaluate(el => el.scrollHeight - el.clientHeight), 0)
+  assert.equal(await track.count(), 0, '短列表不应显示滑块')
+  await dialog.getByRole('button', { name: '取消' }).click()
+
+  await page.locator('[data-category="jav"]').click()
+  await page.waitForURL(/cat=jav/)
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 760 })
+    await open.click()
+    await content.hover()
+    await track.first().waitFor()
+    assert.equal(await track.count(), 1)
+    assert.equal(await content.evaluate(el => getComputedStyle(el).scrollbarWidth), 'none', '覆盖式滑块出现时不应同时显示原生滚动条')
+    const scrollers = await dialog.evaluate(el => [...el.querySelectorAll('*')]
+      .filter(node => node.scrollHeight > node.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(node).overflowY)).length)
+    assert.equal(scrollers, 1, '弹窗应只有一个纵向滚动区')
+    await capture?.(`library-filters-${width}`)
+
+    await genres.nth(1).click()
+    const background = page.locator('[data-app-library-scroll]')
+    const top = await background.evaluate(el => el.scrollTop)
+    await content.hover()
+    await page.mouse.wheel(0, await content.evaluate(el => el.scrollHeight))
+    await page.waitForFunction(() => {
+      const el = document.querySelector('dialog[open] .ui-dialog__content')
+      return el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1
+    })
+    assert.equal(await background.evaluate(el => el.scrollTop), top)
+    assert.equal(await genres.last().textContent(), '演示题材 200')
+    assert.ok(await genres.last().evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      const viewport = el.closest('.ui-dialog__content').getBoundingClientRect()
+      return rect.top >= viewport.top && rect.bottom <= viewport.bottom
+    }), '滚到底时末项应完整可见')
+    await genres.last().click()
+    await dialog.getByRole('button', { name: /^演员/ }).click()
+    const picker = page.getByRole('dialog', { name: /^演员/ })
+    assert.equal(await picker.locator('.lib-advanced-choices').evaluate(el => getComputedStyle(el).scrollbarWidth), 'none', '二级列表也应沿用公共滚动条')
+    await picker.getByRole('button', { name: '取消' }).click()
+    await confirm.click()
+    await page.waitForURL(/refine=/)
+    await open.click()
+    assert.equal(await genres.nth(1).getAttribute('aria-pressed'), 'true')
+    assert.equal(await genres.last().getAttribute('aria-pressed'), 'true')
+    await dialog.getByRole('button', { name: '全部重置' }).click()
+    await confirm.click()
+    await page.waitForURL(url => !url.hash.includes('refine='))
+  }
+}
+
+export async function verifyLibraryStills(page, origin, capture) {
+  await scanVideoFolder(page, `${origin}/#/library`)
   const state = await page.context().storageState({ indexedDB: true })
   const mobile = await page.context().browser().newContext({
     storageState: state,
