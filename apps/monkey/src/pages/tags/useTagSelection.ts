@@ -23,11 +23,6 @@ export function useTagSelection(
   const contextmenuShow = computed(() => selection.menu.value !== null)
   const contextmenuPosition = computed(() => selection.menu.value ?? { x: 0, y: 0 })
 
-  function openContextmenu(tag: Tag, event: MouseEvent) {
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    selection.openMenu(tag, { x: rect.right, y: rect.bottom })
-  }
-
   return {
     selectMode: selection.active,
     allSelected: selection.allSelected,
@@ -37,7 +32,6 @@ export function useTagSelection(
     set: selection.set,
     contextmenuShow,
     contextmenuPosition,
-    openContextmenu,
     closeContextmenu: selection.closeMenu,
   }
 }
