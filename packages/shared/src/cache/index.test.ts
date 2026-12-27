@@ -368,6 +368,35 @@ afterEach(() => {
 })
 
 describe('createTwoLayerCache (native IndexedDB)', () => {
+  it('更新图片元数据时保留原过期时间和大小，跳过换图、过期与清空', async () => {
+    const fake = createFakeIndexedDB()
+    let clock = 10
+    const cache = createTwoLayerCache({ indexedDB: fake.factory, now: () => clock })
+    const image = cache.image
+    const write = (id: number) => image.set('remote', 'cover', new Blob(['test']), { ttlMs: 100, meta: { id } })
+    const update = vi.fn((meta?: { id: number }) => meta?.id === 1 ? { id: 1, left: true } : undefined)
+    await write(1)
+    clock = 20
+    await image.updateMeta('remote', 'cover', update)
+    expect(await image.get('remote', 'cover')).toMatchObject({
+      meta: { id: 1, left: true },
+      size: 4,
+      createdAt: 10,
+      expiresAt: 110,
+      accessedAt: 10,
+    })
+    await write(2)
+    await image.updateMeta('remote', 'cover', update)
+    expect((await image.get('remote', 'cover'))?.meta).toEqual({ id: 2 })
+    clock = 120
+    await image.updateMeta('remote', 'cover', update)
+    await image.clear()
+    await image.updateMeta('remote', 'cover', update)
+    expect(update).toHaveBeenCalledTimes(2)
+    expect(await image.get('remote', 'cover')).toBeUndefined()
+    cache.close()
+  })
+
   it('creates data and image stores with native indexes and isolates namespaces', async () => {
     const fake = createFakeIndexedDB()
     const clock = 1_000

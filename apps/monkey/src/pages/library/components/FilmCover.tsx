@@ -9,7 +9,7 @@ import { filmDisplayTitle } from '../model'
 
 type CoverState
   = | { kind: 'design' | 'unavailable' }
-    | { kind: 'poster' | 'frame', url: string, key: symbol, loaded: boolean, landscape?: boolean }
+    | { kind: 'poster' | 'frame', url: string, key: symbol, loaded: boolean, position?: number }
 
 function paletteFor(mediaKey: string) {
   let hash = 0
@@ -30,7 +30,7 @@ export default defineComponent({
     const version = computed(() => coverVersion(props.film))
     const frameKey = computed(() => version.value && coverFrameKey(props.film.mediaKey, version.value))
     const state = shallowRef<CoverState>({ kind: 'design' })
-    const { src: posterUrl, canFallback } = useLibraryArtwork(() => props.film, 'poster', () => visible.value, props.eager)
+    const { src: posterUrl, canFallback, landscapePosition } = useLibraryArtwork(() => props.film, 'poster', () => visible.value, props.eager)
 
     watch([() => props.film.mediaKey, posterUrl, frameKey, historySessionSignal], () => {
       const url = posterUrl.value
@@ -84,8 +84,8 @@ export default defineComponent({
             <img
               key={current.key}
               class={['lib-cover__image', current.loaded && 'is-loaded']}
-              style={film.mediaType === 'jav' && current.kind === 'poster' && current.landscape
-                ? { objectPosition: 'right center' }
+              style={current.position !== undefined
+                ? { objectPosition: current.position === 100 ? 'right center' : `${current.position}% center` }
                 : undefined}
               src={current.url}
               alt=""
@@ -96,7 +96,10 @@ export default defineComponent({
                   return
                 /** 回退的拼版横图也可能已存入 poster，按原图尺寸识别。 */
                 const { naturalWidth, naturalHeight } = event.currentTarget as HTMLImageElement
-                state.value = { ...current, loaded: true, landscape: naturalWidth > naturalHeight }
+                const position = film.mediaType === 'jav' && current.kind === 'poster' && naturalWidth > naturalHeight && naturalHeight > 0
+                  ? landscapePosition(naturalWidth / naturalHeight)
+                  : undefined
+                state.value = { ...current, loaded: true, position }
               }}
               onError={() => {
                 if (current === state.value)

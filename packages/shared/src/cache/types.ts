@@ -101,6 +101,8 @@ export interface ImageCache {
   get: <M = unknown>(namespace: string, key: string) => Promise<ImageCacheEntry<M> | undefined>
   /** 写入图像缓存记录 */
   set: <M = unknown>(namespace: string, key: string, blob: Blob, options: ImageCacheSetOptions<M>) => Promise<void>
+  /** 在同一个读写事务中更新未过期图片的元数据，返回 undefined 则跳过。 */
+  updateMeta: <M>(namespace: string, key: string, update: (current: M | undefined) => M | undefined) => Promise<void>
   /** 删除单条图像缓存 */
   remove: (namespace: string, key: string) => Promise<void>
   /** 清除指定命名空间的全部图像缓存 */

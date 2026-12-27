@@ -557,6 +557,22 @@ export function createTwoLayerCache(options: TwoLayerCacheOptions = {}): TwoLaye
   }
 
   const image: ImageCache = {
+    async updateMeta<M>(namespace: string, key: string, update: (current: M | undefined) => M | undefined) {
+      const db = await openDB()
+      const tx = db.transaction(IMAGE_STORE_NAME, 'readwrite')
+      const done = waitTransaction(tx)
+      const store = tx.objectStore(IMAGE_STORE_NAME)
+      const request = store.get([namespace, key])
+      request.onsuccess = () => {
+        const current = request.result as ImageCacheEntry<M> | undefined
+        if (!current || current.expiresAt <= now())
+          return
+        const meta = update(current.meta)
+        if (meta !== undefined)
+          store.put({ ...current, meta })
+      }
+      await done
+    },
     async get<M = unknown>(namespace: string, key: string): Promise<ImageCacheEntry<M> | undefined> {
       return await imageStore.getRecord(namespace, key, false) as ImageCacheEntry<M> | undefined
     },
