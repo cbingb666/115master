@@ -91,6 +91,64 @@ describe('subtitleSource.Thunder', () => {
     expect(result[0].title).toBe(' subtitle-b')
   })
 
+  it.each([
+    {
+      name: 'mixed formats',
+      candidates: [
+        { ext: 'srt', score: 10 },
+        { ext: 'smi', score: 50 },
+        { ext: 'smi2', score: 30 },
+        { ext: 'custom', score: 30 },
+        { ext: 'SMI', score: 60 },
+        { ext: 'ass', score: 20 },
+      ],
+      downloads: ['srt', 'smi2', 'custom', 'ass'],
+      results: ['smi2', 'custom', 'ass', 'srt'],
+    },
+    {
+      name: 'only SMI formats',
+      candidates: [
+        { ext: 'smi', score: 10 },
+        { ext: 'SmI', score: 20 },
+      ],
+      downloads: [],
+      results: [],
+    },
+  ])('skips SMI before downloading subtitles with $name', async ({ candidates, downloads, results }) => {
+    const searchUrl = 'https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=movie.mp4'
+    const downloadOrigin = 'https://subtitle.v.geilijiasu.com'
+    const get = vi.fn<IRequest['get']>(async (url) => {
+      if (url === searchUrl) {
+        return Response.json({
+          code: 0,
+          result: 'ok',
+          data: candidates.map(({ ext, score }) => ({
+            gcid: 'a',
+            cid: ext,
+            ext,
+            score,
+            name: 'movie.smi',
+            url: `${downloadOrigin}/track?id=${ext}`,
+          })),
+        })
+      }
+      return new Response(url.toLowerCase().endsWith('id=smi')
+        ? '<SAMI><BODY><SYNC Start=1000><P Class=ENCC>Hello</BODY></SAMI>'
+        : 'subtitle content')
+    })
+    const thunder = new Thunder({ request: createMockRequest(get) })
+    const onDownloadError = vi.fn()
+
+    const result = await thunder.fetchSubtitle(keyword, { onDownloadError })
+
+    expect(get.mock.calls.map(([url]) => url)).toEqual([
+      searchUrl,
+      ...downloads.map(ext => `${downloadOrigin}/track?id=${ext}`),
+    ])
+    expect(result.map(subtitle => subtitle.format)).toEqual(results)
+    expect(onDownloadError).not.toHaveBeenCalled()
+  })
+
   it('filters out items that fail to download', async () => {
     const request = createMockRequest(vi.fn().mockImplementation((url: string) => {
       if (url.includes('/oracle/subtitle')) {
