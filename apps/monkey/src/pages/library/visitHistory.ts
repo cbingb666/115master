@@ -40,7 +40,7 @@ interface Navigation {
   source?: Source
 }
 
-const listKeys = ['q', 'cat', 'genre', 'tag', 'refine', 'sort', 'view', 'profileFrom', 'searchFrom'] as const
+const listKeys = ['q', 'cat', 'genre', 'tag', 'refine', 'sort', 'view', 'profileFrom', 'seriesFor', 'searchFrom'] as const
 
 export function libraryNavigationCategory(query: LocationQuery) {
   if (query.q || query.profileFrom || query.searchFrom)

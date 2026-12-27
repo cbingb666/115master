@@ -157,6 +157,7 @@ export function setLibraryRouteSearch(router: Router, query: string): Promise<vo
 
   const next = buildLibraryRouteQuery(route.query, { ...DEFAULT_LIBRARY_ROUTE_STATE, query })
   delete next.profileFrom
+  delete next.seriesFor
   return router.push({ path: route.path, query: { ...next, searchFrom: route.fullPath } }).then(() => undefined)
 }
 
@@ -281,6 +282,15 @@ export function openLibraryGenre(router: Router, category: string, genre: string
     sort: readLibraryRouteState(route).sort,
     category,
     genre,
+  })
+  return router.push({ name: 'library', query }).then(() => undefined, () => undefined)
+}
+
+export function openLibrarySeries(router: Router, film: { mediaKey: string, mediaType: string }): Promise<void> {
+  const route = router.currentRoute.value
+  const query = buildLibraryRouteQuery({ profileFrom: route.fullPath, seriesFor: film.mediaKey }, {
+    ...DEFAULT_LIBRARY_ROUTE_STATE,
+    category: film.mediaType,
   })
   return router.push({ name: 'library', query }).then(() => undefined, () => undefined)
 }

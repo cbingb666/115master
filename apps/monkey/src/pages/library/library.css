@@ -3039,10 +3039,6 @@ html[data-app-immersive] [data-app-task-entry] {
   flex: none;
 }
 
-.lib-dt-series__toggle[aria-expanded='true'] svg {
-  transform: rotate(90deg);
-}
-
 .lib-dt-series ul {
   margin: 6px 0 0;
   padding: 0;
@@ -3256,11 +3252,6 @@ html[data-app-immersive] [data-app-task-entry] {
   flex: none;
   border-radius: 999px;
   background: color-mix(in oklab, var(--color-base-content) 38%, transparent);
-}
-
-.ver-row.is-selected {
-  background: color-mix(in oklab, var(--color-primary) 7%, transparent);
-  box-shadow: inset 2px 0 var(--color-primary);
 }
 
 .ver-select {

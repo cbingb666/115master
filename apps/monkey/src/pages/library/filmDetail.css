@@ -363,15 +363,48 @@
   border-bottom: 1px solid var(--lib-hairline);
 }
 
-.lib-page--detail .lib-dt-series__toggle {
-  min-height: 40px;
-  gap: 12px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
+.lib-page--detail .lib-dt-series__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.lib-dt-series__head h2 {
+  min-width: 0;
+  margin: 0;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.lib-dt-series__inventory {
+  color: var(--lib-muted);
+  font-size: 13px;
+}
+
+.lib-page--detail :is(.lib-dt-series__link, .lib-dt-series__toggle) {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lib-ink);
+  text-align: start;
+}
+
+.lib-page--detail .lib-dt-series__link {
+  margin-inline-start: -8px;
+}
+
+.lib-page--detail .lib-dt-series__toggle {
+  display: grid;
+  width: 36px;
+  place-items: center;
+}
+
+.lib-page--detail :is(.lib-dt-series__link, .lib-dt-series__toggle):hover {
+  background: var(--lib-panel-hover);
 }
 
 .lib-page--detail .lib-dt-series ul:not([hidden]) {
@@ -398,9 +431,32 @@
   font-size: 14px;
 }
 
-.lib-page--detail .lib-dt-series li[aria-current] > * {
-  background: color-mix(in srgb, var(--color-primary) 7%, transparent);
-  box-shadow: inset 3px 0 var(--color-primary);
+.lib-page--detail .lib-dt-series li[aria-current] .lib-dt-series__status,
+.lib-page--detail .ver-current {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--lib-panel-hover);
+  color: var(--lib-ink);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.lib-page--detail .ver-current {
+  flex: none;
+}
+
+.lib-page--detail .ver-name {
+  flex-wrap: wrap;
+}
+
+.lib-page--detail .ver-name b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.lib-page--detail .ver-select {
+  text-align: start;
 }
 
 .lib-page--detail .lib-dt-series__title {
@@ -412,7 +468,7 @@
   line-height: 1.5;
 }
 
-.lib-page--detail .lib-dt-series li > * > :last-child {
+.lib-page--detail .lib-dt-series li:not([aria-current]) .lib-dt-series__status {
   color: var(--ui-content-muted);
   white-space: nowrap;
 }
@@ -727,13 +783,30 @@
 }
 
 .lib-page--detail .lib-dt-files-link {
-  min-height: 32px;
-  gap: 3px;
-  padding: 0;
+  min-height: 36px;
+  gap: 5px;
+  padding: 0 10px 0 13px;
   border: 0;
   background: transparent;
   color: var(--color-primary);
   font-size: 13px;
+}
+
+.lib-page--detail
+  :is(.lib-dt-files-link, .lib-sec-more, .lib-rail-nav button, .lib-dt-series button, .ver-row button):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .lib-page--detail :is(.lib-dt-files-link, .lib-dt-series__link) {
+    min-height: 44px;
+  }
+
+  .lib-page--detail .lib-dt-series__toggle {
+    width: 44px;
+    min-height: 44px;
+  }
 }
 
 .lib-page--detail .lib-sec-head__lead {
@@ -753,6 +826,15 @@
 
   .lib-page--detail .lib-dt-files-head h2 {
     font-size: 18px;
+  }
+
+  .lib-page--detail :is(.lib-dt-files-link, .lib-dt-series__link) {
+    min-height: 44px;
+  }
+
+  .lib-page--detail .lib-dt-series__toggle {
+    width: 44px;
+    min-height: 44px;
   }
 }
 

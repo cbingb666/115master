@@ -25,6 +25,7 @@ import LibraryRail from './components/LibraryRail'
 import LibrarySortMenu from './components/LibrarySortMenu'
 import LibraryToolbar from './components/LibraryToolbar'
 import { useGridTaskOverlap } from './components/useGridTaskOverlap'
+import { detailSeries } from './detailModel'
 import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from './listboxKeyboard'
 import {
   continueWatchingFilms,
@@ -207,7 +208,17 @@ export default defineComponent({
     }))
     const sortedFilms = computed(() => sortLibraryFilms(data.films, sort.value))
     const highRated = computed(() => highRatedFilms(data.films))
+    const seriesListing = computed(() => {
+      const key = route.query.seriesFor
+      if (!profileSource.value || typeof key !== 'string')
+        return
+      const film = data.findFilm(key)
+      if (film)
+        return detailSeries(film, data.films, !data.indexPending && !data.error)
+    })
     const listSource = computed(() => {
+      if (seriesListing.value)
+        return seriesListing.value.localFilms
       if (favoritesView.value)
         return data.films.filter(film => favoriteFiles.value.has(film.mediaKey))
       if (viewAllRail.value === 'top')
@@ -762,7 +773,7 @@ export default defineComponent({
 
     function renderListFilters() {
       const search = Boolean(query.value.trim())
-      const title = search ? '搜索结果' : viewAllRail.value ? viewAllTitle.value : category.value === 'all' ? '筛选结果' : categoryLabel.value
+      const title = seriesListing.value?.title ?? (search ? '搜索结果' : viewAllRail.value ? viewAllTitle.value : category.value === 'all' ? '筛选结果' : categoryLabel.value)
       const back = profileSource.value || search || (viewAllRail.value && !favoritesView.value)
       const fields = routeState.value.refinements
       const selectedGenres = fields?.genres?.length ?? 0
@@ -791,9 +802,9 @@ export default defineComponent({
             )}
             <h2>{title}</h2>
             <span class="lib-result-cnt" aria-live="polite">
-              {activeGridFilms.value.length}
-              {' '}
-              部
+              {seriesListing.value
+                ? `${seriesListing.value.inventory} · 筛选出 ${activeGridFilms.value.length} 部`
+                : `${activeGridFilms.value.length} 部`}
             </span>
             {showTools && (
               <div class="lib-list-tools">

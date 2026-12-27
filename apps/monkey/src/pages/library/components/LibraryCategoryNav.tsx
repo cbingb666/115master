@@ -26,6 +26,7 @@ export default defineComponent({
       }
       const query = buildLibraryRouteQuery(route.query, DEFAULT_LIBRARY_ROUTE_STATE)
       delete query.profileFrom
+      delete query.seriesFor
       const stored = libraryVisitHistory(router)?.categoryQuery(value)
       const target = stored ?? (value === 'favorites' ? { view: value } : value === 'all' ? {} : { cat: value })
       return router.push({ name: 'library', query: { ...query, ...target }, hash: route.hash })

@@ -17,7 +17,7 @@ import VersionCard from './components/VersionCard'
 import { detailEpisode, detailPlayback, detailProfile, detailSeries } from './detailModel'
 import { formatRating, formatRuntime, isLocatableVersion, relatedFilms, resolveLibraryPlayback } from './model'
 import { playLibraryFilm, playLibraryVersion } from './playback'
-import { openLibraryGenre, openLibraryProfile, resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
+import { openLibraryGenre, openLibraryProfile, openLibrarySeries, resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
 import { useLibraryTaskInsets } from './useLibraryTaskInsets'
@@ -477,37 +477,49 @@ export default defineComponent({
               </div>
             )}
             {series.value && (
-              <div class="lib-dt-series">
-                <button
-                  type="button"
-                  class="lib-dt-series__toggle"
-                  aria-controls={seriesId}
-                  aria-expanded={visit.value?.seriesOpen ?? false}
-                  onClick={() => updateVisit({ seriesOpen: !visit.value?.seriesOpen })}
-                >
-                  <span>{`系列 · ${series.value.title}`}</span>
-                  <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
-                </button>
-                <ul id={seriesId} hidden={!visit.value?.seriesOpen}>
-                  {series.value.members.map(member => (
-                    <li key={member.key} aria-current={member.status === 'current' ? 'true' : undefined}>
-                      {member.status === 'in-library'
-                        ? (
-                            <button type="button" onClick={() => openFilm(member.film, true)}>
-                              <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
-                              <span>已入库</span>
-                            </button>
-                          )
-                        : (
-                            <div>
-                              <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
-                              <span>{member.status === 'current' ? '当前影片' : '缺片'}</span>
-                            </div>
-                          )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <section class="lib-dt-series" aria-label="影片系列">
+                <div class="lib-dt-series__head">
+                  <h2>
+                    <button type="button" class="lib-dt-series__link" data-library-return-focus="series" onClick={() => void openLibrarySeries(router, current)}>
+                      {`系列 · ${series.value.title}`}
+                    </button>
+                  </h2>
+                  <span class="lib-dt-series__inventory">{series.value.inventory}</span>
+                  {series.value.members.length > 1 && (
+                    <button
+                      type="button"
+                      class="lib-dt-series__toggle"
+                      aria-controls={seriesId}
+                      aria-expanded={visit.value?.seriesOpen ?? false}
+                      aria-label={visit.value?.seriesOpen ? '收起系列影片' : '展开系列影片'}
+                      onClick={() => updateVisit({ seriesOpen: !visit.value?.seriesOpen })}
+                    >
+                      <Icon name={visit.value?.seriesOpen ? I.CHEVRON_UP : I.CHEVRON_DOWN} size="sm" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                {series.value.members.length > 1 && (
+                  <ul id={seriesId} hidden={!visit.value?.seriesOpen}>
+                    {series.value.members.map(member => (
+                      <li key={member.key} aria-current={member.status === 'current' ? 'true' : undefined}>
+                        {member.status === 'in-library'
+                          ? (
+                              <button type="button" data-library-return-focus={`series:${member.key}`} onClick={() => openFilm(member.film, true)}>
+                                <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
+                                <span class="lib-dt-series__status">已入库</span>
+                              </button>
+                            )
+                          : (
+                              <div>
+                                <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
+                                <span class="lib-dt-series__status">{member.status === 'current' ? '当前影片' : '缺片'}</span>
+                              </div>
+                            )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             )}
             {!!current.record?.stills?.length && (
               <FilmStills
@@ -560,7 +572,7 @@ export default defineComponent({
                     isDefault={current.versions.length > 1 && current.defaultVersion?.fileUid === version.fileUid}
                     labels={data.labelsByFid[version.fid]}
                     folderName={data.folderNames[version.parentNativeId] ?? (version.parentNativeId === '0' ? '全部文件' : '')}
-                    onSelect={() => updateVisit({ fileUid: version.fileUid })}
+                    onSelect={current.versions.length > 1 ? () => updateVisit({ fileUid: version.fileUid }) : undefined}
                     onPlay={playVersion}
                     onLocate={locateVersion}
                     onOpenFolder={openFolder}

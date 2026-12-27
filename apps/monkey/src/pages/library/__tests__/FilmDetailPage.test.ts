@@ -269,8 +269,10 @@ describe('library film detail page', () => {
       '星际远航.2024.1080P.mp4',
     ])
     expect(rows.map(row => row.querySelector('.ver-meta__path')?.textContent)).toEqual(['科幻片', '电影合集'])
-    expect(rows[0]!.querySelector('.ver-meta')?.textContent).toMatch(/MKV · [\d.]+ GB · 2 小时/)
-    expect(rows[1]!.querySelector('.ver-meta')?.textContent).toMatch(/MP4 · [\d.]+ MB · 1 小时 30 分钟/)
+    expect(rows[0]!.querySelector('.ver-meta')?.textContent).toMatch(/[\d.]+ GB · 2 小时/)
+    expect(rows[1]!.querySelector('.ver-meta')?.textContent).toMatch(/[\d.]+ MB · 1 小时 30 分钟/)
+    expect(rows[0]!.querySelector('.ver-meta')?.textContent).not.toContain('MKV')
+    expect(rows[1]!.querySelector('.ver-meta')?.textContent).not.toContain('MP4')
     expect(rows.map(row => row.querySelector('.ver-quality')?.textContent)).toEqual(['4K', '1080P'])
     expect(rows[0]!.querySelectorAll('.ver-act')).toHaveLength(2)
     expect(rows[0]!.querySelector('[data-action="locate"]')?.textContent).toContain('定位')
@@ -417,7 +419,7 @@ describe('library film detail page', () => {
     const list = () => series().querySelector('ul')!
     expect(list().hidden).toBe(true)
     view.root.querySelector<HTMLButtonElement>('[data-file-uid="uid-b"] .ver-select')!.click()
-    series().querySelector('button')!.click()
+    series().querySelector<HTMLButtonElement>('.lib-dt-series__toggle')!.click()
     await settle()
     expect(list().hidden).toBe(false)
     expect(list().querySelector('[aria-current]')?.textContent).toBe('星际远航当前影片')
