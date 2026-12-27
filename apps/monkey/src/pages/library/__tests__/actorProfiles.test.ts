@@ -4,6 +4,7 @@ import { createFileUid, createSourceId } from '@115master/file-index'
 import { buildMediaRecordFromResult } from '@115master/media-library'
 import { parseJavBusHtml, parseJavDBHtml } from '@115master/movie-source'
 import { describe, expect, it } from 'vitest'
+import { resolveActorChoices } from '../actorProfiles'
 import { detailProfile } from '../detailModel'
 import { buildLibraryFilms, filterLibraryFilms } from '../model'
 import { profileValues } from '../profileFilters'
@@ -58,6 +59,8 @@ describe('番号演员跨来源筛选', () => {
     }
     expect(filterLibraryFilms(films, { ...base, query: '晴夏' }, 'title')).toHaveLength(3)
     expect(groups).toEqual([db, bus, alias])
+    const previous = ['url:https://bus.example/star/b', 'url:https://db.example/actors/a']
+    expect(resolveActorChoices(films, previous)).toEqual(['url:https://db.example/actors/a'])
   })
 
   it('同站出现第二个人物链接时撤销跨站关联，保留原链接别名，移除冲突后可恢复', () => {
@@ -75,6 +78,20 @@ describe('番号演员跨来源筛选', () => {
     const other = credit('TST-004', 'JavDB', 'c', '晴夏')
     const films = library([db, bus, alias, other])
     expect(new Set(films.map(film => detailProfile(film).actors[0]![0])).size).toBe(3)
+  })
+
+  it('性别冲突或同片分别署名时不合并，旧筛选仍指向原演员', () => {
+    const conflict = structuredClone(bus)
+    conflict.record!.actors[0]!.sex = 0
+    const cast = structuredClone(bus)
+    cast.record!.actors.push(db.record!.actors[0]!)
+    cast.record!.sources.push('JavDB')
+    for (const group of [conflict, cast]) {
+      const films = library([db, group])
+      const selected = ['url:https://bus.example/star/b']
+      expect(resolveActorChoices(films, selected)).toEqual(selected)
+      expect(filterLibraryFilms(films, { ...base, refinements: { actor: selected } }, 'title')).toHaveLength(1)
+    }
   })
 
   it('仅有姓名的旧记录仍独立，不影响有明确链接的两站记录', () => {

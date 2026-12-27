@@ -14,6 +14,7 @@ import { useNestedScroll } from '@/hooks/useNestedScroll'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { resolveActorChoices } from './actorProfiles'
 import { useLibraryArtwork } from './artwork'
 import FilmArtwork from './components/FilmArtwork'
 import { FilmPosterCard } from './components/FilmCard'
@@ -96,7 +97,12 @@ export default defineComponent({
         || mediaLibrary.displayState === 'building'
       )
     })
-    const routeState = computed(() => readLibraryRouteState(route))
+    const routeState = computed(() => {
+      const state = readLibraryRouteState(route)
+      if (state.refinements?.actor)
+        state.refinements.actor = resolveActorChoices(data.films, state.refinements.actor)
+      return state
+    })
     const viewAllRail = computed(() => routeState.value.view)
     const favoritesView = computed(() => viewAllRail.value === 'favorites')
     const filmFolderCids = computed(() => {
