@@ -106,7 +106,7 @@ export interface MediaScrapeScheduler {
     priority: Extract<ScrapePriority, 2 | 3>,
     options?: {
       notBeforeMs?: number
-      categories?: ReadonlyMap<FileUid, ScrapableMediaCategory>
+      categories?: ReadonlyMap<FileUid, MediaCategory>
       dedupeKeys?: ReadonlyMap<FileUid, string>
     },
   ) => void
@@ -552,6 +552,23 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   } {
     const now = clock.now()
     const enabledSet = policy.categoryEnabled ?? new Set<MovieSourceId>(policy.enabledSources)
+    const admissions = new Map<ScrapableMediaCategory, { scope: MovieSourceId | ScrapableMediaCategory, cap: number } | undefined>()
+    const admissionFor = (category: ScrapableMediaCategory) => {
+      if (!admissions.has(category)) {
+        const members = getEffectiveCategorySources(category, policy.categoryOrders, enabledSet)
+        const primary = members[0]
+        const flow = primary && getMemberFlowPolicy(primary)
+        const shapeOverflow = members.length === 1 && Boolean(flow && flow.queueOverflow)
+        const admission = primary && flow && (shapeOverflow || !flow.queueOverflow)
+          ? {
+              scope: shapeOverflow ? primary : category,
+              cap: Math.max(1, flow.concurrency.max - (flow.concurrency.foregroundReserve ?? 0)),
+            }
+          : undefined
+        admissions.set(category, admission)
+      }
+      return admissions.get(category)
+    }
     const queueDedupeCounts = new Map<string, number>()
     for (const queued of bgQueue.values()) {
       const queuedKey = dedupeKeyByUid.get(queued.fileUid)
@@ -559,34 +576,18 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         queueDedupeCounts.set(queuedKey, (queueDedupeCounts.get(queuedKey) ?? 0) + 1)
     }
     const activeDedupeKeys = new Set<string>()
-    const activeCategoryCounts = new Map<ScrapableMediaCategory, number>()
+    const activeByScope = new Map<MovieSourceId | ScrapableMediaCategory, number>()
     for (const task of activeBgTasks.values()) {
       if (task.dedupeKey) {
         activeDedupeKeys.add(task.dedupeKey)
         queueDedupeCounts.set(task.dedupeKey, (queueDedupeCounts.get(task.dedupeKey) ?? 0) + 1)
       }
       const taskCategory = task.category ?? categoryByUid.get(task.item.fileUid)
-      if (taskCategory && isScrapableCategory(taskCategory))
-        activeCategoryCounts.set(taskCategory, (activeCategoryCounts.get(taskCategory) ?? 0) + 1)
+      const admission = taskCategory && isScrapableCategory(taskCategory) ? admissionFor(taskCategory) : undefined
+      if (admission)
+        activeByScope.set(admission.scope, (activeByScope.get(admission.scope) ?? 0) + 1)
     }
-    const categoryCaps = new Map<ScrapableMediaCategory, number | undefined>()
     const categoryStates = new Map<ScrapableMediaCategory, ReturnType<typeof resolveCategorySchedulingState>>()
-    const categoryCapFor = (category: ScrapableMediaCategory): number | undefined => {
-      if (categoryCaps.has(category))
-        return categoryCaps.get(category)
-      const effectiveSources = getEffectiveCategorySources(category, policy.categoryOrders, enabledSet)
-      const primarySource = effectiveSources[0]
-      let cap: number | undefined
-      if (primarySource) {
-        const flowPolicy = getMemberFlowPolicy(primarySource)
-        if (!flowPolicy.queueOverflow) {
-          const reserve = flowPolicy.concurrency.foregroundReserve ?? 0
-          cap = Math.max(1, flowPolicy.concurrency.max - reserve)
-        }
-      }
-      categoryCaps.set(category, cap)
-      return cap
-    }
     const categoryStateFor = (category: ScrapableMediaCategory): ReturnType<typeof resolveCategorySchedulingState> => {
       const cached = categoryStates.get(category)
       if (cached)
@@ -615,8 +616,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const category = rawCategory && isScrapableCategory(rawCategory) ? rawCategory : undefined
       let primarySource: MovieSourceId | undefined
       if (category) {
-        const activeCap = categoryCapFor(category)
-        if (activeCap !== undefined && (activeCategoryCounts.get(category) ?? 0) >= activeCap)
+        const admission = admissionFor(category)
+        if (admission && (activeByScope.get(admission.scope) ?? 0) >= admission.cap)
           continue
         const state = categoryStateFor(category)
         if (state.status === 'cooldown') {
@@ -750,11 +751,12 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       if (override?.mode === 'pinned_media' || override?.mode === 'ignored' || override?.mode === 'custom_query')
         continue
       const now = clock.now()
+      const arrivedAt = bgQueue.get(uid)?.enqueuedAt ?? activeBgTasks.get(uid)?.item.enqueuedAt ?? current.scrapedAtMs ?? now
       const settled = await settleBindingWithRecord(
         current,
         record,
         record.sources[0] || 'LocalCache',
-        Math.max(0, now - (current.scrapedAtMs ?? now)),
+        Math.max(0, now - arrivedAt),
         getPolicy().version,
         false,
         undefined,
@@ -1109,8 +1111,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     priority: ScrapePriority,
     signal: AbortSignal,
     parentDirNames?: readonly string[],
+    startedAt = clock.now(),
   ): Promise<ForegroundLookupResult & { cooldownSleepMs?: number, nextRetryAtMs?: number, pendingTitleIdentity?: boolean }> {
-    const startedAt = clock.now()
     const policy = getPolicy()
     const binding = cloneBinding(initialBinding)
 
@@ -1211,8 +1213,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       && !injectOshash
       && override?.mode !== 'custom_query'
     ) {
-      const settled = await settleBindingUnmatched(binding, '未识别出影片名称或番号', 0, policy.version, initialOverrideLockedAtMs)
-      return { hit: 'unmatched', binding: settled.binding, elapsedMs: 0, failureReason: settled.binding.failureReason }
+      const elapsedMs = Math.max(0, clock.now() - startedAt)
+      const settled = await settleBindingUnmatched(binding, '未识别出影片名称或番号', elapsedMs, policy.version, initialOverrideLockedAtMs)
+      return { hit: 'unmatched', binding: settled.binding, elapsedMs, failureReason: settled.binding.failureReason }
     }
 
     const dedupeKey = override?.mode === 'custom_query'
@@ -1531,7 +1534,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       ...(queuedDedupeKey ? { dedupeKey: queuedDedupeKey } : {}),
     }
     activeBgTasks.set(next.fileUid, taskState)
-    const taskStartedAt = clock.now()
 
     try {
       const binding = await store.getBinding(next.fileUid)
@@ -1554,7 +1556,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         const state = resolveCategorySchedulingState(resolvedCategory, policy, healthMap, clock.now())
         if (state.status === 'cooldown') {
           const reason = formatHealthCooldownReason(state.sourceId)
-          await settleBindingCooldown(binding, reason, state.until, undefined, policy.version)
+          await settleBindingCooldown(binding, reason, state.until, Math.max(0, clock.now() - next.enqueuedAt), policy.version)
           await propagateCategoryCooldown(resolvedCategory, state.until, reason, next.fileUid)
           bgQueue.set(next.fileUid, { ...next, notBeforeMs: state.until })
           return
@@ -1583,7 +1585,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       if (binding.status === 'failed' && !binding.pendingRetry && !canScheduleAutoRetry(binding.retryCount, maxAutoRetries))
         return
 
-      const result = await executeScrapeForBinding(binding, next.priority, controller.signal)
+      const result = await executeScrapeForBinding(binding, next.priority, controller.signal, undefined, next.enqueuedAt)
       const activeCategory = resolvedCategory ?? taskState.category
       if (result.cooldownSleepMs && !controller.signal.aborted && !disposed) {
         const wakeAt = result.nextRetryAtMs ?? (clock.now() + result.cooldownSleepMs)
@@ -1615,7 +1617,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         if (current && current.presence === 'present' && (current.status === 'pending' || current.pendingRetry || current.status === 'failed')) {
           const policy = getPolicy()
           const msg = error instanceof Error ? error.message : '刮削失败'
-          const elapsedMs = Math.max(0, clock.now() - taskStartedAt)
+          const elapsedMs = Math.max(0, clock.now() - next.enqueuedAt)
           const { nextRetryAtMs } = await settleBindingFailedWithBackoff(current, undefined, msg, elapsedMs, policy.version)
           if (nextRetryAtMs !== undefined && !disposed)
             bgQueue.set(next.fileUid, { ...next, priority: 3, notBeforeMs: nextRetryAtMs })
@@ -1664,7 +1666,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     priority: Extract<ScrapePriority, 2 | 3>,
     enqueueOptions?: {
       notBeforeMs?: number
-      categories?: ReadonlyMap<FileUid, ScrapableMediaCategory>
+      categories?: ReadonlyMap<FileUid, MediaCategory>
       dedupeKeys?: ReadonlyMap<FileUid, string>
     },
   ) {
@@ -1878,6 +1880,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const override = overrides.get(fileUid)
       if (override?.mode === 'ignored' || override?.mode === 'pinned_media')
         continue
+      categoryByUid.set(fileUid, binding.parsedIdentity.category)
       const retryDedupeKey = binding.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity)
       if (retryDedupeKey)
         dedupeKeyByUid.set(fileUid, retryDedupeKey)
@@ -2031,6 +2034,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           priority,
           timeoutController.signal,
           reqOptions?.parentDirNames,
+          startedAt,
         )
         if (result.pendingTitleIdentity && !activeBgTasks.has(storedBinding.fileUid))
           restoreQueuedItem()

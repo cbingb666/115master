@@ -9,8 +9,10 @@ import {
 } from '../../registry/index.ts'
 import {
   hasSufficientCandidateEvidence,
+  isLowInformationTitle,
   isSeasonCompatible,
   isYearCompatibleForQuery,
+  normalizeTitleForMatch,
   resolveQuerySeason,
   scoreTitleMatch,
   seasonMatchBonus,
@@ -99,6 +101,32 @@ function pickBestSuggestion(
   return best && best.score >= 55 ? best.item : undefined
 }
 
+function yearFallbackKeyword(query: MediaLookupQuery, keywords: readonly string[]): string | undefined {
+  const year = query.year
+  if (query.category !== 'movie' || query.explicitIds
+    || year === undefined || !Number.isInteger(year) || year < 1900 || year > 2099) {
+    return undefined
+  }
+  const title = keywords.find(value => !isLowInformationTitle(value) && !/\b(?:19|20)\d{2}\s*[)\]]?$/.test(value))
+  if (!title)
+    return undefined
+  const enriched = `${title} ${year}`
+  if (keywords.some(value => normalizeTitleForMatch(value) === normalizeTitleForMatch(enriched)))
+    return undefined
+  return enriched
+}
+
+function pickYearFallback(
+  items: readonly z.infer<typeof suggestionItemSchema>[],
+  query: MediaLookupQuery,
+): z.infer<typeof suggestionItemSchema> | undefined {
+  const matches = new Map(items
+    .filter(item => /^tt\d+$/.test(item.id) && item.qid === 'movie' && item.y === query.year
+      && scoreTitleMatch([item.l], [query.title, query.altTitle]) === 100)
+    .map(item => [item.id, item]))
+  return matches.size === 1 ? matches.values().next().value : undefined
+}
+
 function toResult(item: z.infer<typeof suggestionItemSchema>, query: MediaLookupQuery): MovieSourceResult {
   const posterUrl = resizeImdbPosterUrl(item.i?.imageUrl)
   const actors = item.s
@@ -135,6 +163,7 @@ export async function findImdbMedia(
   query: MediaLookupQuery,
   signal: AbortSignal,
   options: ImdbClientOptions,
+  yearFallback = false,
 ): Promise<MovieSourceResult | undefined> {
   const keywords = query.explicitIds?.imdb
     ? [query.explicitIds.imdb]
@@ -142,7 +171,13 @@ export async function findImdbMedia(
   if (!keywords.length)
     return undefined
 
-  for (const keyword of keywords) {
+  const enriched = yearFallback ? yearFallbackKeyword(query, keywords) : undefined
+  let primaryUnavailable = false
+  for (const keyword of enriched ? [...keywords, enriched] : keywords) {
+    signal.throwIfAborted()
+    const supplemental = keyword === enriched
+    if (supplemental && primaryUnavailable)
+      break
     const bucket = resolveSuggestionBucket(keyword)
     const url = `${IMDB_SUGGEST_ORIGIN}/suggestion/${bucket}/${encodeURIComponent(keyword)}.json`
     const response = await options.transport(url, {
@@ -161,11 +196,16 @@ export async function findImdbMedia(
       throw toProviderHttpError('IMDb', response, { challengeStatuses: [403] })
 
     const raw = await response.json().catch(() => null)
+    signal.throwIfAborted()
     const parsed = suggestionResponseSchema.safeParse(raw)
-    if (!parsed.success || !parsed.data.d?.length)
+    if (!parsed.success) {
+      primaryUnavailable = true
+      continue
+    }
+    if (!parsed.data.d?.length)
       continue
 
-    const matched = pickBestSuggestion(parsed.data.d, query)
+    const matched = supplemental ? pickYearFallback(parsed.data.d, query) : pickBestSuggestion(parsed.data.d, query)
     if (matched)
       return toResult(matched, query)
   }
@@ -182,7 +222,7 @@ export function createImdbClient(options: ImdbClientOptions): MovieSourceProvide
   async function lookup(query: ProviderLookupQuery, lookupOptions: ProviderLookupOptions): Promise<MovieSourceResult | undefined> {
     if (!query.media)
       return undefined
-    return findMedia(query.media, lookupOptions.signal)
+    return findImdbMedia(query.media, lookupOptions.signal, options, query.imdbYearFallback)
   }
 
   return {

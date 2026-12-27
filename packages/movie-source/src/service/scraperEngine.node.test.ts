@@ -12,8 +12,10 @@ import { createMemoryKeyValueCache, withMovieCache } from '../cache/index.ts'
 import { createSourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
 import { createSourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
 import {
+  CINEMETA_API_ORIGIN,
   createDefaultCategorySourceOrders,
   DEFAULT_JAV_ORIGINS,
+  IMDB_SUGGEST_ORIGIN,
 } from '../registry/index.ts'
 import { DEFAULT_STASHDB_CONFIG, DEFAULT_THEPORNDB_CONFIG } from './config.ts'
 import { createScraperEngine } from './scraperEngine.ts'
@@ -46,6 +48,55 @@ afterEach(() => {
 })
 
 describe('createScraperEngine (pure Node environment without DOMParser or DB)', () => {
+  it.each([false, true])('tries the next source after an incompatible work ID (cached: %s)', async (cached) => {
+    const cache = createMemoryKeyValueCache()
+    const transport = vi.fn<MovieTransport>(async () => new Response(null, { status: 500 }))
+    const policy = createPolicy({
+      enabledSources: ['Cinemeta', 'IMDb'],
+      categoryOrders: { ...createDefaultCategorySourceOrders(), movie: ['Cinemeta', 'IMDb'] },
+    })
+    const fileName = 'Lake Crossing.2020.[imdb-tt9000101].mkv'
+    const lookup = vi.fn((id: MovieSourceId): Promise<MovieSourceResult> => Promise.resolve({
+      provider: { id, name: id },
+      sources: [id],
+      movie: {
+        title: id === 'Cinemeta' ? 'Lake Crossing' : 'Lac Traversant',
+        year: id === 'Cinemeta' ? '2020' : '2022',
+        uniqueIds: [{ type: 'imdb', value: id === 'Cinemeta' ? 'tt9000102' : 'tt9000101' }],
+      },
+    }))
+    const makeProvider = (id: MovieSourceId) => withMovieCache({
+      id,
+      baseUrl: id === 'Cinemeta' ? CINEMETA_API_ORIGIN : IMDB_SUGGEST_ORIGIN,
+      lookup: () => lookup(id),
+    }, { cache })
+    const input = { identity: identifyMedia({ filename: fileName }), fileName }
+    const signal = new AbortController().signal
+    if (cached) {
+      const media = { category: 'movie' as const, title: 'Lake Crossing', year: 2020, explicitIds: { imdb: 'tt9000101' } }
+      await makeProvider('Cinemeta').lookup({ media }, { signal, strict: false })
+      lookup.mockClear()
+    }
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+      createClient: makeProvider as unknown as MovieSourceClientFactory,
+      cache: { cache },
+    })
+    try {
+      const outcome = await engine.scrapeOne({ input, policy, priority: 0, signal })
+      expect(outcome).toMatchObject({
+        status: 'matched',
+        matchedSource: 'IMDb',
+        result: { movie: { title: 'Lac Traversant' } },
+      })
+      expect(lookup.mock.calls.flat()).toEqual(cached ? ['IMDb'] : ['Cinemeta', 'IMDb'])
+    }
+    finally {
+      engine.dispose()
+    }
+  })
+
   it('runs storage-free JSON scrape with configurable Bangumi User-Agent and no global DOMParser', async () => {
     expect(typeof globalThis.DOMParser).toBe('undefined')
 

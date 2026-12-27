@@ -38,6 +38,7 @@ import {
   getMovieSourceMeta,
   shouldSkipSourceForTitle,
 } from '../registry/index.ts'
+import { checkCandidateEvidence, checkCodeMatch } from './candidateEvidence.ts'
 import { createMovieSourceClient } from './clientFactory.ts'
 import { createPauseableClock } from './clock.ts'
 
@@ -107,6 +108,10 @@ export interface ScraperEngineOptions {
   parseXml?: XmlDocumentParser
   userAgent?: string
   titleIdentity?: TitleIdentityOptions
+  /** 按原片名搜索无结果后，允许 IMDb 多查一次片名和年份。 */
+  imdbYearFallback?: boolean
+  /** 额外拒绝无法用标题或年份交叉确认的弱候选。 */
+  strictCandidateTitleEvidence?: boolean
   /** 可选共享限流池；默认在引擎内部创建唯一实例 */
   rateLimiter?: SourceRateLimiterPool
   /** 可选共享半开熔断器；默认在引擎内部创建唯一实例 */
@@ -440,7 +445,11 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     if (KEY_FREE_MEDIA_SOURCES.has(sourceId)) {
       if (!mediaQuery)
         return undefined
-      const readCache = createCacheReader(sourceId, { media: mediaQuery })
+      const lookupQuery: ProviderLookupQuery = {
+        media: mediaQuery,
+        ...(sourceId === 'IMDb' && options.imdbYearFallback ? { imdbYearFallback: true } : {}),
+      }
+      const readCache = createCacheReader(sourceId, lookupQuery)
       if (sourceId === 'Douban') {
         return {
           id: sourceId,
@@ -486,7 +495,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         readCache,
         run: (signal, meta?: HedgedCandidateRunMeta) => {
           const client = instantiateClient(sourceId, {} as never, meta)
-          return client.lookup({ media: mediaQuery }, { signal, strict: false })
+          return client.lookup(lookupQuery, { signal, strict: false })
         },
       }
     }
@@ -535,7 +544,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             avNumber,
             duration: input.durationSec,
             signal,
-            findByCode: (code, active, length) => client.findMovieByCode(code, active, length),
+            findByCode: async (code, active, length) => checkCodeMatch(code, await client.findMovieByCode(code, active, length)),
             findByOshash: (hash, active) => hash ? client.findMovieByOshash(hash, active) : Promise.resolve(undefined),
             loadOshash: async () => (await loadOshash(signal)) ?? '',
           })
@@ -562,7 +571,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             avNumber,
             duration: input.durationSec,
             signal,
-            findByCode: (code, active, length) => client.findMovieByCode(code, active, length),
+            findByCode: async (code, active, length) => checkCodeMatch(code, await client.findMovieByCode(code, active, length)),
             findByOshash: (hash, active) => hash ? client.findMovieByOshash(hash, active) : Promise.resolve(undefined),
             loadOshash: async () => (await loadOshash(signal)) ?? '',
           })
@@ -716,8 +725,13 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       if (!hasAnimeId && shouldSkipSourceForTitle(id, effectiveInput.identity.parsed.title, effectiveInput.identity.parsed.altTitle))
         continue
       const candidate = createCandidate(id, snapshot, effectiveInput, mediaQuery, loadOshash)
-      if (candidate)
-        candidates.push(candidate)
+      if (candidate) {
+        const checksCodeBeforeHash = Boolean(input.computeOshash && (id === 'StashDB' || id === 'ThePornDB'))
+        candidates.push(checkCandidateEvidence(candidate, effectiveInput.identity, mediaQuery, {
+          checksCodeBeforeHash,
+          strictTitleEvidence: options.strictCandidateTitleEvidence,
+        }))
+      }
     }
 
     if (!candidates.length) {
@@ -856,6 +870,10 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     }
 
     const primary = await share(dedupeKey, signal, startedAt, executeOnline)
+    if (primary.status === 'matched' && mediaQuery?.episode !== undefined
+      && primary.result.movie.episode !== undefined && primary.result.movie.episode !== mediaQuery.episode) {
+      return withElapsed(await executeOnline(signal))
+    }
     if (primary.status !== 'unmatched' || (!deferTitleIdentity && priority < 2) || !options.titleIdentity?.wikidata || !titleIdentity
       || !mediaQuery || mediaQuery.category === 'anime' || mediaQuery.year === undefined || mediaQuery.explicitIds) {
       return primary
@@ -888,7 +906,9 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             if (!candidate)
               return { outcome: primary }
             const { value } = await runHedgedCandidates({
-              candidates: [candidate],
+              candidates: [checkCandidateEvidence(candidate, effectiveInput.identity, query, {
+                strictTitleEvidence: options.strictCandidateTitleEvidence,
+              })],
               signal: sharedSignal,
               hardDeadlineMs,
               hedgeDelayMs: hardDeadlineMs,
