@@ -123,8 +123,15 @@
   --list-hover: #12152a16;
   --list-accent: #006ade;
 
-  margin: 0;
-  padding: 2px var(--lib-list-pad) 8px;
+  --list-top: 14px;
+  --list-bottom: 13px;
+  --list-gap: 15px;
+  --list-folded-top: 5px;
+  --list-lift: 46px;
+  --list-chip-inset: 6px;
+
+  margin: 0 0 var(--list-gap);
+  padding: var(--list-top) var(--lib-list-pad) var(--list-bottom);
   border: 0;
 }
 [data-theme='dark'] .lib-content--listing .lib-results .lib-list-filters {
@@ -246,31 +253,64 @@
   margin: 0;
   white-space: nowrap;
 }
-.lib-home-header[data-scrolled] ~ .lib-page__scroll .lib-list-filters--collapsible {
+/* 标题和题材共享工具列。收起时把上移的距离补到下方，保证海报只跟随滚动。 */
+.lib-content--listing .lib-list-filters--collapsible {
+  --list-motion: 230ms var(--ui-ease-standard);
+
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   column-gap: 12px;
-  align-items: center;
+  align-items: start;
 
   & .lib-result-head {
     position: static;
-    grid-area: 1 / 2;
-    min-height: 38px;
-  }
-
-  & .lib-result-head :is(h2, .lib-result-cnt) {
-    @apply sr-only;
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-area: 1 / 1 / 2 / -1;
   }
 
   & .lib-list-genre-bar {
-    grid-area: 1 / 1;
+    grid-area: 1 / 1 / 2 / -1;
     min-width: 0;
-    margin-top: 0;
+    margin-block: calc(var(--list-lift) + var(--list-chip-inset)) var(--list-chip-inset);
   }
 
   & .lib-applied-filters {
     grid-column: 1 / -1;
     min-width: 0;
+  }
+
+  @variant motion-safe {
+    transition:
+      padding-top var(--list-motion),
+      margin-bottom var(--list-motion);
+
+    & .lib-result-head :is(h2, .lib-result-cnt) {
+      transition: opacity 100ms ease 150ms;
+    }
+
+    & .lib-list-genre-bar {
+      transition:
+        margin-top var(--list-motion),
+        grid-column-end 0s 190ms allow-discrete;
+    }
+  }
+}
+
+.lib-home-header[data-scrolled='list'] ~ .lib-page__scroll .lib-list-filters--collapsible {
+  padding-top: var(--list-folded-top);
+  margin-bottom: calc(var(--list-gap) + var(--list-lift) + var(--list-top) - var(--list-folded-top));
+
+  & .lib-result-head :is(h2, .lib-result-cnt) {
+    opacity: 0;
+    pointer-events: none;
+    transition-delay: 0s;
+  }
+
+  & .lib-list-genre-bar {
+    grid-column-end: 3;
+    margin-top: var(--list-chip-inset);
+    transition-delay: 0s;
   }
 
   @container library-list (width <= 740px) {
@@ -280,6 +320,14 @@
   }
 }
 @container library-list (width <= 740px) {
+  .lib-content--listing .lib-results .lib-list-filters {
+    --list-top: 8px;
+    --list-bottom: 10px;
+    --list-gap: 8px;
+    --list-folded-top: 4px;
+    --list-lift: 42px;
+    --list-chip-inset: 0px;
+  }
   .lib-content--listing .lib-list-filters .lib-result-head {
     gap: 5px;
     min-height: 38px;
