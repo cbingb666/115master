@@ -1144,8 +1144,8 @@ export function resolveLibraryLocateVersion(film: LibraryFilm, useProgress = tru
   return [film.defaultVersion, ...film.versions].find(isLocatableVersion)
 }
 
-export function versionSpec(version: LibraryVersion): string {
-  const parts = [version.formatLabel]
+export function versionSpec(version: LibraryVersion, includeFormat = true): string {
+  const parts = includeFormat && version.formatLabel ? [version.formatLabel] : []
   if (version.sizeBytes > 0)
     parts.push(formatFileSize(version.sizeBytes))
   const runtime = formatRuntime(version.durationSec)

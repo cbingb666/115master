@@ -111,7 +111,17 @@ export function detailSeries(film: LibraryFilm, films: readonly LibraryFilm[], i
       addFilm(item)
   }
 
-  return { title, members: [...members.values()] }
+  const entries = [...members.values()]
+  const localFilms = entries.flatMap((member) => {
+    if (member.status === 'in-library')
+      return [member.film]
+    if (member.status === 'current' && film.versions.some(version => version.presence === 'present'))
+      return [film]
+    return []
+  })
+  const missing = entries.length - localFilms.length
+  const inventory = `已入库 ${localFilms.length} 部${missing ? ` · 缺 ${missing} 部` : ''}`
+  return { title, members: entries, localFilms, inventory }
 }
 
 export type DetailCredit = 'actor' | 'studio' | 'series'

@@ -18,7 +18,7 @@ export interface LibraryPosition {
   top: number
   anchor?: CardAnchor & { rail?: string }
   rails: Record<string, { left: number, anchor?: CardAnchor }>
-  focus?: { film: string, rail?: string }
+  focus?: { film: string, rail?: string } | { control: string }
   results?: LibraryResultWindow
 }
 
@@ -40,7 +40,7 @@ interface Navigation {
   source?: Source
 }
 
-const listKeys = ['q', 'cat', 'genre', 'tag', 'refine', 'sort', 'view', 'profileFrom', 'searchFrom'] as const
+const listKeys = ['q', 'cat', 'genre', 'tag', 'refine', 'sort', 'view', 'profileFrom', 'seriesFor', 'searchFrom'] as const
 
 export function libraryNavigationCategory(query: LocationQuery) {
   if (query.q || query.profileFrom || query.searchFrom)
@@ -108,7 +108,7 @@ export function createLibraryVisitHistory(router: Router) {
             : previous?.source?.path === to.query.searchFrom ? previous.source : sidebar?.source
         }
         else if (to.query.profileFrom) {
-          record.source = from?.name === 'library-film' && to.query.profileFrom === leaving?.path
+          record.source = (from?.name === 'library-film' || from?.name === 'library') && to.query.profileFrom === leaving?.path
             ? leaving
             : previous?.source?.path === to.query.profileFrom ? previous?.source : sidebar?.source
         }

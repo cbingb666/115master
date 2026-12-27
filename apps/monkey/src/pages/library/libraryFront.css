@@ -49,27 +49,6 @@
   }
 }
 
-.lib-home-header::before {
-  position: absolute;
-  z-index: var(--ui-z-under);
-  inset: 0 0 -52px;
-  background: linear-gradient(
-    color-mix(in srgb, var(--lib-paper) 99%, transparent),
-    color-mix(in srgb, var(--lib-paper) 77%, transparent) 55%,
-    var(--lib-paper)
-  );
-  backdrop-filter: blur(28px) saturate(86%);
-  mask-image: linear-gradient(
-    #000 calc(100% - 68px),
-    #000e calc(100% - 53px),
-    #0008 calc(100% - 34px),
-    #0002 calc(100% - 13px),
-    transparent
-  );
-  pointer-events: none;
-  content: '';
-}
-
 [data-app-library-shell] [data-app-library-home] .lib-home-header[data-scrolled] {
   height: 60px;
 }
@@ -386,11 +365,12 @@
   margin: 0;
 }
 .lib-front .lib-sec-more {
-  height: auto;
-  margin: 3px 0 0 8px;
-  padding: 0;
+  min-height: 36px;
+  margin: 0 0 0 8px;
+  padding-inline: 8px;
   border: 0;
-  background: none;
+  border-radius: 999px;
+  background: transparent;
   color: var(--front-muted);
   font-size: 13px;
   font-weight: 400;
@@ -414,9 +394,11 @@
   grid-auto-columns: calc((100% - (var(--front-cols) - 1) * var(--front-gap)) / var(--front-cols));
   gap: var(--front-gap);
   overflow: auto hidden;
-  margin: 0 var(--lib-task-inline-inset, 0px) 0 0;
-  padding: 6px 0 6px var(--front-pad);
-  scroll-padding: 0 0 0 var(--front-pad);
+  --rail-end: max(var(--front-pad), var(--lib-task-inline-inset, 0px));
+
+  margin: 0;
+  padding: 6px var(--rail-end) 6px var(--front-pad);
+  scroll-padding-inline: var(--front-pad) var(--rail-end);
 }
 
 .lib-front .lib-rail--landscape {
@@ -428,6 +410,9 @@
 }
 .lib-explore__tile {
   position: relative;
+  flex: 0 0 min(260px, 70cqw);
+  min-width: 0;
+  background: var(--lib-panel);
   overflow: hidden;
   aspect-ratio: 2.3;
   border-radius: 11px;
@@ -442,8 +427,18 @@
   position: absolute;
   left: 18px;
   bottom: 12px;
-  font-size: 21px;
+  right: 12px;
+  overflow: hidden;
   color: white;
+  font-size: 21px;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-explore__tile:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 @container library-home (min-width: 1700px) {

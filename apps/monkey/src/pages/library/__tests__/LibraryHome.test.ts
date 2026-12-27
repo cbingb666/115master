@@ -374,7 +374,7 @@ describe('library home', () => {
 
   it('clears search refinements independently before leaving an empty search', async () => {
     const view = await mountHome({ q: '不存在', cat: 'tv', genre: '悬疑', tag: '2' })
-    expect(view.root.querySelector('.lib-list-empty h2')?.textContent).toBe('没有匹配的影片')
+    expect(view.root.querySelector('.lib-list-empty h2')?.textContent).toBe('没有符合条件的影片')
     expect(view.root.querySelector('[data-chip="tag"]')?.textContent).toContain('剧情精选')
     view.root.querySelector<HTMLButtonElement>('[data-chip="tag"]')!.click()
     await settle()
@@ -485,10 +485,12 @@ describe('library home', () => {
     await settle()
     expect(category('tv').getAttribute('aria-current')).toBe('page')
     expect(view.root.querySelector('.lib-result-head h2')?.textContent).toBe('电视剧')
-    expect(view.root.querySelector('[data-app-lib-empty] h2')?.textContent).toBe('没有匹配的影片')
+    expect(view.root.querySelector('[data-app-lib-empty] h2')?.textContent).toBe('此分类暂无影片')
     view.root.querySelector<HTMLButtonElement>('.lib-list-empty__action')!.click()
     await settle()
-    expect(view.router.currentRoute.value.query.cat).toBe('movie')
+    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
+    category('movie').click()
+    await settle()
     const chips = [...view.root.querySelectorAll<HTMLButtonElement>('.lib-quick-genres button')]
     expect(chips.map(button => button.textContent)).toEqual(['全部', '科幻', '冒险', '剧情', '自定义'])
     chips.find(button => button.textContent === '剧情')!.click()
@@ -502,7 +504,6 @@ describe('library home', () => {
   it('opens an explored genre in movies even when TV shares that genre', async () => {
     mocks.data.films = [filmA, { ...filmB, mediaType: 'tv', genres: ['科幻', '剧情'] }]
     const view = await mountHome()
-    view.root.querySelector<HTMLButtonElement>('[data-explore]')!.click()
     await settle()
     expect(view.root.querySelector('[data-topic="剧情"]')).toBeNull()
     view.root.querySelector<HTMLButtonElement>('[data-topic="科幻"]')!.click()
@@ -603,6 +604,33 @@ describe('library home', () => {
     expect(cards()).toHaveLength(50)
     expect(cards()[0].dataset.film).toBe('douban:many-64')
     expect(localStorage.getItem('115Master_file_page_size')).toBe('50')
+    view.dispose()
+  })
+
+  it('keeps the current page if the next page fails and opens it after retry', async () => {
+    mocks.data.films = makeManyFilms(37)
+    const view = await mountHome({ q: '影片' })
+    const firstCard = () => view.root.querySelector('.lib-poster-grid .lib-pcard')
+    const before = firstCard()
+    const data = mocks.storeData!
+    data.indexReading = true
+    await nextTick()
+    view.root.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!.click()
+    data.error = '本地索引读取失败'
+    data.indexReading = false
+    await settle()
+    const feedback = view.root.querySelector('[data-app-lib-result-error]')!
+    expect(firstCard()).toBe(before)
+    const retry = [...feedback.querySelectorAll('button')].find(button => button.textContent === '重试')!
+    retry.click()
+    expect(mocks.data.retryHome).toHaveBeenCalled()
+    data.indexReading = true
+    await nextTick()
+    data.error = ''
+    data.indexReading = false
+    await settle()
+    expect(view.root.querySelectorAll('.lib-poster-grid .lib-pcard')).toHaveLength(7)
+    expect(firstCard()).not.toBe(before)
     view.dispose()
   })
 

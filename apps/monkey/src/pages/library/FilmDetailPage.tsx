@@ -2,7 +2,7 @@ import type { DetailCredit } from './detailModel'
 import type { LibraryFilm, LibraryVersion } from './model'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowRef, useId, watch, watchPostEffect } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
 import FilmArtwork from './components/FilmArtwork'
@@ -17,7 +17,7 @@ import VersionCard from './components/VersionCard'
 import { detailEpisode, detailPlayback, detailProfile, detailSeries } from './detailModel'
 import { formatRating, formatRuntime, isLocatableVersion, relatedFilms, resolveLibraryPlayback } from './model'
 import { playLibraryFilm, playLibraryVersion } from './playback'
-import { openLibraryProfile, resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
+import { libraryGenreTarget, openLibraryProfile, openLibrarySeries, resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
 import { useLibraryTaskInsets } from './useLibraryTaskInsets'
@@ -143,6 +143,7 @@ export default defineComponent({
         ?? current.defaultVersion
       return latest ?? fileStates.value.find(file => file.version.fileUid === defaultVersion?.fileUid) ?? fileStates.value[0]
     })
+    const filterableGenres = computed(() => new Set(data.films.filter(item => item.mediaType === film.value?.mediaType).flatMap(item => item.genres)))
     const series = computed(() => film.value ? detailSeries(film.value, data.films, !data.indexPending && !data.error) : undefined)
 
     watch([router.currentRoute, () => data.accountUid], () => {
@@ -219,13 +220,13 @@ export default defineComponent({
       return resolveLibraryReturnPath(router, route.query.from)
     }
 
-    function openFilm(target: LibraryFilm, fromSeries = false) {
+    function openFilm(target: LibraryFilm) {
       const from = librarySourcePath()
       void router.push({
         name: 'library-film',
         params: { mediaKey: target.mediaKey },
         ...(from ? { query: { from } } : {}),
-        ...(fromSeries ? { state: { librarySeriesFrom: route.fullPath } } : {}),
+        state: { libraryDetailFrom: route.fullPath },
       }).catch(() => {})
     }
 
@@ -322,17 +323,36 @@ export default defineComponent({
                   </div>
                 )}
                 <FilmTitle title={metadata.title} />
-                <div class="lib-dt-meta">
-                  {metadata.date && <span>{metadata.date}</span>}
-                  {runtime && <span>{runtime}</span>}
-                  {current.genres.length > 0 && <span>{current.genres.join(' / ')}</span>}
-                  {current.rating !== undefined && (
-                    <span class="lib-dt-rate">
-                      {`${formatRating(current.rating)} 分${current.ratingSource ? ` · ${current.ratingSource}` : ''}`}
-                    </span>
-                  )}
-                  {!jav && current.recordTags.map(tag => <span class="lib-dt-tag" key={`record:${tag}`}>{tag}</span>)}
-                </div>
+                {(metadata.date || runtime || current.rating !== undefined) && (
+                  <div class="lib-dt-meta">
+                    {metadata.date && <span>{metadata.date}</span>}
+                    {runtime && <span>{runtime}</span>}
+                    {current.rating !== undefined && (
+                      <span class="lib-dt-rate">
+                        {`${formatRating(current.rating)} 分${current.ratingSource ? ` · ${current.ratingSource}` : ''}`}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {current.genres.length > 0 && (
+                  <div class="lib-dt-genres" aria-label="题材">
+                    {current.genres.map((genre, index) => (
+                      <span key={genre} class="lib-dt-genre">
+                        {index > 0 && <span class="lib-dt-genre__separator" aria-hidden="true">/</span>}
+                        {filterableGenres.value.has(genre)
+                          ? (
+                              <RouterLink data-library-return-focus={`genre:${genre}`} to={libraryGenreTarget(route, current.mediaType, genre)}>
+                                {genre}
+                              </RouterLink>
+                            )
+                          : <span>{genre}</span>}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {!jav && current.recordTags.length > 0 && (
+                  <div class="lib-dt-tags">{current.recordTags.map(tag => <span class="lib-dt-tag" key={tag}>{tag}</span>)}</div>
+                )}
                 {!jav && current.plot && <FilmSynopsis key={current.mediaKey} text={current.plot} />}
                 {(current.directors.length > 0 || metadata.actors.length > 0 || hasProfile) && (
                   <dl class="lib-dt-credits">
@@ -458,37 +478,49 @@ export default defineComponent({
               </div>
             )}
             {series.value && (
-              <div class="lib-dt-series">
-                <button
-                  type="button"
-                  class="lib-dt-series__toggle"
-                  aria-controls={seriesId}
-                  aria-expanded={visit.value?.seriesOpen ?? false}
-                  onClick={() => updateVisit({ seriesOpen: !visit.value?.seriesOpen })}
-                >
-                  <span>{`系列 · ${series.value.title}`}</span>
-                  <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
-                </button>
-                <ul id={seriesId} hidden={!visit.value?.seriesOpen}>
-                  {series.value.members.map(member => (
-                    <li key={member.key} aria-current={member.status === 'current' ? 'true' : undefined}>
-                      {member.status === 'in-library'
-                        ? (
-                            <button type="button" onClick={() => openFilm(member.film, true)}>
-                              <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
-                              <span>已入库</span>
-                            </button>
-                          )
-                        : (
-                            <div>
-                              <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
-                              <span>{member.status === 'current' ? '当前影片' : '缺片'}</span>
-                            </div>
-                          )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <section class="lib-dt-series" aria-label="影片系列">
+                <div class="lib-dt-series__head">
+                  <h2>
+                    <button type="button" class="lib-dt-series__link" data-library-return-focus="series" onClick={() => void openLibrarySeries(router, current)}>
+                      {`系列 · ${series.value.title}`}
+                    </button>
+                  </h2>
+                  <span class="lib-dt-series__inventory">{series.value.inventory}</span>
+                  {series.value.members.length > 1 && (
+                    <button
+                      type="button"
+                      class="lib-dt-series__toggle"
+                      aria-controls={seriesId}
+                      aria-expanded={visit.value?.seriesOpen ?? false}
+                      aria-label={visit.value?.seriesOpen ? '收起系列影片' : '展开系列影片'}
+                      onClick={() => updateVisit({ seriesOpen: !visit.value?.seriesOpen })}
+                    >
+                      <Icon name={visit.value?.seriesOpen ? I.CHEVRON_UP : I.CHEVRON_DOWN} size="sm" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                {series.value.members.length > 1 && (
+                  <ul id={seriesId} hidden={!visit.value?.seriesOpen}>
+                    {series.value.members.map(member => (
+                      <li key={member.key} aria-current={member.status === 'current' ? 'true' : undefined}>
+                        {member.status === 'in-library'
+                          ? (
+                              <button type="button" data-library-return-focus={`series:${member.key}`} onClick={() => openFilm(member.film)}>
+                                <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
+                                <span class="lib-dt-series__status">已入库</span>
+                              </button>
+                            )
+                          : (
+                              <div>
+                                <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
+                                <span class="lib-dt-series__status">{member.status === 'current' ? '当前影片' : '缺片'}</span>
+                              </div>
+                            )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             )}
             {!!current.record?.stills?.length && (
               <FilmStills
@@ -541,7 +573,7 @@ export default defineComponent({
                     isDefault={current.versions.length > 1 && current.defaultVersion?.fileUid === version.fileUid}
                     labels={data.labelsByFid[version.fid]}
                     folderName={data.folderNames[version.parentNativeId] ?? (version.parentNativeId === '0' ? '全部文件' : '')}
-                    onSelect={() => updateVisit({ fileUid: version.fileUid })}
+                    onSelect={current.versions.length > 1 ? () => updateVisit({ fileUid: version.fileUid }) : undefined}
                     onPlay={playVersion}
                     onLocate={locateVersion}
                     onOpenFolder={openFolder}
@@ -555,7 +587,7 @@ export default defineComponent({
                   railId="related"
                   title="相关影片"
                   films={related.value}
-                  onOpen={target => openFilm(target)}
+                  onOpen={openFilm}
                   onPlay={playRelated}
                 />
               </section>

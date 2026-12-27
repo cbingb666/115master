@@ -1,5 +1,6 @@
 import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
+import { useReducedMotion } from '@115master/ui'
 import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import { useDragScroll } from '@/hooks/useDragScroll'
 import { I, Icon } from '@/icons'
@@ -11,14 +12,17 @@ export default defineComponent({
     railId: { type: String, required: true },
     title: { type: String, required: true },
     subtitle: { type: String, default: '' },
-    films: { type: Array as PropType<LibraryFilm[]>, required: true },
+    films: { type: Array as PropType<LibraryFilm[]>, default: () => [] },
+    itemCount: { type: Number, default: undefined },
     kind: { type: String as PropType<'poster' | 'landscape'>, default: 'poster' },
     limit: { type: Number, default: 20 },
-    onOpen: { type: Function as PropType<(film: LibraryFilm) => void>, required: true },
+    onOpen: { type: Function as PropType<(film: LibraryFilm) => void>, default: undefined },
     onPlay: { type: Function as PropType<(film: LibraryFilm) => void>, default: undefined },
     onViewAll: { type: Function as PropType<(railId: string) => void>, default: undefined },
   },
-  setup(props) {
+  setup(props, { slots }) {
+    const count = computed(() => props.itemCount ?? props.films.length)
+    const reducedMotion = useReducedMotion()
     const track = ref<HTMLElement | null>(null)
     const visibleFilms = computed(() => props.limit > 0 && props.films.length > props.limit
       ? props.films.slice(0, props.limit)
@@ -55,7 +59,7 @@ export default defineComponent({
       if ((direction < 0 && !canScrollLeft.value) || (direction > 0 && !canScrollRight.value))
         return
       stopInertia()
-      track.value?.scrollBy({ left: direction * Math.min(620, Math.max(260, track.value.clientWidth * 0.72)), behavior: 'smooth' })
+      track.value?.scrollBy({ left: direction * Math.min(620, Math.max(260, track.value.clientWidth * 0.72)), behavior: reducedMotion.value ? 'instant' : 'smooth' })
     }
 
     watch(track, (el, _, cleanup) => {
@@ -77,21 +81,17 @@ export default defineComponent({
       })
     }, { flush: 'post' })
 
-    watch(visibleFilms, () => nextTick(measureTrack))
+    watch([visibleFilms, count], () => nextTick(measureTrack))
 
     return () => {
-      if (!props.films.length)
+      if (!count.value)
         return null
       return (
-        <section class="lib-rail-sec" data-rail-sec={props.railId} aria-label={`${props.title}，${props.films.length} 部`}>
+        <section class="lib-rail-sec" data-rail-sec={props.railId} aria-label={props.itemCount === undefined ? `${props.title}，${count.value} 部` : props.title}>
           <div class="lib-sec-head">
             <div class="lib-sec-head__lead">
               <h2>{props.title}</h2>
-              <span class="lib-sec-cnt">
-                {props.films.length}
-                {' '}
-                部
-              </span>
+              {props.itemCount === undefined && <span class="lib-sec-cnt">{`${count.value} 部`}</span>}
               {props.subtitle && <span class="lib-sec-sub">{props.subtitle}</span>}
             </div>
             <div class="lib-sec-head__tools">
@@ -152,21 +152,21 @@ export default defineComponent({
             data-ui-scrollbar-hidden=""
             ref={track}
           >
-            {visibleFilms.value.map(film => props.kind === 'landscape'
+            {slots.default?.() ?? visibleFilms.value.map(film => props.kind === 'landscape'
               ? (
                   <FilmLandscapeCard
                     key={film.mediaKey}
                     film={film}
-                    onPlay={props.onPlay ?? props.onOpen}
-                    onOpen={props.onOpen}
+                    onPlay={target => (props.onPlay ?? props.onOpen)?.(target)}
+                    onOpen={target => props.onOpen?.(target)}
                   />
                 )
               : (
                   <FilmPosterCard
                     key={film.mediaKey}
                     film={film}
-                    onOpen={props.onOpen}
-                    onPlay={props.onPlay ?? props.onOpen}
+                    onOpen={target => props.onOpen?.(target)}
+                    onPlay={target => (props.onPlay ?? props.onOpen)?.(target)}
                   />
                 ))}
           </div>

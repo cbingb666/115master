@@ -8,7 +8,7 @@ import { useDriveAction } from '@/hooks/useDriveAction'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { detailEpisode, versionQuality } from '../detailModel'
-import { isLocatableVersion, isPlayableVersion, versionSpec } from '../model'
+import { fileExtension, isLocatableVersion, isPlayableVersion, versionSpec } from '../model'
 import { useLibraryDataStore } from '../store'
 
 export default defineComponent({
@@ -16,7 +16,7 @@ export default defineComponent({
   props: {
     version: { type: Object as PropType<LibraryVersion>, required: true },
     selected: { type: Boolean, default: false },
-    onSelect: { type: Function as PropType<() => void>, required: true },
+    onSelect: { type: Function as PropType<() => void>, default: undefined },
     isDefault: { type: Boolean, default: false },
     labels: { type: Array as PropType<readonly LibraryFileLabel[]>, default: undefined },
     folderName: { type: String, default: '' },
@@ -76,7 +76,9 @@ export default defineComponent({
 
     const specs = computed(() => {
       const version = props.version
-      const parts = [versionSpec(version)]
+      const extension = fileExtension(version.fileName)
+      const includeFormat = version.formatLabel !== 'FILE' && extension !== version.formatLabel.toLowerCase()
+      const parts = [versionSpec(version, includeFormat)]
       const episode = detailEpisode(version)
       if (episode)
         parts.unshift(episode)
@@ -208,22 +210,25 @@ export default defineComponent({
           </button>
           <div class="ver-main">
             <div class="ver-name">
-              <button type="button" class="ver-select" aria-pressed={props.selected} title={version.fileName} onClick={props.onSelect}>
-                <b>{version.fileName}</b>
-              </button>
+              {props.onSelect
+                ? (
+                    <button type="button" class="ver-select" aria-pressed={props.selected} title={version.fileName} onClick={props.onSelect}>
+                      <b>{version.fileName}</b>
+                    </button>
+                  )
+                : <b class="ver-filename" title={version.fileName}>{version.fileName}</b>}
+              {props.onSelect && props.selected && <span class="ver-current">当前版本</span>}
               {props.isDefault && <span class="def-tag" data-default-version="">默认</span>}
               {version.contentChangedWarning && <span class="ver-warning">文件已变化</span>}
               {missing && <span class="ver-warning">文件缺失</span>}
             </div>
-            <div class="ver-meta">
-              {folderLabel && (
-                <>
-                  <span class="ver-meta__path">{folderLabel}</span>
-                  <i class="ver-meta__dot" aria-hidden="true" />
-                </>
-              )}
-              <span>{specs.value}</span>
-            </div>
+            {(folderLabel || specs.value) && (
+              <div class="ver-meta">
+                {folderLabel && <span class="ver-meta__path">{folderLabel}</span>}
+                {folderLabel && specs.value && <i class="ver-meta__dot" aria-hidden="true" />}
+                {specs.value && <span>{specs.value}</span>}
+              </div>
+            )}
             {quality.value.length > 0 && (
               <div class="ver-quality">
                 {quality.value.map(tag => <span key={tag}>{tag}</span>)}

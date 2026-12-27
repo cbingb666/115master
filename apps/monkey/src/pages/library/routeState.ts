@@ -1,4 +1,4 @@
-import type { LocationQuery, LocationQueryRaw, LocationQueryValue, RouteLocationRaw, Router } from 'vue-router'
+import type { LocationQuery, LocationQueryRaw, LocationQueryValue, RouteLocationNormalizedLoaded, RouteLocationRaw, Router } from 'vue-router'
 import type { LibrarySort } from './model'
 import type { LibraryRefinements } from './profileFilters'
 import { LIBRARY_SORT_OPTIONS } from './model'
@@ -157,6 +157,7 @@ export function setLibraryRouteSearch(router: Router, query: string): Promise<vo
 
   const next = buildLibraryRouteQuery(route.query, { ...DEFAULT_LIBRARY_ROUTE_STATE, query })
   delete next.profileFrom
+  delete next.seriesFor
   return router.push({ path: route.path, query: { ...next, searchFrom: route.fullPath } }).then(() => undefined)
 }
 
@@ -204,14 +205,14 @@ export function resolveLibraryReturnPath(router: Router, value: unknown): string
     return target.fullPath
 }
 
-export function hasLibrarySeriesReturn(router: Router): boolean {
+export function hasPreviousLibraryDetail(router: Router): boolean {
   const { state } = router.options.history
-  const back = resolveLibraryReturnPath(router, state.librarySeriesFrom)
+  const back = resolveLibraryReturnPath(router, state.libraryDetailFrom ?? state.librarySeriesFrom)
   return Boolean(back && back === state.back && router.resolve(back).name === 'library-film')
 }
 
 export function returnFromLibraryDetail(router: Router, from: unknown) {
-  if (hasLibrarySeriesReturn(router)) {
+  if (hasPreviousLibraryDetail(router)) {
     router.back()
     return
   }
@@ -274,6 +275,25 @@ export function clearLibraryRouteFilters(router: Router, keepCategory = false): 
   return commitLibraryRoute(router, next, 'replace')
 }
 
+export function libraryGenreTarget(route: Pick<RouteLocationNormalizedLoaded, 'fullPath' | 'query'>, category: string, genre: string): RouteLocationRaw {
+  const query = buildLibraryRouteQuery({ profileFrom: route.fullPath }, {
+    ...DEFAULT_LIBRARY_ROUTE_STATE,
+    sort: readLibraryRouteState(route).sort,
+    category,
+    genre,
+  })
+  return { name: 'library', query }
+}
+
+export function openLibrarySeries(router: Router, film: { mediaKey: string, mediaType: string }): Promise<void> {
+  const route = router.currentRoute.value
+  const query = buildLibraryRouteQuery({ profileFrom: route.fullPath, seriesFor: film.mediaKey }, {
+    ...DEFAULT_LIBRARY_ROUTE_STATE,
+    category: film.mediaType,
+  })
+  return router.push({ name: 'library', query }).then(() => undefined, () => undefined)
+}
+
 export async function openLibraryProfile(router: Router, field: 'actor' | 'studio' | 'series', value: string): Promise<void> {
   const route = router.currentRoute.value
   const choice = value.trim()
@@ -289,7 +309,7 @@ export async function openLibraryProfile(router: Router, field: 'actor' | 'studi
 
 export function returnFromLibraryProfile(router: Router, from: unknown) {
   const source = resolveLibraryReturnPath(router, from)
-  if (!source || router.resolve(source).name !== 'library-film')
+  if (!source || !['library', 'library-film'].includes(String(router.resolve(source).name)))
     return
   if (libraryVisitHistory(router)?.backToSource(source))
     return

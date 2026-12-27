@@ -1908,11 +1908,9 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   assert.ok(box)
   const controlBoxes = await Promise.all((await dock.all()).map(control => control.boundingBox()))
   assert.equal(controlBoxes.length, touch ? 1 : 2)
-  for (const control of controlBoxes) {
-    assert.ok(control)
-    assert.ok(control.y < box.y + box.height && box.y < control.y + control.height, '剧照须实测与原遮挡按钮在同一纵向区间')
-    assert.ok(box.x + box.width <= control.x, '剧照栏右缘须让开全局按钮')
-  }
+  const viewport = await page.locator('[data-app-library-detail] [data-app-library-scroll]').boundingBox()
+  assert.ok(viewport)
+  assert.ok(Math.abs(box.x - viewport.x) <= 1 && Math.abs(box.x + box.width - viewport.x - viewport.width) <= 1, '剧照栏应铺满影库视口')
 
   const viewer = page.locator('.app-image-preview')
   const coordinates = () => track.evaluate(el => [
@@ -1934,6 +1932,12 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
     const bounds = await button.boundingBox()
     assert.ok(bounds)
     assert.ok(bounds.x >= box.x - 1 && bounds.x + bounds.width <= box.x + box.width + 1, `${edge}图须整张可见`)
+    if (edge === 'end') {
+      for (const control of controlBoxes) {
+        assert.ok(control)
+        assert.ok(bounds.x + bounds.width <= control.x, '末张剧照应留出全局按钮的宽度')
+      }
+    }
     const hit = await button.evaluate((el) => {
       const { left, right, top, bottom } = el.getBoundingClientRect()
       return [
