@@ -1,5 +1,7 @@
+import type { DetailCredit } from './detailModel'
 import type { LibraryFilm, LibraryVersion } from './model'
-import { computed, defineComponent, ref, shallowRef, useId, watch } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
+import { computed, defineComponent, ref, shallowRef, useId, watch, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
@@ -7,15 +9,20 @@ import FilmArtwork from './components/FilmArtwork'
 import FilmCover from './components/FilmCover'
 import FilmDetailSkeleton from './components/FilmDetailSkeleton'
 import FilmStills from './components/FilmStills'
+import FilmSynopsis from './components/FilmSynopsis'
+import FilmTitle from './components/FilmTitle'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
 import VersionCard from './components/VersionCard'
-import { detailPlayback, detailSeries } from './detailModel'
-import { filmDisplayTitle, formatRating, formatRuntime, isLocatableVersion, relatedFilms, resolveLibraryPlayback } from './model'
+import { detailEpisode, detailPlayback, detailProfile, detailSeries } from './detailModel'
+import { formatRating, formatRuntime, isLocatableVersion, relatedFilms, resolveLibraryPlayback } from './model'
 import { playLibraryFilm, playLibraryVersion } from './playback'
-import { resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
+import { openLibraryProfile, resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
+import { useLibraryTaskInsets } from './useLibraryTaskInsets'
+import { libraryVisitHistory } from './visitHistory'
+import './filmDetail.css'
 
 type FilmLookup
   = { status: 'loading' }
@@ -33,11 +40,13 @@ interface FilmDetailVisit {
   accountUid: string | null
   fileUid?: string
   seriesOpen?: boolean
+  castOpen?: boolean
+  credit?: string
 }
 
 const PLAY_LABEL = {
   unavailable: '播放',
-  unwatched: '播放',
+  unwatched: '立即播放',
   resume: '继续播放',
   finished: '重新播放',
 } as const
@@ -65,7 +74,11 @@ export default defineComponent({
       return lookup.value
     })
     const related = computed(() => film.value ? relatedFilms(film.value, data.films) : [])
+    const visits = libraryVisitHistory(router)
     const position = useLibraryPosition(() => detail.value.status !== 'loading')
+    useLibraryTaskInsets(position.scroll)
+    const body = shallowRef<HTMLElement>()
+    useResizeObserver(body, position.realign)
 
     watch([mediaKey, () => data.accountUid, retry], ([key, , attempt], [, , previousAttempt], onCleanup) => {
       const controller = new AbortController()
@@ -113,7 +126,8 @@ export default defineComponent({
       const current = film.value
       if (!current)
         return
-      const chosen = fileStates.value.find(file => file.version.fileUid === visit.value?.fileUid)
+      const fileUid = visit.value?.fileUid ?? route.query.file
+      const chosen = fileStates.value.find(file => file.version.fileUid === fileUid)
       if (chosen)
         return chosen
 
@@ -136,7 +150,36 @@ export default defineComponent({
       visit.value = saved?.mediaKey === mediaKey.value && saved.accountUid === (data.accountUid ?? null) ? saved : undefined
     }, { immediate: true })
 
-    function updateVisit(patch: Pick<FilmDetailVisit, 'fileUid' | 'seriesOpen'>) {
+    const seasons = computed(() => {
+      const versions = film.value?.versions ?? []
+      if (!versions.some(version => version.season !== undefined))
+        return []
+      return [...new Set(versions.map(version => version.season))]
+        .sort((a, b) => (a ?? Infinity) - (b ?? Infinity))
+    })
+    const visibleVersions = computed(() => (film.value?.versions ?? [])
+      .filter(version => !seasons.value.length || version.season === selected.value?.version.season))
+    const profile = computed(() => film.value && detailProfile(film.value))
+    let restoredCredit: string | undefined
+    watch(position.scrollKey, () => {
+      restoredCredit = undefined
+    })
+    watchPostEffect(() => {
+      const credit = visit.value?.credit
+      const forward = router.options.history.state.forward
+      if (!credit || position.restoring.value || credit === restoredCredit || typeof forward !== 'string'
+        || router.resolve(forward).query.profileFrom !== route.fullPath) {
+        return
+      }
+      const control = [...(position.scroll.value?.querySelectorAll<HTMLButtonElement>('[data-detail-credit]') ?? [])]
+        .find(button => button.dataset.detailCredit === credit)
+      if (control) {
+        control.focus({ preventScroll: true })
+        restoredCredit = credit
+      }
+    })
+
+    function updateVisit(patch: Omit<FilmDetailVisit, 'mediaKey' | 'accountUid'>) {
       visit.value = { mediaKey: mediaKey.value, accountUid: data.accountUid ?? null, ...visit.value, ...patch }
       const history = router.options.history
       history.replace(history.location, { libraryFilmDetail: { ...visit.value } })
@@ -150,6 +193,7 @@ export default defineComponent({
     }
 
     function locateVersion(version: LibraryVersion) {
+      updateVisit({ fileUid: version.fileUid })
       const returnPath = route.fullPath
       void router.push({
         path: `/drive/${version.parentNativeId || '0'}`,
@@ -183,6 +227,25 @@ export default defineComponent({
         ...(from ? { query: { from } } : {}),
         ...(fromSeries ? { state: { librarySeriesFrom: route.fullPath } } : {}),
       }).catch(() => {})
+    }
+
+    function creditButton(field: DetailCredit, value: string, label: string) {
+      const credit = JSON.stringify([field, value])
+      return (
+        <button
+          key={credit}
+          type="button"
+          data-detail-credit={credit}
+          onClick={() => {
+            restoredCredit = credit
+            updateVisit({ credit })
+            void openLibraryProfile(router, field, value)
+          }}
+        >
+          {label}
+          <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
+        </button>
+      )
     }
 
     function playRelated(target: LibraryFilm) {
@@ -234,7 +297,12 @@ export default defineComponent({
       const canLocate = isLocatableVersion(version)
       const folderTarget = version?.presence === 'present' ? version : undefined
       const runtime = formatRuntime(current.durationSec)
-      const showKicker = Boolean(current.code || current.categoryLabel !== '番号' || current.originalTitle)
+      const metadata = profile.value!
+      const jav = current.mediaType === 'jav'
+      const topics = jav ? current.recordTags.filter(tag => !current.genres.includes(tag)) : []
+      const hasProfile = jav && Boolean(metadata.studio || metadata.series || metadata.titles.length || topics.length || current.plot)
+      const showKicker = jav ? Boolean(metadata.code) : Boolean(current.categoryLabel || metadata.titles.length)
+      const selection = detailEpisode(version) || (current.versions.length > 1 ? version?.fileName : undefined)
       return (
         <div key={current.mediaKey} class={reveal.value ? 'lib-detail-reveal' : undefined}>
           <section class="lib-dt-hero" data-app-film-detail="">
@@ -244,78 +312,125 @@ export default defineComponent({
               <div class="lib-dt-poster">
                 <FilmCover film={current} eager />
               </div>
-              <div class={['lib-dt-info', !showKicker && 'no-kicker']}>
+              <div class={['lib-dt-info', jav && 'lib-dt-info--profile', !showKicker && 'no-kicker']}>
                 {showKicker && (
                   <div class="lib-dt-kicker">
                     <span>
-                      {current.code ? <span class="lib-dt-code">{current.code}</span> : current.categoryLabel}
-                      {current.originalTitle ? ` · ${current.originalTitle}` : ''}
+                      {metadata.code ? <span class="lib-dt-code">{metadata.code}</span> : current.categoryLabel}
+                      {!jav && metadata.titles.length > 0 && ` · ${metadata.titles.join(' / ')}`}
                     </span>
                   </div>
                 )}
-                <h1>{filmDisplayTitle(current)}</h1>
+                <FilmTitle title={metadata.title} />
                 <div class="lib-dt-meta">
-                  {current.year && <span>{current.year}</span>}
-                  {runtime && (
-                    <>
-                      {current.year && <i class="lib-dt-dot" aria-hidden="true" />}
-                      <span>{runtime}</span>
-                    </>
-                  )}
-                  {current.genres.length > 0 && (
-                    <>
-                      {(current.year || runtime) && <i class="lib-dt-dot" aria-hidden="true" />}
-                      <span>{current.genres.join(' / ')}</span>
-                    </>
-                  )}
+                  {metadata.date && <span>{metadata.date}</span>}
+                  {runtime && <span>{runtime}</span>}
+                  {current.genres.length > 0 && <span>{current.genres.join(' / ')}</span>}
                   {current.rating !== undefined && (
-                    <>
-                      {(current.year || runtime || current.genres.length > 0) && <i class="lib-dt-dot" aria-hidden="true" />}
-                      <span class="lib-dt-rate">
-                        {`${formatRating(current.rating)} 分${current.ratingSource ? ` · ${current.ratingSource}` : ''}`}
-                      </span>
-                    </>
+                    <span class="lib-dt-rate">
+                      {`${formatRating(current.rating)} 分${current.ratingSource ? ` · ${current.ratingSource}` : ''}`}
+                    </span>
                   )}
-                  {current.recordTags.map(tag => <span class="lib-dt-tag" key={`record:${tag}`}>{tag}</span>)}
+                  {!jav && current.recordTags.map(tag => <span class="lib-dt-tag" key={`record:${tag}`}>{tag}</span>)}
                 </div>
-                {current.plot && <p class="lib-dt-plot">{current.plot}</p>}
-                {(current.directors.length > 0 || current.actors.length > 0) && (
+                {!jav && current.plot && <FilmSynopsis key={current.mediaKey} text={current.plot} />}
+                {(current.directors.length > 0 || metadata.actors.length > 0 || hasProfile) && (
                   <dl class="lib-dt-credits">
-                    {current.directors.length > 0 && (
+                    {!jav && current.directors.length > 0 && (
                       <>
                         <dt>导演</dt>
                         <dd>{current.directors.join(' / ')}</dd>
                       </>
                     )}
-                    {current.actors.length > 0 && (
+                    {metadata.actors.length > 0 && (
                       <>
-                        <dt>主演</dt>
-                        <dd>{current.actors.slice(0, 8).map(actor => actor.name).join(' / ')}</dd>
+                        <dt>{jav ? '演员' : '主演'}</dt>
+                        <dd>
+                          {jav
+                            ? (
+                                <div class="lib-dt-credit-links">
+                                  {metadata.actors.slice(0, visit.value?.castOpen ? undefined : 3)
+                                    .map(([key, name]) => creditButton('actor', key, name))}
+                                  {metadata.actors.length > 3 && (
+                                    <button
+                                      type="button"
+                                      class="lib-dt-more"
+                                      aria-expanded={visit.value?.castOpen ?? false}
+                                      onClick={() => updateVisit({ castOpen: !visit.value?.castOpen })}
+                                    >
+                                      {visit.value?.castOpen ? '收起演员' : '展开全部演员'}
+                                    </button>
+                                  )}
+                                </div>
+                              )
+                            : metadata.actors.slice(0, 8).map(([, name]) => name).join(' / ')}
+                        </dd>
+                      </>
+                    )}
+                    {jav && metadata.studio && (
+                      <>
+                        <dt>片商</dt>
+                        <dd class="lib-dt-credit-links">{creditButton('studio', metadata.studio, metadata.studio)}</dd>
+                      </>
+                    )}
+                    {jav && metadata.series && (
+                      <>
+                        <dt>系列</dt>
+                        <dd class="lib-dt-credit-links">{creditButton('series', metadata.series, metadata.series)}</dd>
+                      </>
+                    )}
+                    {jav && current.directors.length > 0 && (
+                      <>
+                        <dt>导演</dt>
+                        <dd>{current.directors.join(' / ')}</dd>
+                      </>
+                    )}
+                    {jav && metadata.titles.length > 0 && (
+                      <>
+                        <dt>别名</dt>
+                        <dd>{metadata.titles.join('、')}</dd>
+                      </>
+                    )}
+                    {topics.length > 0 && (
+                      <>
+                        <dt>标签</dt>
+                        <dd>{topics.join(' / ')}</dd>
+                      </>
+                    )}
+                    {jav && current.plot && (
+                      <>
+                        <dt>简介</dt>
+                        <dd>
+                          <FilmSynopsis key={current.mediaKey} profile text={current.plot} />
+                        </dd>
                       </>
                     )}
                   </dl>
                 )}
-                <div class="lib-dt-actions">
-                  <div class="lib-dt-play">
-                    <button
-                      type="button"
-                      class="lib-btn lib-btn--primary lib-btn--lg"
-                      data-action="detail-play"
-                      disabled={play.status === 'unavailable'}
-                      title={play.status === 'unavailable' ? '当前文件无法播放' : undefined}
-                      onClick={() => version && playVersion(version)}
-                    >
-                      <Icon name={I.PLAY} size="sm" aria-hidden="true" />
-                      {PLAY_LABEL[play.status]}
-                    </button>
+                {(selection || play.status === 'finished' || play.status === 'resume') && (
+                  <div class="lib-dt-episode">
+                    {selection}
                     {play.status === 'finished' && <span class="lib-dt-play__progress">已看完</span>}
                     {play.status === 'resume' && play.percent !== undefined && (
                       <div class="lib-dt-play__progress" data-app-detail-progress="">
-                        <span>{`还剩 ${play.remaining} 分钟`}</span>
                         <progress class="lib-dt-progbar" max="100" value={play.percent} aria-label="播放进度" />
+                        <span>{`剩余 ${play.remaining} 分钟`}</span>
                       </div>
                     )}
                   </div>
+                )}
+                <div class="lib-dt-actions">
+                  <button
+                    type="button"
+                    class="lib-btn lib-btn--primary lib-btn--lg"
+                    data-action="detail-play"
+                    disabled={play.status === 'unavailable'}
+                    title={play.status === 'unavailable' ? '当前文件无法播放' : undefined}
+                    onClick={() => version && playVersion(version)}
+                  >
+                    <Icon name={I.PLAY} size="sm" aria-hidden="true" />
+                    {PLAY_LABEL[play.status]}
+                  </button>
                   <button
                     type="button"
                     class="lib-btn lib-btn--ghost lib-btn--lg"
@@ -331,7 +446,7 @@ export default defineComponent({
               </div>
             </div>
           </section>
-          <div class="lib-detail-body">
+          <div ref={body} class="lib-detail-body">
             {renderErrorBanner()}
             {data.recentError && (
               <div class="lib-banner lib-banner--error" role="status" data-app-lib-recent-error="">
@@ -351,10 +466,7 @@ export default defineComponent({
                   aria-expanded={visit.value?.seriesOpen ?? false}
                   onClick={() => updateVisit({ seriesOpen: !visit.value?.seriesOpen })}
                 >
-                  <span>
-                    系列 ·
-                    {series.value.title}
-                  </span>
+                  <span>{`系列 · ${series.value.title}`}</span>
                   <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
                 </button>
                 <ul id={seriesId} hidden={!visit.value?.seriesOpen}>
@@ -363,13 +475,13 @@ export default defineComponent({
                       {member.status === 'in-library'
                         ? (
                             <button type="button" onClick={() => openFilm(member.film, true)}>
-                              {member.title}
+                              <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
                               <span>已入库</span>
                             </button>
                           )
                         : (
                             <div>
-                              {member.title}
+                              <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
                               <span>{member.status === 'current' ? '当前影片' : '缺片'}</span>
                             </div>
                           )}
@@ -378,7 +490,13 @@ export default defineComponent({
                 </ul>
               </div>
             )}
-            {!!current.record?.stills?.length && <FilmStills film={current} onReady={position.realign} />}
+            {!!current.record?.stills?.length && (
+              <FilmStills
+                film={current}
+                restoreLeft={visits?.active.value?.position?.rails.stills?.left}
+                onReady={position.realign}
+              />
+            )}
             <section class="lib-dt-files">
               <div class="lib-sec-head lib-dt-files-head">
                 <div class="lib-sec-head__lead">
@@ -399,8 +517,23 @@ export default defineComponent({
                   </button>
                 </div>
               </div>
+              {seasons.value.length > 1 && (
+                <div class="lib-dt-seasons" role="group" aria-label="选择季">
+                  {seasons.value.map(season => (
+                    <button
+                      key={season ?? 'unknown'}
+                      type="button"
+                      class="lib-btn lib-btn--ghost"
+                      aria-pressed={season === version?.season}
+                      onClick={() => updateVisit({ fileUid: current.versions.find(item => item.season === season)?.fileUid })}
+                    >
+                      {season === undefined ? '未分季' : season === 0 ? '特别篇' : `第 ${season} 季`}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div class="ver-list">
-                {current.versions.map(version => (
+                {visibleVersions.value.map(version => (
                   <VersionCard
                     key={version.fileUid}
                     version={version}
@@ -438,7 +571,12 @@ export default defineComponent({
       return (
         <Main class="relative h-dvh min-h-0 overflow-hidden">
           <div class="lib-page lib-page--detail" data-app-library-detail="" data-film={current?.mediaKey}>
-            <LibraryToolbar mode="detail" title={current?.title ?? '影片详情'} />
+            <LibraryToolbar
+              scroll={position.scroll.value ?? undefined}
+              restoreTop={position.restoreTop.value}
+              mode="detail"
+              title={current?.title ?? '影片详情'}
+            />
             <div
               key={position.scrollKey.value}
               ref={position.scroll}

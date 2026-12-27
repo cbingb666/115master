@@ -25,7 +25,7 @@ function layoutTop(el: HTMLElement) {
   return top
 }
 
-function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, results?: LibraryResultWindow): LibraryPosition {
+function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, anchorVisibleCard: boolean, results?: LibraryResultWindow): LibraryPosition {
   const rails: LibraryPosition['rails'] = {}
   const viewport = scroll.getBoundingClientRect()
   const cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]
@@ -45,7 +45,7 @@ function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, 
       anchor: card ? { film: card.dataset.film!, offset: card.getBoundingClientRect().left - bounds.left } : undefined,
     }
   }
-  if (scroll.scrollTop > 0) {
+  if (scroll.scrollTop > 0 && (clicked || anchorVisibleCard)) {
     const card = [clicked, ...cards].find((el) => {
       if (!el || !scroll.contains(el))
         return false
@@ -62,10 +62,13 @@ function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, 
       }
     }
   }
-  return { top: scroll.scrollTop, anchor, rails, results }
+  const focus = clicked && scroll.contains(clicked) && clicked.dataset.film
+    ? { film: clicked.dataset.film, rail: clicked.closest<HTMLElement>('[data-rail-id]')?.dataset.railId }
+    : undefined
+  return { top: scroll.scrollTop, anchor, rails, results, focus }
 }
 
-function restorePosition(scroll: HTMLElement, saved: LibraryPosition) {
+function restorePosition(scroll: HTMLElement, saved: LibraryPosition): HTMLButtonElement | undefined {
   const cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]
   for (const rail of scroll.querySelectorAll<HTMLElement>('[data-rail-id]')) {
     const position = saved.rails[rail.dataset.railId!]
@@ -79,6 +82,11 @@ function restorePosition(scroll: HTMLElement, saved: LibraryPosition) {
     rail.scrollTo({ left, behavior: 'instant' })
   }
   restoreTop(scroll, saved, cards)
+  const focus = saved.focus
+  if (focus) {
+    return cards.find(el => el.dataset.film === focus.film && el.closest<HTMLElement>('[data-rail-id]')?.dataset.railId === focus.rail)
+      ?.querySelector<HTMLButtonElement>('[data-action="open-film"]') ?? undefined
+  }
 }
 
 function restoreTop(scroll: HTMLElement, saved: LibraryPosition, cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]) {
@@ -121,6 +129,8 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
     const saved = visit.value?.position
     pending.value = saved && compatible(saved) ? saved : undefined
     batch.value = 1
+    if (!pending.value && scroll.value?.scrollTop)
+      resetScroll()
   }, { immediate: true, flush: 'sync' })
 
   watch([mode, size], () => {
@@ -208,8 +218,6 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
     if (!el || (snapshot && !ready()))
       return
     if (!snapshot) {
-      if (renderedKey !== key)
-        el.scrollTop = 0
       renderedKey = key
       return
     }
@@ -217,21 +225,28 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
     void nextTick(() => {
       if (pending.value !== snapshot || scrollKey.value !== key || scroll.value !== el || !ready())
         return
-      restorePosition(el, snapshot)
+      const focus = restorePosition(el, snapshot)
       restoredTop = el.scrollTop
       batch.value = displayedBatch.value
       pending.value = undefined
       renderedKey = key
+      if (focus) {
+        void nextTick(() => {
+          if (scrollKey.value === key && focus.isConnected)
+            focus.focus({ preventScroll: true })
+        })
+      }
     })
   })
 
   history?.attach(() => {
     if (scroll.value && !pending.value && renderedKey === scrollKey.value)
-      return capturePosition(scroll.value, clicked, currentWindow())
+      return capturePosition(scroll.value, clicked, !!grid, currentWindow())
   })
 
   useEventListener(scroll, 'click', (event) => {
-    clicked = event.target instanceof Element ? event.target.closest<HTMLElement>(cardSelector) ?? undefined : undefined
+    const target = event.target instanceof Element ? event.target.closest('[data-action="open-film"]') : null
+    clicked = target?.closest<HTMLElement>(cardSelector) ?? undefined
   }, { capture: true })
 
   function atRestoredPosition() {
@@ -241,14 +256,36 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
     return false
   }
 
-  /** 剧照可能在首次定位后才撑开详情页。用户已经滚动时不再干预。 */
+  // 返回详情时，剧照和任务入口先后就绪，浏览器可能多次夹紧 scrollTop。
+  // 只有实际的用户输入才应放弃这次尚未完成的恢复。
+  if (!grid) {
+    useEventListener(scroll, ['pointerdown', 'wheel', 'keydown'], () => {
+      restoredTop = undefined
+    }, { passive: true })
+  }
+
+  /** 剧照可能在首次定位后才撑开详情页。 */
+
   function realign() {
     const saved = visit.value?.position
-    if (scroll.value && saved && atRestoredPosition()) {
+    if (scroll.value && saved && restoredTop !== undefined && (!grid || atRestoredPosition())) {
       restoreTop(scroll.value, saved)
       restoredTop = scroll.value.scrollTop
     }
   }
 
-  return { scroll, scrollKey, atRestoredPosition, realign, restoring: computed(() => Boolean(pending.value)), mode, size, displayedBatch, start, end, setBatch }
+  return {
+    scroll,
+    scrollKey,
+    atRestoredPosition,
+    realign,
+    restoring: computed(() => Boolean(pending.value)),
+    restoreTop: computed(() => pending.value?.top),
+    mode,
+    size,
+    displayedBatch,
+    start,
+    end,
+    setBatch,
+  }
 }

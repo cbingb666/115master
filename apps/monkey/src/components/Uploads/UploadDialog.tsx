@@ -10,6 +10,7 @@ const UploadDialog = defineComponent({
   name: 'UploadDialog',
   props: {
     open: { type: Boolean, required: true },
+    keepPreviousVisible: Boolean,
     items: { type: Array as PropType<readonly UploadDraftItem[]>, default: () => [] },
     destination: { type: String as PropType<string | null>, default: null },
     canResetTarget: { type: Boolean, default: false },
@@ -38,7 +39,7 @@ const UploadDialog = defineComponent({
     }, { immediate: true })
 
     return () => (
-      <Dialog open={props.open} title="上传" size="lg" closeOnEscape={!props.submitting} closeOnBackdrop={!props.submitting} closeOnSwipe={!props.submitting} onUpdate:open={open => emit('update:open', open)} onClosed={() => emit('closed')}>
+      <Dialog open={props.open} title="上传" size="lg" keepPreviousVisible={props.keepPreviousVisible} closeOnEscape={!props.submitting} closeOnBackdrop={!props.submitting} closeOnSwipe={!props.submitting} onUpdate:open={open => emit('update:open', open)} onClosed={() => emit('closed')}>
         {{
           default: () => (
             <UploadDropzone onFiles={event => emit('drop', event)}>

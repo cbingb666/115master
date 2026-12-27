@@ -1,6 +1,7 @@
 import type { LibraryFilm, LibraryVersion } from './model'
 import type { RecentItem } from '@/pages/recent/model'
-import { isPlayableVersion } from './model'
+import { filmDisplayTitle, isPlayableVersion } from './model'
+import { libraryReleaseDate, profileValues } from './profileFilters'
 
 export type DetailPlayback
   = { status: 'unavailable' }
@@ -111,4 +112,36 @@ export function detailSeries(film: LibraryFilm, films: readonly LibraryFilm[], i
   }
 
   return { title, members: [...members.values()] }
+}
+
+export type DetailCredit = 'actor' | 'studio' | 'series'
+
+export function detailProfile(film: LibraryFilm) {
+  const key = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+  const title = filmDisplayTitle(film).trim()
+  const code = film.code && key(title) !== key(film.code) ? film.code : undefined
+  const seenTitles = new Set([key(title), key(film.code ?? '')])
+  const titles = [film.originalTitle, ...(film.mediaType === 'jav' ? film.aliases : [])].flatMap((value) => {
+    const display = value && filmDisplayTitle({ title: value, code: film.code }).trim()
+    if (!display || seenTitles.has(key(display)))
+      return []
+    seenTitles.add(key(display))
+    return [display]
+  })
+  const date = libraryReleaseDate(film.record?.releaseDate) ?? film.year
+  const actors = new Map<string, string>()
+  for (const { value, label } of profileValues(film, 'actor')) {
+    if (!actors.has(value))
+      actors.set(value, label)
+  }
+  return { title, code, titles, date, actors: [...actors], studio: film.record?.studio?.trim(), series: film.record?.seriesName?.trim() }
+}
+
+export function detailEpisode(version: LibraryVersion | undefined): string {
+  const season = version?.season
+  const episode = version?.episode
+  return [
+    season === undefined ? '' : `S${String(season).padStart(2, '0')}`,
+    episode === undefined ? '' : `E${String(episode).padStart(2, '0')}`,
+  ].join('')
 }

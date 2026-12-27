@@ -132,6 +132,10 @@ export function useImageViewer() {
       }
       const previous = container.querySelector<HTMLButtonElement>('[data-app-image-previous]')
       const next = container.querySelector<HTMLButtonElement>('[data-app-image-next]')
+      if (((previousDisabled || hideNavigation) && previous?.matches(':focus'))
+        || ((nextDisabled || hideNavigation) && next?.matches(':focus'))) {
+        container.focus({ preventScroll: true })
+      }
       if (previous) {
         previous.disabled = previousDisabled
         previous.hidden = !!hideNavigation
@@ -223,7 +227,15 @@ export function useImageViewer() {
       },
       onReady(readyApi) {
         api = readyApi
-        modal.open({ close: () => readyApi.close(), element: readyApi.element })
+        const element = readyApi.element
+        modal.open({
+          close: () => readyApi.close(),
+          element,
+          focus: () => {
+            if (!element.matches(':focus-within'))
+              element.focus({ preventScroll: true })
+          },
+        })
         for (const column of readyApi.element.querySelectorAll('.ui-lightbox__toolbar-group'))
           column.classList.add('ui-surface-overlay')
         installNavigation(readyApi.element)

@@ -1,12 +1,14 @@
 import type { Share } from '@115master/drive115'
 import type { InjectionKey, ShallowRef } from 'vue'
 import { getActivePinia } from 'pinia'
-import { computed, defineComponent, inject, onBeforeUnmount, provide, shallowRef, watchEffect } from 'vue'
+import { computed, defineComponent, inject, onBeforeUnmount, provide, ref, shallowRef, watchEffect } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { Layout, Sider, SiderContent } from '@/components'
 import { MediaLibraryPanel } from '@/components/MediaLibrary'
+import { mobileNavigationKey } from '@/components/Sider/mobileNavigation'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { libraryUi } from '@/pages/library/state'
+import '@/pages/library/libraryShell.css'
 import '@/pages/library/library.css'
 
 interface SiderFileActions {
@@ -39,8 +41,10 @@ export default defineComponent({
     const route = useRoute()
     const mediaLibrary = getActivePinia() ? useMediaLibraryStore() : undefined
     provide(fileActions, actions)
+    provide(mobileNavigationKey, ref(false))
+    const libraryRoute = computed(() => route?.name === 'library' || route?.name === 'library-film')
     const immersive = computed(() => (
-      (route?.name === 'library' || route?.name === 'library-film') && libraryUi.immersive
+      libraryRoute.value && libraryUi.immersive
     ))
     watchEffect(() => {
       if (typeof document === 'undefined')
@@ -57,6 +61,7 @@ export default defineComponent({
 
     return () => (
       <div
+        data-app-library-shell={libraryRoute.value ? '' : undefined}
         class={[
           'flex h-full flex-col [--main-content-gutter:calc(var(--spacing)*4)] [--ui-header-gutter:calc(var(--spacing)*2)] [--ui-header-offset:0px]',
           mediaLibrary?.panelOpen && 'app-media-library-open',

@@ -3,7 +3,7 @@ import type { ConfiguredMovieSource } from '@115master/movie-source/service'
 import type { GalleryPicture } from '@/components/FileItem/gallery'
 import { filterTrustedImageOriginUrl, getMovieSourceMeta, normalizeArtworkId } from '@115master/movie-source'
 import { resolveConfiguredSources } from '@115master/movie-source/service'
-import { computed, shallowReactive, watch } from 'vue'
+import { computed, shallowReactive, shallowRef, watch } from 'vue'
 import { getEffectiveHostMovieConfigSnapshot } from '@/adapters/movieSource/service'
 import { GalleryPool } from '@/gallery/media/read'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
@@ -111,12 +111,14 @@ export function useLibraryStills(record: () => MediaRecordRow | undefined) {
     location.origin,
     import.meta.env.DEV && location.hostname === '127.0.0.1',
   ))
+  const settled = shallowRef(false)
   const ready = shallowReactive(new Map<string, GalleryPicture>())
   /** 详情的进度、文件版本等更新不会重读剧照。 */
   watch([() => JSON.stringify(candidates.value), historySessionSignal], (_, __, onCleanup) => {
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, historySessionSignal.value])
     onCleanup(() => controller.abort())
+    settled.value = false
     ready.clear()
     void (async () => {
       for (const candidate of candidates.value) {
@@ -131,7 +133,9 @@ export function useLibraryStills(record: () => MediaRecordRow | undefined) {
             return
         }
       }
+      if (!signal.aborted)
+        settled.value = true
     })()
   }, { immediate: true })
-  return { pictures: computed(() => [...ready.values()]), signal: historySessionSignal }
+  return { pictures: computed(() => [...ready.values()]), signal: historySessionSignal, settled }
 }

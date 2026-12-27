@@ -1,7 +1,7 @@
 import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import { useReducedMotion } from '@115master/ui'
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { useResizeObserver } from '@vueuse/core'
 import { defineComponent, shallowRef, watch } from 'vue'
 import { pictureLabel, useFilmGallery } from '@/components/ImagePreviewer/useFilmGallery'
 import { useDragScroll } from '@/hooks/useDragScroll'
@@ -13,14 +13,13 @@ export default defineComponent({
   name: 'FilmStills',
   props: {
     film: { type: Object as PropType<LibraryFilm>, required: true },
+    restoreLeft: { type: Number, default: 0 },
   },
   emits: ['ready'],
   setup(props, { emit }) {
-    const { pictures: ready, signal } = useLibraryStills(() => props.film.record)
+    const { pictures: ready, signal, settled } = useLibraryStills(() => props.film.record)
     const section = shallowRef<HTMLElement>()
     const track = shallowRef<HTMLElement>()
-    const floatingControls = shallowRef<HTMLElement[]>([])
-    const rightInset = shallowRef(0)
     const edges = shallowRef({ previous: false, next: false })
     const { pictures, openById, fail } = useFilmGallery(
       () => ({ pictures: ready.value, signal: signal.value }),
@@ -29,45 +28,35 @@ export default defineComponent({
     useDragScroll(track, { ignoreInteractive: false })
     const reducedMotion = useReducedMotion()
 
-    function updateEdges() {
+    let restoring = props.restoreLeft > 0
+    function updateTrack() {
       const el = track.value
-      if (el) {
-        edges.value = {
-          previous: el.scrollLeft > 1,
-          next: el.scrollWidth - el.clientWidth - el.scrollLeft > 1,
-        }
+      if (!el)
+        return
+      if (restoring) {
+        el.scrollLeft = props.restoreLeft
+        restoring = !settled.value && el.scrollLeft < props.restoreLeft
       }
+      const previous = el.scrollLeft > 1
+      const next = el.scrollWidth - el.clientWidth - el.scrollLeft > 1
+      if (previous !== edges.value.previous || next !== edges.value.next)
+        edges.value = { previous, next }
     }
 
-    useResizeObserver(track, updateEdges)
-    watch(pictures, updateEdges, { flush: 'post' })
+    useResizeObserver(track, updateTrack)
+    watch([pictures, track, settled], updateTrack, { flush: 'post' })
 
-    /** 悬浮任务入口可能因上传失败提示而变宽，按实际边界给整条剧照和翻页按钮留位。 */
-    function updateInset() {
-      const bounds = section.value?.getBoundingClientRect()
-      if (!bounds)
-        return
-      let inset = 0
-      for (const control of floatingControls.value) {
-        const rect = control.getBoundingClientRect()
-        if (rect.width && rect.right > window.innerWidth / 2 && getComputedStyle(control).position === 'fixed')
-          inset = Math.max(inset, Math.ceil(bounds.right - rect.left + 8))
-      }
-      rightInset.value = inset
+    function keepCurrentPosition() {
+      restoring = false
     }
 
     watch(section, (el) => {
-      floatingControls.value = el
-        ? Array.from(document.querySelectorAll<HTMLElement>('[data-app-task-entry], [data-app-mobile-sider-trigger]'))
-        : []
-      updateInset()
       if (el)
         emit('ready')
     }, { flush: 'post' })
-    useResizeObserver(() => [section.value, ...floatingControls.value], updateInset)
-    useEventListener('resize', updateInset)
 
     function scroll(direction: -1 | 1) {
+      keepCurrentPosition()
       const el = track.value
       el?.scrollBy({
         left: direction * el.clientWidth,
@@ -76,7 +65,7 @@ export default defineComponent({
     }
 
     return () => pictures.value.length > 0 && (
-      <section ref={section} class="lib-stills" style={{ paddingRight: `${rightInset.value}px` }} aria-label="剧照">
+      <section ref={section} class="lib-stills" aria-label="剧照">
         <div class="lib-sec-head">
           <div class="lib-sec-head__lead">
             <h2>剧照</h2>
@@ -93,7 +82,16 @@ export default defineComponent({
             </div>
           )}
         </div>
-        <div ref={track} class="lib-stills__track" data-ui-scrollbar-hidden="" onScroll={updateEdges}>
+        <div
+          ref={track}
+          class="lib-stills__track"
+          data-rail-id="stills"
+          data-ui-scrollbar-hidden=""
+          onScroll={updateTrack}
+          onPointerdown={keepCurrentPosition}
+          onWheel={keepCurrentPosition}
+          onKeydown={keepCurrentPosition}
+        >
           {pictures.value.map((picture, index) => (
             <button
               type="button"

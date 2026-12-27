@@ -1,7 +1,9 @@
 import type { IndexedEntry } from '@115master/file-index'
 import type { MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
+import type { LibraryRefinements } from './profileFilters'
 import type { RecentItem } from '@/pages/recent/model'
 import { getAvNumber } from '@115master/movie-code'
+import { libraryReleaseDate, matchesRefinements } from './profileFilters'
 
 export interface LibraryFileLabel {
   id: string
@@ -75,7 +77,8 @@ export interface LibraryFilm {
   posterUrl?: string
   backdropUrl?: string
   directors: string[]
-  actors: Array<{ name: string, role?: string }>
+  actors: Array<{ name: string, role?: string, url?: string }>
+  actorAliases?: string[]
   versions: LibraryVersion[]
   defaultVersion?: LibraryVersion
   progress?: LibraryPlaybackProgress
@@ -89,6 +92,7 @@ export interface LibraryFilterState {
   category: string
   genre: string
   tag: string
+  refinements?: LibraryRefinements
 }
 
 const CATEGORY_LABELS: Record<MediaRecordRow['mediaType'], string> = {
@@ -183,7 +187,7 @@ function nonEmpty(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
-const TITLE_CODE_SEPARATOR_RE = /^[\s·:：\-_—–./\\|]+/
+const TITLE_CODE_SEPARATOR_RE = /^[\s·:：\-_—–./\\|－＿．／＼｜]+/
 
 export function filmCode(value: unknown): string | undefined {
   if (typeof value !== 'string')
@@ -196,10 +200,11 @@ export function filmDisplayTitle(film: Pick<LibraryFilm, 'title' | 'code'>): str
   if (!film.code)
     return film.title
   const title = film.title.trimStart()
-  if (title.length <= film.code.length || title.slice(0, film.code.length).toUpperCase() !== film.code)
+  const code = film.code.normalize('NFKC').toUpperCase()
+  if (title.slice(0, code.length).normalize('NFKC').toUpperCase() !== code)
     return film.title
-  const rest = title.slice(film.code.length)
-  if (/^[A-Z0-9]/i.test(rest))
+  const rest = title.slice(code.length)
+  if (/^[A-Z0-9]/i.test(rest.normalize('NFKC')))
     return film.title
   return rest.replace(TITLE_CODE_SEPARATOR_RE, '') || film.title
 }
@@ -261,12 +266,12 @@ export function progressPercent(seconds: number | undefined, duration: number | 
 }
 
 export function ratingSourceLabel(record: MediaRecordRow | undefined, primaryRating: number | undefined): string | undefined {
-  if (!record)
+  if (!record || primaryRating === undefined)
     return undefined
-  const matched = primaryRating !== undefined
-    ? record.ratings.find(rating => rating.score === primaryRating)
-    : record.ratings[0]
-  return matched?.source || record.sources[0]
+  const sources = new Set(record.ratings.filter(rating =>
+    rating.max > 0 && Math.round(rating.score * 100 / rating.max) / 10 === primaryRating,
+  ).map(rating => rating.source.trim()).filter(Boolean))
+  return sources.size === 1 ? sources.values().next().value : undefined
 }
 
 export function toLibraryVersion(version: MediaVersionItem, entry?: IndexedEntry): LibraryVersion {
@@ -388,6 +393,11 @@ function getFilmSearchMeta(film: LibraryFilm): FilmSearchMeta {
   }
   add(film.title)
   add(film.originalTitle)
+  add(film.code)
+  add(film.record?.studio)
+  add(film.record?.seriesName)
+  add(libraryReleaseDate(film.record?.releaseDate))
+  add(film.year?.toString())
   for (const value of film.aliases)
     add(value)
   for (const value of film.genres)
@@ -398,6 +408,8 @@ function getFilmSearchMeta(film: LibraryFilm): FilmSearchMeta {
     add(value)
   for (const actor of film.actors)
     add(actor.name)
+  for (const name of film.actorAliases ?? [])
+    add(name)
   for (const version of film.versions)
     add(version.fileName)
   const meta: FilmSearchMeta = { normalizedHaystack: haystack }
@@ -579,7 +591,7 @@ function sameStringList(a: readonly string[], b: readonly string[]): boolean {
 
 function sameActors(a: LibraryFilm['actors'], b: LibraryFilm['actors']): boolean {
   return a.length === b.length && a.every((actor, index) => (
-    actor.name === b[index]?.name && actor.role === b[index]?.role
+    actor.name === b[index]?.name && actor.role === b[index]?.role && actor.url === b[index]?.url
   ))
 }
 
@@ -637,6 +649,9 @@ function sameJavRecord(a: MediaRecordRow | undefined, b: MediaRecordRow | undefi
     && a?.scrapedAtMs === b?.scrapedAtMs
     && a?.updatedAtMs === b?.updatedAtMs
     && a?.detailUrl === b?.detailUrl
+    && a?.studio === b?.studio
+    && a?.actors?.length === b?.actors?.length
+    && (a?.actors ?? []).every((actor, index) => actor.url === b?.actors?.[index]?.url)
     && a?.sources[0] === b?.sources[0]
     && sameArtwork(a?.poster, b?.poster)
     && sameArtwork(a?.backdrop, b?.backdrop)
@@ -645,6 +660,8 @@ function sameJavRecord(a: MediaRecordRow | undefined, b: MediaRecordRow | undefi
 function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
   return a.mediaKey === b.mediaKey
     && a.record?.ids?.tmdb === b.record?.ids?.tmdb
+    && a.record?.studio === b.record?.studio
+    && a.record?.releaseDate === b.record?.releaseDate
     && a.record?.seriesKey === b.record?.seriesKey
     && a.record?.seriesName === b.record?.seriesName
     && a.record?.totalEpisodes === b.record?.totalEpisodes
@@ -666,6 +683,7 @@ function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
     && a.backdropUrl === b.backdropUrl
     && sameStringList(a.directors, b.directors)
     && sameActors(a.actors, b.actors)
+    && sameStringList(a.actorAliases ?? [], b.actorAliases ?? [])
     && a.versions.length === b.versions.length
     && a.versions.every((version, index) => sameVersion(version, b.versions[index]!))
     && a.defaultVersion?.fileUid === b.defaultVersion?.fileUid
@@ -690,6 +708,7 @@ export function buildLibraryFilms(input: {
   const progressIndex = buildRecentProgressIndex(input.recent)
   const recentTags = buildRecentTagIndex(input.recent)
   const films: LibraryFilm[] = []
+  const namesByActorUrl = new Map<string, Set<string>>()
   const assignments = new Map<number, { filmIndex: number, match: ProgressMatch, ambiguous: boolean }>()
 
   for (const group of input.groups) {
@@ -711,8 +730,19 @@ export function buildLibraryFilms(input: {
     }
     const ratingSource = ratingSourceLabel(record, primaryRating)
     const directors = record?.directors?.map(person => person.name).filter(Boolean) ?? []
-    const actors = record?.actors?.map(actor => ({ name: actor.name, ...(actor.role ? { role: actor.role } : {}) }))
-      ?? record?.actorNames?.map(name => ({ name })) ?? []
+    const actors: LibraryFilm['actors'] = record?.actors?.length
+      ? record.actors.map(actor => ({ name: actor.name, ...(actor.role ? { role: actor.role } : {}), ...(actor.url ? { url: actor.url } : {}) }))
+      : record?.actorNames?.map(name => ({ name })) ?? []
+    for (const actor of actors) {
+      const url = actor.url?.trim()
+      if (url && actor.name.trim()) {
+        const names = namesByActorUrl.get(url)
+        if (names)
+          names.add(actor.name)
+        else
+          namesByActorUrl.set(url, new Set([actor.name]))
+      }
+    }
     const film: LibraryFilm = {
       mediaKey: group.mediaKey,
       ...(record ? { record } : {}),
@@ -766,6 +796,15 @@ export function buildLibraryFilms(input: {
   }
 
   return sortLibraryFilms(films.map((film, filmIndex) => {
+    const aliases = new Set<string>()
+    for (const actor of film.actors) {
+      for (const name of namesByActorUrl.get(actor.url?.trim() ?? '') ?? []) {
+        if (name !== actor.name)
+          aliases.add(name)
+      }
+    }
+    if (aliases.size)
+      film.actorAliases = [...aliases].sort()
     const progress = buildProgressFromMatches(progressIndex, assignedByFilm.get(filmIndex) ?? new Map())
     if (progress)
       film.progress = progress
@@ -918,17 +957,20 @@ function matchesFilmQuery(
   return false
 }
 
+function matchesFilmFields(film: LibraryFilm, filters: LibraryFilterState): boolean {
+  return (filters.category === 'all' || film.mediaType === filters.category)
+    && (filters.genre === 'all' || film.genres.includes(filters.genre))
+    && (filters.tag === 'all' || film.labelIds.includes(filters.tag))
+    && matchesRefinements(film, filters.refinements)
+}
+
+function searchTerms(query: string): string[] {
+  return query.normalize('NFKC').replace(/\p{Pd}/gu, '-').split(/\s+/).map(normalizeComparable).filter(Boolean)
+}
+
 export function matchesLibraryFilters(film: LibraryFilm, filters: LibraryFilterState, tagsById: Readonly<Record<string, LibraryFileLabel>> = {}): boolean {
-  if (filters.category !== 'all' && film.mediaType !== filters.category)
-    return false
-  if (filters.genre !== 'all' && !film.genres.includes(filters.genre))
-    return false
-  if (filters.tag !== 'all' && !film.labelIds.includes(filters.tag))
-    return false
-  const query = normalizeComparable(filters.query)
-  if (!query)
-    return true
-  return matchesFilmQuery(film, query, tagsById)
+  return matchesFilmFields(film, filters)
+    && searchTerms(filters.query).every(term => matchesFilmQuery(film, term, tagsById))
 }
 
 export function filterLibraryFilms(
@@ -940,23 +982,15 @@ export function filterLibraryFilms(
   const sorted = sortLibraryFilms(films, sort)
   if (!hasActiveLibraryFilter(filters))
     return sorted
-  const query = normalizeComparable(filters.query)
-  const normalizedTagNames = query ? buildNormalizedTagNames(tagsById) : undefined
-  return sorted.filter((film) => {
-    if (filters.category !== 'all' && film.mediaType !== filters.category)
-      return false
-    if (filters.genre !== 'all' && !film.genres.includes(filters.genre))
-      return false
-    if (filters.tag !== 'all' && !film.labelIds.includes(filters.tag))
-      return false
-    if (!query)
-      return true
-    return matchesFilmQuery(film, query, tagsById, normalizedTagNames)
-  })
+  const terms = searchTerms(filters.query)
+  const normalizedTagNames = terms.length ? buildNormalizedTagNames(tagsById) : undefined
+  return sorted.filter(film => matchesFilmFields(film, filters)
+    && terms.every(term => matchesFilmQuery(film, term, tagsById, normalizedTagNames)))
 }
 
 export function hasActiveLibraryFilter(filters: LibraryFilterState): boolean {
   return Boolean(filters.query.trim()) || filters.category !== 'all' || filters.genre !== 'all' || filters.tag !== 'all'
+    || Boolean(filters.refinements && Object.values(filters.refinements).some(value => Array.isArray(value) && value.length))
 }
 
 export function heroCandidates(films: readonly LibraryFilm[], limit = 3): LibraryFilm[] {
@@ -1136,5 +1170,5 @@ export function remainingMinutes(film: LibraryFilm): number | undefined {
   if (!duration || !Number.isFinite(duration) || duration <= 0)
     return undefined
   const remaining = Math.max(0, duration - film.progress.seconds)
-  return Math.max(1, Math.round(remaining / 60))
+  return Math.max(1, Math.ceil(remaining / 60))
 }

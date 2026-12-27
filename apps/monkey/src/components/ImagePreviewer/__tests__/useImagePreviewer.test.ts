@@ -111,6 +111,26 @@ describe('图片预览', () => {
     expect(find('[data-app-image-name]').textContent).toBe('海岸 · 剧照 4')
   })
 
+  it.each([
+    { start: 0, away: 'next', back: 'previous' },
+    { start: 1, away: 'previous', back: 'next' },
+  ])('从第 $start 张往返后按 Escape 返回原缩略图', async ({ start, away, back }) => {
+    const pictures = ['a', 'b'].map(id => ({ id, src: `blob:${id}` }))
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures }), () => '海岸'))!
+    const trigger = document.body.appendChild(document.createElement('button'))
+    gallery.open(start, trigger)
+    find<HTMLButtonElement>(`[data-app-image-${away}]`).click()
+    const arrow = find<HTMLButtonElement>(`[data-app-image-${back}]`)
+    arrow.focus()
+    arrow.click()
+    expect(arrow.disabled).toBe(true)
+    expect(document.activeElement).toBe(find('.app-image-preview'))
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await vi.advanceTimersByTimeAsync(320)
+    expect(document.querySelector('.app-image-preview')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
   it('剧照临时读取失败后可在预览器内重试', async () => {
     const load = vi.fn().mockRejectedValueOnce(new Error('暂不可用')).mockResolvedValue('blob:retry')
     const gallery = scope.run(() => useFilmGallery(() => ({ pictures: [{ id: 'still', load }] }), () => '海岸'))!

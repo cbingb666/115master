@@ -1,20 +1,26 @@
-import { Header, HeaderEnd, HeaderStart } from '@115master/ui'
-import { onClickOutside, useEventListener } from '@vueuse/core'
-import { computed, defineComponent, nextTick, ref } from 'vue'
+import { Header, HeaderEnd, HeaderStart, useReducedMotion } from '@115master/ui'
+import { onClickOutside, useEventListener, useMediaQuery } from '@vueuse/core'
+import { computed, defineComponent, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { usePreferencesDialog } from '@/components/Preferences/dialog'
+import { mobileNavigationKey } from '@/components/Sider/mobileNavigation'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from '../listboxKeyboard'
 import { LIBRARY_SORT_OPTIONS, librarySortLabel } from '../model'
 import { hasLibrarySeriesReturn, readLibraryRouteState, returnFromLibraryDetail, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
 import { libraryUi, toggleLibraryImmersive } from '../state'
+import LibraryHomeHeader from './LibraryHomeHeader'
 
 export default defineComponent({
   name: 'LibraryToolbar',
   props: {
     pending: Boolean,
+    featured: Boolean,
+    hideSort: Boolean,
+    scroll: HTMLElement,
+    restoreTop: Number,
     mode: {
       type: String as () => 'home' | 'detail' | 'onboarding',
       default: 'home',
@@ -24,12 +30,29 @@ export default defineComponent({
       default: '',
     },
   },
-  setup(props) {
+  setup(props, { slots }) {
     const router = useRouter()
     const route = useRoute()
     const mediaLibrary = useMediaLibraryStore()
     const openPreferences = usePreferencesDialog()
+    const homeSearch = ref(false)
+    const tightHome = ref(false)
+    const reducedMotion = useReducedMotion()
     const sortOpen = ref(false)
+    const scrollTop = ref(0)
+    const scrolled = computed(() => (props.restoreTop ?? scrollTop.value) > 12)
+    const navigation = inject(mobileNavigationKey, undefined)
+    const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
+    const detailMenu = ref(false)
+
+    function updateScrollTop() {
+      scrollTop.value = props.scroll?.scrollTop ?? 0
+      const y = props.restoreTop ?? scrollTop.value
+      tightHome.value = !reducedMotion.value && (y > 44 || (tightHome.value && y >= 14))
+    }
+
+    watch([() => props.scroll, () => props.restoreTop, reducedMotion], updateScrollTop)
+    useEventListener(() => props.scroll, 'scroll', updateScrollTop, { passive: true })
     const sortWrapRef = ref<HTMLElement | null>(null)
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
@@ -87,8 +110,10 @@ export default defineComponent({
 
     onClickOutside(sortWrapRef, closeSort)
     useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && sortOpen.value)
-        closeSort()
+      if (event.key !== 'Escape' || event.defaultPrevented)
+        return
+      closeSort()
+      detailMenu.value = false
     })
 
     function renderSort() {
@@ -163,7 +188,7 @@ export default defineComponent({
           title={libraryUi.immersive ? '退出沉浸模式：恢复侧栏' : '进入沉浸模式：隐藏侧栏，整屏逛影库'}
           onClick={toggleLibraryImmersive}
         >
-          <Icon name={I.LIBRARY_IMMERSIVE} size="sm" aria-hidden="true" />
+          <Icon name={libraryUi.immersive ? I.LIBRARY_EXIT_IMMERSIVE : I.LIBRARY_IMMERSIVE} size="sm" aria-hidden="true" />
           <span>沉浸</span>
         </button>
       )
@@ -213,78 +238,123 @@ export default defineComponent({
       )
     }
 
-    return () => (
-      <Header class="lib-toolbar" data-app-library-toolbar="" data-mode={props.mode}>
-        <HeaderStart>
-          {props.mode === 'detail'
-            ? (
-                <div class="lib-pill">
+    return () => props.mode === 'home' && slots.navigation && (enabled.value || props.pending)
+      ? (
+          <LibraryHomeHeader
+            query={routeState.value.query}
+            tight={tightHome.value}
+            featured={props.featured}
+            searching={homeSearch.value || Boolean(routeState.value.query)}
+            onSearch={value => homeSearch.value = value}
+            v-slots={{
+              navigation: slots.navigation,
+              sort: !props.featured && !props.hideSort && showSort.value ? renderSort : undefined,
+            }}
+          />
+        )
+      : (
+          <Header
+            class="lib-toolbar"
+            data-app-library-toolbar=""
+            data-mode={props.mode}
+            data-featured={props.featured ? '' : undefined}
+            data-scrolled={props.mode !== 'detail' && scrolled.value ? '' : undefined}
+            data-library-nav-gutter={collapsed.value && !libraryUi.immersive && !routeState.value.query && props.mode !== 'detail' ? '' : undefined}
+          >
+            <HeaderStart>
+              {props.mode === 'detail'
+                ? (
+                    <div class="lib-pill">
+                      <button
+                        type="button"
+                        class="lib-pill__back"
+                        data-action="back-home"
+                        aria-label={backLabel.value}
+                        title={backLabel.value}
+                        onClick={goHome}
+                      >
+                        <Icon name={collapsed.value ? I.CHEVRON_LEFT : I.MEDIA_LIBRARY} size="sm" class="lib-pill__icon" aria-hidden="true" />
+                        <span>{seriesReturn.value ? '上一部影片' : '影库'}</span>
+                        <Icon name={I.CHEVRON_RIGHT} size="xs" class="lib-pill__chev" aria-hidden="true" />
+                      </button>
+                      <b class="lib-pill__title" title={props.title}>{props.title}</b>
+                    </div>
+                  )
+                : (
+                    <LocationCapsule>
+                      <div class="flex min-h-8 min-w-0 items-center gap-2 pr-1.5 pl-2 pointer-coarse:pr-0">
+                        <Icon name={I.MEDIA_LIBRARY} size="md" class="ui-text-muted shrink-0 max-[360px]:hidden" aria-hidden="true" />
+                        <h1 class="truncate text-sm font-medium">影库</h1>
+                      </div>
+                    </LocationCapsule>
+                  )}
+              {props.mode === 'onboarding' && onboardingPreview.value && (
+                <span class="lib-onb-preview-note" data-app-lib-preview-note="" role="status">
+                  <Icon name={I.TOAST_INFO} size="sm" aria-hidden="true" />
+                  <span>正在预览开启引导 · 不会改动影库状态</span>
+                </span>
+              )}
+            </HeaderStart>
+            {props.mode === 'home' && (enabled.value || props.pending) && (
+              <label class="lib-search">
+                <Icon name={I.SEARCH} size="sm" class="lib-search__icon" aria-hidden="true" />
+                <input
+                  id="libSearchInput"
+                  type="search"
+                  value={routeState.value.query}
+                  placeholder="搜索影片、演员、文件名"
+                  autocomplete="off"
+                  spellcheck={false}
+                  aria-label="搜索影库"
+                  onInput={(event: Event) => void setLibraryRouteSearch(router, (event.target as HTMLInputElement).value)}
+                />
+                {routeState.value.query && (
                   <button
                     type="button"
-                    class="lib-pill__back"
-                    data-action="back-home"
-                    aria-label={backLabel.value}
-                    title={backLabel.value}
-                    onClick={goHome}
+                    class="lib-search__clear"
+                    aria-label="清除搜索"
+                    onClick={() => void setLibraryRouteSearch(router, '')}
                   >
-                    <Icon name={I.MEDIA_LIBRARY} size="sm" class="lib-pill__icon" aria-hidden="true" />
-                    <span>{seriesReturn.value ? '上一部影片' : '影库'}</span>
-                    <Icon name={I.CHEVRON_RIGHT} size="xs" class="lib-pill__chev" aria-hidden="true" />
+                    <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
                   </button>
-                  <b class="lib-pill__title" title={props.title}>{props.title}</b>
-                </div>
-              )
-            : (
-                <LocationCapsule>
-                  <div class="flex min-h-8 min-w-0 items-center gap-2 pr-1.5 pl-2 pointer-coarse:pr-0">
-                    <Icon name={I.MEDIA_LIBRARY} size="md" class="ui-text-muted shrink-0 max-[360px]:hidden" aria-hidden="true" />
-                    <h1 class="truncate text-sm font-medium">影库</h1>
-                  </div>
-                </LocationCapsule>
-              )}
-          {props.mode === 'onboarding' && onboardingPreview.value && (
-            <span class="lib-onb-preview-note" data-app-lib-preview-note="" role="status">
-              <Icon name={I.TOAST_INFO} size="sm" aria-hidden="true" />
-              <span>正在预览开启引导 · 不会改动影库状态</span>
-            </span>
-          )}
-        </HeaderStart>
-        {props.mode === 'home' && (enabled.value || props.pending) && (
-          <label class="lib-search">
-            <Icon name={I.SEARCH} size="sm" class="lib-search__icon" aria-hidden="true" />
-            <input
-              id="libSearchInput"
-              type="search"
-              value={routeState.value.query}
-              placeholder="搜索影片、演员、文件名"
-              autocomplete="off"
-              spellcheck={false}
-              aria-label="搜索影库"
-              onInput={(event: Event) => void setLibraryRouteSearch(router, (event.target as HTMLInputElement).value)}
-            />
-            {routeState.value.query && (
-              <button
-                type="button"
-                class="lib-search__clear"
-                aria-label="清除搜索"
-                onClick={() => void setLibraryRouteSearch(router, '')}
-              >
-                <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
-              </button>
+                )}
+              </label>
             )}
-          </label>
-        )}
-        {props.mode !== 'onboarding' && (
-          <HeaderEnd class="lib-toolbar__end">
-            <div class="lib-toolbar__actions">
-              {props.mode === 'home' && (enabled.value || props.pending) && showSort.value && renderSort()}
-              {renderImmersive()}
-              {(enabled.value || props.pending) && renderScan()}
-              {libraryUi.immersive && renderGear()}
-            </div>
-          </HeaderEnd>
-        )}
-      </Header>
-    )
+            {props.mode !== 'onboarding' && (
+              <HeaderEnd class="lib-toolbar__end">
+                <div class="lib-toolbar__actions">
+                  {props.mode === 'home' && (enabled.value || props.pending) && !props.hideSort && showSort.value && renderSort()}
+                  {props.mode === 'detail' && collapsed.value && navigation && !libraryUi.immersive
+                    ? (
+                        <>
+                          {renderImmersive()}
+                          <div class="lib-flt lib-detail-more">
+                            <button type="button" class="lib-icon-btn" aria-label="更多选项" aria-expanded={detailMenu.value} onClick={() => detailMenu.value = !detailMenu.value}>
+                              <Icon name={I.MORE} size="md" aria-hidden="true" />
+                            </button>
+                            {detailMenu.value && (
+                              <div class="lib-flt-pop lib-flt-pop--right">
+                                <button type="button" class="lib-flt-opt" onClick={() => navigation.value = true}>
+                                  <Icon name={I.MENU} size="sm" aria-hidden="true" />
+                                  导航菜单
+                                </button>
+                                {(enabled.value || props.pending) && renderScan()}
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      )
+                    : (
+                        <>
+                          {renderImmersive()}
+                          {(enabled.value || props.pending) && renderScan()}
+                          {libraryUi.immersive && renderGear()}
+                        </>
+                      )}
+                </div>
+              </HeaderEnd>
+            )}
+          </Header>
+        )
   },
 })

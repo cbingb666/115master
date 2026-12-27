@@ -91,8 +91,6 @@ async function verifyOnboardingAndScan(page, origin, capture) {
   await scanBadgePromise
   await panel.locator('[data-ml-pause-btn]').waitFor({ timeout: 15_000 })
   assert.match(await panel.locator('[data-ml-progress-count]').textContent() ?? '', /已处理 \d+ \/ 11 个视频/)
-  await capture?.('library-scanning-panel')
-
   await panel.locator('[data-ml-pause-btn]').click()
   await panel.locator('[data-ml-view="paused"]').waitFor()
   await panel.getByRole('heading', { name: '后台已暂停', exact: true }).waitFor()
@@ -262,19 +260,21 @@ async function verifyHomeContent(page, origin, capture) {
     return {
       rateText: rate?.textContent?.replace(/\s+/g, ''),
       rateOpacity: rate ? getComputedStyle(rate).opacity : '',
-      rateInsideArt: Boolean(rateRect && artRect && rateRect.top >= artRect.top && rateRect.right <= artRect.right),
+      rateBelowArt: Boolean(rateRect && artRect && rateRect.top >= artRect.bottom),
       metaText: meta?.textContent ?? '',
-      lineClamp: titleStyle.webkitLineClamp,
+      whiteSpace: titleStyle.whiteSpace,
+      textOverflow: titleStyle.textOverflow,
       lineHeight: Number.parseFloat(titleStyle.lineHeight),
       titleHeight: title.getBoundingClientRect().height,
     }
   })
-  assert.match(posterMetrics.rateText ?? '', /^\d\.\d分$/, '海报右上角应显示评分章')
+  assert.match(posterMetrics.rateText ?? '', /^\d\.\d分$/, '海报信息应显示评分')
   assert.equal(posterMetrics.rateOpacity, '1', '评分章应始终可见')
-  assert.equal(posterMetrics.rateInsideArt, true, '评分章应固定在海报内右上角')
+  assert.equal(posterMetrics.rateBelowArt, true, '评分应放在封面下方的信息栏')
   assert.equal(posterMetrics.metaText.includes('分'), false, '单行 meta 不应再混入评分')
-  assert.equal(posterMetrics.lineClamp, '2', '海报标题应限制两行')
-  assert.ok(posterMetrics.titleHeight <= posterMetrics.lineHeight * 2 + 1, '海报标题高度应保持两行以内')
+  assert.equal(posterMetrics.whiteSpace, 'nowrap', '海报标题应保持单行')
+  assert.equal(posterMetrics.textOverflow, 'ellipsis', '长片名应支持省略显示')
+  assert.ok(posterMetrics.titleHeight <= posterMetrics.lineHeight + 1, '海报标题高度应保持单行')
   const cwCard = page.locator('#rail-cw .lib-cwcard').first()
   await cwCard.waitFor()
   assert.match(await cwCard.locator('.lib-cwcard__meta').textContent() ?? '', /已看 3%/)
@@ -329,28 +329,17 @@ async function verifyHomeContent(page, origin, capture) {
   await hero.getByRole('heading', { name: '星际远航', exact: true }).waitFor()
 
   const filterButtons = page.locator('.lib-filters [data-action="lib-filter-menu"]')
-  assert.equal(await filterButtons.count(), 3, '筛选应为分类、类型、115 标签三个独立下拉')
-  assert.deepEqual(await filterButtons.locator('.lib-flt-btn__label').allTextContents(), ['分类', '类型', '115 标签'])
+  assert.equal(await filterButtons.count(), 2, '更多题材和 115 标签保留独立下拉')
+  assert.deepEqual(await filterButtons.locator('.lib-flt-btn__label').allTextContents(), ['更多题材', '115 标签'])
   assert.equal(await page.locator('[data-action="lib-cat"], [data-action="lib-genre"], [data-action="lib-tag"]').count(), 0, '筛选选项不应平铺成一行')
   assert.equal(await page.locator('.lib-filters .lib-flt-clear').count(), 0, '未筛选时不显示清除')
 
-  const catButton = page.locator('[data-action="lib-filter-menu"][data-menu="cat"]')
-  await catButton.click()
-  const catPop = page.locator('.lib-filters [role="listbox"][aria-label="按分类筛选"]')
-  await catPop.waitFor()
-  assert.deepEqual((await catPop.locator('[role="option"]').allTextContents()).map(text => text.replace(/\s+/g, '')), ['全部7', '电影6', '剧集0', '动画0', '番号1'])
-  assert.match(await catPop.locator('.lib-flt-opt.is-on').textContent() ?? '', /全部/)
+  const categories = page.getByRole('navigation', { name: '影库分类' })
+  const categoryTv = categories.getByRole('button', { name: '剧集', exact: true })
+  assert.equal(await categories.locator('[aria-current="page"]').getAttribute('data-category'), 'all')
   await capture?.('library-filter-category')
-  await page.keyboard.press('Escape')
-  await catPop.waitFor({ state: 'detached' })
-
-  await catButton.click()
-  await catPop.waitFor()
-  await page.locator('[data-app-library-toolbar] [data-app-location-capsule] h1').click()
-  await catPop.waitFor({ state: 'detached' })
-
-  await catButton.click()
-  await catPop.locator('[data-val="tv"]').click()
+  await categoryTv.click()
+  assert.equal(await categoryTv.getAttribute('aria-current'), 'page')
   await page.locator('.lib-results').waitFor()
   assert.equal(await page.locator('[data-app-lib-hero]').count(), 0, '筛选时收起 hero')
   const emptyState = page.locator('.lib-results .lib-empty-state')
@@ -370,11 +359,10 @@ async function verifyHomeContent(page, origin, capture) {
   assert.equal(emptyMetrics.overflow, 'hidden')
   assert.notEqual(emptyMetrics.background, 'none')
   await capture?.('library-filter-empty')
-  assert.equal(await page.locator('.lib-filters .lib-flt-btn.is-set').count(), 1)
+  assert.equal(await page.locator('.lib-filters [data-action="lib-filter-menu"].is-set').count(), 0)
   await emptyState.locator('[data-chip="cat"]').click()
   await page.locator('[data-app-lib-hero]').waitFor()
-  await catButton.click()
-  await catPop.locator('[data-val="tv"]').click()
+  await categoryTv.click()
   await emptyState.waitFor()
   await page.locator('.lib-filters [data-action="clear-filters"]').click()
   await page.locator('[data-app-lib-hero]').waitFor()
@@ -400,10 +388,10 @@ async function verifyHomeContent(page, origin, capture) {
   await tagPop.locator('[data-val="2"]').click()
   await page.waitForFunction(() => document.querySelectorAll('.lib-poster-grid .lib-pcard').length === 1)
   assert.deepEqual(await page.locator('.lib-poster-grid .lib-pcard__title').allTextContents(), ['液态频谱'])
-  assert.equal(await page.locator('.lib-filters .lib-flt-btn.is-set').count(), 2)
+  assert.equal(await page.locator('.lib-filters [data-action="lib-filter-menu"].is-set').count(), 2)
   await page.locator('.lib-flt-clear').click()
   await page.locator('[data-app-lib-hero]').waitFor()
-  assert.equal(await page.locator('.lib-filters .lib-flt-btn.is-set').count(), 0)
+  assert.equal(await page.locator('.lib-filters [data-action="lib-filter-menu"].is-set').count(), 0)
   assert.equal(await page.locator('#rail-all .lib-pcard').count(), 7)
 
   const search = page.locator('#libSearchInput')
@@ -496,8 +484,7 @@ async function verifyHomeContent(page, origin, capture) {
     assert.notEqual(toolbarColor, 'rgb(255, 255, 255)', '浅色沉浸工具栏文字应随主题变深')
   await capture?.('library-immersive-home')
 
-  await catButton.click()
-  await catPop.locator('[data-val="tv"]').click()
+  await categoryTv.click()
   await page.locator('.lib-results').waitFor()
   assert.equal(await page.locator('[data-app-lib-hero]').count(), 0, '沉浸筛选无结果时应收起 hero')
   assert.equal(await page.locator('.lib-page').evaluate(el => el.classList.contains('lib-page--immersive-flow')), true, '沉浸无 hero 时页面应进入流式工具栏布局')
@@ -524,7 +511,7 @@ async function verifyHomeContent(page, origin, capture) {
   await page.locator('[data-action="toggle-immersive"]').click()
   await page.waitForFunction(() => !document.querySelector('.app-library-immersive'))
   assert.equal(await page.locator('html').getAttribute('data-app-immersive'), null)
-  assert.equal(await page.locator('[data-app-sider]').isVisible(), true, '退出沉浸模式后恢复侧栏')
+  await page.locator('[data-app-sider]').waitFor()
   assert.equal(await page.locator('[data-app-library-toolbar] [data-action="open-prefs"]').count(), 0)
   assert.equal(await page.locator('[data-action="toggle-immersive"]').evaluate(el => el.classList.contains('is-on')), false)
   process.stdout.write('沉浸模式切换、工具栏设置与侧栏恢复通过。\n')
@@ -682,8 +669,7 @@ async function collectLibraryThemeSnapshot(page) {
 }
 
 async function openFilterEmptyState(page) {
-  await page.locator('[data-action="lib-filter-menu"][data-menu="cat"]').click()
-  await page.locator('.lib-filters [role="listbox"][aria-label="按分类筛选"] [data-val="tv"]').click()
+  await page.getByRole('navigation', { name: '影库分类' }).getByRole('button', { name: '剧集', exact: true }).click()
   const empty = page.locator('.lib-results .lib-empty-state')
   await empty.waitFor()
   return empty
@@ -693,6 +679,61 @@ async function clearFilterEmptyState(page) {
   await page.locator('.lib-filters [data-action="clear-filters"]').click()
   await page.locator('[data-app-lib-hero]').waitFor()
   await page.locator('.lib-empty-state').waitFor({ state: 'detached' })
+}
+
+async function verifyPinnedFilters(page, capture) {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.getByRole('navigation', { name: '影库分类' }).getByRole('button', { name: '电影', exact: true }).tap()
+  await page.locator('[data-app-lib-result-grid]').waitFor()
+  await page.locator('[data-app-library-scroll]').evaluate(el => el.scrollTop = 450)
+  await page.locator('.lib-toolbar[data-scrolled]').waitFor()
+  const hits = await page.evaluate(() => {
+    const filters = document.querySelector('.lib-filters')
+    const toolbar = document.querySelector('.lib-toolbar')
+    return {
+      top: filters.getBoundingClientRect().top,
+      bottom: toolbar.getBoundingClientRect().bottom,
+      usable: innerHeight - filters.getBoundingClientRect().bottom,
+      buttons: ['.lib-quick-genres button', '[data-action="lib-filter-menu"][data-menu="genre"]', '[data-action="lib-sort-menu"]'].map((selector) => {
+        const button = document.querySelector(selector)
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+      }),
+    }
+  })
+  assert.ok(Math.abs(hits.top - hits.bottom) <= 1, '滚动后筛选应贴住头部')
+  assert.ok(hits.usable >= 400, '320px 窄屏应为卡片保留可用高度')
+  assert.deepEqual(hits.buttons, [true, true, true], '题材和排序应能直接点击')
+  await capture?.('library-pinned-filters', page)
+  await page.getByRole('button', { name: '高级筛选', exact: true }).tap()
+  const advanced = page.getByRole('dialog', { name: '高级筛选', exact: true })
+  await advanced.getByRole('button', { name: '取消', exact: true }).tap()
+}
+
+async function verifyNumberPrefix(page, capture) {
+  await page.getByRole('navigation', { name: '影库分类' }).getByRole('button', { name: '番号', exact: true }).tap()
+  const open = page.getByRole('button', { name: '高级筛选', exact: true })
+  await open.tap()
+  const advanced = page.getByRole('dialog', { name: '高级筛选', exact: true })
+  const picker = page.getByRole('dialog', { name: '番号', exact: true })
+  const input = picker.getByRole('textbox', { name: '查找番号' })
+  const prefix = picker.getByRole('checkbox', { name: '前缀 DEMO', exact: true })
+  await advanced.getByRole('button', { name: '番号', exact: true }).tap()
+  await input.fill('ｄｅｍｏ')
+  await prefix.tap()
+  await picker.getByRole('button', { name: /^完成/ }).tap()
+  await advanced.getByRole('button', { name: /^查看/ }).tap()
+  await open.tap()
+  await advanced.getByRole('button', { name: '番号（1）', exact: true }).tap()
+  assert.equal(await input.inputValue(), '')
+  assert.equal(await prefix.isChecked(), true)
+  await input.fill('没有匹配的编号')
+  assert.equal(await prefix.isChecked(), true)
+  await capture?.('library-number-prefix-reopen', page)
+  await prefix.tap()
+  await picker.getByRole('button', { name: /^完成/ }).tap()
+  await advanced.getByRole('button', { name: /^查看/ }).tap()
+  await page.waitForFunction(() => !location.hash.includes('prefix'))
 }
 
 async function verifyResponsivePolish(page, origin, capture) {
@@ -790,6 +831,8 @@ async function verifyResponsivePolish(page, origin, capture) {
     assert.equal(await touchPage.evaluate(() => matchMedia('(pointer: coarse)').matches), true, '触屏上下文应命中 pointer: coarse')
     const searchFont = await touchPage.locator('#libSearchInput').evaluate(el => getComputedStyle(el).fontSize)
     assert.equal(searchFont, '16px', `触屏搜索框字号应为 16px，实际 ${searchFont}`)
+    await verifyPinnedFilters(touchPage, capture)
+    await verifyNumberPrefix(touchPage, capture)
     await touchPage.locator('[data-app-library-toolbar] [data-action="open-panel"]').click()
     await touchPage.locator('[data-media-library-panel]').waitFor()
     await touchPage.locator('[data-ml-results-btn]').click()
@@ -876,7 +919,7 @@ async function verifyThemeFollowsGlobal(page, capture) {
     await page.keyboard.press('Escape')
     await page.locator('.lib-sortwrap .lib-flt-pop').waitFor({ state: 'detached' })
 
-    await page.locator('[data-action="lib-filter-menu"][data-menu="cat"]').click()
+    await page.locator('[data-action="lib-filter-menu"][data-menu="genre"]').click()
     await page.locator('.lib-filters .lib-flt-pop').waitFor()
     snapshots[mode].immersiveFilter = await collectLibraryThemeSnapshot(page)
     await page.keyboard.press('Escape')
@@ -1782,9 +1825,7 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   await section.getByText('4 张', { exact: true }).waitFor()
   await (await bannerResponse).finished()
   assert.equal(await section.evaluate(el => el.nextElementSibling?.classList.contains('lib-dt-files')), true)
-  const dockSelector = touch
-    ? '[data-app-task-entry] button, [data-ui-mobile-sider-trigger]'
-    : '[data-app-task-entry] button'
+  const dockSelector = '[data-app-task-entry] button'
   const dock = page.locator(dockSelector).filter({ visible: true })
   await dock.last().waitFor()
   await track.evaluate((el, selector) => {
@@ -1799,7 +1840,7 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   const box = await track.boundingBox()
   assert.ok(box)
   const controlBoxes = await Promise.all((await dock.all()).map(control => control.boundingBox()))
-  assert.equal(controlBoxes.length, 2)
+  assert.equal(controlBoxes.length, touch ? 1 : 2)
   for (const control of controlBoxes) {
     assert.ok(control)
     assert.ok(control.y < box.y + box.height && box.y < control.y + control.height, '剧照须实测与原遮挡按钮在同一纵向区间')

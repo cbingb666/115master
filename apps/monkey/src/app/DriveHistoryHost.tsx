@@ -1,6 +1,7 @@
 import type { PropType } from 'vue'
 import type { DriveEntry } from './driveHistory'
 import type { DriveStore } from '@/store/driveList'
+import { createFileUid, createSourceId } from '@115master/file-index'
 import { computed, defineAsyncComponent, defineComponent, onScopeDispose, provide, shallowReactive, shallowRef, watch } from 'vue'
 import { RouterView, useRouter } from 'vue-router'
 import { useGallerySettings } from '@/gallery/preferences'
@@ -14,6 +15,7 @@ import {
 import { provideGalleryPage } from '@/gallery/useGalleryRows'
 import { useRootFileScroll } from '@/hooks/useRootFileScroll'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { useLibraryDataStore } from '@/pages/library/store'
 import { createLibraryVisitHistory } from '@/pages/library/visitHistory'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { createDriveSession, driveStoreKey } from '@/store/driveList'
@@ -23,6 +25,7 @@ import { createDriveHistory, driveHistoryKey } from './driveHistory'
 import DriveLayout from './DriveLayout'
 import { driveMoveKey } from './driveMoves'
 import { driveRatingKey, driveRatingSubscribeKey } from './driveRatings'
+import { driveStarsKey } from './driveStars'
 import { isSpaceRoute } from './routes'
 
 const Drive = defineAsyncComponent(() => import('@/pages/drive/drive'))
@@ -125,6 +128,17 @@ export default defineComponent({
       const results = await Promise.allSettled([...stores.values()].map(store => store.applyRating(rating)))
       if (results.some(result => result.status === 'rejected'))
         appLogger.warn('文件评分同步失败')
+    })
+    provide(driveStarsKey, (change) => {
+      const uid = library.snapshot.uid
+      if (uid) {
+        const source = createSourceId('115', uid)
+        useLibraryDataStore().setVersionStars(change.ids.map(id => createFileUid(source, id)), change.starred)
+      }
+      void Promise.allSettled([...stores.values()].map(store => store.applyStars(change))).then((results) => {
+        if (results.some(result => result.status === 'rejected'))
+          appLogger.warn('文件收藏同步失败')
+      })
     })
     provide(driveStoreKey, facade)
     const shell = computed(() => isSpaceRoute(router.currentRoute.value.name))

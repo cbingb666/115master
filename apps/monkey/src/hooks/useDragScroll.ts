@@ -123,6 +123,11 @@ export function useDragScroll(target: Ref<HTMLElement | null | undefined>, optio
         if (gesture.phase !== 'dragging')
           return
 
+        const velocity = options.inertia && time !== undefined && !reducedMotion.value
+          ? releaseVelocity(gesture.samples, time)
+          : 0
+        const left = velocity ? el.scrollLeft : 0
+        const end = velocity > 0 ? maxLeft() : 0
         el.classList.remove('is-dragging')
         if (!options.inertia)
           document.body.classList.remove('is-drag-scrolling')
@@ -130,11 +135,7 @@ export function useDragScroll(target: Ref<HTMLElement | null | undefined>, optio
           el.releasePointerCapture(gesture.id)
         suppressClickUntil = performance.now() + suppressClickMs
 
-        const velocity = options.inertia && time !== undefined && !reducedMotion.value
-          ? releaseVelocity(gesture.samples, time)
-          : 0
-        const left = el.scrollLeft
-        if (Math.abs(velocity) < MIN_RELEASE_SPEED || (velocity > 0 ? left >= maxLeft() : left <= 0)) {
+        if (Math.abs(velocity) < MIN_RELEASE_SPEED || (velocity > 0 ? left >= end : left <= 0)) {
           el.classList.remove('is-rail-moving')
           return
         }
@@ -150,6 +151,7 @@ export function useDragScroll(target: Ref<HTMLElement | null | undefined>, optio
       }
 
       function onPointerMove(event: PointerEvent) {
+        let measuredEnd: number | undefined
         if (state.phase === 'pending' && state.press.id === event.pointerId) {
           const { press } = state
           const dx = Math.abs(event.clientX - press.x)
@@ -161,6 +163,7 @@ export function useDragScroll(target: Ref<HTMLElement | null | undefined>, optio
           if (dx < threshold)
             return
 
+          measuredEnd = maxLeft()
           state = { phase: 'dragging', id: press.id, x: press.x, left: press.sample.left, samples: [press.sample] }
           el.setPointerCapture?.(event.pointerId)
           el.classList.add('is-dragging')
@@ -172,7 +175,7 @@ export function useDragScroll(target: Ref<HTMLElement | null | undefined>, optio
         if (state.phase !== 'dragging' || state.id !== event.pointerId)
           return
 
-        const end = maxLeft()
+        const end = measuredEnd ?? maxLeft()
         const coalesced = options.inertia ? event.getCoalescedEvents?.() : undefined
         const points = coalesced?.length ? coalesced : [event]
         let left = state.left

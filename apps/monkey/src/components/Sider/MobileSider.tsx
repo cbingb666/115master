@@ -1,12 +1,13 @@
 import type { SlotsType } from 'vue'
 import { Button, Drawer, Pill, scrollbar } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
-import { defineComponent, provide, ref, Teleport, watch } from 'vue'
+import { computed, defineComponent, inject, provide, ref, Teleport, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { galleryHeader } from '@/app/galleryHeader'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { I, Icon } from '@/icons'
 import { siderDrawerCloseKey } from './drawerClose'
+import { mobileNavigationKey } from './mobileNavigation'
 import SiderFooter from './SiderFooter'
 
 const MobileSider = defineComponent({
@@ -17,7 +18,7 @@ const MobileSider = defineComponent({
     right: () => void
   }>,
   setup(_, { slots }) {
-    const isOpen = ref(false)
+    const isOpen = inject(mobileNavigationKey, ref(false))
     const waiters: Array<() => void> = []
     const open = () => isOpen.value = true
     const close = () => isOpen.value = false
@@ -38,6 +39,9 @@ const MobileSider = defineComponent({
     }
 
     const route = useRoute()
+    const library = computed(() => route.name === 'library' || route.name === 'library-film')
+    const hideTrigger = computed(() => route.name === 'library-film'
+      || (route.name === 'library' && (typeof route.query.q === 'string' && route.query.q.trim() !== '')))
     watch(() => route.fullPath, close)
     const compact = useAppCompact()
     const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
@@ -50,6 +54,8 @@ const MobileSider = defineComponent({
       <>
         <Teleport to={galleryHeader.value?.sider ?? 'body'} disabled={!galleryHeader.value?.sider}>
           <Pill
+            v-show={!hideTrigger.value}
+            data-app-library-mobile-nav={library.value ? '' : undefined}
             as="div"
             data-app-mobile-sider-trigger=""
             variant="floating"
@@ -60,7 +66,7 @@ const MobileSider = defineComponent({
               variant="ghost"
               size="lg"
               shape="circle"
-              class={galleryHeader.value?.sider && 'size-11'}
+              class={(library.value || galleryHeader.value?.sider) && 'size-11'}
               aria-label="打开菜单"
               data-ui-mobile-sider-trigger
               onClick={open}
@@ -73,10 +79,10 @@ const MobileSider = defineComponent({
         <Drawer
           open={isOpen.value}
           label="导航菜单"
-          placement={compact.value ? 'bottom' : 'start'}
+          placement={compact.value && !library.value ? 'bottom' : 'start'}
           size="lg"
           class="app-sider-collapsed:open:flex hidden"
-          style={{ '--ui-drawer-size': compact.value ? 'min(80dvh, 44rem)' : '18rem' }}
+          style={{ '--ui-drawer-size': compact.value && !library.value ? 'min(80dvh, 44rem)' : '18rem' }}
           onUpdate:open={value => isOpen.value = value}
           onClosed={closed}
         >

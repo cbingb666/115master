@@ -120,7 +120,6 @@ const mocks = vi.hoisted(() => ({
     refresh: vi.fn(async () => {}),
     reloadFolderLabels: vi.fn(async () => {}),
     refreshRecentNow: vi.fn(async () => {}),
-    setVersionStarred: vi.fn(),
     findFilm: vi.fn(),
     loadFilm: vi.fn(),
     ensureFilmLabels: vi.fn(async () => {}),
@@ -249,7 +248,7 @@ describe('library film detail page', () => {
     expect(view.root.querySelector('.lib-dt-hero__shade')).toBeTruthy()
     expect(view.root.querySelector('[data-action="detail-play"]')?.textContent).toBe('继续播放')
     const progress = view.root.querySelector('[data-app-detail-progress]')!
-    expect(progress.textContent).toBe('还剩 38 分钟')
+    expect(progress.textContent).toBe('剩余 38 分钟')
     expect(progress.querySelector('progress')?.value).toBeCloseTo(68.33, 2)
     expect(view.root.querySelector('.lib-cinema')).toBeNull()
     view.dispose()
@@ -330,7 +329,7 @@ describe('library film detail page', () => {
     const choose = (fileUid: string) => view.root.querySelector<HTMLButtonElement>(`[data-file-uid="${fileUid}"] .ver-select`)!.click()
     choose(versionB.fileUid)
     await settle()
-    expect(primary().textContent).toBe('播放')
+    expect(primary().textContent).toBe('立即播放')
     expect(view.root.querySelector('[data-app-detail-progress]')).toBeNull()
     view.root.querySelector<HTMLButtonElement>('.lib-dt-actions [data-action="locate"]')!.click()
     await settle()
@@ -346,7 +345,7 @@ describe('library film detail page', () => {
     await vi.waitFor(() => expect(view.router.currentRoute.value.name).toBe('library-film'))
     choose(versionA.fileUid)
     await settle()
-    expect(view.root.querySelector('[data-app-detail-progress]')?.textContent).toBe('还剩 38 分钟')
+    expect(view.root.querySelector('[data-app-detail-progress]')?.textContent).toBe('剩余 38 分钟')
     primary().click()
     await settle()
     expect(view.router.currentRoute.value).toMatchObject({ name: 'video', params: { pickCode: 'pick-a' }, query: { t: '4920' } })
@@ -394,7 +393,7 @@ describe('library film detail page', () => {
     await settle()
     rows[2]!.querySelector<HTMLButtonElement>('.ver-select')!.click()
     await settle()
-    expect(play().textContent).toBe('播放')
+    expect(play().textContent).toBe('立即播放')
     view.dispose()
   })
 
@@ -481,14 +480,51 @@ describe('library film detail page', () => {
     mocks.data.films = [javFilm]
     const view = await mountDetail('/library/film/jav%3ARBD-827')
     const info = view.root.querySelector<HTMLElement>('.lib-dt-info')!
-    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827 · Original Title')
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827')
+    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('别名Original Title')
     expect(info.textContent).not.toContain('番号')
     expect(info.querySelector('h1')?.textContent).toBe('奴隷ソープに堕とされた人妻16')
     expect(info.querySelector('.lib-dt-code')?.textContent).toBe('RBD-827')
     view.dispose()
   })
 
-  it('falls back to 番号 with an original title and omits the kicker row when there is neither', async () => {
+  it('deduplicates the code and titles and shows a valid release date', async () => {
+    mocks.data.films = [{
+      ...filmA,
+      title: 'ＲＢＤ－８２７ Ａ星际远航',
+      originalTitle: 'ＲＢＤ－８２７',
+      aliases: ['A星际远航', 'rbd-827 Ａ星际远航', ' RBD-827 Ｂ面 ', 'B面', 'ＲＢＤ－８２７０ 星系'],
+      code: 'RBD-827',
+      mediaType: 'jav',
+      categoryLabel: '番号',
+      record: { releaseDate: '2024-03-16', ids: {}, sources: [] } as unknown as MediaRecordRow,
+    }]
+    const view = await mountDetail()
+    const info = view.root.querySelector('.lib-dt-info')!
+    expect(info.querySelector('h1')?.textContent).toBe('Ａ星际远航')
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827')
+    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('别名Ｂ面、ＲＢＤ－８２７０ 星系')
+    expect(info.querySelector('.lib-dt-meta')?.textContent).toContain('2024-03-16')
+    view.dispose()
+  })
+
+  it('opens a specified episode and changes playback and file listing together when switching seasons', async () => {
+    const first = { ...versionA, season: 1, episode: 5 }
+    const second = { ...versionB, season: 2, episode: 3 }
+    mocks.data.films = [{ ...filmA, mediaType: 'tv', defaultVersion: first, versions: [first, second] }]
+    const view = await mountDetail('/library/film/douban%3A1?file=uid-b')
+    expect(view.root.querySelector('.lib-dt-episode')?.textContent).toContain('S02E03')
+    expect(view.root.querySelector('.ver-row.is-selected')?.getAttribute('data-file-uid')).toBe(second.fileUid)
+    expect(view.root.querySelector('[data-app-detail-progress]')).toBeNull()
+    view.root.querySelector<HTMLButtonElement>('.lib-dt-seasons button')!.click()
+    await settle()
+    expect(view.root.querySelectorAll('.ver-row')).toHaveLength(1)
+    expect(view.root.querySelector('.ver-row.is-selected')?.getAttribute('data-file-uid')).toBe(first.fileUid)
+    expect(view.root.querySelector('[data-app-detail-progress]')).toBeTruthy()
+    view.dispose()
+  })
+
+  it('shows an original title as an alias when the profile has no code', async () => {
     const withOriginal: LibraryFilm = {
       ...filmA,
       mediaKey: 'jav:missing-original',
@@ -500,9 +536,10 @@ describe('library film detail page', () => {
     mocks.data.films = [withOriginal]
     let view = await mountDetail('/library/film/jav%3Amissing-original')
     let info = view.root.querySelector<HTMLElement>('.lib-dt-info')!
-    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('番号 · 未匹配原标题')
+    expect(info.querySelector('.lib-dt-kicker')).toBeNull()
+    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('别名未匹配原标题')
     expect(info.querySelector('.lib-dt-code')).toBeNull()
-    expect(info.classList.contains('no-kicker')).toBe(false)
+    expect(info.classList.contains('no-kicker')).toBe(true)
     view.dispose()
 
     const withoutOriginal: LibraryFilm = {
@@ -746,7 +783,7 @@ describe('library film detail page', () => {
     const fallback = await mountDetail('/library/film/douban%3Afallback')
     const fallbackPlay = fallback.root.querySelector<HTMLButtonElement>('[data-action="detail-play"]')!
     expect(fallbackPlay.disabled).toBe(false)
-    expect(fallbackPlay.textContent).toBe('播放')
+    expect(fallbackPlay.textContent).toBe('立即播放')
     expect(fallback.root.querySelector('[data-app-detail-progress]')).toBeNull()
     fallbackPlay.click()
     await settle()

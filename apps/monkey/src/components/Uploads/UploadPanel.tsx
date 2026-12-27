@@ -443,11 +443,9 @@ const UploadPanel = defineComponent({
         <DrawerHeader>
           <DrawerTitle>上传任务</DrawerTitle>
           <DrawerHeaderEnd>
-            <Tooltip content="上传" placement="bottom">
-              <Button color="primary" variant="soft" shape="circle" size="sm" class="pointer-coarse:size-11" aria-label="上传" onClick={() => emit('upload')}>
-                <Icon name={I.ADD_TASK} size="custom" class="size-4.5" aria-hidden="true" />
-              </Button>
-            </Tooltip>
+            <Button color="primary" variant="soft" shape="circle" size="sm" class="pointer-coarse:size-11" aria-label="上传" title="上传" onClick={() => emit('upload')}>
+              <Icon name={I.ADD_TASK} size="custom" class="size-4.5" aria-hidden="true" />
+            </Button>
             <DrawerCloseButton label="收起上传任务" onClick={() => emit('close')} />
           </DrawerHeaderEnd>
         </DrawerHeader>
