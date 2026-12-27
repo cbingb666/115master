@@ -311,13 +311,14 @@ export default defineComponent({
         return sortedFilms.value
       return []
     })
+    const listing = computed(() => !!viewAllRail.value || filtersActive.value)
     const activeGridFilms = computed(() => filtersActive.value ? visibleFilms.value : viewAllFilms.value)
     const waitingForHistory = computed(() => !data.initialized && data.refreshing && !scanning.value
       && !filtersActive.value && (!viewAllRail.value || viewAllRail.value === 'cw'))
     const position = useLibraryPosition(
       () => !loadingHome.value && !waitingForHistory.value && ((!favoritesView.value && tag.value === 'all') || !labelsPending.value),
       {
-        active: () => !!viewAllRail.value || filtersActive.value,
+        active: () => listing.value,
         mode: useDriveListMode(),
         size: useFilePageSize(),
         films: () => activeGridFilms.value,
@@ -1187,7 +1188,7 @@ export default defineComponent({
 
     return () => (
       <Main class="relative h-dvh min-h-0 overflow-hidden">
-        <div class={['lib-page', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
+        <div class={['lib-page', listing.value && 'lib-page--listing', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
           <LibraryToolbar
             featured={showHero.value}
             hideSort={filtersActive.value || Boolean(viewAllRail.value)}
@@ -1225,7 +1226,7 @@ export default defineComponent({
               : (
                   <div class={['lib-page__body', showHero.value && 'lib-front']}>
                     {loadingHero.value ? renderLoadingHero() : renderHeroArea()}
-                    <div class={['lib-content', (filtersActive.value || viewAllRail.value) && 'lib-content--listing']}>
+                    <div class={['lib-content', listing.value && 'lib-content--listing']}>
                       {scanning.value && renderScanBanner()}
                       {renderNotices()}
                       {!showHero.value && !filtersActive.value && !viewAllRail.value && renderHomeFilters()}

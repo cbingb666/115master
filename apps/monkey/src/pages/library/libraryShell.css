@@ -6,7 +6,7 @@ html [data-app-library-mobile-nav].fixed {
   backdrop-filter: none;
 }
 
-html:has([data-app-library-shell]) [data-app-task-entry].fixed > .ui-pill {
+html[data-app-library-route] [data-app-task-entry].fixed > .ui-pill {
   border-color: color-mix(in srgb, var(--color-base-content) 10%, transparent);
   background: color-mix(in srgb, var(--color-base-100) 79%, transparent);
   box-shadow:
@@ -16,7 +16,7 @@ html:has([data-app-library-shell]) [data-app-task-entry].fixed > .ui-pill {
   backdrop-filter: blur(19px) saturate(132%);
 }
 
-html[data-theme='dark']:has([data-app-library-shell]) [data-app-task-entry].fixed > .ui-pill {
+html[data-theme='dark'][data-app-library-route] [data-app-task-entry].fixed > .ui-pill {
   background: color-mix(in srgb, var(--color-base-200) 79%, transparent);
   box-shadow:
     inset 0 1px 0 #ffffff17,

@@ -49,14 +49,17 @@ export default defineComponent({
     watchEffect(() => {
       if (typeof document === 'undefined')
         return
+      document.documentElement.toggleAttribute('data-app-library-route', libraryRoute.value)
       if (immersive.value)
         document.documentElement.dataset.appImmersive = '1'
       else
         delete document.documentElement.dataset.appImmersive
     })
     onBeforeUnmount(() => {
-      if (typeof document !== 'undefined')
+      if (typeof document !== 'undefined') {
+        document.documentElement.removeAttribute('data-app-library-route')
         delete document.documentElement.dataset.appImmersive
+      }
     })
 
     return () => (

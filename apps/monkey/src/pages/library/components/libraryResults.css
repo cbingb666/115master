@@ -24,6 +24,11 @@
   padding: 5px var(--lib-list-trailing) 0 var(--lib-list-pad);
 }
 
+/* 海报外框由 aspect-ratio 定高，跳过屏外封面的绘制不会改变滚动范围。 */
+.lib-poster-grid .lib-pcard__art {
+  content-visibility: auto;
+}
+
 .lib-content--listing .lib-result-head h2 {
   color: var(--lib-ink);
   font-size: 26px;
@@ -42,11 +47,11 @@
   white-space: nowrap;
 }
 
-.lib-page:has(.lib-content--listing) .lib-page__body {
+.lib-page--listing .lib-page__body {
   padding-bottom: max(64px, var(--lib-pagination-inset, 0px), var(--lib-task-scroll-inset, 0px));
 }
 
-.lib-page:has(.lib-content--listing) .lib-results-dock {
+.lib-page--listing .lib-results-dock {
   bottom: max(14px, env(safe-area-inset-bottom));
 }
 
@@ -358,14 +363,14 @@
     display: none;
   }
 }
-.lib-page:has(.lib-content--listing) .lib-results-dock {
+.lib-page--listing .lib-results-dock {
   inset-inline: calc((100% + var(--sider-width, 0px)) / 2) auto;
   width: max-content;
   max-width: calc(100% - var(--sider-width, 0px) - 12px);
   transform: translateX(-50%);
 }
 @media (width <= 740px) {
-  .lib-page:has(.lib-content--listing) .lib-results-dock {
+  .lib-page--listing .lib-results-dock {
     bottom: max(11px, env(safe-area-inset-bottom));
   }
   .lib-list-genre-bar {
@@ -375,7 +380,7 @@
     width: 30px;
   }
 }
-.lib-page:has(.lib-content--listing) .lib-results-dock[data-app-lib-pagination]::before {
+.lib-page--listing .lib-results-dock[data-app-lib-pagination]::before {
   position: fixed;
   z-index: var(--ui-z-under);
   right: 50%;
@@ -394,7 +399,7 @@
   content: '';
 }
 @media (width <= 740px) {
-  .lib-page:has(.lib-content--listing) .lib-results-dock[data-app-lib-pagination]::before {
+  .lib-page--listing .lib-results-dock[data-app-lib-pagination]::before {
     bottom: -11px;
     height: calc(85px + env(safe-area-inset-bottom));
   }
