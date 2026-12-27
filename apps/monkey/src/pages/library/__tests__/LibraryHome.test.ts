@@ -152,6 +152,8 @@ const mocks = vi.hoisted(() => ({
     } as Record<string, { id: string, name: string, color: string }>,
     labelsByFid: {} as Record<string, unknown[]>,
     labelFolderStates: {} as Record<string, 'loading' | 'ready' | 'error'>,
+    favoriteRanks: new Map<string, number>(),
+    refreshFavorites: vi.fn(),
     openHome: vi.fn(),
     retryHome: vi.fn(),
     ensureFolderLabels: vi.fn(async (_cids: string[]) => {}),
@@ -277,6 +279,7 @@ function resetState() {
   mocks.media.displayState = 'ready'
   mocks.media.percent = undefined
   mocks.data.films = [filmA, filmB]
+  mocks.data.favoriteRanks = new Map()
   mocks.data.labelFolderStates = {}
   mocks.data.tagsById = {
     1: { id: '1', name: '科幻收藏', color: '#2670FC' },
@@ -334,6 +337,45 @@ describe('library home', () => {
     expect(top.querySelector('.lib-sec-cnt')?.textContent).toContain('部')
     expect(view.root.querySelector('[data-app-lib-scan-banner]')).toBeNull()
     expect(view.root.textContent).not.toContain('待处理')
+    view.dispose()
+  })
+
+  it('按收藏时间在最近加入之后展示影片，打开和播放最近收藏的在库版本', async () => {
+    const latest = makeVersion({ fileUid: 'latest', fid: '300', pickCode: 'latest-pick', starred: true })
+    const missing = makeVersion({ fileUid: 'missing', presence: 'missing', starred: true })
+    mocks.data.films = [
+      { ...filmA, versions: [{ ...versionA, starred: true }, latest, missing] },
+      { ...filmB, versions: [{ ...versionB, starred: true }] },
+    ]
+    mocks.data.favoriteRanks = new Map([['outside', 0], ['missing', 1], ['latest', 2], ['uid-b', 3], ['uid-a', 4]])
+    const view = await mountHome()
+    expect(mocks.data.refreshFavorites).toHaveBeenCalledOnce()
+    const rail = view.root.querySelector('[data-rail-sec="all"] + [data-rail-sec="favorites"]')!
+    expect(rail.querySelector('h2')?.textContent).toBe('最近收藏')
+    expect([...rail.querySelectorAll('.lib-pcard__title')].map(title => title.textContent)).toEqual(['星际远航', '潮汐来信'])
+    rail.querySelector<HTMLButtonElement>('[data-action="open-film"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.file).toBe('latest')
+    await view.router.push('/library')
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('#rail-favorites [data-action="play-film"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.params).toMatchObject({ pickCode: 'latest-pick' })
+    view.dispose()
+  })
+
+  it('查看全部进入收藏列表，空收藏不占用首页空间', async () => {
+    const view = await mountHome()
+    expect(view.root.querySelector('#rail-favorites')).toBeNull()
+    const data = reactive(mocks.data)
+    data.films = [{ ...filmA, versions: [{ ...versionA, starred: true }] }]
+    data.favoriteRanks.set('uid-a', 0)
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-rail="favorites"][data-action="rail-view-all"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.view).toBe('favorites')
+    expect(view.root.querySelector('#rail-favorites')).toBeNull()
+    expect(view.root.querySelectorAll('.lib-pcard')).toHaveLength(1)
     view.dispose()
   })
 

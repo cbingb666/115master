@@ -144,9 +144,20 @@ export default defineComponent({
     const sort = computed(() => routeState.value.sort)
     const favoriteFiles = computed(() => new Map(data.films.flatMap((film) => {
       const starred = film.versions.filter(version => version.presence === 'present' && version.starred === true)
-      const version = starred.find(version => version.fileUid === film.defaultVersion?.fileUid) ?? starred[0]
+      const rank = (uid: string) => data.favoriteRanks.get(uid) ?? Infinity
+      const version = starred.sort((a, b) => rank(a.fileUid) - rank(b.fileUid)
+        || Number(b.fileUid === film.defaultVersion?.fileUid) - Number(a.fileUid === film.defaultVersion?.fileUid))[0]
       return version ? [[film.mediaKey, version] as const] : []
     })))
+
+    const recentFavorites = computed(() => {
+      const ranks = data.favoriteRanks
+      return data.films.flatMap((film) => {
+        const version = favoriteFiles.value.get(film.mediaKey)
+        const rank = version && ranks.get(version.fileUid)
+        return rank === undefined ? [] : [{ film, rank }]
+      }).sort((a, b) => a.rank - b.rank).map(item => item.film)
+    })
 
     onMounted(data.openHome)
 
@@ -206,6 +217,12 @@ export default defineComponent({
       tag: tag.value,
       refinements: routeState.value.refinements,
     }))
+    watch(() => homeState.value.kind === 'films' && !scanning.value && !data.refreshing
+      && (favoritesView.value || (!filtersActive.value && !viewAllRail.value)), (ready) => {
+      if (ready)
+        void data.refreshFavorites()
+    }, { immediate: true })
+
     const sortedFilms = computed(() => sortLibraryFilms(data.films, sort.value))
     const highRated = computed(() => highRatedFilms(data.films))
     const seriesListing = computed(() => {
@@ -426,13 +443,13 @@ export default defineComponent({
       { immediate: true },
     )
 
-    function openFilm(film: LibraryFilm) {
-      const fileUid = favoritesView.value ? favoriteFiles.value.get(film.mediaKey)?.fileUid : undefined
+    function openFilm(film: LibraryFilm, favorite = favoritesView.value) {
+      const fileUid = favorite ? favoriteFiles.value.get(film.mediaKey)?.fileUid : undefined
       void router.push(libraryFilmTarget(film.mediaKey, route.fullPath, fileUid)).catch(() => {})
     }
 
-    function playFilm(film: LibraryFilm) {
-      const version = favoritesView.value ? favoriteFiles.value.get(film.mediaKey) : undefined
+    function playFilm(film: LibraryFilm, favorite = favoritesView.value) {
+      const version = favorite ? favoriteFiles.value.get(film.mediaKey) : undefined
       if (version)
         playLibraryVersion(router, film, version, true)
       else
@@ -445,7 +462,7 @@ export default defineComponent({
     }
 
     function openViewAll(railId: string) {
-      if (railId === 'cw' || railId === 'all' || railId === 'top') {
+      if (railId === 'cw' || railId === 'all' || railId === 'top' || railId === 'favorites') {
         filterMenu.value = null
         void openLibraryRouteViewAll(router, railId)
       }
@@ -1142,6 +1159,15 @@ export default defineComponent({
             limit={LIBRARY_RAIL_PREVIEW_LIMIT}
             onOpen={openFilm}
             onPlay={playFilm}
+            onViewAll={openViewAll}
+          />
+          <LibraryRail
+            railId="favorites"
+            title="最近收藏"
+            films={recentFavorites.value}
+            limit={LIBRARY_RAIL_PREVIEW_LIMIT}
+            onOpen={film => openFilm(film, true)}
+            onPlay={film => playFilm(film, true)}
             onViewAll={openViewAll}
           />
           {showTopRail.value && (

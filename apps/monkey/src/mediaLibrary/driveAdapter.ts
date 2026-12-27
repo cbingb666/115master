@@ -140,7 +140,8 @@ export function classifyDrive115Error(error: unknown): Drive115SourceError {
     })
   }
 
-  const isRateLimited = (status !== undefined && policy.errorSignals.rateLimitStatuses.includes(status))
+  const isRateLimited = status === 418 || numericCode === 770004
+    || (status !== undefined && policy.errorSignals.rateLimitStatuses.includes(status))
     || (rawCode !== undefined && policy.errorSignals.rateLimitCodes?.includes(rawCode))
     || (!Number.isNaN(numericCode) && (
       numericCode === Core.Drive115ErrorCode.RateLimited
@@ -428,6 +429,7 @@ export function createDrive115FileSource(
           classified.kind === 'auth'
           || classified.kind === 'folder_unavailable'
           || classified.captchaRequired
+          || classified.rateLimited
           || !classified.retryable
           || attempt >= 2
         ) {
@@ -440,15 +442,9 @@ export function createDrive115FileSource(
     }
   }
 
-  function assertDriveResponseOk(response: { state?: boolean, error?: string, errNo?: number | string } | undefined, fallback: string) {
-    if (!response?.state) {
-      const err = new Error(response?.error || fallback) as Error & { code?: number, errNo?: number | string }
-      if (response?.errNo !== undefined) {
-        err.errNo = response.errNo
-        err.code = Number(response.errNo)
-      }
-      throw classifyDrive115Error(err)
-    }
+  function assertDriveResponseOk(response: { state?: boolean, error?: string, errNo?: number | string, code?: number } | undefined, fallback: string) {
+    if (!response?.state)
+      throw classifyDrive115Error({ code: response?.errNo ?? response?.code, message: response?.error || fallback })
   }
 
   async function listEntries(req: FileSourceListRequest): Promise<FileSourceListPage> {

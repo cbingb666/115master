@@ -210,6 +210,20 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
     expect(getFiles).toHaveBeenCalledTimes(2)
   })
 
+  it('列表遇到归一化的限流业务码时停止，不在后台自动重试', async () => {
+    vi.useFakeTimers()
+    const getFiles = vi.fn().mockResolvedValue({ state: false, code: 770004 })
+    const source = createDrive115FileSource({ file: { getFiles } } as unknown as Drive115, 'mock')
+    const stopped = expect(source.listEntries({
+      rootNativeId: '0',
+      recursive: true,
+      signal: new AbortController().signal,
+    })).rejects.toMatchObject({ rateLimited: true })
+    await vi.runAllTimersAsync()
+    await stopped
+    expect(getFiles).toHaveBeenCalledOnce()
+  })
+
   it('收藏为空时返回空列表，遇到限流停止读取', async () => {
     const getFiles = vi.fn()
       .mockResolvedValueOnce({ state: true, count: 0, order: 'star_time', is_asc: 0, data: [] })

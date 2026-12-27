@@ -16,6 +16,7 @@ const RECENT_LIMIT = 100
 const REFRESH_DEBOUNCE_MS = 160
 const SCANNING_REFRESH_DEBOUNCE_MS = 700
 const RECENT_STALE_MS = 5_000
+const FAVORITES_STALE_MS = 30_000
 
 export type LabelFolderLoadState = 'loading' | 'ready' | 'error'
 
@@ -42,7 +43,19 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   const folderLabels = ref<Record<string, LibraryFileLabel[]>>({})
   const writtenLabels = ref<Record<string, LibraryFileLabel[]>>({})
   const folderStars = ref<Record<string, boolean>>({})
-  const writtenStars = ref<Record<string, boolean>>({})
+  const favoriteUids = shallowRef<string[]>()
+  const writtenStars = shallowRef(new Map<string, boolean>())
+  const favoriteRanks = computed(() => {
+    const ranks = new Map(favoriteUids.value?.map((uid, rank) => [uid, rank]))
+    let latest = 0
+    for (const [uid, starred] of writtenStars.value) {
+      if (starred)
+        ranks.set(uid, --latest)
+      else
+        ranks.delete(uid)
+    }
+    return ranks
+  })
   const labelFolderStates = ref<Record<string, LabelFolderLoadState>>({})
   const folderNames = ref<Record<string, string>>({})
   const loading = ref(false)
@@ -83,7 +96,9 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   let recentTimer: ReturnType<typeof setTimeout> | undefined
   let recentQueued = false
   let metadataSession = new AbortController()
-  let labelBatchStopped = false
+  let metadataBatchStopped = false
+  let favoriteRequest: Promise<void> | undefined
+  let favoritesStaleAt = 0
   const labelFoldersLoaded = new Set<string>()
   const labelFolderRequests = new Map<string, Promise<void>>()
   const folderNameRequests = new Map<string, Promise<string | undefined>>()
@@ -116,8 +131,12 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     const next = buildLibraryFilms({
       groups: groups.value,
       entries: entries.value.map((entry) => {
-        const starred = writtenStars.value[entry.uid] ?? folderStars.value[entry.nativeId]
-        return starred === undefined ? entry : { ...entry, ext: { ...entry.ext, starred } }
+        const starred = favoriteUids.value
+          ? favoriteRanks.value.has(entry.uid)
+          : writtenStars.value.get(entry.uid) ?? folderStars.value[entry.nativeId]
+        return starred === undefined || starred === entry.ext?.starred
+          ? entry
+          : { ...entry, ext: { ...entry.ext, starred } }
       }),
       recent: recent.value,
       labelsByFid: labelsByFid.value,
@@ -138,14 +157,17 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     recentQueued = false
     metadataSession.abort()
     metadataSession = new AbortController()
-    labelBatchStopped = false
+    metadataBatchStopped = false
     index.value = undefined
     indexReading.value = false
     recent.value = []
     folderLabels.value = {}
     writtenLabels.value = {}
     folderStars.value = {}
-    writtenStars.value = {}
+    favoriteUids.value = undefined
+    favoriteRequest = undefined
+    favoritesStaleAt = 0
+    writtenStars.value = new Map()
     labelFolderStates.value = {}
     folderNames.value = {}
     error.value = ''
@@ -424,9 +446,15 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     }
   }
 
+  function handleMetadataError(cause: unknown) {
+    const error = classifyDrive115Error(cause)
+    if (error.kind === 'auth' || error.captchaRequired || error.rateLimited)
+      metadataBatchStopped = true
+  }
+
   async function ensureFolderLabels(cids: readonly string[], options?: { retry?: boolean }) {
     if (options?.retry)
-      labelBatchStopped = false
+      metadataBatchStopped = false
     const signal = metadataSession.signal
     for (const cid of new Set(cids)) {
       if (!cid || signal.aborted)
@@ -445,7 +473,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       const request = enqueueFolderMeta(async () => {
         if (signal.aborted || labelFoldersLoaded.has(cid))
           return
-        if (labelBatchStopped) {
+        if (metadataBatchStopped) {
           setLabelFolderState(cid, 'error')
           return
         }
@@ -468,9 +496,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
         catch (cause) {
           if (signal.aborted)
             return
-          const error = classifyDrive115Error(cause)
-          if (error.kind === 'auth' || error.captchaRequired || error.rateLimited)
-            labelBatchStopped = true
+          handleMetadataError(cause)
           setLabelFolderState(cid, 'error')
         }
       }).finally(() => {
@@ -524,8 +550,46 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     await ensureFolderLabels(unique)
   }
 
+  function refreshFavorites() {
+    if (favoriteRequest || !mediaLibrary.snapshot.enabled || isScanning() || Date.now() < favoritesStaleAt)
+      return favoriteRequest
+    const signal = metadataSession.signal
+    favoriteRequest = enqueueFolderMeta(async () => {
+      if (signal.aborted || metadataBatchStopped || isScanning())
+        return
+      const writes = writtenStars.value
+      try {
+        const uids = await mediaLibrary.getFavoriteVideoUids(signal)
+        if (signal.aborted || !uids)
+          return
+        favoriteUids.value = uids
+        // 请求期间完成的收藏操作仍应覆盖旧响应。
+        if (writes === writtenStars.value)
+          writtenStars.value = new Map()
+      }
+      catch (cause) {
+        if (signal.aborted)
+          return
+        handleMetadataError(cause)
+      }
+      finally {
+        if (!signal.aborted)
+          favoritesStaleAt = Date.now() + FAVORITES_STALE_MS
+      }
+    }).finally(() => {
+      if (!signal.aborted)
+        favoriteRequest = undefined
+    })
+    return favoriteRequest
+  }
+
   function setVersionStars(fileUids: readonly string[], starred: boolean) {
-    writtenStars.value = { ...writtenStars.value, ...Object.fromEntries(fileUids.map(uid => [uid, starred])) }
+    const next = new Map(writtenStars.value)
+    for (const uid of fileUids) {
+      next.delete(uid)
+      next.set(uid, starred)
+    }
+    writtenStars.value = next
   }
 
   function findFilm(mediaKey: string): LibraryFilm | undefined {
@@ -611,6 +675,8 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     needsFolderLabels,
     applyVersionLabels,
     reloadFolderLabels,
+    favoriteRanks,
+    refreshFavorites,
     setVersionStars,
     findFilm,
     loadFilm,
