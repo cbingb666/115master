@@ -1209,6 +1209,12 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     return runtime.fileIndexStore.getEntries(fileUids)
   }
 
+  async function getFavoriteVideoUids(signal: AbortSignal) {
+    if (!runtime || runtime.uid !== snapshot.value.uid || !snapshot.value.enabled)
+      return
+    return runtime.driveSource.getFavoriteVideoUids(signal)
+  }
+
   async function getFolderFileLabels(cid: string, signal?: AbortSignal) {
     if (!runtime || !cid)
       return []
@@ -1382,6 +1388,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     notifyOfflineCompleted,
     listVersionGroups,
     getIndexedEntries,
+    getFavoriteVideoUids,
     getFolderFileLabels,
     invalidateFolderLabels,
     getFolderInfo,

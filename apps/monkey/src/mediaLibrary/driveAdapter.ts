@@ -22,6 +22,7 @@ import {
 } from '@115master/file-index'
 import { getMemberFlowPolicy } from '@115master/movie-source'
 import { calculateDriveOshash } from '@/adapters/movieSource/oshash'
+import { createFavoriteTimePages } from '@/hooks/useDriveList/favoriteTimePages'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { parseResourceUrl } from '@/utils/resourceUrl'
@@ -336,6 +337,7 @@ export interface DriveFolderFileLabels {
 export interface Drive115FileSource extends FileSourcePort {
   listSubfolders: (cid: string, signal: AbortSignal) => Promise<DriveDirectoryEntry[]>
   getFolderInfo: (cid: string, signal: AbortSignal) => Promise<DriveFolderInfo | undefined>
+  getFavoriteVideoUids: (signal: AbortSignal) => Promise<string[]>
   getFolderFileLabels: (cid: string, signal: AbortSignal) => Promise<DriveFolderFileLabels[]>
   invalidateFolderLabels: (cid?: string) => void
   validateAndDedupeFolders: (scope: LibraryScope, signal: AbortSignal) => Promise<string[]>
@@ -382,7 +384,7 @@ export function createDrive115FileSource(
   let currentPageIntervalMs = basePageIntervalMs
   let paceQueue: Promise<void> = Promise.resolve()
 
-  async function pacePageRequest(signal: AbortSignal): Promise<void> {
+  async function pacePageRequest(signal: AbortSignal, minimumIntervalMs = 0): Promise<void> {
     const previous = paceQueue
     let release!: () => void
     paceQueue = new Promise<void>((resolve) => {
@@ -391,8 +393,8 @@ export function createDrive115FileSource(
     try {
       await previous
       signal.throwIfAborted()
-      if (currentPageIntervalMs > 0 && lastPageRequestAt > 0) {
-        const remaining = lastPageRequestAt + currentPageIntervalMs - now()
+      if (lastPageRequestAt > 0) {
+        const remaining = lastPageRequestAt + Math.max(minimumIntervalMs, currentPageIntervalMs) - now()
         if (remaining > 0)
           await sleepAbortable(remaining, signal)
       }
@@ -834,6 +836,51 @@ export function createDrive115FileSource(
     })
   }
 
+  async function getFavoriteVideoUids(signal: AbortSignal): Promise<string[]> {
+    const size = DRIVE115_PAGE_LIMIT
+    /** 收藏页默认按 star_time 排序，显式指定 o 会切换到普通文件排序。 */
+    const read = createFavoriteTimePages(size, 0, 1, async (page, signal) => {
+      await pacePageRequest(signal, 1000)
+      signal.throwIfAborted()
+      const response = await drive.file.getFiles({
+        aid: 1,
+        cid: '0',
+        star: 1,
+        type: 4,
+        show_dir: 1,
+        fc_mix: 1,
+        asc: 0,
+        natsort: 1,
+        format: 'json',
+        offset: (page - 1) * size,
+        limit: size,
+      }, signal)
+      assertDriveResponseOk(response, '无法加载收藏影片')
+      if (!Number.isSafeInteger(response.count) || response.count < 0 || !Array.isArray(response.data))
+        throw new Error('收藏列表响应不完整')
+      return {
+        items: response.data,
+        total: response.count,
+        order: response.order,
+        asc: response.is_asc,
+        fcMix: response.fc_mix,
+        path: [],
+        page,
+        size,
+      }
+    })
+    const uids: string[] = []
+    for (let page = 1; ; page++) {
+      const { items, total } = await read(page, signal)
+      for (const item of items) {
+        if (item.fc === 1 && item.fid)
+          uids.push(createFileUid(sourceId, String(item.fid)))
+      }
+      if (page * size >= total)
+        return uids
+    }
+  }
+
   async function getFolderFileLabels(cid: string, signal: AbortSignal): Promise<DriveFolderFileLabels[]> {
     signal.throwIfAborted()
     if (!cid)
@@ -938,6 +985,7 @@ export function createDrive115FileSource(
     getAncestorNames,
     listSubfolders,
     getFolderInfo,
+    getFavoriteVideoUids,
     getFolderFileLabels,
     invalidateFolderLabels(cid?: string) {
       if (cid)
