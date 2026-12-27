@@ -101,6 +101,7 @@ pnpm --filter @115master/monkey verify:cdn
 - [在本地调试 ThePornDB](development/theporndb.md)：通过 `pnpm dev:setup theporndb` 配置全局凭据，使用 `pnpm --silent theporndb` 验证令牌或按视频指纹查询，并在 `pnpm dev` 中自动复用。
 - [验证解复用器](development/demuxer.md)：`@115master/demuxer` 兼容测试与性能基准对比。
 - [用种子元数据核查影片代码提取](development/movie-code-audit.md)：采集样本并核查番号识别变更。
+- [AVBase 番号回退验证](development/avbase.md)说明作品核对方法、两组对照结果和请求开销。
 - 用同一批数据复跑刮削匹配和排队方案，见[影库匹配与队列离线对照](development/scrape-replay.md)。
 - [初始化美颜回归样本](development/video-beauty-samples.md)：WebGL2 色彩引擎与人像美颜的视觉回归样本及脚本。
 - [115Master MCP 包说明](../packages/mcp/README.md)：`@115master/mcp` 的本地开发、客户端接入与工具覆盖文档。
