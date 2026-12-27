@@ -1,4 +1,7 @@
-import { getAvNumber } from '../code/index.ts'
+import type { FieldCandidate } from './fieldCandidates.ts'
+import { areMovieCodesEquivalent } from '../code/index.ts'
+import { isInvalidFilename, isNonVideoFilename, reviewFilenameCode } from './codeCandidates.ts'
+import { fieldCandidate, reviewField } from './fieldCandidates.ts'
 
 export type MediaCategory = 'jav_code' | 'movie' | 'tv_episode' | 'anime' | 'unknown'
 export type MediaConfidence = 'high' | 'medium' | 'low'
@@ -19,6 +22,8 @@ export interface ParsedMediaIdentity {
   altTitle?: string
   /** 发行年份（1900–2099） */
   year?: number
+  /** 文件名明确标注的发行日期（YYYY-MM-DD） */
+  releaseDate?: string
   /** 剧集/动画季号 */
   season?: number
   /** 剧集/动画集号 */
@@ -39,12 +44,16 @@ export interface EpisodeParseResult {
 }
 
 export interface MediaContextOptions {
+  /** 完整路径，未提供父目录名时使用 */
+  path?: string
   /** 可选父目录名（用于 S01E01.mkv / 01.mkv 等无剧名文件回退提取剧名） */
   parentDirName?: string
   /** 可选祖先目录名列表（从近到远，如 ['Season 1', '庆余年 (2019)']） */
   parentDirNames?: readonly string[]
   /** NFO 显式携带的 TMDB ID 列表 */
   nfoTmdbIds?: readonly string[]
+  /** 已有的同目录文件名线索 */
+  siblingNames?: readonly string[]
 }
 
 const TMDB_MARKER = /(?<![a-z\d])tmdb(?:id)?[\s:=_-]+(\d+)(?![a-z\d])/gi
@@ -80,7 +89,7 @@ export function stripKnownSiteDecorations(input: string): string {
 }
 
 export function normalizeFilenameStem(filename: string): string {
-  return stripKnownSiteDecorations(stripVideoExtension(filename))
+  return stripKnownSiteDecorations(stripVideoExtension(filename.normalize('NFKC').trim()))
 }
 
 /** 仅表示季目录或附属目录的名称，回退提取剧名时跳过并继续上溯父目录 */
@@ -250,22 +259,27 @@ export function extractExplicitIds(
   filename: string,
   nfoTmdbIds: readonly string[] = [],
 ): ExplicitMediaIds | undefined {
-  const tmdbSet = new Set([...filename.matchAll(TMDB_MARKER)].map(match => match[1]!).filter(id => /^[1-9]\d{0,9}$/.test(id)))
-  for (const raw of nfoTmdbIds) {
-    const trimmed = raw.trim()
-    if (/^[1-9]\d{0,9}$/.test(trimmed))
-      tmdbSet.add(trimmed)
-  }
-  const imdbSet = new Set([...filename.matchAll(IMDB_MARKER)].map(match => match[1]!.toLowerCase()))
-  const doubanSet = new Set([...filename.matchAll(DOUBAN_MARKER)].map(match => match[1]!))
-
+  const fromFilename = (id: string, fragment: string) =>
+    fieldCandidate(id, 4, 'filename', fragment, '显式数据库 ID')
+  const tmdb = [...filename.matchAll(TMDB_MARKER)]
+    .filter(match => /^[1-9]\d{0,9}$/.test(match[1]!))
+    .map(match => fromFilename(match[1]!, match[0]))
+  const imdb = [...filename.matchAll(IMDB_MARKER)]
+    .map(match => fromFilename(match[1]!.toLowerCase(), match[0]))
+  const douban = [...filename.matchAll(DOUBAN_MARKER)]
+    .map(match => fromFilename(match[1]!, match[0]))
+  const fromNfo = nfoTmdbIds.filter(raw => /^[1-9]\d{0,9}$/.test(raw.trim()))
+    .map(raw => fieldCandidate(raw.trim(), 4, 'nfo', raw, '配套 NFO 的 TMDB ID'))
   const result: ExplicitMediaIds = {}
-  if (tmdbSet.size === 1)
-    result.tmdb = [...tmdbSet][0]
-  if (imdbSet.size === 1)
-    result.imdb = [...imdbSet][0]
-  if (doubanSet.size === 1)
-    result.douban = [...doubanSet][0]
+  const tmdbId = reviewField([...tmdb, ...fromNfo], 4)?.value
+  const imdbId = reviewField(imdb, 4)?.value
+  const doubanId = reviewField(douban, 4)?.value
+  if (tmdbId)
+    result.tmdb = tmdbId
+  if (imdbId)
+    result.imdb = imdbId
+  if (doubanId)
+    result.douban = doubanId
 
   return (result.tmdb || result.imdb || result.douban) ? result : undefined
 }
@@ -623,8 +637,18 @@ function splitBilingualTitle(cleaned: string): { title: string, altTitle?: strin
   return { title: cleaned }
 }
 
+const PART_MARKER = String.raw`(?:cd|disc|disk|part)[\s._-]*0*[1-9]\d?|第[\s._-]*[1-9]\d?[\s._-]*[盘碟]`
+const PART_SUFFIX = new RegExp(String.raw`(?:^|[\s._(-])(?:${PART_MARKER})(?=$|[\s._)\]-])`, 'iu')
+const BARE_PART = new RegExp(String.raw`^\s*(?:${PART_MARKER})\s*$`, 'iu')
+const AUXILIARY_STEM = /^(?:sample|preview|trailer|bonus|extras?|预告片?|花絮|样片)(?:[\s._-]*\d{1,2})?$/iu
+const COLLECTION_DIR = /^(?:movies?|videos?|downloads?|collections?|library|全部文件|我的影片|电影|影片|影视|收藏|合集|下载)$/iu
+
+export function needsSiblingIdentityContext(filename: string): boolean {
+  return BARE_PART.test(normalizeFilenameStem(filename))
+}
+
 function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleFields {
-  const normalized = stripExplicitIdMarkers(stripKnownSiteDecorations(rawText)).normalize('NFKC')
+  const normalized = stripExplicitIdMarkers(stripKnownSiteDecorations(rawText))
 
   /** 开头年份 + 中文片名（如 "1991_情事"、"1997_泰坦尼克号"），把年份视作发行年份而非片名本身 */
   let year: number | undefined
@@ -699,7 +723,9 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
   prefix = prefix.replace(/^(?:[A-Za-z]{1,5}\d{1,4}|\d{2,4}[A-Za-z]{1,5})[\s._-]+(?=\p{Script=Han})/u, '')
 
   /** 去掉画质/压制信息后缀 */
-  const releaseMatch = prefix.match(RELEASE_MARKER_PATTERN)
+  const releaseMatch = [prefix.match(RELEASE_MARKER_PATTERN), prefix.match(PART_SUFFIX)]
+    .filter(match => match !== null)
+    .sort((a, b) => a.index! - b.index!)[0]
   const commaSeparated = yearMatchedPrefix.startsWith(',') || Boolean(releaseMatch?.[0].startsWith(','))
   if (releaseMatch?.index !== undefined && releaseMatch.index > 0)
     prefix = prefix.slice(0, releaseMatch.index)
@@ -784,6 +810,19 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
   return { title, altTitle, year }
 }
 
+export function extractPathParentNames(path: string | undefined): string[] | undefined {
+  if (!path)
+    return undefined
+  const normalized = path.replaceAll('\\', '/').trim()
+  const segments = normalized.split('/').filter(Boolean)
+  if (segments.length <= 1)
+    return undefined
+  const dirs = segments.slice(0, -1).filter(seg => seg !== '.' && seg !== '..')
+  if (!dirs.length)
+    return undefined
+  return dirs.slice(-3).reverse()
+}
+
 function collectParentDirs(options?: MediaContextOptions): string[] {
   const dirs: string[] = []
   if (options?.parentDirName?.trim())
@@ -795,10 +834,11 @@ function collectParentDirs(options?: MediaContextOptions): string[] {
         dirs.push(trimmed)
     }
   }
-  return dirs
+  return dirs.length ? dirs : (extractPathParentNames(options?.path) ?? [])
 }
 
 interface ParentDirectoryContext {
+  directory?: string
   title?: string
   altTitle?: string
   year?: number
@@ -808,9 +848,6 @@ interface ParentDirectoryContext {
 /** 提取父/祖目录中的剧名、年份与季号：跳过纯季目录，继续上溯以补齐年份与标题。 */
 function extractParentDirectoryContext(dirs: readonly string[]): ParentDirectoryContext {
   let inheritedSeason: number | undefined
-  let title: string | undefined
-  let altTitle: string | undefined
-  let year: number | undefined
   for (const dir of dirs) {
     const trimmed = stripKnownSiteDecorations(dir.trim())
     if (!trimmed)
@@ -822,15 +859,54 @@ function extractParentDirectoryContext(dirs: readonly string[]): ParentDirectory
     const epInDir = extractEpisodeInfo(trimmed)
     if (epInDir?.season !== undefined)
       inheritedSeason ??= epInDir.season
+    // 目录已有明确番号时，不能用作普通剧名。
+    if (reviewFilenameCode(dir, `${trimmed}.mkv`, Boolean(epInDir)).code)
+      return {}
     const extracted = cleanTitleFromText(trimmed, epInDir?.matchIndex)
-    if (year === undefined && extracted.year !== undefined)
-      year = extracted.year
-    if (!title && extracted.title) {
-      title = extracted.title
-      altTitle = extracted.altTitle
+    if (extracted.title && !COLLECTION_DIR.test(extracted.title))
+      return { ...extracted, season: inheritedSeason, directory: dir }
+  }
+  return { season: inheritedSeason }
+}
+
+function inheritCodeFromParts(
+  filename: string,
+  parentDir: string | undefined,
+  siblingNames: readonly string[] = [],
+): string | undefined {
+  if (!parentDir || !siblingNames.length)
+    return undefined
+  const parent = reviewMediaFilename(`${parentDir}.mkv`).code.candidate
+  if (!parent)
+    return undefined
+  const candidate = fieldCandidate(parent.value, 2, 'parent', parentDir, '分片的直属目录番号')
+  for (const sibling of siblingNames) {
+    if (sibling === filename || isNonVideoFilename(sibling) || isInvalidFilename(sibling))
+      continue
+    const { stem, episode, code } = reviewMediaFilename(sibling)
+    if (code.ambiguousCodes.length) {
+      candidate.conflicts.push({ source: 'sibling', fragment: sibling, reason: '同目录文件含多个身份' })
+      continue
+    }
+    if (code.candidate) {
+      const equivalent = areMovieCodesEquivalent(code.candidate.value, parent.value)
+      if (!equivalent) {
+        candidate.conflicts.push({ source: 'sibling', fragment: code.candidate.evidence.fragment, reason: '同目录存在另一番号' })
+      }
+      else if (PART_SUFFIX.test(stem)) {
+        candidate.score = 4
+        candidate.supports.push({ source: 'sibling', fragment: sibling, reason: '同目录同番号分片' })
+      }
+    }
+    else if (cleanTitleFromText(stem, episode?.matchIndex).title && !AUXILIARY_STEM.test(stem)) {
+      candidate.conflicts.push({ source: 'sibling', fragment: sibling, reason: '同目录存在独立片名' })
     }
   }
-  return { title, altTitle, year, season: inheritedSeason }
+  return reviewField([candidate], 4)?.value
+}
+
+function normalizedTitleKey(title: string): string {
+  return title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 }
 
 /** 文件名是否显式声明了季号；EP01/方括号集数默认第 1 季可被父目录季号覆盖。 */
@@ -841,38 +917,64 @@ function hasExplicitSeasonMarker(stem: string): boolean {
 }
 
 export interface ParseMediaIdentityOptions extends MediaContextOptions {
-  /** 已识别的番号（由 identifyMedia 传入，避免重复解析） */
+  /** 调用方已确认的番号 */
   javCode?: string
-  /** 严格模式下是否出现番号歧义 */
+  /** 调用方已确认的番号冲突 */
   codeAmbiguous?: boolean
   /** 识别模式 */
   mode?: 'lenient' | 'strict'
 }
 
-/**
- * 四分类统一媒体识别引擎：
- * 输出 jav_code / movie / tv_episode / anime / unknown 及片名、副标题、年份、季集、显式 ID、画质标签与置信度。
- */
+const DATE_PATTERN = /(?<!\d)(?:(?:发行(?:日期)?|上映(?:日期)?|release[ ._-]*date)[\s.:=_-]*)?((?:19|20)\d{2})([-./_])(0[1-9]|1[0-2])\2(0[1-9]|[12]\d|3[01])(?!\d)/giu
+const RELEASE_DATE_LABEL = /^(?:发行|上映|release)/iu
+
+function extractReleaseDates(stem: string): FieldCandidate<string>[] {
+  const candidates: FieldCandidate<string>[] = []
+  for (const match of stem.matchAll(DATE_PATTERN)) {
+    if (!RELEASE_DATE_LABEL.test(match[0]))
+      continue
+    const date = `${match[1]}-${match[3]}-${match[4]}`
+    if (new Date(date).toISOString().slice(0, 10) === date)
+      candidates.push(fieldCandidate(date, 4, 'filename', match[0], '明确标注的发行日期'))
+  }
+  return candidates
+}
+
+function withoutFilenameDates(stem: string): string {
+  // 保留偏移量，季集匹配的位置仍可用于截断片名。
+  return stem.replace(DATE_PATTERN, match => ' '.repeat(match.length))
+}
+
+export function reviewMediaFilename(filename: string) {
+  const stem = normalizeFilenameStem(filename)
+  const episode = extractEpisodeInfo(stripExplicitIdMarkers(stem))
+  const code = reviewFilenameCode(filename, stripExplicitIdMarkers(stripKnownSiteDecorations(filename)), Boolean(episode))
+  return { stem, episode, code }
+}
+
 export function parseMediaIdentity(
   filename: string,
   options: ParseMediaIdentityOptions = {},
 ): ParsedMediaIdentity {
-  const qualityTags = extractQualityTags(filename)
-  const explicitIds = extractExplicitIds(filename, options.nfoTmdbIds)
+  return resolveMediaIdentity(filename, options).parsed
+}
 
-  // 拒绝反斜杠、控制字符、路径遍历与文件路径斜杠（允许双语片名中两侧带空格的 " / "）
-  if (!filename || /[\\\p{Cc}]/u.test(filename) || /(?:^|\/)\.\.(?:\/|$)/.test(filename) || /^\/|\/$|\S\/|\/\S/.test(filename)) {
-    return {
-      category: 'unknown',
-      explicitIds,
-      qualityTags,
-      confidence: 'low',
-    }
-  }
+export function resolveMediaIdentity(filename: string, options: ParseMediaIdentityOptions = {}) {
+  const review = reviewMediaFilename(filename)
+  return { parsed: parseReviewedIdentity(filename, options, review), ambiguousCodes: review.code.ambiguousCodes }
+}
 
-  const stem = normalizeFilenameStem(filename)
+function parseReviewedIdentity(
+  filename: string,
+  options: ParseMediaIdentityOptions,
+  { stem, episode: episodeInfo, code }: ReturnType<typeof reviewMediaFilename>,
+): ParsedMediaIdentity {
+  const qualityTags = extractQualityTags(stem)
+  const explicitIds = extractExplicitIds(stem, options.nfoTmdbIds)
+  const unknown: ParsedMediaIdentity = { category: 'unknown', explicitIds, qualityTags, confidence: 'low' }
+  if (isInvalidFilename(filename) || isNonVideoFilename(filename))
+    return unknown
 
-  /** 无意义录屏/相机/纯时间戳整文件名早拦截（排除 1–3 位裸集号如 01.mkv 以支持父目录回退，排除明确番号格式） */
   const trimmedStem = stem.trim()
   if (
     trimmedStem
@@ -882,35 +984,37 @@ export function parseMediaIdentity(
     && !explicitIds
     && !STRONG_MEDIA_RELEASE_SIGNAL_PATTERN.test(stem)
   ) {
-    return {
-      category: 'unknown',
-      qualityTags,
-      confidence: 'low',
-    }
+    return unknown
   }
-  const episodeInfo = extractEpisodeInfo(stem)
+
+  if (options.codeAmbiguous || (!('javCode' in options) && code.ambiguousCodes.length) || AUXILIARY_STEM.test(trimmedStem))
+    return unknown
+
+  const parentDirs = collectParentDirs(options)
+  const isBarePart = BARE_PART.test(trimmedStem)
   const javCode = 'javCode' in options
     ? options.javCode
-    : (options.codeAmbiguous ? undefined : (getAvNumber(stripExplicitIdMarkers(stem)) ?? undefined))
-
-  // 1. 番号类（无歧义且非明确季集，如 ABC-123.mp4；而 ABC-123.S01E02.mp4 在严格模式下 codeAmbiguous=true）
-  if (javCode && !options.codeAmbiguous && !episodeInfo) {
+    : code.code ?? (isBarePart ? inheritCodeFromParts(filename, parentDirs[0], options.siblingNames) : undefined)
+  if (!javCode && isBarePart)
+    return unknown
+  const releaseDate = reviewField(extractReleaseDates(stem), 4)?.value
+  const text = withoutFilenameDates(stem)
+  if (javCode && !episodeInfo) {
+    const fragment = code.candidate?.evidence.fragment.normalize('NFKC')
+    const offset = fragment ? text.toLowerCase().indexOf(fragment.toLowerCase()) : -1
+    const titleText = fragment && offset !== -1
+      ? `${text.slice(0, offset)} ${text.slice(offset + fragment.length)}`.replace(/^[\s.)\]_-]*[a-d](?=[\s._-]|$)|^[\s.)\]_-]+/i, '')
+      : ''
+    const extracted = cleanTitleFromText(titleText)
+    const title = extracted.title && !FILENAME_TECHNICAL_TAG_PATTERN.test(extracted.title) ? extracted.title : undefined
     return {
       category: 'jav_code',
       javCode,
+      ...(title ? { title, altTitle: extracted.altTitle } : {}),
+      ...(releaseDate ? { releaseDate, year: Number(releaseDate.slice(0, 4)) } : {}),
       explicitIds,
       qualityTags,
-      confidence: 'high',
-    }
-  }
-
-  // 严格模式下存在番号歧义（多番号或番号+季集冲突），判为 unknown，不误打常规影视源
-  if (options.codeAmbiguous) {
-    return {
-      category: 'unknown',
-      explicitIds,
-      qualityTags,
-      confidence: 'low',
+      confidence: isBarePart ? 'medium' : 'high',
     }
   }
 
@@ -924,29 +1028,34 @@ export function parseMediaIdentity(
   }
 
   const animeSignal = isLikelyAnime(stem, episodeInfo)
-  const extracted = cleanTitleFromText(stem, episodeInfo?.matchIndex)
-  let title = extracted.title
-  let altTitle = extracted.altTitle
-  let year = extracted.year
-  let season = episodeInfo?.season
+  const extracted = cleanTitleFromText(text, episodeInfo?.matchIndex)
+  const parent = extractParentDirectoryContext(parentDirs)
+  const sameWork = Boolean(parent.title && [extracted.title, extracted.altTitle].some(title =>
+    title && [parent.title, parent.altTitle].some(alias => alias && normalizedTitleKey(title) === normalizedTitleKey(alias)),
+  ))
+  const mayUseParent = sameWork || (!extracted.title && Boolean(episodeInfo))
+  const parentFragment = parent.directory ?? parentDirs[0] ?? ''
+  const titleCandidate = extracted.title
+    ? fieldCandidate(extracted.title, 4, 'filename', filename, '清理发行标签后的片名')
+    : mayUseParent && parent.title
+      ? fieldCandidate(parent.title, 2, 'parent', parentFragment, '文件只有季集编号')
+      : undefined
+  const title = titleCandidate ? reviewField([titleCandidate], 2)?.value : undefined
+  const usedParentFallback = titleCandidate?.evidence.source === 'parent'
+  const altTitle = usedParentFallback ? parent.altTitle : extracted.altTitle
+  const yearCandidates: FieldCandidate<number>[] = []
+  if (extracted.year !== undefined)
+    yearCandidates.push(fieldCandidate(extracted.year, 4, 'filename', filename, '清晰度之前的发行年份'))
+  else if (releaseDate)
+    yearCandidates.push(fieldCandidate(Number(releaseDate.slice(0, 4)), 4, 'filename', releaseDate, '明确标注的发行日期'))
+  const ownYear = yearCandidates.length > 0
+  if (mayUseParent && parent.year !== undefined)
+    yearCandidates.push(fieldCandidate(parent.year, 2, 'parent', parentFragment, '同一作品目录中的年份'))
+  const year = reviewField(yearCandidates, ownYear ? 4 : 2)?.value
+  const season = mayUseParent && parent.season !== undefined && !hasExplicitSeasonMarker(stem)
+    ? parent.season
+    : episodeInfo?.season
   const episode = episodeInfo?.episode
-
-  /** 从父/祖目录补齐年份、季号；若文件名未提取出剧名（如 S01E01.mkv / 01.mkv / EP03.mp4），再从父目录回退提取剧名 */
-  const parentDirs = collectParentDirs(options)
-  const parentContext = parentDirs.length ? extractParentDirectoryContext(parentDirs) : {}
-  if (year === undefined && parentContext.year !== undefined)
-    year = parentContext.year
-  if (season === undefined)
-    season = parentContext.season
-  else if (!hasExplicitSeasonMarker(stem) && parentContext.season !== undefined)
-    season = parentContext.season
-
-  let usedParentFallback = false
-  if (!title && parentContext.title) {
-    title = parentContext.title
-    altTitle ??= parentContext.altTitle
-    usedParentFallback = true
-  }
 
   // 若仍无有效片名且无显式外部 ID → unknown（0 网络请求）
   if (!title && !explicitIds) {
@@ -969,6 +1078,7 @@ export function parseMediaIdentity(
       title,
       altTitle,
       year,
+      ...(releaseDate ? { releaseDate } : {}),
       season,
       episode,
       explicitIds,
@@ -987,6 +1097,7 @@ export function parseMediaIdentity(
       title,
       altTitle,
       year,
+      ...(releaseDate ? { releaseDate } : {}),
       season,
       episode,
       explicitIds,
@@ -1004,6 +1115,7 @@ export function parseMediaIdentity(
     title,
     altTitle,
     year,
+    ...(releaseDate ? { releaseDate } : {}),
     explicitIds,
     qualityTags,
     confidence,

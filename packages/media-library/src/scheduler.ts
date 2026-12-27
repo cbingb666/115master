@@ -20,7 +20,7 @@ import type {
   MediaLibraryStore,
   MediaRecordRow,
 } from './types.ts'
-import { EPISODE_PATTERN, identifyMedia } from '@115master/movie-code'
+import { EPISODE_PATTERN, identifyMedia, needsSiblingIdentityContext } from '@115master/movie-code'
 import {
   fileStem,
   getEffectiveCategorySources,
@@ -197,6 +197,7 @@ function buildScrapeIdentity(
   binding: MediaBinding,
   override: ManualOverride | undefined,
   parentDirNames?: readonly string[],
+  siblingNames?: readonly string[],
 ): MediaIdentity {
   const effectiveParents = parentDirNames?.length
     ? parentDirNames
@@ -252,6 +253,7 @@ function buildScrapeIdentity(
     filename: binding.fileSnapshot.name,
     parentDirName: effectiveParents?.[0],
     parentDirNames: effectiveParents,
+    siblingNames,
     duration: binding.derived?.stream?.info.durationSec,
   })
 }
@@ -1183,7 +1185,16 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         resolvedParents = fetched
     }
 
-    const identity = buildScrapeIdentity(binding, override, resolvedParents)
+    const siblingNames = !override && resolvedParents?.length && binding.fileSnapshot.parentNativeId
+      && needsSiblingIdentityContext(binding.fileSnapshot.name)
+      ? (await indexReader.listSiblings({
+          sourceId: binding.sourceId,
+          parentNativeId: binding.fileSnapshot.parentNativeId,
+        }, ['video'])).filter(entry => entry.uid !== binding.fileUid).map(entry => entry.name)
+      : undefined
+    signal.throwIfAborted()
+
+    const identity = buildScrapeIdentity(binding, override, resolvedParents, siblingNames)
     binding.parsedIdentity = identity.parsed
     if (identity.parsed.season !== undefined)
       binding.season = identity.parsed.season

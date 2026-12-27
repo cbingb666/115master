@@ -1,16 +1,11 @@
-import type { ParsedMediaIdentity } from './mediaIdentity.ts'
+import type { MediaContextOptions, ParsedMediaIdentity } from './mediaIdentity.ts'
 import type { TmdbQuery } from './tmdbQuery.ts'
-import { findMovieCodesInText, getAvNumber } from '../code/index.ts'
 import { MovieCodeAmbiguousError } from './errors.ts'
-import { parseMediaIdentity } from './mediaIdentity.ts'
-import { parseMovieCode } from './movieCode.ts'
-import { extractTmdbIds, isEpisodicFilename, tmdbQuery, withoutTmdbId } from './tmdbQuery.ts'
+import { resolveMediaIdentity, reviewMediaFilename } from './mediaIdentity.ts'
+import { extractTmdbIds, isEpisodicFilename, tmdbQueryFromIdentity, withoutTmdbId } from './tmdbQuery.ts'
 
-export interface IdentifyMediaInput {
+export interface IdentifyMediaInput extends MediaContextOptions {
   filename: string
-  parentDirName?: string
-  parentDirNames?: readonly string[]
-  nfoTmdbIds?: readonly string[]
   duration?: number
   oshash?: string
 }
@@ -34,64 +29,34 @@ export interface MediaIdentity {
 
 /** 严格模式提取唯一番号，遇到多番号、番号与剧集特征冲突或无法归一化编码时抛出 MovieCodeAmbiguousError。 */
 export function identifyStrictMovieCode(filename: string): string | undefined {
-  const cleaned = withoutTmdbId(filename)
-  const stem = cleaned.replace(/\.[^.]+$/, '')
-  const codes = [...new Set(findMovieCodesInText(stem).map(match => match.avNumber))]
-  const code = getAvNumber(cleaned)
-  if (codes.length > 1 || ((codes.length > 0 || Boolean(code)) && isEpisodicFilename(cleaned)))
-    throw new MovieCodeAmbiguousError('无法确认唯一匹配的影片编号', codes.length ? codes : (code ? [code] : []))
-  if (!code && !codes.length)
-    return undefined
-  if (!code || !codes.includes(code) || !parseMovieCode(code) || !/^[\w-]+$/.test(code)) {
-    const candidates = code && !codes.includes(code) ? [...codes, code] : codes
-    throw new MovieCodeAmbiguousError('无法确认唯一匹配的影片编号', candidates)
-  }
+  const { code, ambiguousCodes } = reviewMediaFilename(filename).code
+  if (ambiguousCodes.length)
+    throw new MovieCodeAmbiguousError('无法确认唯一匹配的影片编号', ambiguousCodes)
   return code
 }
 
-/** 统一媒体识别入口：支持播放页/旧列表的宽松模式、长廊严格消歧模式与四分类结构化解析。 */
+/** 统一媒体识别入口。两种模式共用本地证据和弃判规则。 */
 export function identifyMedia(input: IdentifyMediaInput, options: IdentifyMediaOptions = {}): MediaIdentity {
   const mode = options.mode ?? 'lenient'
   const filename = input.filename
   const cleanFilename = withoutTmdbId(filename)
   const isEpisodic = isEpisodicFilename(cleanFilename)
   const tmdbIds = extractTmdbIds(filename, input.nfoTmdbIds)
-  const tmdb = tmdbQuery(filename, input.nfoTmdbIds, {
-    parentDirName: input.parentDirName,
-    parentDirNames: input.parentDirNames,
-  })
-
-  let code: string | undefined
-  let codeAmbiguous = false
-  if (mode === 'strict') {
-    try {
-      code = identifyStrictMovieCode(filename)
-    }
-    catch (error) {
-      if (error instanceof MovieCodeAmbiguousError)
-        codeAmbiguous = true
-      else
-        throw error
-    }
-  }
-  else {
-    code = getAvNumber(cleanFilename) ?? undefined
-  }
-
-  const parsed = parseMediaIdentity(filename, {
-    javCode: code,
-    codeAmbiguous,
+  const { parsed, ambiguousCodes } = resolveMediaIdentity(filename, {
     mode,
     nfoTmdbIds: input.nfoTmdbIds,
+    path: input.path,
     parentDirName: input.parentDirName,
     parentDirNames: input.parentDirNames,
+    siblingNames: input.siblingNames,
   })
+  const tmdb = tmdbQueryFromIdentity(filename, tmdbIds, parsed)
 
   return {
     filename,
     cleanFilename,
-    code,
-    codeAmbiguous,
+    code: parsed.javCode,
+    codeAmbiguous: ambiguousCodes.length > 0,
     isEpisodic: isEpisodic || parsed.episode !== undefined || parsed.season !== undefined,
     tmdb,
     tmdbIds,
@@ -106,7 +71,9 @@ export { MovieCodeAmbiguousError } from './errors.ts'
 export {
   extractEpisodeInfo,
   extractExplicitIds,
+  extractPathParentNames,
   extractQualityTags,
+  needsSiblingIdentityContext,
   parseMediaIdentity,
 } from './mediaIdentity.ts'
 export type {

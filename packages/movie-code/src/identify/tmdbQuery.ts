@@ -1,5 +1,5 @@
-import type { MediaContextOptions } from './mediaIdentity.ts'
-import { getAvNumber } from '../code/index.ts'
+import type { MediaContextOptions, ParsedMediaIdentity } from './mediaIdentity.ts'
+import { isInvalidFilename, isNonVideoFilename } from './codeCandidates.ts'
 import { normalizeFilenameStem, parseMediaIdentity } from './mediaIdentity.ts'
 
 export type TmdbQuery
@@ -14,7 +14,7 @@ export function withoutTmdbId(filename: string): string {
 }
 
 export function extractTmdbIds(filename: string, nfoIds: readonly string[] = []): string[] {
-  const ids = new Set([...filename.matchAll(TMDB_MARKER)].map(match => match[1]))
+  const ids = new Set([...filename.normalize('NFKC').matchAll(TMDB_MARKER)].map(match => match[1]))
   for (const nfoId of nfoIds) {
     const trimmed = nfoId.trim()
     if (trimmed)
@@ -30,36 +30,30 @@ export function isEpisodicFilename(filename: string): boolean {
 export function tmdbQuery(
   filename: string,
   nfoIds: readonly string[] = [],
-  context?: Pick<MediaContextOptions, 'parentDirName' | 'parentDirNames'>,
+  context?: Omit<MediaContextOptions, 'nfoTmdbIds'>,
 ): TmdbQuery | undefined {
-  if (!filename || /[/\\\p{Cc}]/u.test(filename))
+  const parsed = parseMediaIdentity(filename, { ...context, nfoTmdbIds: nfoIds })
+  return tmdbQueryFromIdentity(filename, extractTmdbIds(filename, nfoIds), parsed)
+}
+
+export function tmdbQueryFromIdentity(
+  filename: string,
+  ids: readonly string[],
+  parsed: ParsedMediaIdentity,
+): TmdbQuery | undefined {
+  if (isInvalidFilename(filename) || isNonVideoFilename(filename))
     return undefined
   const normalizedStem = normalizeFilenameStem(filename)
   if (/@/.test(normalizedStem))
     return undefined
-  const ids = new Set([...filename.matchAll(TMDB_MARKER)].map(match => match[1]))
-  for (const nfoId of nfoIds) {
-    const trimmed = nfoId.trim()
-    if (trimmed)
-      ids.add(trimmed)
-  }
-  if (ids.size) {
+  if (ids.length) {
     const [id] = ids
-    if (ids.size === 1 && /^[1-9]\d{0,9}$/.test(id)) {
+    if (ids.length === 1 && /^[1-9]\d{0,9}$/.test(id)) {
       const episodic = isEpisodicFilename(withoutTmdbId(normalizedStem))
       return episodic ? { id: Number(id), mediaType: 'tv' } : { id: Number(id) }
     }
     return undefined
   }
-  if (getAvNumber(normalizedStem))
-    return undefined
-
-  /** 统一交由四分类识别器解析剧集/动画与无意义拍摄名，避免 IMG_20250101_123456 等漏网及 [ANi] xxx - 01 误当电影 */
-  const parsed = parseMediaIdentity(filename, {
-    nfoTmdbIds: nfoIds,
-    parentDirName: context?.parentDirName,
-    parentDirNames: context?.parentDirNames,
-  })
   if (parsed.category === 'unknown' || parsed.category === 'jav_code')
     return undefined
 

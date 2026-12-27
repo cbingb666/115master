@@ -147,6 +147,52 @@ function createStubScraper(
 }
 
 describe('@115master/media-library v2 engine & scheduler', () => {
+  it('checks local indexed sibling names when the foreground file is a bare part', async () => {
+    const sourceId = createSourceId('local', 'synthetic')
+    const clock = createVirtualClock()
+    const indexStore = createMemoryFileIndexStore()
+    const { source } = createMutableSource(sourceId, [
+      makeVideoInput('clean-part', 'CD2.mkv', { parentNativeId: 'single', path: '/RQS-415/CD2.mkv' }),
+      makeVideoInput('clean-peer', 'RQS-415-CD1.mkv', { parentNativeId: 'single' }),
+      makeVideoInput('mixed-part', 'Disc 2.mkv', { parentNativeId: 'mixed', path: '/WVN-762/Disc 2.mkv' }),
+      makeVideoInput('mixed-peer', 'WVN-762-CD1.mkv', { parentNativeId: 'mixed' }),
+      makeVideoInput('mixed-other', 'SKQ-889.mkv', { parentNativeId: 'mixed' }),
+    ])
+    const index = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await index.syncFull({ id: 'root', sourceId, rootNativeId: 'root' })
+    const scrape = vi.fn(async ({ input }: { input: ScrapeInput }): Promise<ScrapeOutcome> => ({
+      status: 'matched',
+      matchedSource: 'StashDB',
+      result: makeResult('合成分片', { javCode: input.identity.code, source: 'StashDB' }),
+      elapsedMs: 0,
+    }))
+    const library = createMediaLibraryEngine({
+      indexReader: index.asReader(),
+      store: createMemoryMediaLibraryStore(),
+      scraper: createStubScraper(scrape),
+      initialPolicy: makePolicy(),
+      clock,
+      autoSyncOnChanges: false,
+    })
+    await library.enable()
+    await library.pauseBackground()
+    try {
+      await library.syncFromIndex(sourceId)
+      const clean = await library.requestForeground(createFileUid(sourceId, 'clean-part'), 0)
+      const mixed = await library.requestForeground(createFileUid(sourceId, 'mixed-part'), 0)
+      expect(clean.hit).toBe('scraped')
+      expect(mixed.hit).toBe('unmatched')
+      expect(scrape).toHaveBeenCalledTimes(1)
+      expect(scrape.mock.calls[0]?.[0].input.identity).toMatchObject({
+        code: 'RQS-415',
+        parsed: { category: 'jav_code', confidence: 'medium' },
+      })
+    }
+    finally {
+      library.dispose()
+    }
+  })
+
   it('consumes cross-DB changes incrementally and recovers idempotently after crash before saveCursor', async () => {
     const srcId = createSourceId('local', 'nas')
     const indexStore = createMemoryFileIndexStore()

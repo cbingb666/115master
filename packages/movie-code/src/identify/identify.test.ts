@@ -696,12 +696,12 @@ describe('glued episode markers and parent directory context', () => {
     })
   })
 
-  it('uses parent directory titles only when the filename has no title, never as an inferred altTitle', () => {
+  it('does not borrow a year or alternate title from a directory describing another work', () => {
     expect(parseMediaIdentity('SampleShowEP01.mkv', { parentDirName: '另一片名 (2006)' })).toMatchObject({
       category: 'tv_episode',
       title: 'SampleShow',
       altTitle: undefined,
-      year: 2006,
+      year: undefined,
       season: 1,
       episode: 1,
     })
@@ -858,5 +858,54 @@ describe('glued episode markers and parent directory context', () => {
     ] as const) {
       expect(parseMediaIdentity(filename), filename).toMatchObject({ category: 'movie', title })
     }
+  })
+})
+
+describe('local identity evidence', () => {
+  it('normalizes release names and returns fields independently of the code', () => {
+    expect(identifyMedia({ filename: '[orbit.example.com]@ＡＢＰ－００１２３ 静夜.发行2024-02-29.1080p.中字.ＭＫＶ' })).toMatchObject({
+      code: 'ABP-00123',
+      codeAmbiguous: false,
+      parsed: {
+        category: 'jav_code',
+        title: '静夜',
+        releaseDate: '2024-02-29',
+        year: 2024,
+        qualityTags: ['1080P', '中字'],
+      },
+    })
+    expect(identifyMedia({ filename: 'GPR-269.发行2023-02-29.mp4' }).parsed.releaseDate).toBeUndefined()
+    expect(identifyMedia({ filename: 'GPR-269.发行2023-02-28.上映2023-03-01.mp4' }).parsed.releaseDate).toBeUndefined()
+  })
+
+  it('retains an ordinary title without inventing release metadata from dates or unrelated folders', () => {
+    expect(identifyMedia({
+      filename: '无人灯塔 / Empty Lighthouse.2024-05-26.CD02.1080p.mkv',
+      parentDirName: '影视合集 (2022)',
+    })).toMatchObject({
+      code: undefined,
+      parsed: { category: 'movie', title: '无人灯塔', altTitle: 'Empty Lighthouse', year: undefined },
+      tmdb: { title: '无人灯塔', englishTitle: 'Empty Lighthouse' },
+    })
+    expect(identifyMedia({ filename: 'RQT-255.chs.srt' })).toMatchObject({
+      code: undefined,
+      tmdb: undefined,
+      parsed: { category: 'unknown' },
+    })
+  })
+
+  it('requires an independent part to corroborate the directory code', () => {
+    const input = { filename: 'CD2.mp4', parentDirName: 'RQT-255' }
+    expect(identifyMedia(input).code).toBeUndefined()
+    expect(identifyMedia({
+      filename: 'CD2.mp4',
+      path: 'C:\\Movies\\RQT-255\\CD2.mp4',
+      siblingNames: ['RQT-255-CD1.mkv'],
+    }).code).toBe('RQT-255')
+    expect(identifyMedia({ ...input, siblingNames: ['RQT-255-CD1.mkv', 'ZRT-877.chs.srt'] }).code).toBe('RQT-255')
+    expect(identifyMedia({ ...input, siblingNames: ['RQT-255-CD1.mkv', 'ZRT-877.mkv'] }).code).toBeUndefined()
+    expect(identifyMedia({ ...input, siblingNames: ['RQT-255-CD1.mkv', '桃溪.2019.mkv'] }).code).toBeUndefined()
+    expect(identifyMedia({ filename: 'GTR-347.mp4', parentDirName: 'RQT-255' }).code).toBe('GTR-347')
+    expect(identifyMedia({ filename: 'GTR-347 RQT-255.mp4' })).toMatchObject({ code: undefined, codeAmbiguous: true })
   })
 })

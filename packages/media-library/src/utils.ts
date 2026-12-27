@@ -15,7 +15,7 @@ import type {
   MediaVersionItem,
   RecentMatchedItem,
 } from './types.ts'
-import { extractQualityTags, identifyMedia } from '@115master/movie-code'
+import { extractPathParentNames, extractQualityTags, identifyMedia } from '@115master/movie-code'
 import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
 import { buildDedupeQueryKey, normalizeDedupeText } from './recordBuilder.ts'
 
@@ -149,18 +149,7 @@ export function extractPartIndex(fileName: string): number | undefined {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
-export function extractPathParentNames(path: string | undefined): string[] | undefined {
-  if (!path)
-    return undefined
-  const normalized = path.replaceAll('\\', '/').trim()
-  const segments = normalized.split('/').filter(Boolean)
-  if (segments.length <= 1)
-    return undefined
-  const dirs = segments.slice(0, -1).filter(seg => seg !== '.' && seg !== '..')
-  if (!dirs.length)
-    return undefined
-  return dirs.slice(-3).reverse()
-}
+export { extractPathParentNames } from '@115master/movie-code'
 
 export function buildMediaBindingFromEntry(
   entry: IndexedEntry,
