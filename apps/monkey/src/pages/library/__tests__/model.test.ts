@@ -397,6 +397,8 @@ describe('library sorting and filtering', () => {
       { value: 'anime', label: '动画', count: 0 },
       { value: 'jav', label: '番号', count: 0 },
     ])
+    expect(genreOptions([])).toEqual([{ value: 'all', label: '全部', count: 0 }])
+    expect(genreOptions(films).every(option => option.count > 0)).toBe(true)
     expect(genreOptions(films).find(option => option.value === '剧情')).toMatchObject({ count: 3 })
     expect(genreOptions(films).find(option => option.value === '科幻')).toMatchObject({ count: 1 })
     expect(tagOptions(films, {

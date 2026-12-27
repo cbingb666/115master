@@ -28,6 +28,7 @@ import { useGridTaskOverlap } from './components/useGridTaskOverlap'
 import { detailSeries } from './detailModel'
 import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from './listboxKeyboard'
 import {
+  availableGenres,
   continueWatchingFilms,
   filterLibraryFilms,
   categoryOptions as getCategoryOptions,
@@ -121,14 +122,9 @@ export default defineComponent({
     })
     const categories = computed(() => getCategoryOptions(data.films))
     const category = computed(() => routeState.value.category)
-    const genre = computed(() => {
-      const value = routeState.value.genre
-      return value !== 'all' && getGenreOptions(data.films).some(option => option.value === value) ? value : 'all'
-    })
     const categoryFilms = computed(() => category.value === 'all'
       ? data.films
       : data.films.filter(film => film.mediaType === category.value))
-    const genres = computed(() => getGenreOptions(categoryFilms.value))
     const tags = computed(() => getTagOptions(data.films, data.tagsById))
     const labelsFailed = computed(() => filmFolderCids.value
       .some(cid => data.labelFolderStates[cid] === 'error'))
@@ -210,6 +206,38 @@ export default defineComponent({
     const revealOnLoad = !data.films.length
     const scanPercent = computed(() => matchingPercent(mediaLibrary.snapshot, mediaLibrary.percent))
     const profileSource = computed(() => typeof route.query.profileFrom === 'string' ? route.query.profileFrom : undefined)
+    const sortedFilms = computed(() => sortLibraryFilms(data.films, sort.value))
+    const highRated = computed(() => highRatedFilms(data.films))
+    const seriesListing = computed(() => {
+      const key = route.query.seriesFor
+      if (!profileSource.value || typeof key !== 'string')
+        return
+      const film = data.findFilm(key)
+      if (film)
+        return detailSeries(film, data.films, !data.indexPending && !data.error)
+    })
+    const listSource = computed(() => {
+      if (profileSource.value && typeof route.query.seriesFor === 'string')
+        return seriesListing.value?.localFilms ?? []
+      if (favoritesView.value)
+        return categoryFilms.value.filter(film => favoriteFiles.value.has(film.mediaKey))
+      if (viewAllRail.value === 'top')
+        return highRatedFilms(categoryFilms.value)
+      return categoryFilms.value
+    })
+    const searchFilms = computed(() => query.value.trim()
+      ? filterLibraryFilms(listSource.value, {
+          query: query.value,
+          category: category.value,
+          genre: 'all',
+          tag: 'all',
+        }, 'added', data.tagsById)
+      : listSource.value)
+    const genres = computed(() => getGenreOptions(searchFilms.value))
+    const genre = computed(() => {
+      const value = routeState.value.genre
+      return value !== 'all' && searchFilms.value.some(film => film.genres.includes(value)) ? value : 'all'
+    })
     const filtersActive = computed(() => Boolean(profileSource.value) || hasActiveLibraryFilter({
       query: query.value,
       category: category.value,
@@ -223,41 +251,19 @@ export default defineComponent({
         void data.refreshFavorites()
     }, { immediate: true })
 
-    const sortedFilms = computed(() => sortLibraryFilms(data.films, sort.value))
-    const highRated = computed(() => highRatedFilms(data.films))
-    const seriesListing = computed(() => {
-      const key = route.query.seriesFor
-      if (!profileSource.value || typeof key !== 'string')
-        return
-      const film = data.findFilm(key)
-      if (film)
-        return detailSeries(film, data.films, !data.indexPending && !data.error)
-    })
-    const listSource = computed(() => {
-      if (seriesListing.value)
-        return seriesListing.value.localFilms
-      if (favoritesView.value)
-        return data.films.filter(film => favoriteFiles.value.has(film.mediaKey))
-      if (viewAllRail.value === 'top')
-        return highRated.value
-      return categoryFilms.value
-    })
-    const searchFilms = computed(() => query.value.trim()
-      ? filterLibraryFilms(listSource.value, {
-          query: query.value,
-          category: 'all',
-          genre: 'all',
-          tag: 'all',
-        }, 'added', data.tagsById)
-      : listSource.value)
-    const orderedGenres = (films: readonly LibraryFilm[]) => {
-      const available = new Set(films.flatMap(film => film.genres))
-      return new Set([...QUICK_GENRE_ORDER.filter(genre => available.has(genre)), ...available])
-    }
-    const quickGenres = computed(() => [
-      { value: 'all', label: '全部' },
-      ...[...orderedGenres(searchFilms.value)].map(value => ({ value, label: value })),
+    const orderedGenres = (available: Set<string>) => new Set([
+      ...QUICK_GENRE_ORDER.filter(genre => available.has(genre)),
+      ...available,
     ])
+    const quickGenres = computed(() => {
+      const available = availableGenres(searchFilms.value, tag.value, routeState.value.refinements)
+      if (genre.value !== 'all')
+        available.add(genre.value)
+      return [
+        { value: 'all', label: '全部' },
+        ...[...orderedGenres(available)].map(value => ({ value, label: value })),
+      ]
+    })
     const exploreGenres = computed(() => {
       const movies = data.films.filter(film => film.mediaType === 'movie')
       const artwork = new Map<string, LibraryFilm>()
@@ -267,7 +273,7 @@ export default defineComponent({
             artwork.set(genre, film)
         }
       }
-      return [...orderedGenres(movies)].map(value => ({ value, film: artwork.get(value) }))
+      return [...orderedGenres(new Set(artwork.keys()))].map(value => ({ value, film: artwork.get(value) }))
     })
     const visibleFilms = computed(() => filterLibraryFilms(listSource.value, {
       query: query.value,
@@ -638,7 +644,7 @@ export default defineComponent({
     function renderListEmpty() {
       if (favoritesView.value && !listSource.value.length)
         return renderEmptyState(I.STAR, 'favorites', '还没有收藏', '可在影片详情的文件管理菜单中收藏影片。', '浏览影库', browseLibrary)
-      if (genre.value !== 'all' || tag.value !== 'all' || routeState.value.refinements)
+      if (routeState.value.genre !== 'all' || tag.value !== 'all' || routeState.value.refinements)
         return renderEmptyState(I.FILTER, 'filter', '没有符合条件的影片', query.value ? '可清空筛选条件，保留搜索词。' : '可清空筛选条件，查看更多影片。', '清空筛选', clearListRefinements)
       if (query.value.trim())
         return renderEmptyState(I.SEARCH, 'search', '没有找到相关影片', '换个片名、演员或文件名试试。', '清空搜索', clearEmptySearch)
@@ -654,9 +660,8 @@ export default defineComponent({
       let navigation: Promise<void> | undefined
       const dialog = openLibraryAdvancedFilters({
         modal,
-        films: () => listSource.value,
+        films: () => searchFilms.value,
         labels: () => data.tagsById,
-        query: query.value,
         category: category.value,
         initial: { genre: genre.value, tag: tag.value, refinements: routeState.value.refinements },
         apply: (selection) => {
