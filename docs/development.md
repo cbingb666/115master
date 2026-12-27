@@ -95,6 +95,7 @@ pnpm --filter @115master/monkey verify:cdn
 
 - [本地调试 MASTER 页面](development/local-mock.md)：`pnpm dev:mock` 场景参数、模拟数据、Playwright 冒烟校验与素材生成脚本。
 - [影库融合版验收记录](development/library-acceptance.md)汇总原型、旧版与新版的像素比较和导航复验。
+- [番号横封面裁切](development/person-crop.md)介绍人物检测、缓存失效、权重来源和离线回退。
 - [用 Playwright 测试真实 115Master 文件页](development/playwright-115.md)：使用 `pnpm playwright:115-live` 基于只读 MCP 会话验证，或经由 `pnpm dev:setup cookie` 与 `pnpm playwright:115-debug` 交互式调试真实账号页面。
 - [在本地调试 StashDB](development/stashdb.md)：通过 `pnpm dev:setup stashdb` 配置全局凭据，使用 `pnpm --silent stashdb` 发送授权 GraphQL 请求并在 `pnpm dev` 中自动复用。
 - [在本地调试 ThePornDB](development/theporndb.md)：通过 `pnpm dev:setup theporndb` 配置全局凭据，使用 `pnpm --silent theporndb` 验证令牌或按视频指纹查询，并在 `pnpm dev` 中自动复用。
