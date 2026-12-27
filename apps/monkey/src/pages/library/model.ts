@@ -667,6 +667,8 @@ function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
     && a.record?.seriesKey === b.record?.seriesKey
     && a.record?.seriesName === b.record?.seriesName
     && a.record?.totalEpisodes === b.record?.totalEpisodes
+    && (a.record?.fieldSources === b.record?.fieldSources
+      || JSON.stringify(a.record?.fieldSources) === JSON.stringify(b.record?.fieldSources))
     && sameCollection(a.record?.collection, b.record?.collection)
     && a.title === b.title
     && a.originalTitle === b.originalTitle

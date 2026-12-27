@@ -1,4 +1,5 @@
 import type { FileUid, SourceId } from '@115master/file-index'
+import type { MovieSourceEntry } from '@115master/movie-source'
 import type {
   AuditQuery,
   AuditQueryResult,
@@ -16,7 +17,7 @@ import type {
   MediaRecordRow,
   RecentMatchedItem,
 } from './types.ts'
-import { isPersistableImageUrl } from './recordBuilder.ts'
+import { groupFieldSources, isPersistableImageUrl, recordFieldOwners } from './recordBuilder.ts'
 import {
   adjustBindingCounts,
   buildAuditRow,
@@ -555,6 +556,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     kind: 'poster' | 'backdrop',
     artwork: MediaRecordArtwork,
     signal: AbortSignal,
+    origin?: MovieSourceEntry,
   ): Promise<boolean> {
     const db = await this.getDb()
     signal.throwIfAborted()
@@ -596,7 +598,10 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
         await complete
         return false
       }
-      records.put({ ...current, [kind]: artwork })
+      const owners = recordFieldOwners(current)
+      owners.set(kind, origin?.id === artwork.source ? origin : undefined)
+      const fieldSources = groupFieldSources(owners)
+      records.put({ ...current, [kind]: artwork, fieldSources })
       await complete
       return true
     }

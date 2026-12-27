@@ -583,7 +583,9 @@ function defineStoreContractSuite(
         })
 
         const rec = makeRecord('tmdb:movie:693134', '沙丘2', 'movie:duneparttwo:2024')
+        rec.fieldSources = [{ id: 'TMDB', detailUrl: 'https://www.themoviedb.org/movie/693134', fields: ['title'] }]
         await store.commitMatch(rec, [b1, b2])
+        expect((await store.getRecord(rec.mediaKey))?.fieldSources).toEqual(rec.fieldSources)
         await store.upsertBindings([b3])
 
         expect(await store.listBindingUidsBySource(srcA)).toEqual([b1.fileUid, b2.fileUid])
@@ -1147,9 +1149,10 @@ describe('idbMediaLibraryStore specific invariants', () => {
     const signal = new AbortController().signal
     try {
       await store.commitMatch(record, [item])
-      expect(await store.replaceJavArtwork(record, 'poster', artwork, signal)).toBe(true)
+      const origin = { id: 'JavDB', detailUrl: 'https://javdb.com/v/demo' } as const
+      expect(await store.replaceJavArtwork(record, 'poster', artwork, signal, origin)).toBe(true)
       const decoded = (await store.getRecord(record.mediaKey))!
-      expect(decoded).toEqual({ ...record, poster: artwork })
+      expect(decoded).toEqual({ ...record, poster: artwork, fieldSources: [{ ...origin, fields: ['poster'] }] })
       expect(await store.replaceJavArtwork(decoded, 'poster', artwork, signal)).toBe(false)
       expect(await store.replaceJavArtwork(record, 'poster', { ...artwork, url: 'https://c0.jdbstatic.com/stale.jpg' }, signal)).toBe(false)
       expect(await store.getRecord(record.mediaKey)).toEqual(decoded)

@@ -239,7 +239,7 @@ async function loadFilmArtwork(
     return existing ?? { kind: 'missing' }
   if (replacePoster && other) {
     const { url, referer, source } = other
-    await repair.commit(kind, { url, referer, source }).catch(() => false)
+    await repair.commit(kind, { url, referer, source }, record.fieldSources?.find(entry => entry.fields.includes(alternate))).catch(() => false)
     return existing
   }
 
@@ -290,7 +290,7 @@ async function loadFilmArtwork(
       continue
     if (result.kind === 'ready' && (candidateKind === kind || kind === 'poster')) {
       const { url, referer, source } = candidate
-      await repair.commit(kind, { url, referer, source }).catch(() => false)
+      await repair.commit(kind, { url, referer, source }, info.provider).catch(() => false)
     }
     return result
   }
