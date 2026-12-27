@@ -487,6 +487,49 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it('opens an explored genre in movies even when TV shares that genre', async () => {
+    mocks.data.films = [filmA, { ...filmB, mediaType: 'tv', genres: ['科幻', '剧情'] }]
+    const view = await mountHome()
+    view.root.querySelector<HTMLButtonElement>('[data-explore]')!.click()
+    await settle()
+    expect(view.root.querySelector('[data-topic="剧情"]')).toBeNull()
+    view.root.querySelector<HTMLButtonElement>('[data-topic="科幻"]')!.click()
+    await settle()
+    expect(view.root.querySelector('.lib-result-head h2')?.textContent).toBe('电影')
+    expect(view.root.querySelector('.lib-result-cnt')?.textContent).toBe('1 部')
+    expect(view.root.querySelector('.lib-pcard')?.getAttribute('data-film')).toBe(filmA.mediaKey)
+    view.dispose()
+  })
+
+  it('returns from favorites to the actor list that opened it', async () => {
+    const view = await mountHome({ profileFrom: '/library/film/jav:one', cat: 'jav' }, true)
+    const actorList = view.router.currentRoute.value.fullPath
+    view.root.querySelector<HTMLButtonElement>('nav [data-category="favorites"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query).toEqual({ view: 'favorites' })
+    view.router.back()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.fullPath).toBe(actorList))
+    view.dispose()
+  })
+
+  it('remembers the filters and sort for each category and retains them on reselect', async () => {
+    const view = await mountHome({ cat: 'movie', genre: '科幻', sort: 'title' }, true)
+    const category = (value: string) => view.root.querySelector<HTMLButtonElement>(`nav [data-category="${value}"]`)!
+    category('tv').click()
+    await settle()
+    expect(view.router.currentRoute.value.query).toEqual({ cat: 'tv' })
+    category('movie').click()
+    await settle()
+    expect(view.router.currentRoute.value.query).toEqual({ cat: 'movie', genre: '科幻', sort: 'title' })
+    const scroll = view.root.querySelector<HTMLElement>('[data-app-library-scroll]')!
+    scroll.scrollTop = 160
+    category('movie').click()
+    await settle()
+    expect(scroll.scrollTop).toBe(0)
+    expect(view.router.currentRoute.value.query).toEqual({ cat: 'movie', genre: '科幻', sort: 'title' })
+    view.dispose()
+  })
+
   it('closes the sort menu and restores its source list after a catalog search', async () => {
     const view = await mountHome({ view: 'all' })
     const sort = view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
@@ -737,20 +780,20 @@ describe('library home', () => {
     expect(view.router.currentRoute.value.query.cat).toBeUndefined()
     expect(view.router.currentRoute.value.query.genre).toBeUndefined()
     expect(view.router.currentRoute.value.query.tag).toBeUndefined()
-    expect(view.router.currentRoute.value.query.sort).toBe('title')
+    expect(view.router.currentRoute.value.query.sort).toBeUndefined()
 
     push.mockClear()
     view.root.querySelector<HTMLButtonElement>('[data-action="rail-view-all"][data-rail="all"]')!.click()
     await settle()
     expect(push).toHaveBeenCalled()
     expect(view.router.currentRoute.value.query.view).toBe('all')
-    expect(view.router.currentRoute.value.query.sort).toBe('title')
+    expect(view.router.currentRoute.value.query.sort).toBeUndefined()
     expectUnrelated()
 
     view.root.querySelector<HTMLButtonElement>('[data-app-lib-view-all] [data-action="back-home"]')!.click()
     await settle()
     expect(view.router.currentRoute.value.query.view).toBeUndefined()
-    expect(view.router.currentRoute.value.query.sort).toBe('title')
+    expect(view.router.currentRoute.value.query.sort).toBeUndefined()
     expectUnrelated()
 
     view.root.querySelector<HTMLButtonElement>('[data-category="movie"]')!.click()

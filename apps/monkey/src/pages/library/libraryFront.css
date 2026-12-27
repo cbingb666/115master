@@ -44,7 +44,9 @@
   border: 0;
   background: transparent;
   backdrop-filter: none;
-  transition: height 220ms ease;
+  @variant motion-safe {
+    transition: height 220ms ease;
+  }
 }
 
 .lib-home-header::before {
@@ -242,7 +244,9 @@
   min-width: 0;
   margin-left: var(--front-pad);
   padding: 0;
-  animation: lib-front-appear 300ms ease-out both;
+  @variant motion-safe {
+    animation: lib-front-appear 300ms ease-out both;
+  }
 }
 
 @keyframes lib-front-appear {
@@ -500,7 +504,9 @@
     height: 46px;
     justify-content: space-between;
     gap: 0;
-    transition: inset 220ms ease;
+    @variant motion-safe {
+      transition: inset 220ms ease;
+    }
   }
   .lib-home-header__tools > button {
     width: 44px;
@@ -701,15 +707,6 @@
   }
   .lib-home-header[data-scrolled] nav button {
     font-size: 12px;
-  }
-}
-
-@variant motion-reduce {
-  .lib-front .lib-hero__body,
-  .lib-home-header,
-  .lib-home-header nav {
-    transition-duration: 0s;
-    animation-duration: 0s;
   }
 }
 

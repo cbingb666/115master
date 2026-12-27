@@ -1,6 +1,7 @@
 import { defineComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { openLibraryRouteViewAll, readLibraryRouteState, setLibraryRouteFilter } from '../routeState'
+import { buildLibraryRouteQuery, DEFAULT_LIBRARY_ROUTE_STATE } from '../routeState'
+import { libraryNavigationCategory, libraryVisitHistory } from '../visitHistory'
 
 const categories = [
   ['all', '首页'],
@@ -13,21 +14,25 @@ const categories = [
 
 export default defineComponent({
   name: 'LibraryCategoryNav',
-  setup() {
+  emits: ['reselect'],
+  setup(_, { emit }) {
     const route = useRoute()
     const router = useRouter()
 
     function select(value: typeof categories[number][0]) {
-      if (value === 'favorites')
-        return openLibraryRouteViewAll(router, value)
-      if (route.query.profileFrom || route.query.searchFrom)
-        return router.push({ name: 'library', query: value === 'all' ? {} : { cat: value } })
-      return setLibraryRouteFilter(router, { query: '', category: value, tag: 'all', genre: 'all', refinements: undefined })
+      if (libraryNavigationCategory(route.query) === value) {
+        emit('reselect')
+        return
+      }
+      const query = buildLibraryRouteQuery(route.query, DEFAULT_LIBRARY_ROUTE_STATE)
+      delete query.profileFrom
+      const stored = libraryVisitHistory(router)?.categoryQuery(value)
+      const target = stored ?? (value === 'favorites' ? { view: value } : value === 'all' ? {} : { cat: value })
+      return router.push({ name: 'library', query: { ...query, ...target }, hash: route.hash })
     }
 
     return () => {
-      const state = readLibraryRouteState(route)
-      const active = state.query || (state.view && state.view !== 'favorites') ? undefined : state.view ?? state.category
+      const active = libraryNavigationCategory(route.query)
       return (
         <nav class="lib-category-nav" aria-label="影库分类">
           {categories.map(([value, label]) => (

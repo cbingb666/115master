@@ -245,12 +245,16 @@
   white-space: nowrap;
 }
 .lib-content--listing .lib-list-filters--folded .lib-list-genre-bar {
-  margin-right: var(--list-tools-room);
-  transform: translateY(-43px);
+  @variant motion-safe {
+    margin-right: var(--list-tools-room);
+    transform: translateY(-43px);
+  }
 }
 .lib-content--listing .lib-list-filters--folded .lib-result-head :is(h2, .lib-result-cnt) {
-  opacity: 0;
-  transform: translateY(-43px);
+  @variant motion-safe {
+    opacity: 0;
+    transform: translateY(-43px);
+  }
 }
 .lib-list-genre-bar,
 .lib-list-filters .lib-result-head :is(h2, .lib-result-cnt) {
@@ -258,16 +262,6 @@
     transform 248ms,
     opacity 180ms,
     margin-right 248ms;
-}
-@variant motion-reduce {
-  .lib-content--listing .lib-list-filters--folded .lib-list-genre-bar {
-    margin-right: 0;
-    transform: none;
-  }
-  .lib-content--listing .lib-list-filters--folded .lib-result-head :is(h2, .lib-result-cnt) {
-    opacity: 1;
-    transform: none;
-  }
 }
 @container library-list (width <= 740px) {
   .lib-content--listing .lib-results .lib-list-filters {

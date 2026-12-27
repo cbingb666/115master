@@ -42,6 +42,17 @@ interface Navigation {
 
 const listKeys = ['q', 'cat', 'genre', 'tag', 'refine', 'sort', 'view', 'profileFrom', 'searchFrom'] as const
 
+export function libraryNavigationCategory(query: LocationQuery) {
+  if (query.q || query.profileFrom || query.searchFrom)
+    return
+  if (query.view)
+    return query.view === 'favorites' ? 'favorites' : undefined
+  if (typeof query.cat === 'string' && ['movie', 'tv', 'anime', 'jav'].includes(query.cat))
+    return query.cat
+  if (!query.genre && !query.tag && !query.refine)
+    return 'all'
+}
+
 function listQuery(query: LocationQuery) {
   return Object.fromEntries(listKeys.flatMap(key => typeof query[key] === 'string' ? [[key, query[key]]] : []))
 }
@@ -64,6 +75,7 @@ export function createLibraryVisitHistory(router: Router) {
   let cursor = 0
   let nextId = 0
   let capture: (() => LibraryPosition | undefined) | undefined
+  const categoryQueries = new Map<string, LocationQuery>()
   let latestList: { visit: Visit, query: LocationQuery, source?: Source } | undefined
   const marker = '115masterLibraryPosition'
   const { position, restore } = trackHistoryPosition(history, marker, records, () => cursor)
@@ -125,8 +137,13 @@ export function createLibraryVisitHistory(router: Router) {
       if (snapshot)
         active.value.position = snapshot
     }
-    if (to.name === 'library' && record.visit)
-      latestList = { visit: record.visit, query: listQuery(to.query), source: record.source }
+    if (to.name === 'library' && record.visit) {
+      const query = listQuery(to.query)
+      latestList = { visit: record.visit, query, source: record.source }
+      const category = libraryNavigationCategory(query)
+      if (category)
+        categoryQueries.set(category, query)
+    }
     records[target] = record
     cursor = target
     active.value = record.visit
@@ -167,6 +184,7 @@ export function createLibraryVisitHistory(router: Router) {
     latestList = undefined
     active.value = undefined
     enter(router.currentRoute.value)
+    categoryQueries.clear()
   }
 
   enter(router.currentRoute.value)
@@ -175,7 +193,7 @@ export function createLibraryVisitHistory(router: Router) {
       enter(to, from)
   })
   const isStartupEntry = (path: string) => cursor === 0 && path === startupPath
-  const session = { active, attach, backToSource, sidebarTarget, discardAccountVisits, isStartupEntry }
+  const session = { active, categoryQuery: (category: string) => categoryQueries.get(category), attach, backToSource, sidebarTarget, discardAccountVisits, isStartupEntry }
   sessions.set(router, session)
   onScopeDispose(() => {
     remove()

@@ -124,10 +124,13 @@ export default defineComponent({
       ? data.films
       : data.films.filter(film => film.mediaType === category.value))
     const genres = computed(() => getGenreOptions(categoryFilms.value))
-    const exploreGenres = computed(() => genres.value
-      .filter(option => option.value !== 'all' && option.count > 0)
-      .slice(0, 6)
-      .map(option => ({ ...option, film: data.films.find(film => film.genres.includes(option.value)) })))
+    const exploreGenres = computed(() => {
+      const movies = data.films.filter(film => film.mediaType === 'movie')
+      return getGenreOptions(movies)
+        .filter(option => option.value !== 'all' && option.count > 0)
+        .slice(0, 6)
+        .map(option => ({ ...option, film: movies.find(film => film.genres.includes(option.value)) }))
+    })
     const tags = computed(() => getTagOptions(data.films, data.tagsById))
     const labelsFailed = computed(() => filmFolderCids.value
       .some(cid => data.labelFolderStates[cid] === 'error'))
@@ -408,6 +411,11 @@ export default defineComponent({
         playLibraryVersion(router, film, version, true)
       else
         playLibraryFilm(router, film, true)
+    }
+
+    function scrollToTop() {
+      if (position.scroll.value)
+        position.scroll.value.scrollTop = 0
     }
 
     function openViewAll(railId: string) {
@@ -1113,7 +1121,7 @@ export default defineComponent({
               {exploring.value && (
                 <div class="lib-rail lib-rail--landscape" aria-label="探索题材">
                   {exploreGenres.value.map(option => (
-                    <button type="button" key={option.value} class="lib-explore__tile" data-topic={option.value} onClick={() => void setLibraryRouteFilter(router, { genre: option.value })}>
+                    <button type="button" key={option.value} class="lib-explore__tile" data-topic={option.value} onClick={() => void setLibraryRouteFilter(router, { category: 'movie', genre: option.value })}>
                       {option.film && <FilmArtwork film={option.film} />}
                       <b>{option.label}</b>
                     </button>
@@ -1132,7 +1140,7 @@ export default defineComponent({
           <LibraryToolbar
             featured={showHero.value}
             hideSort={filtersActive.value || Boolean(viewAllRail.value)}
-            v-slots={{ navigation: () => <LibraryCategoryNav /> }}
+            v-slots={{ navigation: () => <LibraryCategoryNav onReselect={scrollToTop} /> }}
             mode={onboardingMode.value ? 'onboarding' : 'home'}
             pending={loadingHome.value && !enabled.value}
             scroll={position.scroll.value ?? undefined}

@@ -63,12 +63,14 @@
 }
 
 @media (hover: hover) {
-  @variant motion-safe {
-    .lib-stills__track img {
+  .lib-stills__track img {
+    @variant motion-safe {
       transition: transform 0.24s;
     }
+  }
 
-    .lib-stills__track:not(.is-dragging) > button:hover img {
+  .lib-stills__track:not(.is-dragging) > button:hover img {
+    @variant motion-safe {
       transform: scale(1.035);
     }
   }
