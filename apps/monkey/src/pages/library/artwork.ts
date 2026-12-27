@@ -1,6 +1,7 @@
 import type { MediaRecordArtwork } from '@115master/media-library'
 import type { MovieSourceResult } from '@115master/movie-source'
 import type { LibraryFilm } from './model'
+import type { CoverImage, CoverMeta } from './personCrop/queue'
 import { normalizeMovieCodeKey } from '@115master/movie-code'
 import { filterTrustedImageOriginUrl, isScraperError, untilAbort } from '@115master/movie-source'
 import { resolveConfiguredSources } from '@115master/movie-source/service'
@@ -9,6 +10,8 @@ import { getEffectiveHostMovieConfigSnapshot, isExternalArtworkUrl } from '@/ada
 import { GalleryReadError, onlineArtworkPool } from '@/gallery/media/read'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { IMAGE_CACHE_NAMESPACES, IMAGE_CACHE_TTL_MS, imageCache } from '@/utils/cache'
+import { randomUUID } from '@/utils/randomUUID'
+import { getPersonCrop, resetPersonCrops } from './personCrop/queue'
 
 export type ArtworkKind = 'poster' | 'backdrop'
 
@@ -38,7 +41,7 @@ export function trustedArtwork(film: LibraryFilm, kind: ArtworkKind, artwork: Me
   return { ...identity, source: source.id, url, referer }
 }
 
-type ArtworkResult = { kind: 'ready', blob: Blob } | { kind: 'missing' | 'unavailable' }
+type ArtworkResult = ({ kind: 'ready' } & CoverImage) | { kind: 'missing' | 'unavailable' }
 
 interface ArtworkJob<T> {
   controller: AbortController
@@ -53,6 +56,7 @@ const lookupAttempts = new Map<string, { until: number, result?: MovieSourceResu
 const failures = new Map<string, { until: number, result: ArtworkResult }>()
 
 watch(historySessionSignal, () => {
+  resetPersonCrops()
   failures.clear()
   lookupAttempts.clear()
 }, { flush: 'sync' })
@@ -71,10 +75,10 @@ function rememberFailure(key: string, result: ArtworkResult, until: number) {
 
 async function loadArtwork(candidate: ArtworkCandidate, key: string, interactive: () => boolean, signal: AbortSignal): Promise<ArtworkResult> {
   try {
-    const hit = await imageCache.get(IMAGE_CACHE_NAMESPACES.remote, key)
+    const hit = await imageCache.get<CoverMeta>(IMAGE_CACHE_NAMESPACES.remote, key)
     signal.throwIfAborted()
     if (hit)
-      return { kind: 'ready', blob: hit.blob }
+      return { kind: 'ready', key, blob: hit.blob, meta: hit.meta }
     const failure = failures.get(key)
     if (failure && failure.until > Date.now())
       return failure.result
@@ -104,8 +108,9 @@ async function loadArtwork(candidate: ArtworkCandidate, key: string, interactive
     signal.throwIfAborted()
     if (!decoded)
       return rememberFailure(key, { kind: 'missing' }, Date.now() + 30 * 60_000)
-    await imageCache.set(IMAGE_CACHE_NAMESPACES.remote, key, blob, { ttlMs: IMAGE_CACHE_TTL_MS })
-    return { kind: 'ready', blob }
+    const meta: CoverMeta = { revision: randomUUID() }
+    await imageCache.set(IMAGE_CACHE_NAMESPACES.remote, key, blob, { ttlMs: IMAGE_CACHE_TTL_MS, meta })
+    return { kind: 'ready', key, blob, meta }
   }
   catch (error) {
     signal.throwIfAborted()
@@ -299,6 +304,16 @@ export function useLibraryArtwork(
   interactive = false,
 ) {
   const src = shallowRef<string>()
+  let poster: CoverImage | undefined
+  let release: (() => void) | undefined
+  function landscapePosition(aspect: number) {
+    if (!poster)
+      return 100
+    release?.()
+    return getPersonCrop(poster, aspect, (cleanup) => {
+      release = cleanup
+    })
+  }
   const pending = shallowRef(false)
   const canFallback = shallowRef(false)
   const key = () => {
@@ -347,6 +362,9 @@ export function useLibraryArtwork(
     let url: string | undefined
     onCleanup(() => {
       active = false
+      poster = undefined
+      release?.()
+      release = undefined
       request.release()
       if (url)
         URL.revokeObjectURL(url)
@@ -354,8 +372,11 @@ export function useLibraryArtwork(
     void request.result.then((result) => {
       if (!active)
         return
-      if (result.kind === 'ready')
+      if (result.kind === 'ready') {
+        if (kind === 'poster')
+          poster = result
         src.value = url = URL.createObjectURL(result.blob)
+      }
       canFallback.value = result.kind === 'missing'
       pending.value = false
     }, () => {
@@ -363,5 +384,5 @@ export function useLibraryArtwork(
         pending.value = false
     })
   }, { immediate: true, flush: 'sync' })
-  return { src, pending, canFallback }
+  return { src, pending, canFallback, landscapePosition }
 }

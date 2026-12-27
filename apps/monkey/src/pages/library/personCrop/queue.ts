@@ -1,0 +1,150 @@
+import { IMAGE_CACHE_NAMESPACES, imageCache } from '@/utils/cache'
+import Detector from './detector.worker?worker&inline'
+
+export interface CoverMeta {
+  revision?: string
+  crop?: { version: number, position: number }
+}
+
+export interface CoverImage {
+  key: string
+  blob: Blob
+  meta?: CoverMeta
+}
+
+interface Job extends CoverImage {
+  aspect: number
+  users: number
+}
+
+const version = 1
+const pending = new Map<string, Job>()
+let worker: Worker | undefined
+let running: Job | undefined
+let timer: ReturnType<typeof setTimeout> | undefined
+let idle: number | undefined
+let releaseWorker: ReturnType<typeof setTimeout> | undefined
+let deadline: ReturnType<typeof setTimeout> | undefined
+let retryAt = 0
+let listening = false
+
+function cancelStart() {
+  clearTimeout(timer)
+  timer = undefined
+  if (idle !== undefined)
+    cancelIdleCallback(idle)
+  idle = undefined
+}
+
+export function resetPersonCrops() {
+  pending.clear()
+  running = undefined
+  cancelStart()
+  clearTimeout(releaseWorker)
+  clearTimeout(deadline)
+  worker?.terminate()
+  worker = undefined
+}
+
+function unavailable() {
+  retryAt = Date.now() + 5 * 60_000
+  resetPersonCrops()
+}
+
+function schedule(delay: number) {
+  if (running || timer !== undefined || idle !== undefined || !pending.size)
+    return
+  timer = setTimeout(() => {
+    timer = undefined
+    if (typeof requestIdleCallback === 'function')
+      idle = requestIdleCallback(start)
+    else
+      start()
+  }, delay)
+}
+
+function start() {
+  idle = undefined
+  if (document.hidden)
+    return resetPersonCrops()
+  const job = pending.values().next().value
+  if (!job)
+    return
+  pending.delete(job.key)
+  running = job
+  clearTimeout(releaseWorker)
+  const started = performance.now()
+  try {
+    worker ??= new Detector()
+    worker.onerror = worker.onmessageerror = () => {
+      if (running === job)
+        unavailable()
+    }
+    worker.onmessage = async ({ data }: MessageEvent<number | 'unreadable' | 'unavailable'>) => {
+      if (running !== job)
+        return
+      if (data === 'unavailable')
+        return unavailable()
+      if (typeof data === 'number' && data >= 0 && data <= 100) {
+        await imageCache.updateMeta<CoverMeta>(IMAGE_CACHE_NAMESPACES.remote, job.key, (meta) => {
+          if (running !== job || meta?.revision !== job.meta?.revision)
+            return
+          return { ...meta, crop: { version, position: data } }
+        }).catch(() => {})
+      }
+      if (running !== job)
+        return
+      clearTimeout(deadline)
+      running = undefined
+      releaseWorker = setTimeout(() => {
+        worker?.terminate()
+        worker = undefined
+      }, 15_000)
+      // 慢设备按实际耗时延长间隔，首个任务可能包含下载权重的时间。
+      schedule(Math.max(160, Math.min(1000, (performance.now() - started) * 8)))
+    }
+    deadline = setTimeout(unavailable, 10_000)
+    worker.postMessage({ blob: job.blob, aspect: job.aspect })
+  }
+  catch {
+    unavailable()
+  }
+}
+
+/** 仅在可见横封面加载后调用。结果只写回图片缓存，当前挂载不换边。 */
+export function getPersonCrop(image: CoverImage, aspect: number, onCleanup: (release: () => void) => void) {
+  const crop = image.meta?.crop
+  if (crop?.version === version && Number.isInteger(crop.position) && crop.position >= 0 && crop.position <= 100)
+    return crop.position
+  if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || document.hidden || Date.now() < retryAt)
+    return 100
+  if (!listening) {
+    listening = true
+    imageCache.onClear(resetPersonCrops)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden)
+        resetPersonCrops()
+    })
+  }
+  const { key } = image
+  if (running?.key === key && running.meta?.revision === image.meta?.revision)
+    return 100
+  let job = pending.get(key)
+  if (!job || job.meta?.revision !== image.meta?.revision) {
+    const bytes = [...pending.values()].reduce((total, entry) => total + entry.blob.size, image.blob.size)
+    if (pending.size >= 24 || bytes > 12 * 1024 * 1024)
+      return 100
+    job = { ...image, users: 0, aspect }
+    pending.set(key, job)
+  }
+  job.users++
+  onCleanup(() => {
+    if (!--job.users && pending.get(key) === job) {
+      pending.delete(key)
+      if (!pending.size)
+        cancelStart()
+    }
+  })
+  schedule(300)
+  return 100
+}

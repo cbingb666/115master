@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { MediaRecordRow } from '@115master/media-library'
 import type { LibraryFilm, LibraryVersion } from '../model'
+import type { CoverMeta } from '../personCrop/queue'
 import { createMediaKey, MEDIA_LIBRARY_SCHEMA_VERSION } from '@115master/media-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, shallowRef } from 'vue'
@@ -10,7 +11,7 @@ const { capture, session, request, cached, lookup, commit } = vi.hoisted(() => (
   capture: vi.fn<(version: LibraryVersion, signal: AbortSignal) => Promise<Blob | undefined>>(),
   session: { value: new AbortController().signal },
   request: vi.fn(),
-  cached: new Map<string, Blob>(),
+  cached: new Map<string, { blob: Blob, meta?: CoverMeta }>(),
   lookup: vi.fn(),
   commit: vi.fn(async () => true),
 }))
@@ -28,11 +29,8 @@ vi.mock('@/utils/cache', () => ({
   IMAGE_CACHE_NAMESPACES: { remote: 'remote' },
   IMAGE_CACHE_TTL_MS: 60_000,
   imageCache: {
-    get: (_namespace: string, key: string) => {
-      const blob = cached.get(key)
-      return blob && { blob }
-    },
-    set: (_namespace: string, key: string, blob: Blob) => cached.set(key, blob),
+    get: (_namespace: string, key: string) => cached.get(key),
+    set: (_namespace: string, key: string, blob: Blob, { meta }: { meta?: CoverMeta }) => cached.set(key, { blob, meta }),
   },
 }))
 vi.mock('@/utils/request/gmRequest', () => ({ GMRequestInstance: { get: request } }))
@@ -182,6 +180,29 @@ afterEach(() => {
 })
 
 describe('影库封面', () => {
+  it('番号横封面仅在下次挂载采用后台写入的选侧，原卡片保持右裁', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close() {} })))
+    const url = 'https://c0.jdbstatic.com/covers/reopen.jpg'
+    const film = javFilm('DEMO-518', { poster: { url, source: 'JavDB' } })
+    request.mockResolvedValue(new Response('mock-image'))
+    const first = mount(film)
+    await nextTick()
+    first.visible()
+    await vi.waitFor(() => expect(first.img()).toBeTruthy())
+    expect(await loadImage(first.img()!, 900, 500)).toBe('right center')
+    const [key, entry] = [...cached][0]
+    expect(entry.meta?.revision).toBeTruthy()
+    cached.set(key, { ...entry, meta: { ...entry.meta, crop: { version: 1, position: 7 } } })
+    const reopened = mount(film)
+    await nextTick()
+    reopened.visible()
+    await vi.waitFor(() => expect(reopened.img()).toBeTruthy())
+    expect(await loadImage(reopened.img()!, 900, 500)).toBe('7% center')
+    expect(first.img()?.style.objectPosition).toBe('right center')
+    expect(request).toHaveBeenCalledOnce()
+  })
+
   it('番号海报可见时用保存的 Referer 匿名读取，重复挂载共享请求及解码后缓存', async () => {
     vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close() {} })))
     const url = 'https://c0.jdbstatic.com/covers/mock.jpg'

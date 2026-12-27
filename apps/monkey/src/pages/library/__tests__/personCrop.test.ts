@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import type { CoverMeta } from '../personCrop/queue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fastestDetWasm } from '../personCrop/fastestDetWasm'
+import { personBoxes, posterPosition } from '../personCrop/position'
+import { getPersonCrop, resetPersonCrops } from '../personCrop/queue'
+
+const { worker, updateMeta, clear } = vi.hoisted(() => ({
+  worker: {
+    postMessage: vi.fn(),
+    terminate: vi.fn(),
+    onmessage: undefined as undefined | ((event: { data: number | string }) => Promise<void>),
+  },
+  updateMeta: vi.fn<(_ns: string, key: string, update: (meta?: CoverMeta) => CoverMeta | undefined) => Promise<void>>(),
+  clear: vi.fn(),
+}))
+
+vi.mock('../personCrop/detector.worker?worker&inline', () => ({
+  default: class {
+    constructor() {
+      return worker
+    }
+  },
+}))
+vi.mock('@/utils/cache', () => ({
+  imageCache: { updateMeta, onClear: clear },
+  IMAGE_CACHE_NAMESPACES: { remote: 'remote' },
+}))
+
+describe('按人物框选取 2:3 海报', () => {
+  const left = { x: 0.04, y: 0, width: 0.38, height: 0.88, score: 0.88 }
+  const right = { ...left, x: 0.57 }
+
+  it('单人框优先，封底四张小图面积之和再大也不能左右主角位置', () => {
+    const collage = [0, 1, 2, 3].map(i => ({
+      x: i % 2 * 0.25,
+      y: Math.floor(i / 2) * 0.5,
+      width: 0.23,
+      height: 0.48,
+      score: 0.92,
+    }))
+    expect(posterPosition([...collage, right], 1.8)).toBeGreaterThan(70)
+    expect(posterPosition([left, ...collage.map(box => ({ ...box, x: box.x + 0.5 }))], 1.8)).toBeLessThan(30)
+    expect(posterPosition([left], 4 / 3)).toBe(0)
+    expect(posterPosition([right], 4 / 3)).toBe(100)
+    expect(posterPosition([left], 1.8)).toBeGreaterThan(0)
+  })
+
+  it('无人、两侧难分、居中、过小、低置信和画幅保留不足时右裁', () => {
+    for (const boxes of [
+      [],
+      [left, right],
+      [{ ...left, x: 0.3 }],
+      [{ ...left, height: 0.1 }],
+      [{ ...left, score: 0.59 }],
+      [{ ...left, width: 0.7 }],
+    ]) {
+      expect(posterPosition(boxes, 1.8)).toBe(100)
+    }
+  })
+
+  it('从 COCO 类别中只解出 person，抑制同一人物的重复候选', () => {
+    const grid = new Float32Array(14 * 14 * 85)
+    const offset = (7 * 14 + 3) * 85
+    grid[offset] = 8
+    grid[offset + 6] = 8
+    expect(personBoxes(grid)).toEqual([])
+    grid[offset + 5] = 16
+    const boxes = personBoxes(grid)
+    expect(boxes).toHaveLength(1)
+    expect(posterPosition([...boxes, { ...boxes[0], x: 0.01, score: 0.75 }], 4 / 3)).toBe(0)
+  })
+
+  it('内嵌的 SIMD 实现拒绝空权重', () => {
+    const bytes = Uint8Array.from(atob(fastestDetWasm), c => c.charCodeAt(0))
+    const { run } = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports
+    expect(run).toBeTypeOf('function')
+    expect(() => (run as () => number)()).toThrow(WebAssembly.RuntimeError)
+  })
+})
+
+describe('封面后台检测', () => {
+  const image = { key: 'a', blob: new Blob(['image']), meta: { revision: 'first' } }
+  const cleanup = vi.fn<(release: () => void) => void>()
+  const schedule = (key: string) => getPersonCrop({ ...image, key }, 1.8, cleanup)
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubGlobal('Worker', class {})
+    vi.stubGlobal('OffscreenCanvas', class {})
+    updateMeta.mockResolvedValue(undefined)
+  })
+  afterEach(() => {
+    resetPersonCrops()
+    vi.clearAllMocks()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('当前展示右裁，去重、串行、离屏取消并在空闲后释放', async () => {
+    expect(schedule('a')).toBe(100)
+    schedule('a')
+    schedule('b')
+    schedule('c')
+    cleanup.mock.calls[0][0]()
+    cleanup.mock.calls[3][0]()
+    await vi.advanceTimersByTimeAsync(299)
+    expect(worker.postMessage).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({ blob: image.blob, aspect: 1.8 })
+    await worker.onmessage!({ data: 12 })
+    const write = updateMeta.mock.calls[0][2]
+    expect(write({ revision: 'replaced' })).toBeUndefined()
+    expect(write(image.meta)).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(worker.postMessage).toHaveBeenCalledTimes(2)
+    await worker.onmessage!({ data: 'unreadable' })
+    expect(updateMeta).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+
+  it('缓存版本命中时不检测，过期版本重算，清理后拒绝迟到的结果', async () => {
+    const crop = { position: 11, version: 1 }
+    expect(getPersonCrop({ ...image, meta: { crop } }, 1.8, cleanup)).toBe(11)
+    expect(cleanup).not.toHaveBeenCalled()
+    expect(getPersonCrop({ ...image, meta: { crop: { ...crop, version: 0 } } }, 1.8, cleanup)).toBe(100)
+    await vi.advanceTimersByTimeAsync(300)
+    const reply = worker.onmessage!
+    resetPersonCrops()
+    await reply({ data: 20 })
+    expect(updateMeta).not.toHaveBeenCalled()
+  })
+
+  it('仅更新当前版本，缓存右裁结果，写入失败也不阻塞下一张', async () => {
+    const writes: Array<CoverMeta | undefined> = []
+    updateMeta.mockImplementationOnce(async (_ns, _key, update) => {
+      writes.push(update(image.meta), update({ revision: 'new' }))
+      throw new Error('quota')
+    })
+    schedule('a')
+    schedule('b')
+    await vi.advanceTimersByTimeAsync(300)
+    await worker.onmessage!({ data: 100 })
+    expect(writes).toEqual([{ revision: 'first', crop: { version: 1, position: 100 } }, undefined])
+    await vi.advanceTimersByTimeAsync(161)
+    expect(worker.postMessage).toHaveBeenCalledTimes(2)
+  })
+
+  it('不为快速滚动、超量积压或不可用的模型反复启动检测', async () => {
+    vi.setSystemTime(0)
+    for (let i = 0; i < 200; i++)
+      schedule(String(i))
+    expect(cleanup).toHaveBeenCalledTimes(24)
+    for (const [release] of cleanup.mock.calls)
+      release()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(worker.postMessage).not.toHaveBeenCalled()
+    schedule('a')
+    schedule('b')
+    await vi.advanceTimersByTimeAsync(300)
+    await worker.onmessage!({ data: 'unavailable' })
+    schedule('c')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(worker.postMessage).toHaveBeenCalledOnce()
+    expect(worker.terminate).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(300_000)
+    schedule('d')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(worker.postMessage).toHaveBeenCalledTimes(2)
+  })
+})
