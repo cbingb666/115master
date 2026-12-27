@@ -504,7 +504,6 @@ describe('library home', () => {
   it('opens an explored genre in movies even when TV shares that genre', async () => {
     mocks.data.films = [filmA, { ...filmB, mediaType: 'tv', genres: ['科幻', '剧情'] }]
     const view = await mountHome()
-    view.root.querySelector<HTMLButtonElement>('[data-explore]')!.click()
     await settle()
     expect(view.root.querySelector('[data-topic="剧情"]')).toBeNull()
     view.root.querySelector<HTMLButtonElement>('[data-topic="科幻"]')!.click()

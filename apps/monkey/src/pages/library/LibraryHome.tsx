@@ -43,6 +43,7 @@ import {
   clearLibraryRouteFilters,
   closeLibraryRouteViewAll,
   libraryFilmTarget,
+  openLibraryGenre,
   openLibraryRouteViewAll,
   readLibraryRouteState,
   returnFromLibraryProfile,
@@ -94,7 +95,6 @@ export default defineComponent({
     })
     const routeState = computed(() => readLibraryRouteState(route))
     const viewAllRail = computed(() => routeState.value.view)
-    const exploring = ref(false)
     const favoritesView = computed(() => viewAllRail.value === 'favorites')
     const filmFolderCids = computed(() => {
       const cids = new Set<string>()
@@ -128,13 +128,6 @@ export default defineComponent({
       ? data.films
       : data.films.filter(film => film.mediaType === category.value))
     const genres = computed(() => getGenreOptions(categoryFilms.value))
-    const exploreGenres = computed(() => {
-      const movies = data.films.filter(film => film.mediaType === 'movie')
-      return getGenreOptions(movies)
-        .filter(option => option.value !== 'all' && option.count > 0)
-        .slice(0, 6)
-        .map(option => ({ ...option, film: movies.find(film => film.genres.includes(option.value)) }))
-    })
     const tags = computed(() => getTagOptions(data.films, data.tagsById))
     const labelsFailed = computed(() => filmFolderCids.value
       .some(cid => data.labelFolderStates[cid] === 'error'))
@@ -229,11 +222,24 @@ export default defineComponent({
           tag: 'all',
         }, 'added', data.tagsById)
       : listSource.value)
-    const quickGenres = computed(() => {
-      const films = searchFilms.value
+    const orderedGenres = (films: readonly LibraryFilm[]) => {
       const available = new Set(films.flatMap(film => film.genres))
-      const ordered = new Set([...QUICK_GENRE_ORDER.filter(genre => available.has(genre)), ...available])
-      return [{ value: 'all', label: '全部' }, ...[...ordered].map(value => ({ value, label: value }))]
+      return new Set([...QUICK_GENRE_ORDER.filter(genre => available.has(genre)), ...available])
+    }
+    const quickGenres = computed(() => [
+      { value: 'all', label: '全部' },
+      ...[...orderedGenres(searchFilms.value)].map(value => ({ value, label: value })),
+    ])
+    const exploreGenres = computed(() => {
+      const movies = data.films.filter(film => film.mediaType === 'movie')
+      const artwork = new Map<string, LibraryFilm>()
+      for (const film of movies) {
+        for (const genre of film.genres) {
+          if (!artwork.has(genre))
+            artwork.set(genre, film)
+        }
+      }
+      return [...orderedGenres(movies)].map(value => ({ value, film: artwork.get(value) }))
     })
     const visibleFilms = computed(() => filterLibraryFilms(listSource.value, {
       query: query.value,
@@ -701,6 +707,16 @@ export default defineComponent({
         quickOverflow.value = el.scrollWidth > el.clientWidth + 1
     }
     useResizeObserver(quickRow, measureQuickRow)
+    watchPostEffect(() => {
+      const row = quickRow.value
+      const selected = row && genre.value !== 'all' && row.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+      if (row && selected) {
+        const viewport = row.getBoundingClientRect()
+        const choice = selected.getBoundingClientRect()
+        if (choice.right > viewport.right || choice.left < viewport.left)
+          row.scrollLeft += choice.left - viewport.left
+      }
+    })
     watch(quickGenres, () => void nextTick(measureQuickRow))
 
     function openQuickGenres() {
@@ -760,7 +776,7 @@ export default defineComponent({
                 type="button"
                 data-action="back-home"
                 class="lib-list-back"
-                aria-label={profileSource.value ? '返回影片详情' : '返回影库'}
+                aria-label={profileSource.value && router.resolve(profileSource.value).name === 'library-film' ? '返回影片详情' : '返回影库'}
                 onClick={() => {
                   if (profileSource.value)
                     returnFromLibraryProfile(router, profileSource.value)
@@ -1128,39 +1144,14 @@ export default defineComponent({
               onViewAll={openViewAll}
             />
           )}
-          {exploreGenres.value.length > 0 && (
-            <section class="lib-explore">
-              <div class="lib-sec-head">
-                <h2>探索题材</h2>
-                <button
-                  type="button"
-                  class="lib-sec-more"
-                  data-explore=""
-                  aria-expanded={exploring.value}
-                  onClick={() => {
-                    exploring.value = !exploring.value
-                    void nextTick(() => {
-                      const scroll = position.scroll.value
-                      if (scroll)
-                        scroll.scrollTop = scroll.scrollHeight
-                    })
-                  }}
-                >
-                  {exploring.value ? '收起' : '展开'}
-                </button>
-              </div>
-              {exploring.value && (
-                <div class="lib-rail lib-rail--landscape" aria-label="探索题材">
-                  {exploreGenres.value.map(option => (
-                    <button type="button" key={option.value} class="lib-explore__tile" data-topic={option.value} onClick={() => void setLibraryRouteFilter(router, { category: 'movie', genre: option.value })}>
-                      {option.film && <FilmArtwork film={option.film} />}
-                      <b>{option.label}</b>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
+          <LibraryRail railId="topics" title="探索题材" kind="landscape" itemCount={exploreGenres.value.length}>
+            {exploreGenres.value.map(({ value, film }) => (
+              <button type="button" key={value} class="lib-explore__tile" data-topic={value} data-library-return-focus={value} onClick={() => void openLibraryGenre(router, 'movie', value)}>
+                {film && <FilmArtwork film={film} />}
+                <b>{value}</b>
+              </button>
+            ))}
+          </LibraryRail>
         </>
       )
     }

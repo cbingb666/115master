@@ -2019,24 +2019,21 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-rail {
+  --rail-start: 40px;
+  --rail-end: max(var(--rail-start), var(--lib-task-inline-inset, 0px));
+
   display: flex;
   gap: 16px;
   overflow-x: auto;
-  margin: -4px -40px 0;
-  padding: 4px 40px 24px;
-  scroll-padding-right: 40px;
-  scroll-padding-left: 40px;
+  margin: -4px calc(-1 * var(--rail-start)) 0;
+  padding: 4px var(--rail-end) 24px var(--rail-start);
+  scroll-padding-inline: var(--rail-start) var(--rail-end);
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 
 .app-library-immersive .lib-rail {
-  margin-right: -44px;
-  margin-left: -44px;
-  padding-right: 44px;
-  padding-left: 44px;
-  scroll-padding-right: 44px;
-  scroll-padding-left: 44px;
+  --rail-start: 44px;
 }
 
 .lib-rail.drag-scroll :is(.lib-pcard, .lib-cwcard, .lib-pcard__open) {
@@ -3539,12 +3536,7 @@ html[data-app-immersive] [data-app-task-entry] {
   }
 
   .lib-rail {
-    margin-right: -20px;
-    margin-left: -20px;
-    padding-right: 20px;
-    padding-left: 20px;
-    scroll-padding-right: 20px;
-    scroll-padding-left: 20px;
+    --rail-start: 20px;
   }
 
   .lib-search {
@@ -3657,12 +3649,7 @@ html[data-app-immersive] [data-app-task-entry] {
 
   .lib-rail,
   .app-library-immersive .lib-rail {
-    margin-right: -14px;
-    margin-left: -14px;
-    padding-right: 14px;
-    padding-left: 14px;
-    scroll-padding-right: 14px;
-    scroll-padding-left: 14px;
+    --rail-start: 14px;
   }
 
   .lib-filters .lib-flt {

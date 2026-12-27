@@ -16,6 +16,7 @@ interface LibraryGrid {
   reloadUid: () => string | undefined
 }
 
+const returnFocusSelector = '[data-library-return-focus]'
 const cardSelector = '.lib-pcard[data-film], .lib-cwcard[data-film]'
 
 function layoutTop(el: HTMLElement) {
@@ -36,7 +37,7 @@ function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, 
       const box = el.getBoundingClientRect()
       return box.left < bounds.right && box.right > bounds.left
     }
-    const card = clicked && rail.contains(clicked) && visible(clicked)
+    const card = clicked?.dataset.film && rail.contains(clicked) && visible(clicked)
       ? clicked
       : cards.find(el => el.parentElement === rail && visible(el))
     const id = rail.dataset.railId!
@@ -45,9 +46,9 @@ function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, 
       anchor: card ? { film: card.dataset.film!, offset: card.getBoundingClientRect().left - bounds.left } : undefined,
     }
   }
-  if (scroll.scrollTop > 0 && (clicked || anchorVisibleCard)) {
+  if (scroll.scrollTop > 0 && !clicked?.matches(returnFocusSelector) && (clicked || anchorVisibleCard)) {
     const card = [clicked, ...cards].find((el) => {
-      if (!el || !scroll.contains(el))
+      if (!el?.dataset.film || !scroll.contains(el))
         return false
       const box = el.getBoundingClientRect()
       const rail = el.parentElement?.closest<HTMLElement>('[data-rail-id]')?.getBoundingClientRect()
@@ -62,9 +63,12 @@ function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, 
       }
     }
   }
-  const focus = clicked && scroll.contains(clicked) && clicked.dataset.film
-    ? { film: clicked.dataset.film, rail: clicked.closest<HTMLElement>('[data-rail-id]')?.dataset.railId }
-    : undefined
+  const control = clicked?.dataset.libraryReturnFocus
+  const focus = control
+    ? { control }
+    : clicked?.dataset.film
+      ? { film: clicked.dataset.film, rail: clicked.closest<HTMLElement>('[data-rail-id]')?.dataset.railId }
+      : undefined
   return { top: scroll.scrollTop, anchor, rails, results, focus }
 }
 
@@ -83,6 +87,8 @@ function restorePosition(scroll: HTMLElement, saved: LibraryPosition): HTMLButto
   }
   restoreTop(scroll, saved, cards)
   const focus = saved.focus
+  if (focus && 'control' in focus)
+    return [...scroll.querySelectorAll<HTMLButtonElement>(returnFocusSelector)].find(el => el.dataset.libraryReturnFocus === focus.control)
   if (focus) {
     return cards.find(el => el.dataset.film === focus.film && el.closest<HTMLElement>('[data-rail-id]')?.dataset.railId === focus.rail)
       ?.querySelector<HTMLButtonElement>('[data-action="open-film"]') ?? undefined
@@ -246,7 +252,8 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
 
   useEventListener(scroll, 'click', (event) => {
     const target = event.target instanceof Element ? event.target.closest('[data-action="open-film"]') : null
-    clicked = target?.closest<HTMLElement>(cardSelector) ?? undefined
+    const control = event.target instanceof Element ? event.target.closest<HTMLElement>(returnFocusSelector) : null
+    clicked = control ?? target?.closest<HTMLElement>(cardSelector) ?? undefined
   }, { capture: true })
 
   function atRestoredPosition() {

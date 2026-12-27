@@ -130,12 +130,21 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.lib-cwcard[data-film] .lib-cwcard__art:has(.lib-cwcard__prog)::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: clamp(32px, 25%, 48px);
+  background: linear-gradient(transparent, rgb(5 8 15 / 82%));
+  pointer-events: none;
+  content: '';
+}
 .lib-cwcard[data-film] .lib-cwcard__prog {
   position: absolute;
   inset: auto 10px 8px;
+  z-index: 1;
   height: 3px;
   margin: 0;
-  background: #ffffff40;
+  background: #ffffff65;
 }
 .lib-cwcard[data-film] .lib-cwcard__prog i {
   background: #73b1ff;

@@ -414,9 +414,11 @@
   grid-auto-columns: calc((100% - (var(--front-cols) - 1) * var(--front-gap)) / var(--front-cols));
   gap: var(--front-gap);
   overflow: auto hidden;
-  margin: 0 var(--lib-task-inline-inset, 0px) 0 0;
-  padding: 6px 0 6px var(--front-pad);
-  scroll-padding: 0 0 0 var(--front-pad);
+  --rail-end: max(var(--front-pad), var(--lib-task-inline-inset, 0px));
+
+  margin: 0;
+  padding: 6px var(--rail-end) 6px var(--front-pad);
+  scroll-padding-inline: var(--front-pad) var(--rail-end);
 }
 
 .lib-front .lib-rail--landscape {
@@ -428,6 +430,9 @@
 }
 .lib-explore__tile {
   position: relative;
+  flex: 0 0 min(260px, 70cqw);
+  min-width: 0;
+  background: var(--lib-panel);
   overflow: hidden;
   aspect-ratio: 2.3;
   border-radius: 11px;
@@ -442,8 +447,18 @@
   position: absolute;
   left: 18px;
   bottom: 12px;
-  font-size: 21px;
+  right: 12px;
+  overflow: hidden;
   color: white;
+  font-size: 21px;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-explore__tile:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 @container library-home (min-width: 1700px) {

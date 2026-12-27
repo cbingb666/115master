@@ -274,6 +274,17 @@ export function clearLibraryRouteFilters(router: Router, keepCategory = false): 
   return commitLibraryRoute(router, next, 'replace')
 }
 
+export function openLibraryGenre(router: Router, category: string, genre: string): Promise<void> {
+  const route = router.currentRoute.value
+  const query = buildLibraryRouteQuery({ profileFrom: route.fullPath }, {
+    ...DEFAULT_LIBRARY_ROUTE_STATE,
+    sort: readLibraryRouteState(route).sort,
+    category,
+    genre,
+  })
+  return router.push({ name: 'library', query }).then(() => undefined, () => undefined)
+}
+
 export async function openLibraryProfile(router: Router, field: 'actor' | 'studio' | 'series', value: string): Promise<void> {
   const route = router.currentRoute.value
   const choice = value.trim()
@@ -289,7 +300,7 @@ export async function openLibraryProfile(router: Router, field: 'actor' | 'studi
 
 export function returnFromLibraryProfile(router: Router, from: unknown) {
   const source = resolveLibraryReturnPath(router, from)
-  if (!source || router.resolve(source).name !== 'library-film')
+  if (!source || !['library', 'library-film'].includes(String(router.resolve(source).name)))
     return
   if (libraryVisitHistory(router)?.backToSource(source))
     return

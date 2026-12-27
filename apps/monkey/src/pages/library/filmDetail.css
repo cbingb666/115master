@@ -373,6 +373,12 @@
   margin-top: 26px;
 }
 
+.lib-page--detail :is(.lib-stills__track, .lib-detail-related .lib-rail) {
+  margin-inline: calc(-1 * var(--detail-pad)) calc(-1 * var(--detail-end));
+  padding-inline: var(--detail-pad) var(--detail-end);
+  scroll-padding-inline: var(--detail-pad) var(--detail-end);
+}
+
 @container film-detail (width <= 990px) {
   .lib-page--detail .lib-dt-poster {
     width: 146px;
