@@ -763,7 +763,7 @@ export default defineComponent({
           </div>
           {showTools && (
             <div class="lib-list-genre-bar">
-              <div class="lib-quick-genres" ref={quickRow} role="group" aria-label="快捷题材">{renderGenreButtons()}</div>
+              <div class="lib-quick-genres" data-ui-scrollbar-hidden="" ref={quickRow} role="group" aria-label="快捷题材">{renderGenreButtons()}</div>
               {quickOverflow.value && <button type="button" data-menu="genre" aria-label="展开全部题材" onClick={openQuickGenres}><Icon name={I.EXPAND} size="sm" /></button>}
             </div>
           )}

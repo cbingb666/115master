@@ -199,6 +199,10 @@
   overflow: auto hidden;
   overscroll-behavior-x: contain;
   scroll-padding-inline: 6px 25px;
+  scrollbar-width: none;
+}
+.lib-list-genre-bar .lib-quick-genres::-webkit-scrollbar {
+  display: none;
 }
 .lib-list-genre-bar > button {
   display: grid;
