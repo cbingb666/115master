@@ -1,3 +1,4 @@
+import type { MediaRecordRow } from '@115master/media-library'
 import { Header, HeaderEnd, HeaderStart, useReducedMotion } from '@115master/ui'
 import { onClickOutside, useEventListener, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, ref, watch } from 'vue'
@@ -11,11 +12,13 @@ import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown
 import { LIBRARY_SORT_OPTIONS, librarySortLabel } from '../model'
 import { hasPreviousLibraryDetail, readLibraryRouteState, returnFromLibraryDetail, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
 import { libraryUi, toggleLibraryImmersive } from '../state'
+import FilmDetailMore from './FilmDetailMore'
 import LibraryHomeHeader from './LibraryHomeHeader'
 
 export default defineComponent({
   name: 'LibraryToolbar',
   props: {
+    record: Object as () => MediaRecordRow,
     pending: Boolean,
     featured: Boolean,
     hideSort: Boolean,
@@ -45,9 +48,6 @@ export default defineComponent({
     const headerProgress = computed(() => Math.min(1, Math.max(0, (props.restoreTop ?? scrollTop.value) / (props.featured ? 56 : 120))))
     const navigation = inject(mobileNavigationKey, undefined)
     const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
-    const detailMenu = ref(false)
-    const detailMenuWrap = ref<HTMLElement>()
-    const detailMenuTrigger = ref<HTMLButtonElement>()
 
     function updateScrollTop() {
       scrollTop.value = props.scroll?.scrollTop ?? 0
@@ -114,8 +114,7 @@ export default defineComponent({
     }
 
     function openScanPanel(event?: MouseEvent) {
-      const trigger = detailMenuTrigger.value ?? (event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined)
-      closeDetailMenu()
+      const trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
       mediaLibrary.openPanel('home', trigger)
     }
 
@@ -123,24 +122,11 @@ export default defineComponent({
       sortOpen.value = false
     }
 
-    function closeDetailMenu() {
-      detailMenu.value = false
-    }
-
-    function dismissDetailMenu() {
-      closeDetailMenu()
-      detailMenuTrigger.value?.focus({ preventScroll: true })
-    }
-
-    watch([collapsed, () => libraryUi.immersive, () => route.path], closeDetailMenu)
-    onClickOutside(detailMenuWrap, closeDetailMenu)
     onClickOutside(sortWrapRef, closeSort)
     useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented)
         return
       closeSort()
-      if (detailMenu.value)
-        dismissDetailMenu()
     })
 
     function renderSort() {
@@ -225,7 +211,7 @@ export default defineComponent({
       return (
         <button
           type="button"
-          class={[detailMenu.value ? 'lib-flt-opt' : 'lib-icon-btn', 'lib-labeled-btn', scanning.value && 'is-busy']}
+          class={['lib-icon-btn lib-labeled-btn', scanning.value && 'is-busy']}
           data-action="open-panel"
           aria-label={scanLabel.value}
           aria-expanded={mediaLibrary.panelOpen}
@@ -355,37 +341,11 @@ export default defineComponent({
               <HeaderEnd class="lib-toolbar__end">
                 <div class="lib-toolbar__actions">
                   {props.mode === 'home' && (enabled.value || props.pending) && !props.hideSort && showSort.value && renderSort()}
-                  {props.mode === 'detail' && collapsed.value && navigation && !libraryUi.immersive
+                  {props.mode === 'detail'
                     ? (
                         <>
                           {renderImmersive()}
-                          <div
-                            ref={detailMenuWrap}
-                            class="lib-flt lib-detail-more"
-                            onFocusout={(event) => {
-                              if (event.relatedTarget instanceof Node && !detailMenuWrap.value?.contains(event.relatedTarget))
-                                closeDetailMenu()
-                            }}
-                          >
-                            <button ref={detailMenuTrigger} type="button" class="lib-icon-btn" aria-label="更多选项" aria-expanded={detailMenu.value} onClick={() => detailMenu.value = !detailMenu.value}>
-                              <Icon name={I.MORE} size="md" aria-hidden="true" />
-                            </button>
-                            {detailMenu.value && (
-                              <div class="lib-flt-pop lib-flt-pop--right">
-                                <button
-                                  type="button"
-                                  class="lib-flt-opt"
-                                  onClick={() => {
-                                    dismissDetailMenu()
-                                    navigation.value = true
-                                  }}
-                                >
-                                  导航菜单
-                                </button>
-                                {(enabled.value || props.pending) && renderScan()}
-                              </div>
-                            )}
-                          </div>
+                          <FilmDetailMore record={props.record} showNavigation={collapsed.value && !!navigation && !libraryUi.immersive} />
                         </>
                       )
                     : (

@@ -604,6 +604,7 @@ export default defineComponent({
               scroll={position.scroll.value ?? undefined}
               restoreTop={position.restoreTop.value}
               mode="detail"
+              record={current?.record}
               title={current?.title ?? '影片详情'}
             />
             <div

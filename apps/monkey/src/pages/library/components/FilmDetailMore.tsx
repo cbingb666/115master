@@ -1,0 +1,239 @@
+import type { MediaRecordRow } from '@115master/media-library'
+import type { PropType } from 'vue'
+import type { IconValue } from '@/icons'
+import { useEventListener, useMediaQuery, useResizeObserver } from '@vueuse/core'
+import { computed, defineComponent, inject, nextTick, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { usePreferencesDialog } from '@/components/Preferences/dialog'
+import { mobileNavigationKey } from '@/components/Sider/mobileNavigation'
+import { I, Icon } from '@/icons'
+import { useMediaLibraryStore } from '@/mediaLibrary'
+import { resolveStandaloneTheme } from '@/utils/theme'
+import { userSettings } from '@/utils/userSettings'
+import { detailSources } from '../detailSources'
+import { libraryUi, toggleLibraryImmersive } from '../state'
+import './filmDetailMore.css'
+
+export default defineComponent({
+  name: 'FilmDetailMore',
+  props: {
+    record: Object as PropType<MediaRecordRow>,
+    showNavigation: Boolean,
+  },
+  setup(props) {
+    const router = useRouter()
+    const navigation = inject(mobileNavigationKey, undefined)
+    const preferences = usePreferencesDialog()
+    const data = useMediaLibraryStore()
+    const mobile = useMediaQuery('(max-width: 740px)')
+    const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
+    const trigger = ref<HTMLButtonElement>()
+    const panel = ref<HTMLDialogElement>()
+    const heading = ref<HTMLElement>()
+    const list = ref<HTMLElement>()
+    const open = ref(false)
+    const sources = ref(false)
+    const dark = ref(false)
+    const rows = computed(() => detailSources(props.record))
+    let drag: { id: number, y: number } | undefined
+
+    function position() {
+      const box = trigger.value?.getBoundingClientRect()
+      if (!box || !panel.value?.open)
+        return
+      panel.value.style.setProperty('--top', `${Math.max(12, box.bottom + 8)}px`)
+      panel.value.style.setProperty('--right', `${Math.max(12, innerWidth - box.right)}px`)
+    }
+    useEventListener(window, 'resize', position)
+    useResizeObserver(trigger, position)
+
+    function close() {
+      drag = undefined
+      panel.value?.style.removeProperty('transform')
+      if (!open.value)
+        return
+      panel.value?.close()
+      open.value = false
+      trigger.value?.focus({ preventScroll: true })
+    }
+    watch(() => props.record?.mediaKey, close)
+    watch(rows, (value) => {
+      if (sources.value && !value.length)
+        close()
+    })
+    watch(mobile, close)
+
+    async function show(detail: boolean) {
+      sources.value = detail
+      dark.value = resolveStandaloneTheme() === 'dark'
+      await nextTick()
+      if (!panel.value || !list.value)
+        return
+      if (!open.value) {
+        panel.value.showModal()
+        open.value = true
+        position()
+      }
+      else if (!reduced.value) {
+        list.value.animate?.([{ opacity: 0.45 }, { opacity: 1 }], { duration: 135, easing: 'ease-out' })
+      }
+      list.value.scrollTop = 0
+      const focus = detail ? heading.value : list.value.querySelector('button')
+      focus?.focus({ preventScroll: true })
+    }
+
+    function keydown(event: KeyboardEvent) {
+      if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey)
+        return
+      const key = event.key
+      if (key === 'Escape') {
+        close()
+      }
+      else if (key === 'ArrowLeft' && sources.value) {
+        void show(false)
+      }
+      else if (key === 'ArrowRight' && (event.target as HTMLElement).hasAttribute('data-show-sources')) {
+        void show(true)
+      }
+      else if (['Tab', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) {
+        const items = [...panel.value!.querySelectorAll<HTMLElement>('button, a[href]')]
+        const index = items.findIndex(el => el === document.activeElement)
+        const backwards = key === 'ArrowUp' || (key === 'Tab' && event.shiftKey)
+        const last = items.length - 1
+        const next = key === 'Home'
+          ? 0
+          : key === 'End'
+            ? last
+            : backwards ? (index <= 0 ? last : index - 1) : (index + 1) % items.length
+        items[next]?.focus()
+      }
+      else {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+    }
+
+    function start(event: PointerEvent) {
+      if (!mobile.value || !event.isPrimary || event.button !== 0 || (event.target as HTMLElement).closest('button'))
+        return
+      drag = { id: event.pointerId, y: event.clientY }
+      panel.value?.setPointerCapture(event.pointerId)
+    }
+
+    function release(event: PointerEvent) {
+      const sheet = panel.value
+      if (!sheet || drag?.id !== event.pointerId)
+        return
+      const distance = event.clientY - drag.y
+      drag = undefined
+      sheet.style.removeProperty('transform')
+      if (event.type === 'pointerup' && distance > Math.min(64, sheet.offsetHeight / 4))
+        close()
+      else if (distance > 0 && !reduced.value)
+        sheet.animate([{ transform: `translateY(${distance}px)` }, { transform: 'none' }], { duration: 140, easing: 'ease-out' })
+    }
+
+    function option(label: string, icon: IconValue, action: () => void) {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            close()
+            action()
+          }}
+        >
+          <Icon name={icon} size="sm" aria-hidden="true" />
+          {label}
+        </button>
+      )
+    }
+
+    function menu() {
+      return (
+        <>
+          {rows.value.length > 0 && (
+            <>
+              <button type="button" data-show-sources="" onClick={() => show(true)}>
+                <Icon name={I.FILE_INFO} size="sm" aria-hidden="true" />
+                资料来源
+                <Icon name={I.CHEVRON_RIGHT} size="xs" class="ui-text-muted ml-auto" aria-hidden="true" />
+              </button>
+              <hr />
+            </>
+          )}
+          {props.showNavigation && navigation && option('导航菜单', I.MENU, () => navigation.value = true)}
+          {option('列表偏好', I.SETTINGS, () => preferences(['library']))}
+          {data.snapshot.enabled && option('匹配记录', I.MEDIA_LIBRARY, () => data.openPanel('home', trigger.value))}
+          {option(dark.value ? '浅色模式' : '深色模式', I.THEME_LIGHT, () => userSettings.value.theme = dark.value ? 'light' : 'dark')}
+          {option(libraryUi.immersive ? '退出沉浸模式' : '进入沉浸模式', I.LIBRARY_IMMERSIVE, toggleLibraryImmersive)}
+          {option('全部文件', I.LIBRARY_FOLDER, () => router.push({ name: 'drive' }))}
+        </>
+      )
+    }
+
+    return () => (
+      <div class="lib-detail-more">
+        <button type="button" ref={trigger} class="lib-icon-btn" aria-label="更多选项" aria-haspopup="dialog" aria-expanded={open.value} aria-controls="lib-film-options" onClick={() => show(false)}>
+          <Icon name={I.MORE} size="md" aria-hidden="true" />
+        </button>
+        <dialog
+          id="lib-film-options"
+          class="lib-film-options"
+          ref={panel}
+          aria-label={sources.value ? '资料来源' : '更多'}
+          onCancel={(event) => {
+            event.preventDefault()
+            close()
+          }}
+          onKeydown={keydown}
+          onClick={(event) => {
+            if (event.target !== panel.value)
+              return
+            const box = panel.value.getBoundingClientRect()
+            if (event.clientX < box.left || event.clientX >= box.right || event.clientY < box.top || event.clientY >= box.bottom)
+              close()
+          }}
+          onPointermove={(event) => {
+            if (drag?.id === event.pointerId)
+              panel.value!.style.transform = `translateY(${Math.max(0, event.clientY - drag.y)}px)`
+          }}
+          onPointerup={release}
+          onPointercancel={release}
+        >
+          <div class="lib-film-handle" aria-hidden="true" onPointerdown={start} />
+          {(mobile.value || sources.value) && (
+            <header onPointerdown={start}>
+              {sources.value && (
+                <button type="button" aria-label="返回更多" onClick={() => show(false)}>
+                  <Icon name={I.LEFT} aria-hidden="true" />
+                </button>
+              )}
+              <h2 ref={heading} tabindex={-1}>{sources.value ? '资料来源' : '更多'}</h2>
+            </header>
+          )}
+          <div ref={list} class={sources.value ? 'lib-film-sources' : 'lib-film-menu'}>
+            {sources.value
+              ? rows.value.map(({ name, fields, url, unknown }) => {
+                  const text = (
+                    <span>
+                      <span class={['lib-film-site', unknown && 'is-unknown']}>{name}</span>
+                      <span class="lib-film-fields">{fields.join('、')}</span>
+                    </span>
+                  )
+                  return url
+                    ? (
+                        <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={`${name}，${fields.join('、')}，在新标签页打开`}>
+                          {text}
+                          <Icon name={I.EXTERNAL_LINK} class="shrink-0 text-base" aria-hidden="true" />
+                        </a>
+                      )
+                    : <div key={name}>{text}</div>
+                })
+              : menu()}
+          </div>
+        </dialog>
+      </div>
+    )
+  },
+})

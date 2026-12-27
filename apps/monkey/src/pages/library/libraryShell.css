@@ -43,10 +43,6 @@ html[data-theme='dark'][data-app-library-route] [data-app-task-entry].fixed > .u
   min-height: 48px;
 }
 
-[data-app-library-shell] .lib-detail-more .lib-flt-opt {
-  min-height: 44px;
-}
-
 [data-app-library-shell] .lib-hero {
   touch-action: pan-y pinch-zoom;
 }
