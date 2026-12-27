@@ -1,4 +1,4 @@
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { dirname, resolve, sep } from 'node:path'
 import { playerCoreMetadataPlugin, resolveLibmediaEntry } from '@115master/player-drivers/vite'
@@ -18,7 +18,10 @@ export default defineConfig({
   root: mock,
   publicDir: resolve(mock, 'public'),
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite-mock'),
-  define: { 'import.meta.env.VITE_LIBMEDIA_BASE_URL': JSON.stringify(libmediaBaseUrl) },
+  define: {
+    'import.meta.env.VITE_LIBMEDIA_BASE_URL': JSON.stringify(libmediaBaseUrl),
+    'import.meta.env.VITE_LOCAL_PERSON_MODEL': JSON.stringify(existsSync(resolve(mock, 'public/FastestDet.bin.local')) ? '/FastestDet.bin.local' : ''),
+  },
   resolve: {
     alias: [
       { find: '@/utils/drive115Instance', replacement: resolve(mock, 'drive115Instance.ts') },

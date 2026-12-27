@@ -116,6 +116,9 @@ export function getPersonCrop(image: CoverImage, aspect: number, onCleanup: (rel
   const crop = image.meta?.crop
   if (crop?.version === version && Number.isInteger(crop.position) && crop.position >= 0 && crop.position <= 100)
     return crop.position
+  // 本地模拟页没有准备权重时保持离线，不启动 Worker。
+  if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_PERSON_MODEL === '')
+    return 100
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || document.hidden || Date.now() < retryAt)
     return 100
   if (!listening) {

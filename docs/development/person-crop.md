@@ -20,6 +20,8 @@ Worker 将图片缩到 224 × 224。保留可信的单人框并去重，取面�
 
 ## 开发验证
 
+本地模拟服务默认不加载模型。要测试检测功能，将上述固定版本的权重放到 `apps/monkey/dev/mock/public/FastestDet.bin.local` 后启动 `pnpm dev:mock`，服务只读取本地文件。该路径由 Git 忽略。
+
 固定计算图的 [C 源码](../../apps/monkey/dev/person-crop/fastest-det.c)只适配上述权重布局。普通构建直接使用生成文件。修改 C 后，用 Zig 0.14.1 在仓库根目录运行 `node apps/monkey/dev/person-crop/generate.mjs`，也可将 Zig 可执行文件的绝对路径作为第一个参数。
 
 运行 `pnpm --filter @115master/monkey test src/pages/library/__tests__/personCrop.test.ts src/pages/library/__tests__/FilmCover.test.ts` 检查选侧、缓存和卡片展示。手测使用[本地模拟页面](local-mock.md)和公开非敏感素材，分别覆盖左侧主角、右侧主角对多张小图、等大双人、居中及无人。比较首次展示和重开页面，核对网络面板没有额外封面请求。清空图片缓存后阻断权重下载，确认首次及再次展示都保持右裁。

@@ -3,7 +3,7 @@ import { fastestDetWasm } from './fastestDetWasm'
 import { personBoxes, posterPosition } from './position'
 
 const size = 224
-const model = githubCdnUrl({
+const model = (import.meta.env.DEV && import.meta.env.VITE_LOCAL_PERSON_MODEL) || githubCdnUrl({
   owner: 'dog-qiuqiu',
   repo: 'FastestDet',
   ref: '50473cd155cb088aa4a99e64ff6a4b3c24fa07e1',
