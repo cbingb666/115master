@@ -119,16 +119,33 @@
 }
 
 .lib-page--detail .lib-dt-meta {
-  gap: 5px 10px;
+  --detail-meta-gap: 20px;
+
+  overflow: clip;
+  gap: 5px var(--detail-meta-gap);
   margin: 0;
   color: #e2e2ed;
   font-size: 14px;
   font-weight: 500;
 }
 
-.lib-page--detail .lib-dt-dot {
+.lib-page--detail .lib-dt-meta > span {
+  position: relative;
+  min-width: 0;
+}
+
+/* At a line start the leading dot falls outside the clipped metadata row. */
+.lib-page--detail .lib-dt-meta > span + span:not(.lib-dt-tag)::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  inset-inline-start: calc((var(--detail-meta-gap) + 3px) / -2);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
   background: currentColor;
   opacity: 0.58;
+  transform: translateY(-50%);
 }
 
 .lib-page--detail .lib-dt-rate {
@@ -388,7 +405,9 @@
     line-height: 46px;
   }
   .lib-page--detail .lib-dt-meta {
-    gap: 4px 6px;
+    --detail-meta-gap: 14px;
+
+    row-gap: 4px;
     font-size: 12px;
     line-height: 18px;
   }
@@ -454,7 +473,7 @@
     --detail-pad: 13px;
   }
   .lib-page--detail .lib-dt-meta {
-    gap: 4px;
+    --detail-meta-gap: 12px;
     font-size: 11px;
   }
   .lib-page--detail .lib-dt-actions .lib-btn {

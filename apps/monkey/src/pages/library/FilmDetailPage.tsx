@@ -324,25 +324,12 @@ export default defineComponent({
                 <FilmTitle title={metadata.title} />
                 <div class="lib-dt-meta">
                   {metadata.date && <span>{metadata.date}</span>}
-                  {runtime && (
-                    <>
-                      {metadata.date && <i class="lib-dt-dot" aria-hidden="true" />}
-                      <span>{runtime}</span>
-                    </>
-                  )}
-                  {current.genres.length > 0 && (
-                    <>
-                      {(metadata.date || runtime) && <i class="lib-dt-dot" aria-hidden="true" />}
-                      <span>{current.genres.join(' / ')}</span>
-                    </>
-                  )}
+                  {runtime && <span>{runtime}</span>}
+                  {current.genres.length > 0 && <span>{current.genres.join(' / ')}</span>}
                   {current.rating !== undefined && (
-                    <>
-                      {(metadata.date || runtime || current.genres.length > 0) && <i class="lib-dt-dot" aria-hidden="true" />}
-                      <span class="lib-dt-rate">
-                        {`${formatRating(current.rating)} 分${current.ratingSource ? ` · ${current.ratingSource}` : ''}`}
-                      </span>
-                    </>
+                    <span class="lib-dt-rate">
+                      {`${formatRating(current.rating)} 分${current.ratingSource ? ` · ${current.ratingSource}` : ''}`}
+                    </span>
                   )}
                   {!jav && current.recordTags.map(tag => <span class="lib-dt-tag" key={`record:${tag}`}>{tag}</span>)}
                 </div>
