@@ -9,6 +9,14 @@ export const DEFAULT_JAV_ORIGINS: Readonly<JavOrigins> = Object.freeze({
   JavBus: 'https://www.javbus.com',
 })
 
+export const AVBASE_ORIGIN = 'https://www.avbase.net'
+export const AVBASE_IMAGE_ORIGINS = Object.freeze([
+  'https://pics.dmm.co.jp',
+  'https://awsimgsrc.dmm.co.jp',
+  'https://image.mgstage.com',
+  'https://pic.duga.jp',
+])
+
 export const DEFAULT_STASHDB_ORIGIN = 'https://stashdb.org'
 export const DEFAULT_STASHDB_ENDPOINT = 'https://stashdb.org/graphql'
 export const STASHDB_CDN_ORIGIN = 'https://cdn.stashdb.org'
@@ -99,7 +107,7 @@ export const DEFAULT_CATEGORY_SOURCE_ORDERS: Readonly<Record<ScrapableMediaCateg
   movie: Object.freeze(['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'] as const),
   tv_episode: Object.freeze(['Douban', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'] as const),
   anime: Object.freeze(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'] as const),
-  jav_code: Object.freeze(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'] as const),
+  jav_code: Object.freeze(['JavDB', 'JavBus', 'AVBase', 'StashDB', 'ThePornDB'] as const),
 })
 
 /** 各分类默认首选来源（供默认顺序与兼容迁移参考）。 */
@@ -166,6 +174,20 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     defaultEnabledInGallery: true,
     backgroundMinIntervalMs: 1_200,
     tripOnHttpStatuses: REDIRECT_TRIP_HTTP_STATUSES,
+  }),
+  Object.freeze({
+    id: 'AVBase',
+    name: 'AVBase',
+    description: '按番号查找作品，补充其他来源未收录的影片',
+    recommended: false,
+    categories: Object.freeze(['jav_code'] as const),
+    defaultOrigin: AVBASE_ORIGIN,
+    capabilities: Object.freeze(['code'] as const),
+    authType: 'none',
+    eagerInPlayer: false,
+    defaultEnabledInGallery: true,
+    backgroundMinIntervalMs: 1_500,
+    tripOnHttpStatuses: STRICT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
     id: 'Douban',
@@ -602,6 +624,8 @@ export function resolveSourceImageOrigins(id: MovieSourceId, origin: string): st
       return [...new Set([origin, JAVBUS_SAMPLE_IMAGE_ORIGIN])]
     case 'JavDB':
       return [origin, ...JAVDB_IMAGE_ORIGINS]
+    case 'AVBase':
+      return [...AVBASE_IMAGE_ORIGINS]
     case 'Douban':
       return [...DOUBAN_IMAGE_ORIGINS]
     case 'JustWatch':

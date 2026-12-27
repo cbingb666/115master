@@ -442,6 +442,17 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       }
     }
 
+    if (sourceId === 'AVBase') {
+      if (!avNumber)
+        return undefined
+      return {
+        id: sourceId,
+        readCache: createCacheReader(sourceId, { code: avNumber }),
+        run: (signal, meta) => instantiateClient('AVBase', { parseHtml: options.parseHtml }, meta)
+          .lookup({ code: avNumber }, { signal, strict: true }),
+      }
+    }
+
     if (KEY_FREE_MEDIA_SOURCES.has(sourceId)) {
       if (!mediaQuery)
         return undefined

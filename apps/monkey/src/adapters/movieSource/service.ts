@@ -242,6 +242,7 @@ const hostClientFactory: MovieSourceClientFactory = <Id extends MovieSourceId>(
         ...doubanConfig,
       }, transport, cacheOptions) as MovieSourceClientMap[Id]
     }
+    case 'AVBase':
     case 'JustWatch':
     case 'Cinemeta':
     case 'IMDb':
@@ -512,6 +513,10 @@ export const hostMovieService: MovieScraperService = {
       }
       else if (id === 'JavBus') {
         const client = hostClientFactory('JavBus', { baseUrl: snapshot.javOrigins.JavBus, allowRedirect: false, challengeGuard: hostChallengeGuard, parseHtml: browserParseHtml }, hostTransports.anonymous, hostCacheOptions)
+        providers.push(wrapFallbackProvider(client))
+      }
+      else if (id === 'AVBase') {
+        const client = hostClientFactory('AVBase', { parseHtml: browserParseHtml }, hostTransports.anonymous, hostCacheOptions)
         providers.push(wrapFallbackProvider(client))
       }
       else if (id === 'StashDB' && snapshot.stashDB.apiKey) {

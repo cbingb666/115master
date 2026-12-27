@@ -6,6 +6,7 @@ export type { ExplicitMediaIds, MediaCategory, MediaIdentity, ParsedMediaIdentit
 export type MovieSourceId
   = | 'JavDB'
     | 'JavBus'
+    | 'AVBase'
     | 'Douban'
     | 'JustWatch'
     | 'Cinemeta'

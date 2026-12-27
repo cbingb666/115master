@@ -130,6 +130,7 @@ export interface FallbackLookupInput {
 export interface ConnectionTestDraftMap {
   JavBus: { origin: string }
   JavDB: { origin: string }
+  AVBase: Record<string, never>
   Douban: Record<string, never>
   JustWatch: Record<string, never>
   Cinemeta: Record<string, never>
@@ -451,6 +452,18 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
             : ensureClient().lookup({ code: avNumber }, { signal, strict: false }),
         })
       }
+
+      if (allowKeyFreeMediaSource('AVBase')) {
+        const client = instantiateClient('AVBase', { parseHtml: deps.parseHtml })
+        entries.push({
+          id: 'AVBase',
+          label: 'AVBase',
+          lazy: true,
+          revisionKey: `AVBase:${avNumber}`,
+          load: signal => client.lookup({ code: avNumber }, { signal, strict: true }),
+          getSearchUrl: client.getSearchUrl,
+        })
+      }
     }
 
     if (!avNumber && effectiveCategory && effectiveCategory !== 'jav_code' && (parsed.title || parsed.explicitIds)) {
@@ -608,6 +621,9 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
       else if (id === 'JavBus') {
         providers.push(instantiateClient('JavBus', { baseUrl: snapshot.javOrigins.JavBus, parseHtml: deps.parseHtml }))
       }
+      else if (id === 'AVBase') {
+        providers.push(instantiateClient('AVBase', { parseHtml: deps.parseHtml }))
+      }
       else if (id === 'StashDB' && snapshot.stashDB.apiKey) {
         providers.push(instantiateClient('StashDB', snapshot.stashDB))
       }
@@ -673,6 +689,10 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
         if (!origin)
           return 'invalid'
         const client = instantiateClient('JavDB', { baseUrl: origin, parseHtml: deps.parseHtml }, false)
+        return normalizeConnectionStatus(await client.testConnection(signal))
+      }
+      case 'AVBase': {
+        const client = instantiateClient('AVBase', { parseHtml: deps.parseHtml }, false)
         return normalizeConnectionStatus(await client.testConnection(signal))
       }
       case 'StashDB': {
