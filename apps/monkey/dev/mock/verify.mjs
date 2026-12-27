@@ -278,6 +278,40 @@ async function verifyNfoPreview(page, origin, capture) {
   process.stdout.write('NFO 详情、海报和剧照、原文、CP437 字符图缩放及切换字幕预览通过。\n')
 }
 
+async function verifyImageToolbar(page, gallery, capture) {
+  const toolbar = gallery.locator('.ui-lightbox__toolbar')
+  await toolbar.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+  const buttons = toolbar.locator('.is-right').getByRole('button')
+  const viewport = page.viewportSize()
+  for (const [width, size, name] of [[viewport.width, 40, 'preview-image'], [320, 32, 'preview-image-narrow']]) {
+    await page.setViewportSize({ ...viewport, width })
+    const styles = await buttons.evaluateAll(list => list.map((button) => {
+      const { width, height, left, right } = button.getBoundingClientRect()
+      return { width, height, inside: left >= 0 && right <= innerWidth, background: getComputedStyle(button).backgroundColor }
+    }))
+    assert.deepEqual(styles, Array.from({ length: 4 }, () => ({
+      width: size,
+      height: size,
+      inside: true,
+      background: 'rgba(0, 0, 0, 0)',
+    })), '图片预览的四个按钮应完整显示，静止时只保留工具栏底色')
+    await capture?.(name)
+  }
+  await page.setViewportSize(viewport)
+
+  const thumbnails = toolbar.getByRole('button', { name: 'Toggle thumbnails' })
+  await thumbnails.click()
+  await gallery.locator('.ui-lightbox-thumbnails').waitFor({ state: 'hidden' })
+  await thumbnails.click()
+  await gallery.locator('.ui-lightbox-thumbnails').waitFor({ state: 'visible' })
+
+  const fullscreen = toolbar.getByRole('button', { name: 'Toggle full-screen mode' })
+  await fullscreen.click()
+  await page.waitForFunction(() => document.fullscreenElement?.classList.contains('app-image-preview'))
+  await fullscreen.click()
+  await page.waitForFunction(() => !document.fullscreenElement)
+}
+
 async function verifyPreviewMedia(page, origin, capture) {
   await page.goto(`${origin}/#/drive/101`)
   await page.getByText('演示图片.svg', { exact: true }).click()
@@ -285,8 +319,8 @@ async function verifyPreviewMedia(page, origin, capture) {
   await picture.waitFor()
   await picture.evaluate(image => image.decode())
   assert(await picture.evaluate(image => image.complete && image.naturalWidth > 0), '图片应已解码')
-  await capture?.('preview-image')
   const gallery = page.getByRole('dialog')
+  await verifyImageToolbar(page, gallery, capture)
   const firstThumb = gallery.getByRole('button', { name: 'Slide to #1', exact: true })
   const selected = await firstThumb.boundingBox()
   assert(selected, '选中缩略图应可见')
@@ -344,8 +378,9 @@ async function verifyPreviewMedia(page, origin, capture) {
   finally {
     await touch.detach()
   }
-  await page.keyboard.press('Escape')
-  process.stdout.write('图片预览已解码，缩略图间隙点击、触屏横滑和鼠标反向拖动均已切换到相邻图片。\n')
+  await gallery.getByRole('button', { name: 'Close', exact: true }).click()
+  await gallery.waitFor({ state: 'hidden' })
+  process.stdout.write('图片预览工具栏布局、缩略图开关、下载、全屏、关闭和手势切图通过。\n')
 
   await verifyNfoPreview(page, origin, capture)
   await page.goto(`${origin}/#/video/mock-tide`)

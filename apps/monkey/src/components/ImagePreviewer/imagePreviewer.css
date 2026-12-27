@@ -1,6 +1,7 @@
 @reference '@115master/ui/styles.css';
 
-.app-image-preview {
+/* 站内入口先加载预览样式，避免后挂载的 .ui-lightbox 默认值覆盖预览配置。 */
+.ui-lightbox.app-image-preview {
   --ui-lightbox-backdrop: rgb(0 0 0 / 98%);
   --ui-lightbox-spinner-width: 1rem;
   --ui-lightbox-spinner-height: 1rem;
