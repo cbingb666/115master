@@ -19,6 +19,7 @@ import FilmArtwork from './components/FilmArtwork'
 import { FilmPosterCard } from './components/FilmCard'
 import { openLibraryAdvancedFilters } from './components/LibraryAdvancedFilters'
 import LibraryCategoryNav from './components/LibraryCategoryNav'
+import LibraryGenreBar from './components/LibraryGenreBar'
 import LibraryHero from './components/LibraryHero'
 import LibraryOnboarding from './components/LibraryOnboarding'
 import LibraryRail from './components/LibraryRail'
@@ -726,60 +727,6 @@ export default defineComponent({
       )
     }
 
-    const quickRow = ref<HTMLElement>()
-    const quickOverflow = ref(false)
-    const measureQuickRow = () => {
-      const el = quickRow.value
-      if (el)
-        quickOverflow.value = el.scrollWidth > el.clientWidth + 1
-    }
-    useResizeObserver(quickRow, measureQuickRow)
-    watchPostEffect(() => {
-      const row = quickRow.value
-      const selected = row && genre.value !== 'all' && row.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
-      if (row && selected) {
-        const viewport = row.getBoundingClientRect()
-        const choice = selected.getBoundingClientRect()
-        if (choice.right > viewport.right || choice.left < viewport.left)
-          row.scrollLeft += choice.left - viewport.left
-      }
-    })
-    watch(quickGenres, () => void nextTick(measureQuickRow))
-
-    function openQuickGenres() {
-      const handle = modal.open({
-        title: '全部题材',
-        immersive: false,
-        showCancel: false,
-        showConfirm: false,
-        headerActions: () => <button type="button" class="lib-advanced-close" aria-label="关闭" onClick={() => handle.close()}><Icon name={I.CLOSE} size="sm" /></button>,
-        content: () => <div class="lib-advanced-fields lib-advanced-genres">{renderGenreButtons(selectGenre)}</div>,
-      })
-
-      async function selectGenre(value: string) {
-        handle.close()
-        await Promise.all([handle.closed, pickFilter('genre', value)])
-        await nextTick()
-        if (document.activeElement === document.body)
-          filtersRef.value?.querySelector<HTMLButtonElement>('[data-menu="genre"]')?.focus({ preventScroll: true })
-      }
-    }
-
-    function renderGenreButtons(select = (value: string) => pickFilter('genre', value)) {
-      return quickGenres.value.map(({ value, label }) => (
-        <button
-          type="button"
-          key={value}
-          class="lib-genre-chip"
-          data-genre={value}
-          aria-pressed={value === genre.value && !routeState.value.refinements?.genres?.length}
-          onClick={() => select(value)}
-        >
-          {label}
-        </button>
-      ))
-    }
-
     function renderListFilters() {
       const search = Boolean(query.value.trim())
       const title = seriesListing.value?.title ?? (search ? '搜索结果' : viewAllRail.value ? viewAllTitle.value : category.value === 'all' ? '筛选结果' : categoryLabel.value)
@@ -827,10 +774,11 @@ export default defineComponent({
             )}
           </div>
           {showTools && (
-            <div class="lib-list-genre-bar">
-              <div class="lib-quick-genres" data-ui-scrollbar-hidden="" ref={quickRow} role="group" aria-label="快捷题材">{renderGenreButtons()}</div>
-              {quickOverflow.value && <button type="button" data-menu="genre" aria-label="展开全部题材" onClick={openQuickGenres}><Icon name={I.EXPAND} size="sm" /></button>}
-            </div>
+            <LibraryGenreBar
+              options={quickGenres.value}
+              selected={selectedGenres ? undefined : genre.value}
+              onSelect={value => pickFilter('genre', value)}
+            />
           )}
           {renderFilterChips()}
         </section>

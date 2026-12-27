@@ -1826,8 +1826,78 @@ export async function verifyLibraryFavorites(page, origin, capture) {
   await capture?.('library-favorites-empty')
 }
 
+async function verifyQuickGenres(page, capture) {
+  const row = page.getByRole('group', { name: '快捷题材' })
+  const toggle = page.locator('.lib-list-genre-bar > button')
+  const choices = row.locator('button')
+  const selected = row.locator('[aria-pressed="true"]')
+  const category = async (key) => {
+    await page.locator(`[data-category="${key}"]`).click()
+    await page.waitForURL(new RegExp(`cat=${key}`))
+  }
+  const movie = ['全部', '科幻', '冒险', '剧情', '悬疑', '实验', '纪录', '家庭']
+  const jav = ['全部', '剧情', '悬疑', ...Array.from({ length: 200 }, (_, i) => `演示题材 ${i + 1}`)]
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 760 })
+    for (const [key, labels, choice, count] of [['movie', movie, '科幻', 3], ['jav', jav, '演示题材 200', 1]]) {
+      await category(key)
+      await page.locator('[data-app-library-scroll]').evaluate(el => el.scrollTop = 0)
+      await page.locator('.lib-home-header[data-scrolled]').waitFor({ state: 'detached' })
+      assert.deepEqual((await choices.allTextContents()).sort(), [...labels].sort())
+      const expand = key === 'jav' || width === 375
+      if (expand) {
+        await toggle.click()
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+        assert.equal(await page.getByRole('dialog').count(), 0)
+        assert.ok(await row.evaluate((el) => {
+          const poster = document.querySelector('.lib-poster-grid .lib-pcard')
+          return el.lastElementChild.offsetTop > el.firstElementChild.offsetTop
+            && el.scrollWidth <= el.clientWidth
+            && el.getBoundingClientRect().bottom <= poster.getBoundingClientRect().top
+            && poster.getBoundingClientRect().top < innerHeight
+        }), '题材应原位换行，保留海报可见空间')
+        await capture?.(`library-genres-${key}-${width}`)
+        await toggle.click()
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+        assert.ok(await row.evaluate(el => el.lastElementChild.offsetTop === el.firstElementChild.offsetTop))
+        await toggle.click()
+      }
+      else {
+        assert.equal(await toggle.count(), 0)
+      }
+      await row.getByRole('button', { name: choice, exact: true }).click()
+      await page.waitForURL(/genre=/)
+      assert.equal(await selected.textContent(), choice)
+      assert.equal(await page.locator('.lib-poster-grid .lib-pcard').count(), count)
+      assert.ok(await selected.evaluate((el) => {
+        const rect = el.getBoundingClientRect()
+        const viewport = el.parentElement.getBoundingClientRect()
+        return rect.left >= viewport.left - 1 && rect.right <= viewport.right + 1
+      }), '选中末项后收起仍应看得见')
+      await capture?.(`library-genres-${key}-selected-${width}`)
+    }
+    await category('movie')
+    assert.equal(await selected.textContent(), '科幻')
+    assert.deepEqual((await choices.allTextContents()).sort(), [...movie].sort())
+    await row.getByRole('button', { name: '全部', exact: true }).click()
+    await page.waitForURL(url => !url.hash.includes('genre='))
+    await category('tv')
+    await page.locator('[data-app-lib-empty]').waitFor()
+    assert.equal(await row.count(), 0)
+    assert.equal(await toggle.count(), 0)
+    await capture?.(`library-genres-empty-${width}`)
+    await category('jav')
+    assert.equal(await selected.textContent(), '演示题材 200')
+    assert.deepEqual(await choices.allTextContents(), jav)
+    await row.getByRole('button', { name: '全部', exact: true }).click()
+    await page.waitForURL(url => !url.hash.includes('genre='))
+  }
+}
+
 export async function verifyLibraryFilters(page, origin, capture) {
   await scanVideoFolder(page, `${origin}/?mlGenres=long#/library`)
+  await verifyQuickGenres(page, capture)
+  await page.setViewportSize({ width: 1280, height: 760 })
   const open = page.locator('.lib-list-filter-trigger')
   const dialog = page.getByRole('dialog', { name: '筛选', exact: true })
   const content = dialog.locator('.ui-dialog__content')
