@@ -508,6 +508,13 @@
       transition: inset 220ms ease;
     }
   }
+  .lib-home-header nav [aria-current]::after {
+    bottom: 0;
+  }
+  .lib-home-header:not([data-featured], [data-scrolled], .app-library-immersive *) nav {
+    top: 56px;
+    margin-inline: 2px;
+  }
   .lib-home-header__tools > button {
     width: 44px;
     height: 44px;
