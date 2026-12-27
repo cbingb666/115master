@@ -20,6 +20,7 @@ export default defineComponent({
     featured: Boolean,
     hideSort: Boolean,
     scroll: HTMLElement,
+    filters: HTMLElement,
     restoreTop: Number,
     mode: {
       type: String as () => 'home' | 'detail' | 'onboarding',
@@ -91,6 +92,11 @@ export default defineComponent({
       ? `打开扫描与匹配面板 · ${scanStatus.value}`
       : '打开扫描与匹配面板')
     const routeState = computed(() => readLibraryRouteState(route))
+    const searching = computed(() => homeSearch.value || Boolean(routeState.value.query))
+    /** 把状态写在筛选栏本身，避免通过工具栏的兄弟选择器重新匹配整个海报列表。 */
+    watch([() => props.filters, tightHome, searching], ([filters, tight, search]) => {
+      filters?.toggleAttribute('data-compact', tight && !search)
+    }, { immediate: true, flush: 'post' })
     const sortLabel = computed(() => librarySortLabel(routeState.value.sort))
     const showSort = computed(() => routeState.value.view !== 'cw' && routeState.value.view !== 'top')
 
@@ -247,7 +253,7 @@ export default defineComponent({
             tight={tightHome.value}
             style={props.featured ? { '--lib-header-middle': `${77 + 18 * headerProgress.value}%` } : undefined}
             featured={props.featured}
-            searching={homeSearch.value || Boolean(routeState.value.query)}
+            searching={searching.value}
             onSearch={value => homeSearch.value = value}
             v-slots={{
               navigation: slots.navigation,

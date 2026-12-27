@@ -260,8 +260,6 @@
 }
 /* 标题和题材共享工具列。收起时把上移的距离补到下方，保证海报只跟随滚动。 */
 .lib-content--listing .lib-list-filters--collapsible {
-  --list-motion: 230ms var(--ui-ease-standard);
-
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   column-gap: 12px;
@@ -286,36 +284,35 @@
   }
 
   @variant motion-safe {
-    transition:
-      padding-top var(--list-motion),
-      margin-bottom var(--list-motion);
-
     & .lib-result-head :is(h2, .lib-result-cnt) {
-      transition: opacity 100ms ease 150ms;
-    }
-
-    & .lib-list-genre-bar {
-      transition:
-        margin-top var(--list-motion),
-        grid-column-end 0s 190ms allow-discrete;
+      transition: opacity 120ms ease;
     }
   }
 }
 
-.lib-home-header[data-scrolled='list'] ~ .lib-page__scroll .lib-list-filters--collapsible {
+@keyframes lib-genre-fold {
+  from {
+    opacity: 0.65;
+    transform: translateY(6px);
+  }
+}
+
+.lib-content--listing .lib-list-filters--collapsible[data-compact] {
   padding-top: var(--list-folded-top);
   margin-bottom: calc(var(--list-gap) + var(--list-lift) + var(--list-top) - var(--list-folded-top));
 
   & .lib-result-head :is(h2, .lib-result-cnt) {
     opacity: 0;
     pointer-events: none;
-    transition-delay: 0s;
+    transition: none;
   }
 
   & .lib-list-genre-bar {
     grid-column-end: 3;
     margin-top: var(--list-chip-inset);
-    transition-delay: 0s;
+    @variant motion-safe {
+      animation: lib-genre-fold 140ms ease-out;
+    }
   }
 
   @container library-list (width <= 740px) {

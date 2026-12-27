@@ -1198,6 +1198,7 @@ export default defineComponent({
             mode={toolbarMode.value}
             pending={loadingHome.value && !enabled.value}
             scroll={position.scroll.value ?? undefined}
+            filters={filtersRef.value ?? undefined}
             restoreTop={position.restoreTop.value}
           />
           {homeState.value.kind === 'films' && (data.indexReading || data.error) && requestedBatch.value === undefined && (
