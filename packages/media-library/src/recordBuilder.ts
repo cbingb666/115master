@@ -303,11 +303,13 @@ export function buildMediaRecordFromResult(
     : (existing?.actors ?? [])
   const actorNames = uniqueStrings(actors.map(actor => actor.name))
 
-  const poster = toPersistableArtwork(movie.art?.poster, primarySource)
-    ?? toPersistableArtwork(movie.art?.landscape, primarySource)
-    ?? existing?.poster
-  const backdrop = toPersistableArtwork(movie.art?.landscape, primarySource)
-    ?? existing?.backdrop
+  const landscape = toPersistableArtwork(movie.art?.landscape, primarySource)
+  /** 番号来源可能只返回横图。保留已有的独立海报，但不沿用旧横图的副本。 */
+  const savedPoster = mediaType === 'jav' && existing?.poster?.url !== existing?.backdrop?.url
+    ? existing?.poster
+    : undefined
+  const poster = toPersistableArtwork(movie.art?.poster, primarySource) ?? savedPoster ?? landscape ?? existing?.poster
+  const backdrop = landscape ?? existing?.backdrop
   const stills: MediaRecordStill[] = (movie.art?.fanart ?? [])
     .filter(item => isPersistableImageUrl(item.url))
     .slice(0, 12)

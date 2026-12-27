@@ -9,7 +9,7 @@ import { filmDisplayTitle } from '../model'
 
 type CoverState
   = | { kind: 'design' | 'unavailable' }
-    | { kind: 'poster' | 'frame', url: string, key: symbol, loaded: boolean }
+    | { kind: 'poster' | 'frame', url: string, key: symbol, loaded: boolean, landscape?: boolean }
 
 function paletteFor(mediaKey: string) {
   let hash = 0
@@ -84,13 +84,19 @@ export default defineComponent({
             <img
               key={current.key}
               class={['lib-cover__image', current.loaded && 'is-loaded']}
+              style={film.mediaType === 'jav' && current.kind === 'poster' && current.landscape
+                ? { objectPosition: 'right center' }
+                : undefined}
               src={current.url}
               alt=""
               loading={current.kind === 'poster' && !props.eager ? 'lazy' : 'eager'}
               decoding="async"
-              onLoad={() => {
-                if (current === state.value)
-                  state.value = { ...current, loaded: true }
+              onLoad={(event) => {
+                if (current !== state.value)
+                  return
+                /** 回退的拼版横图也可能已存入 poster，按原图尺寸识别。 */
+                const { naturalWidth, naturalHeight } = event.currentTarget as HTMLImageElement
+                state.value = { ...current, loaded: true, landscape: naturalWidth > naturalHeight }
               }}
               onError={() => {
                 if (current === state.value)
