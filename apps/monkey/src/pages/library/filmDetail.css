@@ -103,6 +103,10 @@
 }
 
 .lib-page--detail .lib-dt-info h1 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   margin: 6px 0 8px;
   color: white;
   font:

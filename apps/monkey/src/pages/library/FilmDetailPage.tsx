@@ -10,6 +10,7 @@ import FilmCover from './components/FilmCover'
 import FilmDetailSkeleton from './components/FilmDetailSkeleton'
 import FilmStills from './components/FilmStills'
 import FilmSynopsis from './components/FilmSynopsis'
+import FilmTitle from './components/FilmTitle'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
 import VersionCard from './components/VersionCard'
@@ -320,7 +321,7 @@ export default defineComponent({
                     </span>
                   </div>
                 )}
-                <h1 tabindex="-1">{metadata.title}</h1>
+                <FilmTitle title={metadata.title} />
                 <div class="lib-dt-meta">
                   {metadata.date && <span>{metadata.date}</span>}
                   {runtime && (
