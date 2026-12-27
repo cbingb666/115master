@@ -93,6 +93,7 @@ pnpm --filter @115master/monkey verify:cdn
 
 每项专题流程只在对应文档中维护完整细节，以下提供摘要与入口：
 
+- [本地影片信息提取离线评估](development/local-media-identity-eval.md)说明识别规则、合成样本划分、复跑命令和对照结果。
 - [本地调试 MASTER 页面](development/local-mock.md)：`pnpm dev:mock` 场景参数、模拟数据、Playwright 冒烟校验与素材生成脚本。
 - [用 Playwright 测试真实 115Master 文件页](development/playwright-115.md)：使用 `pnpm playwright:115-live` 基于只读 MCP 会话验证，或经由 `pnpm dev:setup cookie` 与 `pnpm playwright:115-debug` 交互式调试真实账号页面。
 - [在本地调试 StashDB](development/stashdb.md)：通过 `pnpm dev:setup stashdb` 配置全局凭据，使用 `pnpm --silent stashdb` 发送授权 GraphQL 请求并在 `pnpm dev` 中自动复用。
