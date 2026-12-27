@@ -10,6 +10,7 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
     const sider = root.querySelector<HTMLElement>('[data-app-sider]')
     const dock = document.querySelector<HTMLElement>('[data-app-task-entry]')
     let frame = 0
+    let followsPosters = false
 
     function update() {
       frame = 0
@@ -18,6 +19,7 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
       const scroll = root.querySelector<HTMLElement>('[data-app-library-scroll]')
       const bounds = scroll?.getBoundingClientRect()
       const hero = scroll?.querySelector('.lib-hero__bg:not(.lib-hero-crossfade-leave-active)[style*="background-image"], .lib-dt-hero__bg[style*="background-image"]')
+      followsPosters = false
       let art = ''
       let artOffset = 0
       if (scroll && bounds && sider?.offsetWidth) {
@@ -26,6 +28,7 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
           artOffset = -scroll.scrollTop
         }
         else {
+          followsPosters = true
           const posters = scroll.querySelectorAll<HTMLImageElement>('.lib-cover__image.is-loaded')
           for (const poster of posters) {
             const rect = poster.getBoundingClientRect()
@@ -61,6 +64,13 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
         frame = requestAnimationFrame(update)
     }
 
+    function onScroll(event: Event) {
+      // 横向片架不会改变任务入口的位置，仅在侧栏取色跟随海报时重算。
+      if (!followsPosters && event.target instanceof HTMLElement && event.target.hasAttribute('data-rail-id'))
+        return
+      schedule()
+    }
+
     const mutation = new MutationObserver((records) => {
       if (records.some(record => record.target !== root && !(record.target === sider && record.attributeName === 'style')))
         schedule()
@@ -70,14 +80,14 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
     resize.observe(root)
     if (dock)
       resize.observe(dock)
-    root.addEventListener('scroll', schedule, { capture: true, passive: true })
+    root.addEventListener('scroll', onScroll, { capture: true, passive: true })
     schedule()
 
     cleanup(() => {
       cancelAnimationFrame(frame)
       resize.disconnect()
       mutation.disconnect()
-      root.removeEventListener('scroll', schedule, true)
+      root.removeEventListener('scroll', onScroll, true)
       root.removeAttribute('data-library-spill')
       root.removeAttribute('data-library-task-visible')
       sider?.style.removeProperty('--lib-sider-art')
