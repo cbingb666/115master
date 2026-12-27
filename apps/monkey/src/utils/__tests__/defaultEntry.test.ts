@@ -244,6 +244,39 @@ describe('runtime storage helpers and runDefaultEntryRedirect', () => {
     expect(getLastOfficialEntry()).toBe('modern')
   })
 
+  it('uses the existing default entry and loop guard on mobile without recording a desktop drive version', () => {
+    setLastOfficialEntry('modern')
+    const replaceLocation = vi.fn()
+    const runtime = {
+      href: 'https://m.115.com/?ct=index',
+      isTopWindow: true,
+      now: 50000,
+      stop: vi.fn(),
+      replaceLocation,
+    }
+
+    expect(runDefaultEntryRedirect({ ...runtime, enabled: false })).toBe(false)
+    expect(runDefaultEntryRedirect({ ...runtime, enabled: true, isTopWindow: false })).toBe(false)
+    expect(runDefaultEntryRedirect({ ...runtime, enabled: true })).toBe(true)
+    expect(runDefaultEntryRedirect({ ...runtime, enabled: true, now: 51000 })).toBe(false)
+    expect(replaceLocation).toHaveBeenCalledExactlyOnceWith(`${MASTER_BASE_URL}/#/login?redirect=/drive`)
+    expect(getLastOfficialEntry()).toBe('modern')
+  })
+
+  it('stays on mobile when the redirect guard cannot be stored', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage unavailable', 'SecurityError')
+    })
+    const replaceLocation = vi.fn()
+    expect(runDefaultEntryRedirect({
+      href: 'https://m.115.com/',
+      isTopWindow: true,
+      enabled: true,
+      replaceLocation,
+    })).toBe(false)
+    expect(replaceLocation).not.toHaveBeenCalled()
+  })
+
   it('remembers last official entry kind even when default redirect is disabled', () => {
     window.history.replaceState(null, '', 'https://115.com/storage/allfiles?cid=42')
     const redirected = runDefaultEntryRedirect({ isTopWindow: true })

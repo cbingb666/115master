@@ -15,9 +15,18 @@ import { checkUserAgent } from './utils/checkUserAgent'
 import { debugInfo } from './utils/debugInfo'
 import { runDefaultEntryRedirect } from './utils/defaultEntry'
 import { registerDefaultEntryMenu } from './utils/defaultEntryMenu'
+import { syncDefaultOpenMasterSetting } from './utils/defaultEntryPreference'
 import { initMotionPreference } from './utils/motion'
+import { userSettings } from './utils/userSettings'
+
+const syncMobilePreference = window === window.top && location.origin === 'https://115.com'
+if (syncMobilePreference)
+  syncDefaultOpenMasterSetting()
 
 if (!retiredMagnetPage && !runDefaultEntryRedirect()) {
+  if (syncMobilePreference)
+    userSettings.watch('defaultOpenMaster', syncDefaultOpenMasterSetting)
+
   if (window === window.top)
     registerDefaultEntryMenu()
 
