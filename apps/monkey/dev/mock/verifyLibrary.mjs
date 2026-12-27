@@ -223,9 +223,9 @@ async function verifyHomeContent(page, origin, capture) {
   assert.equal(await scan.textContent(), '扫描管理')
   assert.equal(await toolbar.getByRole('button', { name: '进入沉浸模式' }).textContent(), '沉浸')
 
-  const rails = page.locator('[data-rail-sec]')
-  assert.equal(await rails.count(), 3, '首页应展示继续观看、最近加入、高分推荐三条轨道')
-  assert.deepEqual(await rails.locator('.lib-sec-head h2').allTextContents(), ['继续观看', '最近加入', '高分推荐'])
+  const rails = page.locator('[data-rail-sec]:not([data-rail-sec="topics"])')
+  await page.locator('#rail-favorites').waitFor()
+  assert.deepEqual(await rails.locator('.lib-sec-head h2').allTextContents(), ['继续观看', '最近加入', '最近收藏', '高分推荐'])
   assert.equal(await page.locator('[data-rail-sec="cw"] .lib-sec-sub').count(), 0, '继续观看不应带重复副标题')
   assert.equal(await page.locator('[data-rail-sec="all"] .lib-sec-sub').count(), 0, '最近加入不应带重复副标题')
   assert.equal(await page.locator('[data-rail-sec="top"] .lib-sec-sub').count(), 0, '高分推荐不应再显示 8 分以上')
@@ -427,12 +427,12 @@ async function verifyHomeContent(page, origin, capture) {
   await sortPop.locator('[data-val="rating"]').click()
   await page.waitForFunction(() => document.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label') === '排序：评分最高')
   assert.equal(await page.locator('#rail-all .lib-pcard__title').first().textContent(), '星际远航', '评分排序首位应为 9.1 的星际远航')
-  assert.equal(await page.locator('[data-rail-sec]').count(), 2, '评分排序时隐藏高分推荐轨道')
+  assert.equal(await rails.count(), 3, '评分排序时隐藏高分推荐轨道')
   assert.match(await page.locator('[data-rail-sec="all"] .lib-sec-head').textContent() ?? '', /全部影片/)
   await sortButton.click()
   await sortPop.locator('[data-val="year"]').click()
   await page.waitForFunction(() => document.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label') === '排序：年份最新')
-  assert.equal(await page.locator('[data-rail-sec]').count(), 3)
+  assert.equal(await rails.count(), 4)
   await sortButton.click()
   await sortPop.locator('[data-val="title"]').click()
   await page.waitForFunction(() => document.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label') === '排序：标题')
@@ -440,7 +440,7 @@ async function verifyHomeContent(page, origin, capture) {
   await sortButton.click()
   await sortPop.locator('[data-val="added"]').click()
   await page.waitForFunction(() => document.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label') === '排序：最近加入')
-  assert.equal(await page.locator('[data-rail-sec]').count(), 3)
+  assert.equal(await rails.count(), 4)
 
   assert.equal(await page.locator('.lib-folders').count(), 0, '影库首页应省去按网盘目录区块')
   await capture?.('library-home')
@@ -1785,6 +1785,47 @@ async function scanVideoFolder(page, url) {
   await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
   await panel.locator('[data-ml-close-btn]').click()
   await page.locator('#rail-all .lib-pcard[data-film="douban:mock_multi_format"]').waitFor()
+}
+
+export async function verifyLibraryFavorites(page, origin, capture) {
+  await scanVideoFolder(page, `${origin}/#/library`)
+  const rail = page.locator('[data-rail-sec="all"] + [data-rail-sec="favorites"]')
+  const titles = rail.locator('.lib-pcard__title')
+  await rail.waitFor()
+  assert.deepEqual(await titles.allTextContents(), ['本地演示'])
+
+  async function toggle(selector, action) {
+    await page.locator(selector).locator('[data-action="open-film"]').click()
+    await page.locator('.ver-row [data-action="manage-file"]').click()
+    await page.getByRole('menuitem', { name: action, exact: true }).click()
+    await page.locator('[data-action="back-home"]').click()
+    await page.locator('#rail-all').waitFor()
+  }
+
+  await toggle('#rail-all [data-film="douban:mock_interstellar"].lib-pcard', '收藏')
+  await titles.nth(1).waitFor()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await rail.scrollIntoViewIfNeeded()
+    assert.deepEqual(await titles.allTextContents(), ['星际远航', '本地演示'])
+    const metrics = await page.evaluate(() => ['all', 'favorites'].map((id) => {
+      const track = document.querySelector(`#rail-${id}`)
+      return [track.clientWidth, track.querySelector('.lib-pcard').clientWidth]
+    }))
+    assert.deepEqual(metrics[1], metrics[0])
+    await capture?.(`library-favorites-${width}`)
+  }
+  await rail.locator('[data-action="rail-view-all"]').click()
+  await page.locator('[data-app-lib-view-all="favorites"] .lib-pcard').nth(1).waitFor()
+  await page.goBack()
+  await rail.waitFor()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await toggle('#rail-favorites .lib-pcard[data-film="douban:mock_interstellar"]', '取消收藏')
+  assert.deepEqual(await titles.allTextContents(), ['本地演示'])
+  await toggle('#rail-favorites .lib-pcard', '取消收藏')
+  await rail.waitFor({ state: 'detached' })
+  await page.locator('[data-rail-sec="all"] + [data-rail-sec="top"]').waitFor()
+  await capture?.('library-favorites-empty')
 }
 
 export async function verifyLibraryFilters(page, origin, capture) {
