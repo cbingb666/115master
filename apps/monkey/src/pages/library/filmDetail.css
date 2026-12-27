@@ -142,6 +142,22 @@
   text-wrap: balance;
 }
 
+.lib-page--detail .lib-dt-synopsis {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.lib-dt-credits .lib-dt-synopsis {
+  margin: 0;
+}
+
+.lib-page--detail .lib-dt-synopsis[data-expanded] {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+
 .lib-page--detail .lib-dt-credits {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

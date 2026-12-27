@@ -9,6 +9,7 @@ import FilmArtwork from './components/FilmArtwork'
 import FilmCover from './components/FilmCover'
 import FilmDetailSkeleton from './components/FilmDetailSkeleton'
 import FilmStills from './components/FilmStills'
+import FilmSynopsis from './components/FilmSynopsis'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
 import VersionCard from './components/VersionCard'
@@ -39,7 +40,6 @@ interface FilmDetailVisit {
   fileUid?: string
   seriesOpen?: boolean
   castOpen?: boolean
-  plotOpen?: boolean
   credit?: string
 }
 
@@ -298,8 +298,6 @@ export default defineComponent({
       const runtime = formatRuntime(current.durationSec)
       const metadata = profile.value!
       const jav = current.mediaType === 'jav'
-      const plot = jav && current.plot ? Array.from(current.plot) : []
-      const plotExpandable = plot.length >= 57
       const topics = jav ? current.recordTags.filter(tag => !current.genres.includes(tag)) : []
       const hasProfile = jav && Boolean(metadata.studio || metadata.series || metadata.titles.length || topics.length || current.plot)
       const showKicker = jav ? Boolean(metadata.code) : Boolean(current.categoryLabel || metadata.titles.length)
@@ -347,7 +345,7 @@ export default defineComponent({
                   )}
                   {!jav && current.recordTags.map(tag => <span class="lib-dt-tag" key={`record:${tag}`}>{tag}</span>)}
                 </div>
-                {!jav && current.plot && <p class="lib-dt-plot">{current.plot}</p>}
+                {!jav && current.plot && <FilmSynopsis key={current.mediaKey} text={current.plot} />}
                 {(current.directors.length > 0 || metadata.actors.length > 0 || hasProfile) && (
                   <dl class="lib-dt-credits">
                     {!jav && current.directors.length > 0 && (
@@ -415,17 +413,7 @@ export default defineComponent({
                       <>
                         <dt>简介</dt>
                         <dd>
-                          {plotExpandable && !visit.value?.plotOpen ? `${plot.slice(0, 54).join('')}…` : current.plot}
-                          {plotExpandable && (
-                            <button
-                              type="button"
-                              class="lib-dt-more"
-                              aria-expanded={visit.value?.plotOpen ?? false}
-                              onClick={() => updateVisit({ plotOpen: !visit.value?.plotOpen })}
-                            >
-                              {visit.value?.plotOpen ? '收起简介' : '展开简介'}
-                            </button>
-                          )}
+                          <FilmSynopsis key={current.mediaKey} profile text={current.plot} />
                         </dd>
                       </>
                     )}
