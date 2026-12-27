@@ -607,6 +607,33 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it('keeps the current page if the next page fails and opens it after retry', async () => {
+    mocks.data.films = makeManyFilms(37)
+    const view = await mountHome({ q: '影片' })
+    const firstCard = () => view.root.querySelector('.lib-poster-grid .lib-pcard')
+    const before = firstCard()
+    const data = mocks.storeData!
+    data.indexReading = true
+    await nextTick()
+    view.root.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!.click()
+    data.error = '本地索引读取失败'
+    data.indexReading = false
+    await settle()
+    const feedback = view.root.querySelector('[data-app-lib-result-error]')!
+    expect(firstCard()).toBe(before)
+    const retry = [...feedback.querySelectorAll('button')].find(button => button.textContent === '重试')!
+    retry.click()
+    expect(mocks.data.retryHome).toHaveBeenCalled()
+    data.indexReading = true
+    await nextTick()
+    data.error = ''
+    data.indexReading = false
+    await settle()
+    expect(view.root.querySelectorAll('.lib-poster-grid .lib-pcard')).toHaveLength(7)
+    expect(firstCard()).not.toBe(before)
+    view.dispose()
+  })
+
   it('keeps cards on append failure and retries the same batch', async () => {
     localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
     mocks.data.films = makeManyFilms(37)

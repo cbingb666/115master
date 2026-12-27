@@ -935,12 +935,12 @@ export default defineComponent({
       )
     }
 
-    function renderResultError(error: string) {
+    function renderResultError(error: string, compact = false) {
       return (
-        <div class="lib-result-error" data-app-lib-result-error="">
+        <div class={['lib-result-error', compact && 'lib-result-error--compact']} data-app-lib-result-error="">
           <StatusFeedback
             status="error"
-            layout="page"
+            layout={compact ? 'compact' : 'page'}
             message="加载失败，请重试"
             retryLabel="重试"
             onRetry={data.retryHome}
@@ -954,6 +954,8 @@ export default defineComponent({
     function renderGrid() {
       return (
         <>
+          {!infinite.value && batchError.value && renderResultError(batchError.value, true)}
+          {!infinite.value && loadingBatch.value && <Loading class="lib-loading-inline" label="正在加载下一页…" />}
           <div ref={gridRef} class="lib-poster-grid" data-app-lib-result-grid="">
             {windowedFilms.value.map(film => (
               <FilmPosterCard
@@ -964,8 +966,6 @@ export default defineComponent({
               />
             ))}
           </div>
-          {!infinite.value && batchError.value && renderResultError(batchError.value)}
-          {!infinite.value && loadingBatch.value && <Loading class="lib-loading-inline" label="正在加载下一页…" />}
           {infinite.value && (
             <div ref={sentinel} role="status" aria-label="影片加载状态" aria-live="polite" class="ui-text-muted flex h-16 items-center justify-center text-xs">
               {loadingBatch.value && <Loading variant="spinner" size="xs" layout="inline" tone="neutral" announce={false} label="正在加载更多…" />}

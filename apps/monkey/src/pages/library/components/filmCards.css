@@ -141,7 +141,7 @@
 .lib-cwcard[data-film] .lib-cwcard__prog {
   position: absolute;
   inset: auto 10px 8px;
-  z-index: 1;
+  z-index: var(--ui-z-raised);
   height: 3px;
   margin: 0;
   background: #ffffff65;

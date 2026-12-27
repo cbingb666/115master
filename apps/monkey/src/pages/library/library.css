@@ -2550,6 +2550,10 @@ html[data-app-immersive] [data-app-task-entry] {
   place-items: center;
 }
 
+.lib-result-error--compact {
+  min-height: 0;
+}
+
 .lib-poster-grid .lib-pcard {
   width: auto;
 }

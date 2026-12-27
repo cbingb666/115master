@@ -8,7 +8,7 @@ import { useDriveAction } from '@/hooks/useDriveAction'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { detailEpisode, versionQuality } from '../detailModel'
-import { isLocatableVersion, isPlayableVersion, versionSpec } from '../model'
+import { fileExtension, isLocatableVersion, isPlayableVersion, versionSpec } from '../model'
 import { useLibraryDataStore } from '../store'
 
 export default defineComponent({
@@ -76,8 +76,8 @@ export default defineComponent({
 
     const specs = computed(() => {
       const version = props.version
-      const extension = /[^./\\]\.([^./\\]+)$/.exec(version.fileName)?.[1]
-      const includeFormat = !extension || extension.toLowerCase() !== version.formatLabel.toLowerCase()
+      const extension = fileExtension(version.fileName)
+      const includeFormat = version.formatLabel !== 'FILE' && extension !== version.formatLabel.toLowerCase()
       const parts = [versionSpec(version, includeFormat)]
       const episode = detailEpisode(version)
       if (episode)
