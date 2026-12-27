@@ -374,7 +374,7 @@ describe('library home', () => {
 
   it('clears search refinements independently before leaving an empty search', async () => {
     const view = await mountHome({ q: '不存在', cat: 'tv', genre: '悬疑', tag: '2' })
-    expect(view.root.querySelector('.lib-list-empty h2')?.textContent).toBe('没有匹配的影片')
+    expect(view.root.querySelector('.lib-list-empty h2')?.textContent).toBe('没有符合条件的影片')
     expect(view.root.querySelector('[data-chip="tag"]')?.textContent).toContain('剧情精选')
     view.root.querySelector<HTMLButtonElement>('[data-chip="tag"]')!.click()
     await settle()
@@ -485,10 +485,12 @@ describe('library home', () => {
     await settle()
     expect(category('tv').getAttribute('aria-current')).toBe('page')
     expect(view.root.querySelector('.lib-result-head h2')?.textContent).toBe('电视剧')
-    expect(view.root.querySelector('[data-app-lib-empty] h2')?.textContent).toBe('没有匹配的影片')
+    expect(view.root.querySelector('[data-app-lib-empty] h2')?.textContent).toBe('此分类暂无影片')
     view.root.querySelector<HTMLButtonElement>('.lib-list-empty__action')!.click()
     await settle()
-    expect(view.router.currentRoute.value.query.cat).toBe('movie')
+    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
+    category('movie').click()
+    await settle()
     const chips = [...view.root.querySelectorAll<HTMLButtonElement>('.lib-quick-genres button')]
     expect(chips.map(button => button.textContent)).toEqual(['全部', '科幻', '冒险', '剧情', '自定义'])
     chips.find(button => button.textContent === '剧情')!.click()

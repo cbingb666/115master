@@ -5,6 +5,7 @@ import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, w
 import { useRoute, useRouter } from 'vue-router'
 import { useAppModal } from '@/app/modalContext'
 import { Main } from '@/components'
+import LibraryEmptyState from '@/components/MediaLibrary/LibraryEmptyState'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
@@ -175,10 +176,11 @@ export default defineComponent({
 
       const { counts, error, backgroundPaused } = mediaLibrary.snapshot
       if (error)
-        return { kind: 'waiting', title: '影库同步遇到问题', description: error.message } as const
+        return { kind: 'waiting', icon: I.TOAST_WARNING, title: '影库同步遇到问题', description: error.message } as const
       if (counts.presentFiles === 0) {
         return {
           kind: 'empty',
+          icon: I.LIBRARY_FOLDER,
           title: '影库里还没有视频',
           description: '所选目录中暂无已入库的视频。添加视频后可在扫描管理中同步。',
         } as const
@@ -186,12 +188,14 @@ export default defineComponent({
       if (counts.unmatched === counts.presentFiles) {
         return {
           kind: 'unmatched',
+          icon: I.LIBRARY_MANAGE,
           title: '还没有匹配到影片',
           description: `已读取 ${counts.unmatched} 个视频。可在扫描管理中手动匹配。`,
         } as const
       }
       return {
         kind: 'waiting',
+        icon: backgroundPaused ? I.PAUSE : I.HISTORY,
         title: backgroundPaused ? '后台匹配已暂停' : '暂时没有可显示的影片',
         description: '可在扫描管理中查看待处理的视频和匹配记录。',
       } as const
@@ -562,35 +566,59 @@ export default defineComponent({
       )
     }
 
-    function clearListRefinements() {
-      void setLibraryRouteFilter(router, { genre: 'all', tag: 'all', refinements: undefined }, { replace: true, keepView: true })
+    async function clearListRefinements() {
+      await setLibraryRouteFilter(router, { genre: 'all', tag: 'all', refinements: undefined }, { replace: true, keepView: true })
+      await nextTick()
+      const all = filtersRef.value?.querySelector<HTMLButtonElement>('[data-genre="all"]')
+      if (all)
+        all.focus({ preventScroll: true })
+      else
+        position.scroll.value?.closest('.lib-page')?.querySelector<HTMLInputElement>('#libSearchInput')?.focus({ preventScroll: true })
     }
 
-    function renderEmptyState() {
-      const refined = genre.value !== 'all' || tag.value !== 'all' || Boolean(routeState.value.refinements)
-      const emptyFavorites = favoritesView.value && !listSource.value.length
-      const searching = Boolean(query.value.trim())
+    function focusNavigation() {
+      position.scroll.value?.closest('.lib-page')?.querySelector<HTMLButtonElement>('.lib-category-nav [aria-current="page"]')?.focus({ preventScroll: true })
+    }
+
+    async function browseLibrary() {
+      await clearLibraryRouteFilters(router)
+      await nextTick()
+      focusNavigation()
+    }
+
+    function clearEmptySearch() {
+      const toolbar = toolbarElement.value
+      const width = toolbar?.closest<HTMLElement>('.lib-page')?.clientWidth ?? 0
+      const action = width > 0 && width <= 990
+        ? '[data-library-cancel-search]'
+        : '.lib-search__clear'
+      const button = toolbar?.querySelector<HTMLButtonElement>(action)
+      if (button)
+        button.click()
+      else
+        void setLibraryRouteSearch(router, '')
+    }
+
+    function renderEmptyState(icon: typeof I[keyof typeof I], kind: string, title: string, description: string, label: string, action: () => void) {
       return (
-        <section class="lib-list-empty" data-app-lib-empty="" data-empty-kind="filter">
-          <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
-          <h2>{emptyFavorites ? '还没有收藏' : '没有匹配的影片'}</h2>
-          <p>{emptyFavorites ? '在文件与版本的管理菜单中收藏影片。' : refined ? '可以清空筛选条件，再看看其他影片。' : '换个片名、演员或文件名试试。'}</p>
-          <button
-            type="button"
-            class="lib-list-empty__action"
-            onClick={() => {
-              if (refined)
-                clearListRefinements()
-              else if (searching)
-                void setLibraryRouteSearch(router, '')
-              else
-                void setLibraryRouteFilter(router, { category: 'movie' })
-            }}
-          >
-            {refined ? '清空筛选' : searching ? '清空搜索' : '浏览电影'}
-          </button>
-        </section>
+        <LibraryEmptyState class="lib-list-empty" data-app-lib-empty="" data-empty-kind={kind} icon={icon} title={title} description={description}>
+          <button type="button" class="lib-list-empty__action" onClick={action}>{label}</button>
+        </LibraryEmptyState>
       )
+    }
+
+    function renderListEmpty() {
+      if (favoritesView.value && !listSource.value.length)
+        return renderEmptyState(I.STAR, 'favorites', '还没有收藏', '可在影片详情的文件管理菜单中收藏影片。', '浏览影库', browseLibrary)
+      if (genre.value !== 'all' || tag.value !== 'all' || routeState.value.refinements)
+        return renderEmptyState(I.FILTER, 'filter', '没有符合条件的影片', query.value ? '可清空筛选条件，保留搜索词。' : '可清空筛选条件，查看更多影片。', '清空筛选', clearListRefinements)
+      if (query.value.trim())
+        return renderEmptyState(I.SEARCH, 'search', '没有找到相关影片', '换个片名、演员或文件名试试。', '清空搜索', clearEmptySearch)
+      if (viewAllRail.value === 'cw')
+        return renderEmptyState(I.HISTORY, 'resume', '暂无继续观看的影片', '播放过的影片会在这里显示观看进度。', '返回首页', closeViewAll)
+      if (viewAllRail.value === 'top')
+        return renderEmptyState(I.STAR, 'rated', '暂无高分推荐', '这里展示评分达到 8 分的影片。', '返回首页', closeViewAll)
+      return renderEmptyState(I.MEDIA_LIBRARY, 'category', viewAllRail.value === 'all' ? '暂无最近加入的影片' : '此分类暂无影片', '可返回首页浏览其他影片。', '返回首页', browseLibrary)
     }
 
     function openAdvancedFilters() {
@@ -700,6 +728,7 @@ export default defineComponent({
           type="button"
           key={value}
           class="lib-genre-chip"
+          data-genre={value}
           aria-pressed={value === genre.value && !routeState.value.refinements?.genres?.length}
           onClick={() => select(value)}
         >
@@ -896,10 +925,6 @@ export default defineComponent({
     }
 
     function renderGrid() {
-      if (!infinite.value && batchError.value)
-        return renderResultError(batchError.value)
-      if (!infinite.value && loadingBatch.value)
-        return renderLoadingCards('grid')
       return (
         <>
           <div ref={gridRef} class="lib-poster-grid" data-app-lib-result-grid="">
@@ -912,6 +937,8 @@ export default defineComponent({
               />
             ))}
           </div>
+          {!infinite.value && batchError.value && renderResultError(batchError.value)}
+          {!infinite.value && loadingBatch.value && <Loading class="lib-loading-inline" label="正在加载下一页…" />}
           {infinite.value && (
             <div ref={sentinel} role="status" aria-label="影片加载状态" aria-live="polite" class="ui-text-muted flex h-16 items-center justify-center text-xs">
               {loadingBatch.value && <Loading variant="spinner" size="xs" layout="inline" tone="neutral" announce={false} label="正在加载更多…" />}
@@ -998,42 +1025,35 @@ export default defineComponent({
           </>
         )
       }
-      if (state.kind === 'matching') {
-        return (
-          <div class="lib-empty-card lib-catalog-result">
-            <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
-            <h2>正在后台匹配影片</h2>
-            <p>正在查找海报与简介，匹配到的影片会陆续显示在这里。</p>
-          </div>
-        )
-      }
+      if (state.kind === 'matching')
+        return <LibraryEmptyState icon={I.LIBRARY_MANAGE} title="正在后台匹配影片" description="正在查找海报与简介，匹配到的影片会陆续显示在这里。" />
       if (state.kind === 'failed') {
         if (viewAllRail.value || filtersActive.value)
           return renderResultError(state.message)
         return (
-          <div class="lib-empty-card lib-empty-card--error lib-catalog-result" data-app-lib-error="" role="status">
-            <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
-            <h2>影库读取失败</h2>
-            <p>{state.message}</p>
-            <button type="button" class="lib-btn lib-btn--primary lib-btn--sm" data-action="retry-library" onClick={data.retryHome}>
+          <LibraryEmptyState data-app-lib-error="" icon={I.TOAST_WARNING} title="影库读取失败" description={state.message}>
+            <button
+              type="button"
+              class="lib-list-empty__action"
+              data-action="retry-library"
+              onClick={() => {
+                focusNavigation()
+                data.retryHome()
+              }}
+            >
               重试
             </button>
-          </div>
+          </LibraryEmptyState>
         )
       }
       if (state.kind !== 'empty' && state.kind !== 'unmatched' && state.kind !== 'waiting')
         return null
       return (
-        <div class="lib-empty-card lib-catalog-result" data-app-lib-empty="" data-empty-kind={state.kind}>
-          <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
-          <h2>{state.title}</h2>
-          <p>{state.description}</p>
-          {state.kind !== 'empty' && (
-            <button type="button" class="lib-btn lib-btn--primary lib-btn--sm" onClick={(event: MouseEvent) => mediaLibrary.openPanel(state.kind === 'unmatched' ? 'results' : 'home', event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined)}>
-              打开扫描管理
-            </button>
-          )}
-        </div>
+        <LibraryEmptyState data-app-lib-empty="" data-empty-kind={state.kind} icon={state.icon} title={state.title} description={state.description}>
+          <button type="button" class="lib-list-empty__action" onClick={event => mediaLibrary.openPanel(state.kind === 'unmatched' ? 'results' : 'home', event.currentTarget as HTMLElement)}>
+            打开扫描管理
+          </button>
+        </LibraryEmptyState>
       )
     }
 
@@ -1062,7 +1082,7 @@ export default defineComponent({
             {renderListFilters()}
             {visibleFilms.value.length
               ? renderGrid()
-              : renderEmptyState()}
+              : renderListEmpty()}
           </section>
         )
       }
@@ -1072,7 +1092,7 @@ export default defineComponent({
             {renderListFilters()}
             {viewAllFilms.value.length
               ? renderGrid()
-              : renderEmptyState()}
+              : renderListEmpty()}
           </section>
         )
       }

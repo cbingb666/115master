@@ -126,7 +126,7 @@ export default defineComponent({
             />
             {props.query && <button class="lib-search__clear" type="button" aria-label="清除搜索" onClick={clearSearch}>×</button>}
           </label>
-          {props.searching && <button type="button" onClick={cancelSearch}>取消</button>}
+          {props.searching && <button type="button" data-library-cancel-search="" onClick={cancelSearch}>取消</button>}
           <button ref={trigger} type="button" class="lib-home-header__search" aria-label="搜索" onClick={search}><Icon name={I.SEARCH} size="md" aria-hidden="true" /></button>
           <button type="button" data-action="toggle-immersive" aria-label={immersiveLabel.value} aria-pressed={libraryUi.immersive} onClick={toggleLibraryImmersive}>
             <Icon name={libraryUi.immersive ? I.LIBRARY_EXIT_IMMERSIVE : I.LIBRARY_IMMERSIVE} size="md" aria-hidden="true" />

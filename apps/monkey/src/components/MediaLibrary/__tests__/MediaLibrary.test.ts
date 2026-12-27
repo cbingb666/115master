@@ -1033,7 +1033,7 @@ describe('mediaLibrary UI components', () => {
 
     search.value = '不存在'
     search.dispatchEvent(new Event('input', { bubbles: true }))
-    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-empty]')?.textContent).toBe('没有找到匹配“不存在”的记录'))
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-empty] h2')?.textContent).toBe('没有找到匹配“不存在”的记录'))
     expect(host.querySelectorAll('[data-ml-audit-row]')).toHaveLength(0)
     expect(host.querySelector('[data-ml-audit-summary]')).toBeNull()
 
@@ -1043,7 +1043,7 @@ describe('mediaLibrary UI components', () => {
       keyword: '不存在',
       offset: 0,
     })))
-    expect(host.querySelector('[data-ml-audit-empty]')?.textContent).toBe('没有找到匹配“不存在”的记录')
+    expect(host.querySelector('[data-ml-audit-empty] h2')?.textContent).toBe('没有找到匹配“不存在”的记录')
 
     host.querySelector<HTMLButtonElement>('[data-ml-audit-search-clear]')!.click()
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(40))

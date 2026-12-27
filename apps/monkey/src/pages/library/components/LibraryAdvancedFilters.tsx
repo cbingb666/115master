@@ -2,6 +2,7 @@ import type { LibraryFileLabel, LibraryFilm } from '../model'
 import type { LibraryRefinements, ProfileField } from '../profileFilters'
 import type { AppModalService } from '@/app/modalAdapter'
 import { computed, ref } from 'vue'
+import LibraryEmptyState from '@/components/MediaLibrary/LibraryEmptyState'
 import { I, Icon } from '@/icons'
 import { matchesLibraryFilters } from '../model'
 import { libraryProfileSearch, PROFILE_FIELDS, profileValues } from '../profileFilters'
@@ -116,6 +117,11 @@ export function openLibraryAdvancedFilters(options: {
   function openField(field: Field) {
     const selection = ref([...selected(field)])
     const term = ref('')
+    const input = ref<HTMLInputElement>()
+    function clearLookup() {
+      term.value = ''
+      input.value?.focus()
+    }
     const candidate = computed(() => field === 'tag'
       ? { refinements: draft.value, tag: selection.value[0] ?? 'all' }
       : { refinements: { ...draft.value, [field]: selection.value }, tag: tag.value })
@@ -163,16 +169,12 @@ export function openLibraryAdvancedFilters(options: {
         <div class="lib-advanced-picker">
           <label class="lib-advanced-query">
             <Icon name={I.SEARCH} size="sm" />
-            <input type="search" aria-label={`查找${fieldLabels[field]}`} autocomplete="off" placeholder={`查找${fieldLabels[field]}${field === 'actor' ? '或别名' : field === 'number' ? '或前缀' : field === 'date' ? '或年份' : ''}`} value={term.value} onInput={event => term.value = (event.currentTarget as HTMLInputElement).value} />
+            <input ref={input} type="search" aria-label={`查找${fieldLabels[field]}`} autocomplete="off" placeholder={`查找${fieldLabels[field]}${field === 'actor' ? '或别名' : field === 'number' ? '或前缀' : field === 'date' ? '或年份' : ''}`} value={term.value} onInput={event => term.value = (event.currentTarget as HTMLInputElement).value} />
             {term.value && (
               <button
                 type="button"
                 aria-label="清空查找"
-                onClick={(event) => {
-                  const input = (event.currentTarget as HTMLElement).closest('label')?.querySelector('input')
-                  term.value = ''
-                  input?.focus()
-                }}
+                onClick={clearLookup}
               >
                 <Icon name={I.CLOSE} size="sm" />
               </button>
@@ -202,7 +204,11 @@ export function openLibraryAdvancedFilters(options: {
                 </button>
               )
             })}
-            {!visible.value.length && <p>没有匹配项</p>}
+            {!visible.value.length && (
+              <LibraryEmptyState inline icon={I.SEARCH} title={`没有找到匹配的${fieldLabels[field]}`}>
+                {term.value && <button type="button" class="lib-list-empty__action" onClick={clearLookup}>清空查找</button>}
+              </LibraryEmptyState>
+            )}
           </div>
         </div>
       ),

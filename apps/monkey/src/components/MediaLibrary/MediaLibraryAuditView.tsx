@@ -8,6 +8,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import LibraryEmptyState from './LibraryEmptyState'
 import { useMediaLibraryAuditQueryState } from './panelRoute'
 
 const AUDIT_REFRESH_THROTTLE_MS = 120
@@ -184,6 +185,7 @@ export const MediaLibraryAuditView = defineComponent({
     const toast = useToast()
     const auditQueryState = useMediaLibraryAuditQueryState()
     const activeTab = auditQueryState.tab
+    const auditRoot = ref<HTMLElement>()
     const searchInput = auditQueryState.searchInput
     const keyword = auditQueryState.keyword
     const page = auditQueryState.page
@@ -355,6 +357,7 @@ export const MediaLibraryAuditView = defineComponent({
       clearSearchTimer()
       searchInput.value = ''
       applyKeyword('')
+      auditRoot.value?.querySelector<HTMLInputElement>('[data-ml-audit-search]')?.focus({ preventScroll: true })
     }
 
     let seenRouteTabRevision = auditQueryState.routeTabRevision.value
@@ -536,7 +539,7 @@ export const MediaLibraryAuditView = defineComponent({
     }
 
     return () => (
-      <div class="flex flex-col gap-3" data-media-library-audit="">
+      <div ref={auditRoot} class="flex flex-col gap-3" data-media-library-audit="">
         <Input
           data-ml-audit-search=""
           class="w-full"
@@ -637,9 +640,9 @@ export const MediaLibraryAuditView = defineComponent({
               )
             : result.value.rows.length === 0
               ? (
-                  <p class="ui-text-muted py-12 text-center text-sm break-words" data-ml-audit-empty="">
-                    {emptyTextForTab(activeTab.value, keyword.value)}
-                  </p>
+                  <LibraryEmptyState inline icon={keyword.value ? I.SEARCH : I.MEDIA_LIBRARY} title={emptyTextForTab(activeTab.value, keyword.value)} data-ml-audit-empty="">
+                    {keyword.value && <button type="button" class="lib-list-empty__action" onClick={clearSearch}>清空搜索</button>}
+                  </LibraryEmptyState>
                 )
               : (
                   <div role="list" aria-label="匹配记录列表">
