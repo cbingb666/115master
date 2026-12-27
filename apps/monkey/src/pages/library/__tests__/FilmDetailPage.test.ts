@@ -248,7 +248,7 @@ describe('library film detail page', () => {
     expect(view.root.querySelector('.lib-dt-hero__shade')).toBeTruthy()
     expect(view.root.querySelector('[data-action="detail-play"]')?.textContent).toBe('继续播放')
     const progress = view.root.querySelector('[data-app-detail-progress]')!
-    expect(progress.textContent).toBe('还剩 38 分钟')
+    expect(progress.textContent).toBe('剩余 38 分钟')
     expect(progress.querySelector('progress')?.value).toBeCloseTo(68.33, 2)
     expect(view.root.querySelector('.lib-cinema')).toBeNull()
     view.dispose()
@@ -345,7 +345,7 @@ describe('library film detail page', () => {
     await vi.waitFor(() => expect(view.router.currentRoute.value.name).toBe('library-film'))
     choose(versionA.fileUid)
     await settle()
-    expect(view.root.querySelector('[data-app-detail-progress]')?.textContent).toBe('还剩 38 分钟')
+    expect(view.root.querySelector('[data-app-detail-progress]')?.textContent).toBe('剩余 38 分钟')
     primary().click()
     await settle()
     expect(view.router.currentRoute.value).toMatchObject({ name: 'video', params: { pickCode: 'pick-a' }, query: { t: '4920' } })

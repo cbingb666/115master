@@ -435,8 +435,8 @@ export default defineComponent({
                     {play.status === 'finished' && <span class="lib-dt-play__progress">已看完</span>}
                     {play.status === 'resume' && play.percent !== undefined && (
                       <div class="lib-dt-play__progress" data-app-detail-progress="">
-                        <span>{`还剩 ${play.remaining} 分钟`}</span>
                         <progress class="lib-dt-progbar" max="100" value={play.percent} aria-label="播放进度" />
+                        <span>{`剩余 ${play.remaining} 分钟`}</span>
                       </div>
                     )}
                   </div>

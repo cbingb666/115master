@@ -202,6 +202,8 @@
   align-items: center;
   gap: 8px;
   color: #e4e6ee;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .lib-page--detail .lib-dt-actions {

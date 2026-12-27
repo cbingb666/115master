@@ -87,11 +87,9 @@ html[data-app-immersive] [data-app-task-entry] {
   --lib-overlay-muted: color-mix(in oklab, var(--color-base-content) 68%, transparent);
   --lib-overlay-subtle: color-mix(in oklab, var(--color-base-content) 54%, transparent);
   --lib-overlay-dot: color-mix(in oklab, var(--color-base-content) 44%, transparent);
-  --lib-overlay-track: color-mix(in oklab, var(--color-base-content) 16%, transparent);
   --lib-overlay-tag-bg: color-mix(in oklab, var(--color-base-content) 8%, transparent);
   --lib-overlay-tag-border: color-mix(in oklab, var(--color-base-content) 16%, transparent);
   --lib-overlay-divider: color-mix(in oklab, var(--color-base-content) 18%, transparent);
-  --lib-overlay-progress-fill: var(--color-primary);
   --lib-overlay-title-shadow: 0 2px 18px rgb(255 255 255 / 55%);
   --lib-code-color: color-mix(in oklab, var(--color-base-content) 62%, transparent);
   --lib-ghost-bg: color-mix(in oklab, var(--color-base-100) 78%, transparent);
@@ -226,11 +224,9 @@ html[data-app-immersive] [data-app-task-entry] {
   --lib-overlay-muted: rgb(255 255 255 / 76%);
   --lib-overlay-subtle: rgb(255 255 255 / 58%);
   --lib-overlay-dot: rgb(255 255 255 / 50%);
-  --lib-overlay-track: rgb(255 255 255 / 24%);
   --lib-overlay-tag-bg: rgb(255 255 255 / 12%);
   --lib-overlay-tag-border: rgb(255 255 255 / 20%);
   --lib-overlay-divider: rgb(255 255 255 / 20%);
-  --lib-overlay-progress-fill: #fff;
   --lib-overlay-title-shadow: 0 4px 30px rgb(0 0 0 / 42%);
   --lib-code-color: rgb(255 255 255 / 68%);
   --lib-ghost-bg: rgb(255 255 255 / 18%);
@@ -2941,27 +2937,27 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-dt-progbar {
-  width: 86px;
+  width: 68px;
   height: 4px;
   overflow: hidden;
   border: 0;
   border-radius: 999px;
-  background: var(--lib-overlay-track);
+  background: #fff4;
   appearance: none;
 }
 
 .lib-dt-progbar::-webkit-progress-bar {
-  background: var(--lib-overlay-track);
+  background: transparent;
 }
 
 .lib-dt-progbar::-webkit-progress-value {
   border-radius: inherit;
-  background: var(--lib-overlay-progress-fill);
+  background: white;
 }
 
 .lib-dt-progbar::-moz-progress-bar {
   border-radius: inherit;
-  background: var(--lib-overlay-progress-fill);
+  background: white;
 }
 
 .lib-dt-actions {
