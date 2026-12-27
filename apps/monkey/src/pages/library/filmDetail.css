@@ -153,6 +153,12 @@
   font-weight: inherit;
 }
 
+.lib-page--detail .lib-dt-hero .lib-dt-tag {
+  color: #f8fafc;
+  background: rgb(17 24 39 / 88%);
+  border-color: rgb(255 255 255 / 38%);
+}
+
 .lib-page--detail .lib-dt-plot {
   display: block;
   max-width: 26em;
