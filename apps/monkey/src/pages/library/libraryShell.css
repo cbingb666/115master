@@ -1,13 +1,3 @@
-[data-app-library-shell][data-library-spill]:not(.app-library-immersive) [data-app-sider] {
-  background:
-    linear-gradient(
-      color-mix(in oklab, var(--color-base-200) 82%, transparent),
-      color-mix(in oklab, var(--color-base-200) 89%, transparent)
-    ),
-    var(--lib-sider-art) left clamp(-160px, var(--lib-sider-art-offset), 0px) / auto calc(100% + 160px) no-repeat,
-    var(--color-base-200);
-}
-
 html [data-app-library-mobile-nav].fixed {
   inset: max(8px, env(safe-area-inset-top)) auto auto max(10px, env(safe-area-inset-left));
   border: none;

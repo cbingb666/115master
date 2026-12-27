@@ -8,7 +8,6 @@ import { MediaLibraryPanel } from '@/components/MediaLibrary'
 import { mobileNavigationKey } from '@/components/Sider/mobileNavigation'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { libraryUi } from '@/pages/library/state'
-import { useLibraryShell } from '@/pages/library/useLibraryShell'
 import '@/pages/library/libraryShell.css'
 import '@/pages/library/library.css'
 
@@ -47,8 +46,6 @@ export default defineComponent({
     const immersive = computed(() => (
       libraryRoute.value && libraryUi.immersive
     ))
-    const shell = ref<HTMLElement>()
-    useLibraryShell(shell, () => libraryRoute.value && !immersive.value)
     watchEffect(() => {
       if (typeof document === 'undefined')
         return
@@ -64,7 +61,6 @@ export default defineComponent({
 
     return () => (
       <div
-        ref={shell}
         data-app-library-shell={libraryRoute.value ? '' : undefined}
         class={[
           'flex h-full flex-col [--main-content-gutter:calc(var(--spacing)*4)] [--ui-header-gutter:calc(var(--spacing)*2)] [--ui-header-offset:0px]',

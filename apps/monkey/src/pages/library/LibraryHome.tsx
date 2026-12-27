@@ -51,6 +51,7 @@ import {
 import { closeLibraryOnboardingPreview, libraryUi } from './state'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
+import { useLibraryTaskInsets } from './useLibraryTaskInsets'
 import './libraryFront.css'
 import './components/libraryResults.css'
 
@@ -285,6 +286,7 @@ export default defineComponent({
         reloadUid: () => homeState.value.kind === 'films' ? mediaLibrary.snapshot.uid : undefined,
       },
     )
+    useLibraryTaskInsets(position.scroll)
     useNestedScroll(() => Number(onboardingPreview.value), () => position.scroll.value)
     const windowedFilms = computed(() => activeGridFilms.value.slice(position.start.value, position.end.value))
     const infinite = computed(() => position.mode.value === 'infinite')

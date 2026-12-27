@@ -18,6 +18,7 @@ import { playLibraryFilm, playLibraryVersion } from './playback'
 import { openLibraryProfile, resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
+import { useLibraryTaskInsets } from './useLibraryTaskInsets'
 import { libraryVisitHistory } from './visitHistory'
 import './filmDetail.css'
 
@@ -74,6 +75,7 @@ export default defineComponent({
     const related = computed(() => film.value ? relatedFilms(film.value, data.films) : [])
     const visits = libraryVisitHistory(router)
     const position = useLibraryPosition(() => detail.value.status !== 'loading')
+    useLibraryTaskInsets(position.scroll)
     const body = shallowRef<HTMLElement>()
     useResizeObserver(body, position.realign)
 
