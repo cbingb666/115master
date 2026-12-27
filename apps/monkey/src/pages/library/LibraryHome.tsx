@@ -182,7 +182,7 @@ export default defineComponent({
       if (counts.unmatched === counts.presentFiles) {
         return {
           kind: 'unmatched',
-          icon: I.LIBRARY_MANAGE,
+          icon: I.LIBRARY_SCAN,
           title: '还没有匹配到影片',
           description: `已读取 ${counts.unmatched} 个视频。可在扫描管理中手动匹配。`,
         } as const
@@ -1053,7 +1053,7 @@ export default defineComponent({
         )
       }
       if (state.kind === 'matching')
-        return <LibraryEmptyState icon={I.LIBRARY_MANAGE} title="正在后台匹配影片" description="正在查找海报与简介，匹配到的影片会陆续显示在这里。" />
+        return <LibraryEmptyState icon={I.LIBRARY_SCAN} title="正在后台匹配影片" description="正在查找海报与简介，匹配到的影片会陆续显示在这里。" />
       if (state.kind === 'failed') {
         if (viewAllRail.value || filtersActive.value)
           return renderResultError(state.message)

@@ -141,6 +141,7 @@ export const I = {
   LIBRARY_LOCATE: 'ion:locate-outline',
   LIBRARY_FOLDER: 'ion:folder-open-outline',
   LIBRARY_MANAGE: 'ion:options-outline',
+  LIBRARY_SCAN: 'ion:scan-outline',
   LIBRARY_PLAY_CIRCLE: 'ion:play-circle',
   CHEVRON_LEFT: 'ion:chevron-back',
   CHEVRON_RIGHT: 'ion:chevron-forward',
