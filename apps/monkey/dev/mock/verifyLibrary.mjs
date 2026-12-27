@@ -2191,6 +2191,18 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
 
   await page.goto(`${origin}/#/library/film/douban:mock_interstellar`)
   await section.getByText('1 张', { exact: true }).waitFor()
+  const poster = page.locator('.lib-dt-poster')
+  const synopsis = page.locator('.lib-dt-synopsis')
+  const initialPoster = await poster.boundingBox()
+  assert.equal(Boolean(initialPoster), !touch, '桌面显示详情海报，手机隐藏海报')
+  const preview = await synopsis.boundingBox()
+  await page.getByRole('button', { name: '展开简介' }).click()
+  assert.ok((await synopsis.boundingBox()).height > preview.height, '展开后简介应自然增高')
+  assert.deepEqual(await poster.boundingBox(), initialPoster, '展开简介时海报位置和尺寸应保持不变')
+  await page.getByRole('button', { name: '收起简介' }).click()
+  assert.deepEqual(await synopsis.boundingBox(), preview, '收起后简介应恢复原位')
+  assert.deepEqual(await poster.boundingBox(), initialPoster, '收起简介时海报位置和尺寸应保持不变')
+
   assert.equal(await section.locator('.lib-rail-nav').count(), 0)
   await expectFades(track, false, false)
   await track.scrollIntoViewIfNeeded()

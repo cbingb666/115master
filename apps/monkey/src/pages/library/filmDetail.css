@@ -76,7 +76,7 @@
   max-width: none;
   min-height: clamp(372px, 32cqw, 520px);
   flex-flow: row nowrap;
-  align-items: center;
+  align-items: flex-start;
   gap: clamp(26px, 3cqw, 57px);
   padding: 36px var(--detail-pad) 42px;
 }
