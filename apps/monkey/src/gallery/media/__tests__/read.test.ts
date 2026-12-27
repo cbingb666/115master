@@ -321,7 +321,10 @@ it('同一图片主机跨来源和图种共享名额，慢请求不阻塞另一�
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it.each(['WWW.JAVBUS.COM.:8443', 'pics.dmm.co.jp'])('%s 按图片主机独立唤醒，后排的较早期限不会错过', async (host) => {
+it.each([
+  ['WWW.JAVBUS.COM.:8443', 500],
+  ['pics.dmm.co.jp', 400],
+] as const)('%s 按图片主机独立唤醒，后排的较早期限不会错过', async (host, interval) => {
   vi.useFakeTimers()
   vi.setSystemTime(0)
   const pool = new GalleryPool(undefined, true)
@@ -342,7 +345,40 @@ it.each(['WWW.JAVBUS.COM.:8443', 'pics.dmm.co.jp'])('%s 按图片主机独立唤
   const pending = Promise.all([read(unknown), read(host)])
   await vi.advanceTimersByTimeAsync(1000)
   await pending
-  expect(starts).toEqual([0, 300, 500, 1300])
+  expect(starts).toEqual([0, 300, interval, 1300])
+})
+
+it('每页 DMM 只缩短前三个启动间隔，慢图仍独占名额，离屏取消不消耗次数', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(0)
+  const pool = new GalleryPool(undefined, true)
+  const slow = pendingResponse()
+  const starts: number[] = []
+  const read = (index: number, active = signal) => pool.read({
+    kind: index % 2 ? 'poster' : 'still',
+    url: `https://${index % 2 ? 'PICS.DMM.CO.JP.:8443' : 'pics.dmm.co.jp'}/${index}.jpg`,
+    send: async () => {
+      starts.push(Date.now())
+      return index === 0 ? slow.promise : new Response('img')
+    },
+  }, String(index), active)
+  const first = read(0)
+  const offscreen = new AbortController()
+  const cancelled = read(1, offscreen.signal)
+  const rest = [2, 3, 4, 5].map(index => read(index))
+  offscreen.abort()
+  await expect(cancelled).rejects.toBe(offscreen.signal.reason)
+  await vi.advanceTimersByTimeAsync(650)
+  expect(starts).toEqual([0])
+  slow.resolve(new Response('img'))
+  await first
+  await vi.advanceTimersByTimeAsync(2000)
+  await Promise.all(rest)
+  const later = Promise.all([read(6), read(7)])
+  await vi.advanceTimersByTimeAsync(500)
+  await later
+  expect(starts).toEqual([0, 650, 1050, 1450, 1950, 2650, 3150])
+  expect(vi.getTimerCount()).toBe(0)
 })
 
 it.each([429, 403, 503])('图片 HTTP %i 只冷却同主机，跨端口遵守较长的 Retry-After', async (status) => {

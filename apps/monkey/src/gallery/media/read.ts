@@ -110,10 +110,11 @@ function expectedLength(response: Response, { range, size }: GalleryRequest, lim
 interface Job { kind: GalleryRequest['kind'] | 'decode', video: string, scope?: string, interactive?: GalleryRequest['interactive'] }
 
 const DEFAULT_IMAGE_POLICY = { concurrency: 1, intervalMs: 1000 }
+const DMM_IMAGE_HOST = 'pics.dmm.co.jp'
 /** 仅对实测的图片主机调整节拍，自定义来源和其他图床沿用保守值。 */
 const IMAGE_HOST_POLICIES = new Map([
   ['www.javbus.com', { concurrency: 1, intervalMs: 500 }],
-  ['pics.dmm.co.jp', { concurrency: 1, intervalMs: 500 }],
+  [DMM_IMAGE_HOST, { concurrency: 1, intervalMs: 500 }],
 ])
 const IMAGE_COOLDOWN_MS = 30_000
 
@@ -155,6 +156,8 @@ export class GalleryPool {
   private paused = false
 
   private imageStarts = new Map<string, { nextAt: number, wake?: ReturnType<typeof setTimeout> }>()
+  /** 每页仅缩短 DMM 实测的四张图之间的三个间隔，队列清空后也不重置。 */
+  private remainingDmmShortIntervals = 3
 
   constructor(private retryAt = new Map<string, number>(), private paceImages = false) {}
 
@@ -187,8 +190,14 @@ export class GalleryPool {
         error.retryAt = deadline
         throw error
       }
-      if (paced)
-        this.imageStarts.set(scope, { nextAt: Date.now() + imagePolicy(scope).intervalMs })
+      if (paced) {
+        let { intervalMs } = imagePolicy(scope)
+        if (scope === DMM_IMAGE_HOST && this.remainingDmmShortIntervals > 0) {
+          this.remainingDmmShortIntervals--
+          intervalMs = 400
+        }
+        this.imageStarts.set(scope, { nextAt: Date.now() + intervalMs })
+      }
       return this.transfer(request, active).catch((cause: unknown) => {
         const transient = this.paceImages && !active.aborted
           && (cause instanceof TypeError || (cause instanceof DOMException && cause.name === 'TimeoutError'))
