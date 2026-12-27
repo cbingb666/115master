@@ -10,7 +10,7 @@ export function useLibraryTaskInsets(scroll: Ref<HTMLElement | null>) {
     if (!viewport || !shell || !dock || libraryUi.immersive)
       return
 
-    const resize = new ResizeObserver(() => {
+    const update = () => {
       const rect = dock.getBoundingClientRect()
       // 任务抽屉暂时隐藏入口。保留末尾空间，避免浏览器夹紧滚动位置。
       if (!rect.width && document.querySelector('dialog[open]'))
@@ -25,7 +25,11 @@ export function useLibraryTaskInsets(scroll: Ref<HTMLElement | null>) {
       shell.style.setProperty('--lib-task-scroll-inset', `${bottomInset}px`)
       shell.style.setProperty('--lib-task-inline-inset', `${inlineInset}px`)
       shell.toggleAttribute('data-library-task-visible', overlap)
-    })
+    }
+
+    // 恢复卡片位置前，片架须按任务入口留出最终宽度。
+    update()
+    const resize = new ResizeObserver(update)
     resize.observe(viewport)
     resize.observe(dock)
 
