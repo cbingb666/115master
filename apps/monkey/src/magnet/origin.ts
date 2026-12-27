@@ -16,6 +16,13 @@ export function is115Site(loc: OriginLocation = location): boolean {
   )
 }
 
+export function is115MobileEntry(loc: Pick<Location, 'protocol' | 'host' | 'pathname' | 'search'> = location): boolean {
+  return loc.protocol === 'https:'
+    && loc.host === 'm.115.com'
+    && loc.pathname === '/'
+    && new URLSearchParams(loc.search).getAll('ct').every(value => value === 'index')
+}
+
 function httpAncestorOrigins(ctx: FrameDocumentContext): string[] {
   const origins = ctx.ancestorOrigins ?? []
   if (!origins.length)

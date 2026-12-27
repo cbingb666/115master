@@ -1,4 +1,5 @@
 const GM_VALUE_KEY = {
+  DEFAULT_OPEN_MASTER: 'defaultOpenMaster',
   TMDB: 'tmdbReadAccess',
   THEPORNDB_API_KEY: 'thePornDBApiKey',
   MAGNET_SETTINGS: 'magnet.settings',

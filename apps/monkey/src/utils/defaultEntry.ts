@@ -1,4 +1,5 @@
 import { MASTER_BASE_URL } from '@/constants'
+import { is115MobileEntry } from '@/magnet/origin'
 
 export const USER_SETTINGS_STORAGE_KEY = '115Master_user_settings'
 export const OFFICIAL_INTENT_PARAM = '__115master_official'
@@ -6,17 +7,19 @@ export const STAY_OFFICIAL_SESSION_KEY = '115Master_stay_official'
 export const REDIRECT_GUARD_SESSION_KEY = '115Master_auto_enter_ts'
 export const LAST_OFFICIAL_ENTRY_STORAGE_KEY = '115Master_last_official_entry'
 export const REDIRECT_LOOP_WINDOW_MS = 5000
+export const MASTER_LOGIN_URL = `${MASTER_BASE_URL}/#/login?redirect=/drive`
 
 const OFFICIAL_ORIGIN = 'https://115.com'
 const VALID_CID_PATTERN = /^[1-9]\d*$/
 const CLASSIC_EXCLUDED_PARAMS = ['aid', 'ct', 'ac', 'nav', 'child', 'open'] as const
 
 export type OfficialEntryKind = 'classic' | 'modern'
+type DefaultEntryKind = OfficialEntryKind | 'home' | 'mobile'
 
 export type DefaultEntryDecision
   = | { kind: 'ignore' }
-    | { kind: 'stay-official', entryKind: OfficialEntryKind | 'home', cleanUrl?: string }
-    | { kind: 'redirect', entryKind: OfficialEntryKind | 'home', targetUrl: string }
+    | { kind: 'stay-official', entryKind: DefaultEntryKind, cleanUrl?: string }
+    | { kind: 'redirect', entryKind: DefaultEntryKind, targetUrl: string }
 
 export interface DefaultEntryContext {
   href: string
@@ -43,6 +46,7 @@ export interface OfficialDriveUrlOptions {
 export interface DefaultEntryRuntime {
   href?: string
   isTopWindow?: boolean
+  enabled?: boolean
   now?: number
   stop?: () => void
   replaceLocation?: (url: string) => void
@@ -149,10 +153,17 @@ export function evaluateDefaultEntry(ctx: DefaultEntryContext): DefaultEntryDeci
     return { kind: 'ignore' }
 
   const entry = parseOfficialDriveEntry(ctx.href)
-  if (!entry && ctx.href !== `${OFFICIAL_ORIGIN}/`)
+  const mobileUrl = ctx.href.startsWith('https://m.115.com/') ? new URL(ctx.href) : undefined
+  const mobile = mobileUrl !== undefined && is115MobileEntry(mobileUrl)
+  if (!entry && !mobile && ctx.href !== `${OFFICIAL_ORIGIN}/`)
     return { kind: 'ignore' }
 
-  const entryKind = entry?.entryKind ?? 'home'
+  const entryKind = entry?.entryKind ?? (mobile ? 'mobile' : 'home')
+
+  if (mobile && mobileUrl.searchParams.get(OFFICIAL_INTENT_PARAM) === '1') {
+    mobileUrl.searchParams.delete(OFFICIAL_INTENT_PARAM)
+    return { kind: 'stay-official', entryKind, cleanUrl: mobileUrl.href }
+  }
 
   if (entry?.hasOfficialIntent) {
     return {
@@ -188,7 +199,7 @@ export function evaluateDefaultEntry(ctx: DefaultEntryContext): DefaultEntryDeci
     kind: 'redirect',
     entryKind,
     // 官网首页也可能是未登录的落地页，由 Space 登录守卫判断是否直接进入网盘。
-    targetUrl: entry ? buildMasterDriveUrl(entry.cid) : `${MASTER_BASE_URL}/#/login?redirect=/drive`,
+    targetUrl: entry ? buildMasterDriveUrl(entry.cid) : MASTER_LOGIN_URL,
   }
 }
 
@@ -288,15 +299,18 @@ function readLastRedirectAt(): number | null {
   }
 }
 
-function writeLastRedirectAt(timestamp: number): void {
+export function markEntryNavigation(timestamp = Date.now()): boolean {
   const storage = getSafeStorage('sessionStorage')
   if (!storage)
-    return
+    return false
 
   try {
     storage.setItem(REDIRECT_GUARD_SESSION_KEY, String(timestamp))
+    return true
   }
-  catch {}
+  catch {
+    return false
+  }
 }
 
 export function buildOfficialDriveUrl(options?: OfficialDriveUrlOptions): string {
@@ -354,7 +368,7 @@ export function runDefaultEntryRedirect(runtime?: DefaultEntryRuntime): boolean 
   const decision = evaluateDefaultEntry({
     href,
     isTopWindow,
-    enabled: readDefaultOpenMasterSetting(),
+    enabled: runtime?.enabled ?? readDefaultOpenMasterSetting(),
     stayOfficial: isStayingOfficial(),
     lastRedirectAt: readLastRedirectAt(),
     now,
@@ -379,7 +393,8 @@ export function runDefaultEntryRedirect(runtime?: DefaultEntryRuntime): boolean 
       return false
     }
     case 'redirect': {
-      writeLastRedirectAt(now)
+      if (!markEntryNavigation(now) && decision.entryKind === 'mobile')
+        return false
       stopWindowLoad(runtime)
       if (runtime?.replaceLocation)
         runtime.replaceLocation(decision.targetUrl)
