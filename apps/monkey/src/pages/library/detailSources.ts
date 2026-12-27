@@ -1,6 +1,8 @@
 import type { MediaRecordField, MediaRecordRow } from '@115master/media-library'
 import type { MovieSourceEntry } from '@115master/movie-source'
 import { getMovieSourceMeta, movieSourceEntry } from '@115master/movie-source'
+import { detailTitles } from './detailModel'
+import { filmCode } from './model'
 import { libraryReleaseDate } from './profileFilters'
 
 export interface DetailSource {
@@ -44,11 +46,12 @@ export function detailSources(record?: MediaRecordRow): DetailSource[] {
       row.fields.push(label)
   }
   const jav = record.mediaType === 'jav'
+  const { code, titles } = detailTitles({ ...record, code: filmCode(record.ids.javCode), aliases: [] })
   add('title', '片名', record.title)
-  add('originalTitle', '原名', record.originalTitle && record.originalTitle !== record.title)
-  add('javCode', '番号', jav && record.ids.javCode)
+  add('originalTitle', jav ? '别名' : '原名', titles.length)
+  add('javCode', '番号', jav && code)
   add('plot', '简介', record.plot)
-  add('directors', '导演', !jav && record.directors.length)
+  add('directors', '导演', record.directors.length)
   add('actors', '演员', record.actors.length || record.actorNames.length)
   add('primaryRating', '评分', record.primaryRating !== undefined)
   add('poster', '封面', record.poster)

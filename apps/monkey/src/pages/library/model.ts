@@ -659,6 +659,15 @@ function sameJavRecord(a: MediaRecordRow | undefined, b: MediaRecordRow | undefi
     && sameArtwork(a?.backdrop, b?.backdrop)
 }
 
+function sameFieldSources(a: MediaRecordRow['fieldSources'], b: MediaRecordRow['fieldSources']) {
+  if (a === b)
+    return true
+  return !!a && !!b && a.length === b.length && a.every((entry, index) => {
+    const other = b[index]
+    return entry.id === other?.id && entry.detailUrl === other.detailUrl && sameStringList(entry.fields, other.fields)
+  })
+}
+
 function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
   return a.mediaKey === b.mediaKey
     && a.record?.ids?.tmdb === b.record?.ids?.tmdb
@@ -667,8 +676,7 @@ function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
     && a.record?.seriesKey === b.record?.seriesKey
     && a.record?.seriesName === b.record?.seriesName
     && a.record?.totalEpisodes === b.record?.totalEpisodes
-    && (a.record?.fieldSources === b.record?.fieldSources
-      || JSON.stringify(a.record?.fieldSources) === JSON.stringify(b.record?.fieldSources))
+    && sameFieldSources(a.record?.fieldSources, b.record?.fieldSources)
     && sameCollection(a.record?.collection, b.record?.collection)
     && a.title === b.title
     && a.originalTitle === b.originalTitle
