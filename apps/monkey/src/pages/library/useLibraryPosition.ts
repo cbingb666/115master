@@ -72,7 +72,7 @@ function capturePosition(scroll: HTMLElement, clicked: HTMLElement | undefined, 
   return { top: scroll.scrollTop, anchor, rails, results, focus }
 }
 
-function restorePosition(scroll: HTMLElement, saved: LibraryPosition): HTMLButtonElement | undefined {
+function restorePosition(scroll: HTMLElement, saved: LibraryPosition): HTMLElement | undefined {
   const cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]
   for (const rail of scroll.querySelectorAll<HTMLElement>('[data-rail-id]')) {
     const position = saved.rails[rail.dataset.railId!]
@@ -88,7 +88,7 @@ function restorePosition(scroll: HTMLElement, saved: LibraryPosition): HTMLButto
   restoreTop(scroll, saved, cards)
   const focus = saved.focus
   if (focus && 'control' in focus)
-    return [...scroll.querySelectorAll<HTMLButtonElement>(returnFocusSelector)].find(el => el.dataset.libraryReturnFocus === focus.control)
+    return [...scroll.querySelectorAll<HTMLElement>(returnFocusSelector)].find(el => el.dataset.libraryReturnFocus === focus.control)
   if (focus) {
     return cards.find(el => el.dataset.film === focus.film && el.closest<HTMLElement>('[data-rail-id]')?.dataset.railId === focus.rail)
       ?.querySelector<HTMLButtonElement>('[data-action="open-film"]') ?? undefined

@@ -9,7 +9,7 @@ import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from '../listboxKeyboard'
 import { LIBRARY_SORT_OPTIONS, librarySortLabel } from '../model'
-import { hasLibrarySeriesReturn, readLibraryRouteState, returnFromLibraryDetail, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
+import { hasPreviousLibraryDetail, readLibraryRouteState, returnFromLibraryDetail, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
 import { libraryUi, toggleLibraryImmersive } from '../state'
 import LibraryHomeHeader from './LibraryHomeHeader'
 
@@ -92,8 +92,8 @@ export default defineComponent({
     const sortLabel = computed(() => librarySortLabel(routeState.value.sort))
     const showSort = computed(() => routeState.value.view !== 'cw' && routeState.value.view !== 'top')
 
-    const seriesReturn = computed(() => route.name === 'library-film' && hasLibrarySeriesReturn(router))
-    const backLabel = computed(() => seriesReturn.value ? '返回上一部影片' : '返回影库')
+    const detailReturn = computed(() => route.name === 'library-film' && hasPreviousLibraryDetail(router))
+    const backLabel = computed(() => detailReturn.value ? '返回上一部影片' : '返回影库')
 
     function goHome() {
       returnFromLibraryDetail(router, route.query.from)
@@ -277,7 +277,7 @@ export default defineComponent({
                         onClick={goHome}
                       >
                         <Icon name={collapsed.value ? I.CHEVRON_LEFT : I.MEDIA_LIBRARY} size="sm" class="lib-pill__icon" aria-hidden="true" />
-                        <span>{seriesReturn.value ? '上一部影片' : '影库'}</span>
+                        <span>{detailReturn.value ? '上一部影片' : '影库'}</span>
                         <Icon name={I.CHEVRON_RIGHT} size="xs" class="lib-pill__chev" aria-hidden="true" />
                       </button>
                       <b class="lib-pill__title" title={props.title}>{props.title}</b>

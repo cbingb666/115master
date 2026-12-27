@@ -2,7 +2,7 @@ import type { DetailCredit } from './detailModel'
 import type { LibraryFilm, LibraryVersion } from './model'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowRef, useId, watch, watchPostEffect } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
 import FilmArtwork from './components/FilmArtwork'
@@ -17,7 +17,7 @@ import VersionCard from './components/VersionCard'
 import { detailEpisode, detailPlayback, detailProfile, detailSeries } from './detailModel'
 import { formatRating, formatRuntime, isLocatableVersion, relatedFilms, resolveLibraryPlayback } from './model'
 import { playLibraryFilm, playLibraryVersion } from './playback'
-import { openLibraryGenre, openLibraryProfile, openLibrarySeries, resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
+import { libraryGenreTarget, openLibraryProfile, openLibrarySeries, resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
 import { useLibraryTaskInsets } from './useLibraryTaskInsets'
@@ -143,6 +143,7 @@ export default defineComponent({
         ?? current.defaultVersion
       return latest ?? fileStates.value.find(file => file.version.fileUid === defaultVersion?.fileUid) ?? fileStates.value[0]
     })
+    const filterableGenres = computed(() => new Set(data.films.filter(item => item.mediaType === film.value?.mediaType).flatMap(item => item.genres)))
     const series = computed(() => film.value ? detailSeries(film.value, data.films, !data.indexPending && !data.error) : undefined)
 
     watch([router.currentRoute, () => data.accountUid], () => {
@@ -219,13 +220,13 @@ export default defineComponent({
       return resolveLibraryReturnPath(router, route.query.from)
     }
 
-    function openFilm(target: LibraryFilm, fromSeries = false) {
+    function openFilm(target: LibraryFilm) {
       const from = librarySourcePath()
       void router.push({
         name: 'library-film',
         params: { mediaKey: target.mediaKey },
         ...(from ? { query: { from } } : {}),
-        ...(fromSeries ? { state: { librarySeriesFrom: route.fullPath } } : {}),
+        state: { libraryDetailFrom: route.fullPath },
       }).catch(() => {})
     }
 
@@ -338,11 +339,11 @@ export default defineComponent({
                     {current.genres.map((genre, index) => (
                       <span key={genre} class="lib-dt-genre">
                         {index > 0 && <span class="lib-dt-genre__separator" aria-hidden="true">/</span>}
-                        {data.films.some(film => film.mediaType === current.mediaType && film.genres.includes(genre))
+                        {filterableGenres.value.has(genre)
                           ? (
-                              <button type="button" data-library-return-focus={`genre:${genre}`} onClick={() => void openLibraryGenre(router, current.mediaType, genre)}>
+                              <RouterLink data-library-return-focus={`genre:${genre}`} to={libraryGenreTarget(route, current.mediaType, genre)}>
                                 {genre}
-                              </button>
+                              </RouterLink>
                             )
                           : <span>{genre}</span>}
                       </span>
@@ -504,7 +505,7 @@ export default defineComponent({
                       <li key={member.key} aria-current={member.status === 'current' ? 'true' : undefined}>
                         {member.status === 'in-library'
                           ? (
-                              <button type="button" data-library-return-focus={`series:${member.key}`} onClick={() => openFilm(member.film, true)}>
+                              <button type="button" data-library-return-focus={`series:${member.key}`} onClick={() => openFilm(member.film)}>
                                 <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
                                 <span class="lib-dt-series__status">已入库</span>
                               </button>
@@ -586,7 +587,7 @@ export default defineComponent({
                   railId="related"
                   title="相关影片"
                   films={related.value}
-                  onOpen={target => openFilm(target)}
+                  onOpen={openFilm}
                   onPlay={playRelated}
                 />
               </section>

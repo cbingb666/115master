@@ -233,32 +233,35 @@
   opacity: 0.58;
 }
 
-.lib-dt-genre button {
+.lib-dt-genre a {
+  display: inline-flex;
   min-height: 30px;
+  align-items: center;
   padding-inline: 5px;
+  color: inherit;
   border-radius: 5px;
   text-align: start;
 }
 
-.lib-dt-genre button:hover {
+.lib-dt-genre a:hover {
   background: rgb(255 255 255 / 12%);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.lib-dt-genre button:focus-visible {
+.lib-dt-genre a:focus-visible {
   outline: 2px solid currentColor;
 }
 
 @container film-detail (width <= 740px) {
-  .lib-dt-genre button {
+  .lib-dt-genre a {
     min-width: 44px;
     min-height: 44px;
   }
 }
 
 @media (pointer: coarse) {
-  .lib-dt-genre button {
+  .lib-dt-genre a {
     min-width: 44px;
     min-height: 44px;
   }

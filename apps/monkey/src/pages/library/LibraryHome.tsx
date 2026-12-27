@@ -44,7 +44,7 @@ import {
   clearLibraryRouteFilters,
   closeLibraryRouteViewAll,
   libraryFilmTarget,
-  openLibraryGenre,
+  libraryGenreTarget,
   openLibraryRouteViewAll,
   readLibraryRouteState,
   returnFromLibraryProfile,
@@ -1157,7 +1157,7 @@ export default defineComponent({
           )}
           <LibraryRail railId="topics" title="探索题材" kind="landscape" itemCount={exploreGenres.value.length}>
             {exploreGenres.value.map(({ value, film }) => (
-              <button type="button" key={value} class="lib-explore__tile" data-topic={value} data-library-return-focus={value} onClick={() => void openLibraryGenre(router, 'movie', value)}>
+              <button type="button" key={value} class="lib-explore__tile" data-topic={value} data-library-return-focus={value} onClick={() => void router.push(libraryGenreTarget(route, 'movie', value))}>
                 {film && <FilmArtwork film={film} />}
                 <b>{value}</b>
               </button>

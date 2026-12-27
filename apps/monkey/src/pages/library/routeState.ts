@@ -1,4 +1,4 @@
-import type { LocationQuery, LocationQueryRaw, LocationQueryValue, RouteLocationRaw, Router } from 'vue-router'
+import type { LocationQuery, LocationQueryRaw, LocationQueryValue, RouteLocationNormalizedLoaded, RouteLocationRaw, Router } from 'vue-router'
 import type { LibrarySort } from './model'
 import type { LibraryRefinements } from './profileFilters'
 import { LIBRARY_SORT_OPTIONS } from './model'
@@ -205,14 +205,14 @@ export function resolveLibraryReturnPath(router: Router, value: unknown): string
     return target.fullPath
 }
 
-export function hasLibrarySeriesReturn(router: Router): boolean {
+export function hasPreviousLibraryDetail(router: Router): boolean {
   const { state } = router.options.history
-  const back = resolveLibraryReturnPath(router, state.librarySeriesFrom)
+  const back = resolveLibraryReturnPath(router, state.libraryDetailFrom ?? state.librarySeriesFrom)
   return Boolean(back && back === state.back && router.resolve(back).name === 'library-film')
 }
 
 export function returnFromLibraryDetail(router: Router, from: unknown) {
-  if (hasLibrarySeriesReturn(router)) {
+  if (hasPreviousLibraryDetail(router)) {
     router.back()
     return
   }
@@ -275,15 +275,14 @@ export function clearLibraryRouteFilters(router: Router, keepCategory = false): 
   return commitLibraryRoute(router, next, 'replace')
 }
 
-export function openLibraryGenre(router: Router, category: string, genre: string): Promise<void> {
-  const route = router.currentRoute.value
+export function libraryGenreTarget(route: Pick<RouteLocationNormalizedLoaded, 'fullPath' | 'query'>, category: string, genre: string): RouteLocationRaw {
   const query = buildLibraryRouteQuery({ profileFrom: route.fullPath }, {
     ...DEFAULT_LIBRARY_ROUTE_STATE,
     sort: readLibraryRouteState(route).sort,
     category,
     genre,
   })
-  return router.push({ name: 'library', query }).then(() => undefined, () => undefined)
+  return { name: 'library', query }
 }
 
 export function openLibrarySeries(router: Router, film: { mediaKey: string, mediaType: string }): Promise<void> {
