@@ -880,6 +880,8 @@ function inheritCodeFromParts(
   if (!parent)
     return undefined
   const candidate = fieldCandidate(parent.value, 2, 'parent', parentDir, '分片的直属目录番号')
+  const observedCodes = [candidate.value]
+  const ownPart = Number(normalizeFilenameStem(filename).match(/\d+/)?.[0])
   for (const sibling of siblingNames) {
     if (sibling === filename || isNonVideoFilename(sibling) || isInvalidFilename(sibling))
       continue
@@ -889,13 +891,17 @@ function inheritCodeFromParts(
       continue
     }
     if (code.candidate) {
-      const equivalent = areMovieCodesEquivalent(code.candidate.value, parent.value)
-      if (!equivalent) {
+      const peerCode = code.candidate.value
+      if (observedCodes.some(observed => !areMovieCodesEquivalent(observed, peerCode))) {
         candidate.conflicts.push({ source: 'sibling', fragment: code.candidate.evidence.fragment, reason: '同目录存在另一番号' })
       }
-      else if (PART_SUFFIX.test(stem)) {
-        candidate.score = 4
-        candidate.supports.push({ source: 'sibling', fragment: sibling, reason: '同目录同番号分片' })
+      else {
+        observedCodes.push(peerCode)
+        const part = stem.match(PART_SUFFIX)?.[0].match(/\d+/)?.[0]
+        if (part && Number(part) !== ownPart) {
+          candidate.score = 4
+          candidate.supports.push({ source: 'sibling', fragment: sibling, reason: '同目录同番号的另一分片' })
+        }
       }
     }
     else if (cleanTitleFromText(stem, episode?.matchIndex).title && !AUXILIARY_STEM.test(stem)) {

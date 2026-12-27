@@ -897,6 +897,12 @@ describe('local identity evidence', () => {
   it('requires an independent part to corroborate the directory code', () => {
     const input = { filename: 'CD2.mp4', parentDirName: 'RQT-255' }
     expect(identifyMedia(input).code).toBeUndefined()
+    expect(identifyMedia({ ...input, siblingNames: ['RQT-255-CD2.mkv'] }).code).toBeUndefined()
+    expect(identifyMedia({
+      filename: 'CD2.mp4',
+      parentDirName: 'GANA-2381',
+      siblingNames: ['200GANA-2381-CD1.mkv', '261GANA-2381-CD3.mkv'],
+    }).code).toBeUndefined()
     expect(identifyMedia({
       filename: 'CD2.mp4',
       path: 'C:\\Movies\\RQT-255\\CD2.mp4',
