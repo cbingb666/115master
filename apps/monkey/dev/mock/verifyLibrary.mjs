@@ -1899,12 +1899,14 @@ export async function verifyLibraryFilters(page, origin, capture) {
     const filters = page.locator('.lib-list-filters')
     await filters.locator('.lib-genre-chip').first().waitFor()
     await page.locator('[data-app-lib-scan-banner]').waitFor({ state: 'hidden' })
+    await page.locator('.lib-home-header').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
     const measure = () => filters.evaluate((el) => {
       const header = document.querySelector('.lib-home-header')
       const chip = el.querySelector('.lib-genre-chip').getBoundingClientRect()
       const tools = el.querySelector('.lib-list-tools').getBoundingClientRect()
       const rect = el.getBoundingClientRect()
       const poster = document.querySelector('.lib-poster-grid .lib-pcard').getBoundingClientRect()
+      const viewport = el.closest('[data-app-library-scroll]')
       return {
         nav: header.getBoundingClientRect().bottom,
         top: rect.top,
@@ -1912,12 +1914,15 @@ export async function verifyLibraryFilters(page, origin, capture) {
         below: rect.bottom - chip.bottom,
         gap: poster.top - chip.bottom,
         poster: poster.top,
+        inset: Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop),
+        bottom: rect.bottom - viewport.getBoundingClientRect().top,
         inline: tools.left >= chip.right && tools.top < chip.bottom && tools.bottom > chip.top,
         continuous: getComputedStyle(header, '::before').content === 'none'
           && getComputedStyle(el, '::before').maskImage !== 'none',
       }
     })
     const initial = await measure()
+    assert.ok(Math.abs(initial.inset - initial.bottom) < 1, '键盘定位应避开导航与展开的题材栏')
     const wide = width > 740
     assert.ok(Math.abs(initial.gap - (wide ? 39 : 25.5)) < 1, `首张海报与题材按钮间距异常：${initial.gap}px`)
     await scroll.evaluate(el => el.scrollTop = 210)
@@ -1925,6 +1930,7 @@ export async function verifyLibraryFilters(page, origin, capture) {
     await filters.evaluate(el => Promise.all(el.getAnimations({ subtree: true })
       .filter(animation => animation instanceof CSSTransition).map(animation => animation.finished)))
     const layout = await measure()
+    assert.ok(Math.abs(layout.inset - layout.bottom) < 1, '收起后应同步更新滚动容器的顶部留白')
     assert.ok(layout.continuous, '导航与题材应共用一层渐隐背景')
     assert.equal(layout.nav, initial.nav, '收起题材栏时主导航应保持原高')
     assert.equal(layout.top, layout.nav)

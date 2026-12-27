@@ -381,7 +381,12 @@ export default defineComponent({
     const toolbar = ref<InstanceType<typeof LibraryToolbar>>()
     const { height: filterTop } = useElementSize(toolbar, undefined, { box: 'border-box' })
     const { height: filterHeight } = useElementSize(filtersRef, undefined, { box: 'border-box' })
-    watch([filterTop, filterHeight], position.realign, { flush: 'post' })
+    // 动画期间只更新滚动容器，避免每帧让整页海报继承新的高度变量。
+    watch([position.scroll, filterTop, filterHeight], ([scroll, top, height]) => {
+      if (scroll)
+        scroll.style.scrollPaddingTop = `${top + height}px`
+      position.realign()
+    }, { flush: 'post' })
     const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
     const categoryLabel = computed(() => category.value === 'tv' ? '电视剧' : category.value === 'anime' ? '动漫' : categories.value.find(option => option.value === category.value)?.label ?? '全部')
@@ -629,7 +634,7 @@ export default defineComponent({
 
     function renderEmptyState(icon: typeof I[keyof typeof I], kind: string, title: string, description: string, label: string, action: (event: MouseEvent) => void) {
       return (
-        <LibraryEmptyState class="lib-list-empty" data-app-lib-empty="" data-empty-kind={kind} icon={icon} title={title} description={description}>
+        <LibraryEmptyState class="lib-list-empty" style={{ '--lib-filters-height': `${filterHeight.value}px` }} data-app-lib-empty="" data-empty-kind={kind} icon={icon} title={title} description={description}>
           <button type="button" class="lib-list-empty__action" onClick={action}>{label}</button>
         </LibraryEmptyState>
       )
@@ -1210,8 +1215,7 @@ export default defineComponent({
             ref={position.scroll}
             class={['lib-page__scroll', showDock.value && 'lib-page__scroll--with-dock']}
             style={{
-              '--lib-filters-top': `${filterTop.value}px`,
-              '--lib-filters-height': `${filterHeight.value}px`,
+              '--lib-filters-top': showHero.value ? undefined : `${filterTop.value}px`,
               'visibility': position.restoring.value ? 'hidden' : undefined,
             }}
             data-app-library-scroll=""

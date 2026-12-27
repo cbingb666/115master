@@ -1287,10 +1287,6 @@ html[data-app-immersive] [data-app-task-entry] {
   border-bottom: 1px solid var(--lib-hairline);
 }
 
-.lib-page__scroll :is(.lib-pcard, .lib-cwcard, [data-action='open-film'], [data-action='play-film']) {
-  scroll-margin-top: calc(var(--lib-filters-top, 0px) + var(--lib-filters-height, 0px));
-}
-
 .lib-filters :is(.lib-category-nav, .lib-quick-genres) {
   flex-wrap: nowrap;
   overflow-x: auto;
