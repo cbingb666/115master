@@ -288,7 +288,84 @@ it('在线资料请求采用 manual 不跟随重定向并携带 Location，图�
   }
 })
 
-it('在线封面队列串行发起，优先交互，移除离屏队列项并平滑恢复', async () => {
+it('同一图片主机跨来源和图种共享名额，慢请求不阻塞另一主机的启动间隔', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(0)
+  const pool = new GalleryPool(undefined, true)
+  const slow = pendingResponse()
+  const starts: [string, number][] = []
+  function read(name: string, host: string, kind: 'poster' | 'still' = 'poster') {
+    return pool.read({
+      kind,
+      url: `${host}/${name}.jpg`,
+      referer: `https://${name}.source.test/`,
+      send: async () => {
+        starts.push([name, Date.now()])
+        return name === 'first' ? slow.promise : new Response('img')
+      },
+    }, name, signal)
+  }
+  const first = read('first', 'https://IMG.example.test.:8443')
+  const second = read('second', 'http://img.example.test', 'still')
+  const third = read('third', 'https://img.example.test')
+  const other = read('other', 'https://cdn.example.test')
+  const next = read('next', 'https://cdn.example.test')
+  await vi.advanceTimersByTimeAsync(1200)
+  expect(starts).toEqual([['first', 0], ['other', 0], ['next', 1000]])
+  slow.resolve(new Response('img'))
+  await first
+  expect(starts[starts.length - 1]).toEqual(['second', 1200])
+  await vi.advanceTimersByTimeAsync(1000)
+  await Promise.all([second, third, other, next])
+  expect(starts[starts.length - 1]).toEqual(['third', 2200])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it.each(['WWW.JAVBUS.COM.:8443', 'pics.dmm.co.jp'])('%s 按图片主机独立唤醒，后排的较早期限不会错过', async (host) => {
+  vi.useFakeTimers()
+  vi.setSystemTime(0)
+  const pool = new GalleryPool(undefined, true)
+  const starts: number[] = []
+  const read = (domain: string) => pool.read({
+    kind: 'poster',
+    url: `https://${domain}/image.jpg`,
+    referer: 'https://www.javbus.com/',
+    send: async () => {
+      starts.push(Date.now())
+      return new Response('img')
+    },
+  }, domain, signal)
+  const unknown = 'www.javbus.com.example.test'
+  await read(host)
+  await vi.advanceTimersByTimeAsync(300)
+  await read(unknown)
+  const pending = Promise.all([read(unknown), read(host)])
+  await vi.advanceTimersByTimeAsync(1000)
+  await pending
+  expect(starts).toEqual([0, 300, 500, 1300])
+})
+
+it.each([429, 403, 503])('图片 HTTP %i 只冷却同主机，跨端口遵守较长的 Retry-After', async (status) => {
+  vi.useFakeTimers()
+  vi.setSystemTime(0)
+  const pool = new GalleryPool(undefined, true)
+  const send = vi.fn(async () => new Response('img'))
+  const read = (host: string) => pool.read({ kind: 'still', url: `https://${host}/a.jpg`, send }, host, signal)
+  await expect(pool.read({
+    kind: 'poster',
+    url: 'https://IMG.example.test.:8443/b.jpg',
+    send: async () => new Response(null, { status, headers: { 'Retry-After': new Date(65_000).toUTCString() } }),
+  }, 'first', signal)).rejects.toMatchObject({ status, retryAt: 65_000 })
+  await expect(read('cdn.example.test')).resolves.toMatchObject({ status: 200 })
+  await vi.advanceTimersByTimeAsync(64_999)
+  await expect(read('img.example.test')).rejects.toMatchObject({ retryAt: 65_000 })
+  expect(send).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(1)
+  await expect(read('img.example.test')).resolves.toMatchObject({ status: 200 })
+  expect(send).toHaveBeenCalledTimes(2)
+})
+
+it('同域在线封面优先交互，移除离屏队列项并平滑恢复', async () => {
   vi.useFakeTimers()
   vi.setSystemTime(0)
   const pool = new GalleryPool(undefined, true)

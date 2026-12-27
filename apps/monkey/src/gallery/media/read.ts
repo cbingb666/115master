@@ -107,10 +107,19 @@ function expectedLength(response: Response, { range, size }: GalleryRequest, lim
   return size ?? (compressed ? undefined : length)
 }
 
-interface Job { kind: GalleryRequest['kind'] | 'decode', video: string, origin?: string, interactive?: GalleryRequest['interactive'] }
+interface Job { kind: GalleryRequest['kind'] | 'decode', video: string, scope?: string, interactive?: GalleryRequest['interactive'] }
 
-const IMAGE_INTERVAL_MS = 1000
+const DEFAULT_IMAGE_POLICY = { concurrency: 1, intervalMs: 1000 }
+/** 仅对实测的图片主机调整节拍，自定义来源和其他图床沿用保守值。 */
+const IMAGE_HOST_POLICIES = new Map([
+  ['www.javbus.com', { concurrency: 1, intervalMs: 500 }],
+  ['pics.dmm.co.jp', { concurrency: 1, intervalMs: 500 }],
+])
 const IMAGE_COOLDOWN_MS = 30_000
+
+function imagePolicy(host: string) {
+  return IMAGE_HOST_POLICIES.get(host) ?? DEFAULT_IMAGE_POLICY
+}
 
 function isDriveIoKind(kind: Job['kind']): boolean {
   return kind === 'directory' || kind === 'nfo' || kind === 'source' || kind === 'playlist' || kind === 'segment'
@@ -145,8 +154,7 @@ export class GalleryPool {
   private blocked = new Set<Job['kind']>()
   private paused = false
 
-  private nextImageAt = 0
-  private wakeImage?: ReturnType<typeof setTimeout>
+  private imageStarts = new Map<string, { nextAt: number, wake?: ReturnType<typeof setTimeout> }>()
 
   constructor(private retryAt = new Map<string, number>(), private paceImages = false) {}
 
@@ -167,17 +175,20 @@ export class GalleryPool {
     if (init?.signal)
       signals.push(init.signal)
     const active = AbortSignal.any(signals)
-    const origin = new URL(request.url).origin
-    return this.schedule({ kind, video, origin, interactive: request.interactive }, active, async () => {
-      const deadline = this.retryAt.get(origin) ?? 0
+    const url = new URL(request.url)
+    /** 在线图片跨来源、协议和端口共享同一主机的额度，其他请求仍按 origin 隔离。 */
+    const paced = this.paceImages && isImageKind(kind)
+    const scope = paced ? url.hostname.toLowerCase().replace(/\.+$/, '') : url.origin
+    return this.schedule({ kind, video, scope, interactive: request.interactive }, active, () => {
+      const deadline = this.retryAt.get(scope) ?? 0
       const delay = deadline - Date.now()
       if (delay > 0) {
         const error = new GalleryReadError('http', 429, String(Math.ceil(delay / 1000)))
         error.retryAt = deadline
         throw error
       }
-      if (this.paceImages && isImageKind(kind))
-        this.nextImageAt = Date.now() + IMAGE_INTERVAL_MS
+      if (paced)
+        this.imageStarts.set(scope, { nextAt: Date.now() + imagePolicy(scope).intervalMs })
       return this.transfer(request, active).catch((cause: unknown) => {
         const transient = this.paceImages && !active.aborted
           && (cause instanceof TypeError || (cause instanceof DOMException && cause.name === 'TimeoutError'))
@@ -188,8 +199,8 @@ export class GalleryPool {
           const value = error.retryAfter?.trim() ?? ''
           const until = /^\d+$/.test(value) ? Date.now() + Number(value) * 1000 : Date.parse(value)
           const retry = Math.max(Number.isFinite(until) ? until : 0, Date.now() + (this.paceImages || !Number.isFinite(until) ? IMAGE_COOLDOWN_MS : 0))
-          error.retryAt = Math.max(this.retryAt.get(origin) ?? 0, retry)
-          this.retryAt.set(origin, error.retryAt)
+          error.retryAt = Math.max(this.retryAt.get(scope) ?? 0, retry)
+          this.retryAt.set(scope, error.retryAt)
         }
         throw error
       })
@@ -197,13 +208,20 @@ export class GalleryPool {
   }
 
   private pump() {
+    const now = Date.now()
+    for (const [host, start] of this.imageStarts) {
+      if (start.nextAt <= now) {
+        clearTimeout(start.wake)
+        this.imageStarts.delete(host)
+      }
+    }
     const priority = ({ interactive }: Job) => Number(typeof interactive === 'function' ? interactive() : !!interactive)
     const jobs = [...this.pending].sort(([, a], [, b]) => priority(b) - priority(a))
     for (const [start] of jobs)
       start()
   }
 
-  private hasSlot({ kind, video, origin }: Job) {
+  private hasSlot({ kind, video, scope }: Job) {
     const running = [...this.running]
     if (kind === 'decode')
       return running.filter(job => job.kind === 'decode').length < 2
@@ -213,23 +231,26 @@ export class GalleryPool {
 
     if (isImageKind(kind)) {
       const images = running.filter(job => isImageKind(job.kind))
-      if (this.paceImages) {
-        if (images.length)
+      if (images.length >= 6)
+        return false
+      if (this.paceImages && scope) {
+        // 冷却中的任务直接返回 retryAt，不占用网络名额或推进下一次启动时间。
+        if ((this.retryAt.get(scope) ?? 0) > Date.now())
+          return true
+        if (images.filter(job => job.scope === scope).length >= imagePolicy(scope).concurrency)
           return false
-        const delay = this.nextImageAt - Date.now()
-        if (delay > 0) {
-          this.wakeImage ??= setTimeout(() => {
-            this.wakeImage = undefined
+        const start = this.imageStarts.get(scope)
+        const delay = (start?.nextAt ?? 0) - Date.now()
+        if (start && delay > 0) {
+          start.wake ??= setTimeout(() => {
+            start.wake = undefined
             this.pump()
           }, delay)
           return false
         }
+        return true
       }
-      if (images.length >= 6)
-        return false
-      if (origin && images.filter(job => job.origin === origin).length >= 3)
-        return false
-      return true
+      return !scope || images.filter(job => job.scope === scope).length < 3
     }
 
     if (isDriveIoKind(kind)) {
