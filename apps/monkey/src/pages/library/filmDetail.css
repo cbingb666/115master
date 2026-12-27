@@ -82,6 +82,7 @@
 }
 
 .lib-page--detail .lib-dt-poster {
+  align-self: flex-start;
   width: clamp(168px, 15.5cqw, 264px);
   height: auto;
   aspect-ratio: 2 / 3;

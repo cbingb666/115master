@@ -179,7 +179,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  height: 34px;
+  min-height: 34px;
   margin-top: 6px;
 }
 .lib-list-genre-bar .lib-quick-genres {
@@ -203,8 +203,26 @@
 }
 .lib-list-genre-bar:has(> button) .lib-quick-genres {
   flex: 1;
+}
+.lib-list-genre-bar:not([data-expanded]):has(> button) .lib-quick-genres {
   padding-right: 27px;
   mask-image: linear-gradient(to right, #000 calc(100% - 23px), transparent);
+}
+.lib-list-genre-bar[data-expanded] {
+  align-items: flex-start;
+}
+.lib-list-genre-bar[data-expanded] .lib-quick-genres {
+  flex-wrap: wrap;
+  max-height: min(36dvh, 310px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.lib-list-genre-bar[data-expanded] .lib-genre-chip {
+  max-width: 100%;
+  min-height: 34px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .lib-genre-chip {
   flex: none;
@@ -253,6 +271,7 @@
   align-items: center;
 
   & .lib-result-head {
+    align-self: start;
     position: static;
     grid-area: 1 / 2;
     min-height: 38px;
@@ -295,7 +314,7 @@
     font-size: 13px;
   }
   .lib-list-genre-bar {
-    height: 38px;
+    min-height: 38px;
     margin-top: 4px;
   }
   .lib-content--listing .lib-list-genre-bar .lib-quick-genres {

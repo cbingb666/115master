@@ -543,6 +543,44 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it('lists genres from all pages of the current search before applying the genre itself', async () => {
+    const films = makeManyFilms(65)
+    films[0]!.genres = ['末页独有']
+    mocks.data.films = [...films, filmB]
+    const view = await mountHome({ q: '影片' })
+    const choices = () => [...view.root.querySelectorAll<HTMLButtonElement>('[data-genre]')]
+    expect(view.root.querySelectorAll('.lib-pcard')).toHaveLength(30)
+    expect(choices().map(el => el.dataset.genre)).toEqual(['all', '科幻', '末页独有'])
+    view.root.querySelector<HTMLButtonElement>('[data-genre="末页独有"]')!.click()
+    await settle()
+    expect(view.root.querySelector('.lib-result-cnt')?.textContent).toBe('1 部')
+    expect(choices().map(el => el.dataset.genre)).toEqual(['all', '科幻', '末页独有'])
+    view.dispose()
+  })
+
+  it('scopes genres to the current rail, category and profile without carrying over another list’s selection', async () => {
+    mocks.data.films = [
+      filmA,
+      { ...filmB, versions: [makeVersion({ starred: true })] },
+      makeFilm({ mediaKey: 'other', mediaType: 'jav', genres: ['其他'], actors: [] }),
+      makeFilm({ mediaKey: 'profile', mediaType: 'jav', genres: ['人物'] }),
+    ]
+    const view = await mountHome({ view: 'favorites', genre: '科幻' })
+    const choices = () => [...view.root.querySelectorAll<HTMLElement>('[data-genre]')].map(el => el.dataset.genre)
+    expect(choices()).toEqual(['all', '剧情'])
+    expect(view.root.querySelector('[data-genre="all"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(view.root.querySelector('.lib-result-cnt')?.textContent).toBe('1 部')
+    await view.router.push({ query: { view: 'top', cat: 'movie' } })
+    expect(choices()).toEqual(['all', '科幻', '冒险'])
+    await view.router.push({ query: { cat: 'jav', profileFrom: '/library/film/profile', refine: JSON.stringify({ actor: ['name:演员甲'] }) } })
+    expect(choices()).toEqual(['all', '人物'])
+    await view.router.push({ query: { cat: 'movie', tag: '2' } })
+    expect(choices()).toEqual(['all', '剧情'])
+    await view.router.push({ query: { cat: 'tv' } })
+    expect(choices()).toEqual([])
+    view.dispose()
+  })
+
   it('opens an explored genre in movies even when TV shares that genre', async () => {
     mocks.data.films = [filmA, { ...filmB, mediaType: 'tv', genres: ['科幻', '剧情'] }]
     const view = await mountHome()

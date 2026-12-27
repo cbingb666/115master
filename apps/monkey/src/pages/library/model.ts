@@ -883,13 +883,26 @@ export function categoryOptions(films: readonly LibraryFilm[]): Array<{ value: s
   return options
 }
 
+/** 题材之间可以直接切换，候选范围只受其他条件限制。 */
+export function availableGenres(films: readonly LibraryFilm[], tag = 'all', refinements?: LibraryRefinements) {
+  const filters = { category: 'all', query: '', tag, genre: 'all', refinements: refinements && { ...refinements, genres: undefined } }
+  const genres = new Set<string>()
+  for (const film of films) {
+    if (!matchesFilmFields(film, filters))
+      continue
+    for (const genre of film.genres)
+      genres.add(genre)
+  }
+  return genres
+}
+
 export function genreOptions(films: readonly LibraryFilm[]): Array<{ value: string, label: string, count: number }> {
   const cached = genreOptionCache.get(films)
   if (cached)
     return cached
   const counts = new Map<string, number>()
   for (const film of films) {
-    for (const genre of film.genres)
+    for (const genre of new Set(film.genres))
       counts.set(genre, (counts.get(genre) ?? 0) + 1)
   }
   const extras = [...counts.keys()]
@@ -897,7 +910,7 @@ export function genreOptions(films: readonly LibraryFilm[]): Array<{ value: stri
     .sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || comparePlainText(a, b))
   const options = [
     { value: 'all', label: '全部', count: films.length },
-    ...[...GENRE_ORDER, ...extras].map(genre => ({
+    ...[...GENRE_ORDER.filter(genre => counts.has(genre)), ...extras].map(genre => ({
       value: genre,
       label: genre,
       count: counts.get(genre) ?? 0,

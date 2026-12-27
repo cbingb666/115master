@@ -4,7 +4,7 @@ import type { AppModalService } from '@/app/modalAdapter'
 import { computed, ref } from 'vue'
 import LibraryEmptyState from '@/components/MediaLibrary/LibraryEmptyState'
 import { I, Icon } from '@/icons'
-import { matchesLibraryFilters } from '../model'
+import { availableGenres, matchesLibraryFilters } from '../model'
 import { libraryProfileSearch, PROFILE_FIELDS, profileValues } from '../profileFilters'
 import './libraryAdvancedFilters.css'
 
@@ -22,24 +22,23 @@ export function openLibraryAdvancedFilters(options: {
   modal: AppModalService
   films: () => readonly LibraryFilm[]
   labels: () => Readonly<Record<string, LibraryFileLabel>>
-  query: string
   category: string
   initial: Selection
   apply: (selection: Selection) => void
 }) {
-  const { modal, query, category, initial } = options
-  const scope = computed(() => options.films().filter(film => matchesLibraryFilters(film, {
-    query,
-    category,
-    genre: 'all',
-    tag: 'all',
-  }, options.labels())))
+  const { modal, category, initial } = options
+  const scope = computed(options.films)
   const draft = ref<LibraryRefinements>({
     ...initial.refinements,
     ...(initial.genre === 'all' ? {} : { genres: [initial.genre] }),
   })
   const tag = ref(initial.tag)
-  const genres = computed(() => [...new Set(scope.value.flatMap(film => film.genres))])
+  const genres = computed(() => {
+    const available = availableGenres(scope.value, tag.value, draft.value)
+    for (const selected of draft.value.genres ?? [])
+      available.add(selected)
+    return [...available]
+  })
   const jav = category === 'jav'
   const fields: Field[] = jav
     ? ['actor', 'studio', 'series', 'number', 'date', 'topic', 'tag']
