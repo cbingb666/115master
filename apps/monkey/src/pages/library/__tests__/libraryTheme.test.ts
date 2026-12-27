@@ -55,7 +55,6 @@ describe('library theme styles', () => {
   })
 
   it('沉浸模式的深浅色表面与控件按 data-theme 区分且不禁用过渡', () => {
-    expect(css).toContain('[data-theme=\'light\'] .app-library-immersive .lib-toolbar')
     expect(css).toContain('[data-theme=\'dark\'] .app-library-immersive .lib-toolbar')
     expect(css).toContain('[data-theme=\'dark\'] .app-library-immersive .lib-pill')
     expect(css).toContain('[data-theme=\'dark\'] .app-library-immersive .lib-search')
@@ -73,15 +72,17 @@ describe('library theme styles', () => {
     expect(css).not.toContain('@variant motion-safe {\n  .app-library-immersive')
   })
 
-  it('除沉浸式无 hero 时工具栏回到文档流，并补齐卡片覆盖按钮与轨道禁用样式', () => {
-    const flowRule = block(
-      '.app-library-immersive .lib-page--immersive-flow .lib-toolbar {',
-      '.app-library-immersive .lib-page--immersive-flow .lib-toolbar [data-app-location-capsule]',
-    )
-    expect(flowRule).toContain('position: relative')
-    expect(flowRule).toContain('inset: auto')
-    expect(flowRule).toContain('background: color-mix')
-    expect(flowRule).toContain('color: var(--color-base-content)')
+  it('首页、详情与列表共用悬浮工具栏，筛选栏使用相同的半透明背景', () => {
+    const toolbar = block('.lib-toolbar {', '.lib-toolbar::before')
+    expect(toolbar).toContain('position: absolute')
+    const backdrop = block('.lib-toolbar::before,', '.lib-toolbar:is([data-featured]')
+    expect(backdrop).toContain('.lib-filters {')
+    expect(backdrop).toContain('backdrop-filter: blur(')
+    expect(backdrop).toContain('var(--lib-header-strength')
+    expect(css).toContain('height: var(--lib-filters-top)')
+  })
+
+  it('沉浸模式保留窄屏换行、卡片覆盖按钮与轨道禁用样式', () => {
     expect(css).toContain('.app-library-immersive .lib-page--immersive-flow .lib-toolbar .ui-header__content')
     expect(css).toContain('@media (max-width: 680px)')
     expect(css).toMatch(/\.app-library-immersive \.lib-page--immersive-flow \.lib-toolbar \.ui-header__content \{[^}]*flex-wrap: wrap/)

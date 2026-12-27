@@ -29,10 +29,6 @@
 }
 
 [data-app-library-shell] [data-app-library-home] .lib-home-header {
-  position: absolute;
-  isolation: isolate;
-  z-index: var(--ui-z-elevated);
-  inset: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -41,9 +37,6 @@
   min-height: 0;
   margin: 0;
   padding: 0 var(--front-pad);
-  border: 0;
-  background: transparent;
-  backdrop-filter: none;
   @variant motion-safe {
     transition: height 220ms ease;
   }
@@ -487,7 +480,7 @@
     align-items: flex-start;
     padding-top: 8px;
   }
-  .lib-home-header::before {
+  .lib-home-header[data-featured]::before {
     bottom: -32px;
     mask-image: linear-gradient(#000 calc(100% - 45px), #000e calc(100% - 31px), #0004 calc(100% - 13px), transparent);
   }
@@ -723,15 +716,8 @@
   }
 }
 
-[data-app-library-shell] [data-app-library-home] .lib-home-header:not([data-featured]) {
-  position: relative;
-  flex: none;
-}
-
-.lib-home-header:not([data-featured])::before {
-  inset: 0;
-  background: var(--lib-paper);
-  mask-image: none;
+[data-app-library-home] .lib-home-header:not([data-featured]) {
+  --front-muted: color-mix(in srgb, var(--lib-ink) 80%, var(--lib-paper));
 }
 
 @container library-home (max-width: 740px) {

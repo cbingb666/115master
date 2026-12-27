@@ -487,8 +487,7 @@ async function verifyHomeContent(page, origin, capture) {
   await categoryTv.click()
   await page.locator('.lib-results').waitFor()
   assert.equal(await page.locator('[data-app-lib-hero]').count(), 0, '沉浸筛选无结果时应收起 hero')
-  assert.equal(await page.locator('.lib-page').evaluate(el => el.classList.contains('lib-page--immersive-flow')), true, '沉浸无 hero 时页面应进入流式工具栏布局')
-  assert.equal(await page.locator('[data-app-library-toolbar]').evaluate(el => getComputedStyle(el).position), 'relative', '沉浸无 hero 时工具栏应回到文档流')
+  assert.equal(await page.locator('[data-app-library-toolbar]').evaluate(el => getComputedStyle(el).position), 'absolute', '沉浸筛选时工具栏应继续悬浮')
   const flowMetrics = await page.evaluate(() => {
     const toolbar = document.querySelector('[data-app-library-toolbar]')?.getBoundingClientRect()
     const filters = document.querySelector('.lib-filters')?.getBoundingClientRect()

@@ -694,15 +694,7 @@
 [data-app-library-shell] .lib-page--detail .lib-toolbar {
   --lib-header-strength: calc(0.76 + var(--lib-header-progress, 0) * 0.24);
 
-  position: absolute;
-  isolation: isolate;
-  inset: 0 0 auto;
   height: 60px;
-  min-height: 60px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
 }
 
 [data-theme='dark'] .lib-page--detail .lib-toolbar {

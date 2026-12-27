@@ -27,16 +27,6 @@ html[data-theme='dark']:has([data-app-library-shell]) [data-app-task-entry].fixe
   padding-inline-start: calc(3.75rem + env(safe-area-inset-left));
 }
 
-[data-app-library-shell] .lib-toolbar[data-featured] {
-  margin-bottom: -60px;
-}
-
-[data-app-library-shell] .lib-toolbar[data-featured]:not([data-scrolled]) {
-  border-bottom-color: transparent;
-  background: linear-gradient(to bottom, var(--color-base-200), transparent);
-  backdrop-filter: none;
-}
-
 [data-app-library-shell] .lib-toolbar[data-scrolled]:not([data-featured]) .ui-header__content {
   min-height: 48px;
   padding-block: 4px;
@@ -110,10 +100,6 @@ html[data-theme='dark']:has([data-app-library-shell]) [data-app-task-entry].fixe
 }
 
 @media (max-width: 680px) {
-  [data-app-library-shell] .lib-toolbar[data-featured] {
-    margin-bottom: -100px;
-  }
-
   [data-app-library-shell] .lib-toolbar[data-scrolled]:not([data-featured]) .ui-header__content {
     min-height: 0;
     row-gap: 2px;

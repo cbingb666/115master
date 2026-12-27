@@ -1,6 +1,6 @@
 import type { LibraryFilm } from './model'
 import { FloatingDock, Loading, Pagination, Skeleton, StatusFeedback } from '@115master/ui'
-import { onClickOutside, useEventListener, useResizeObserver } from '@vueuse/core'
+import { onClickOutside, useElementSize, useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppModal } from '@/app/modalContext'
@@ -360,17 +360,10 @@ export default defineComponent({
     useResizeObserver([position.scroll, gridRef], checkMore)
     watchPostEffect(checkMore)
 
-    const toolbarElement = computed(() => position.scroll.value?.parentElement?.querySelector<HTMLElement>('[data-app-library-toolbar]'))
-    const filterTop = ref(0)
-    const filterHeight = ref(0)
-    useResizeObserver([position.scroll, filtersRef, toolbarElement], () => {
-      const scroll = position.scroll.value
-      const header = toolbarElement.value
-      if (!scroll || !header)
-        return
-      filterTop.value = Math.max(0, header.getBoundingClientRect().bottom - scroll.getBoundingClientRect().top)
-      filterHeight.value = filtersRef.value?.offsetHeight ?? 0
-    })
+    const toolbarMode = computed(() => onboardingMode.value ? 'onboarding' : 'home')
+    const toolbar = ref<InstanceType<typeof LibraryToolbar>>()
+    const { height: filterTop } = useElementSize(toolbar, undefined, { box: 'border-box' })
+    const { height: filterHeight } = useElementSize(filtersRef, undefined, { box: 'border-box' })
     const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
     const categoryLabel = computed(() => category.value === 'tv' ? '电视剧' : category.value === 'anime' ? '动漫' : categories.value.find(option => option.value === category.value)?.label ?? '全部')
@@ -1174,7 +1167,9 @@ export default defineComponent({
             featured={showHero.value}
             hideSort={filtersActive.value || Boolean(viewAllRail.value)}
             v-slots={{ navigation: () => <LibraryCategoryNav onReselect={scrollToTop} /> }}
-            mode={onboardingMode.value ? 'onboarding' : 'home'}
+            key={toolbarMode.value}
+            ref={toolbar}
+            mode={toolbarMode.value}
             pending={loadingHome.value && !enabled.value}
             scroll={position.scroll.value ?? undefined}
             restoreTop={position.restoreTop.value}
