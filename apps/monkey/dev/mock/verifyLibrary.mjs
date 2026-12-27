@@ -1841,14 +1841,18 @@ async function verifyQuickGenres(page, capture) {
     await page.setViewportSize({ width, height: 760 })
     for (const [key, labels, choice, count] of [['movie', movie, '科幻', 3], ['jav', jav, '演示题材 200', 1]]) {
       await category(key)
-      await page.locator('[data-app-library-scroll]').evaluate(el => el.scrollTop = 0)
-      await page.locator('.lib-home-header[data-scrolled]').waitFor({ state: 'detached' })
       assert.deepEqual((await choices.allTextContents()).sort(), [...labels].sort())
       const expand = key === 'jav' || width === 375
       if (expand) {
         await toggle.click()
         assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
         assert.equal(await page.getByRole('dialog').count(), 0)
+        // 浏览器聚焦吸顶按钮时可能滚动页面。回到页首检查换行是否推开海报。
+        await page.locator('[data-app-library-scroll]').evaluate(el => el.scrollTop = 0)
+        await page.waitForFunction(() => {
+          const header = document.querySelector('.lib-home-header')
+          return !header.hasAttribute('data-scrolled') && !header.getAnimations().length
+        })
         assert.ok(await row.evaluate((el) => {
           const poster = document.querySelector('.lib-poster-grid .lib-pcard')
           return el.lastElementChild.offsetTop > el.firstElementChild.offsetTop
