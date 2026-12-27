@@ -2021,12 +2021,6 @@ html[data-app-immersive] [data-app-task-entry] {
   overscroll-behavior-x: contain;
 }
 
-@media not (any-pointer: fine) {
-  .lib-rail {
-    scroll-snap-type: x proximity;
-  }
-}
-
 .app-library-immersive .lib-rail {
   margin-right: -44px;
   margin-left: -44px;
@@ -2046,7 +2040,6 @@ html[data-app-immersive] [data-app-task-entry] {
 
 .lib-rail > * {
   flex: none;
-  scroll-snap-align: start;
 }
 
 .lib-pcard {
