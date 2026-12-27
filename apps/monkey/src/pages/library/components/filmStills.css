@@ -1,3 +1,5 @@
+@reference '../../../styles/main.css';
+
 .lib-stills {
   margin-top: 22px;
 }
@@ -60,12 +62,14 @@
   }
 }
 
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .lib-stills__track img {
-    transition: transform 0.24s;
-  }
+@media (hover: hover) {
+  @variant motion-safe {
+    .lib-stills__track img {
+      transition: transform 0.24s;
+    }
 
-  .lib-stills__track:not(.is-dragging) > button:hover img {
-    transform: scale(1.035);
+    .lib-stills__track:not(.is-dragging) > button:hover img {
+      transform: scale(1.035);
+    }
   }
 }

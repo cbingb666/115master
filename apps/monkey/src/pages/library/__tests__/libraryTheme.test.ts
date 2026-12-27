@@ -23,18 +23,15 @@ describe('library theme styles', () => {
     const page = block('.lib-page {', '[data-theme=\'dark\'] .lib-page {')
     expect(page).not.toMatch(/color-scheme\s*:\s*dark/)
     expect(page).not.toContain('#0b0d14')
-    expect(page).toContain('background: var(--color-base-200)')
-    expect(page).toContain('color: var(--color-base-content)')
-
-    const darkPage = block('[data-theme=\'dark\'] .app-library-immersive .lib-page {', '.lib-toolbar {')
-    expect(darkPage).toContain('#0b0d14')
-    expect(darkPage).toContain('rgba(62, 100, 214, 0.34)')
-    expect(darkPage).toContain('color: #fff')
-    expect(css).not.toMatch(/^\.app-library-immersive \.lib-page\s*\{/m)
+    expect(page).toContain('--lib-paper: #fafafc')
+    expect(page).toContain('--lib-ink: #18191e')
+    expect(page).toContain('background: var(--lib-paper)')
+    expect(page).toContain('color: var(--lib-ink)')
+    expect(css).not.toMatch(/^(?:\[data-theme='(?:dark|light)'\] )?\.app-library-immersive \.lib-page\s*\{/m)
   })
 
   it('普通与沉浸模式都从同一主题语义变量取色', () => {
-    const themed = block('[data-theme=\'dark\'] .lib-page {', '[data-theme=\'dark\'] .app-library-immersive .lib-page {')
+    const themed = block('[data-theme=\'dark\'] .lib-page {', '\n}')
     const light = block('.lib-page {', '[data-theme=\'dark\'] .lib-page {')
 
     expect(light).toContain('--lib-primary-soft: var(--color-primary)')
@@ -42,6 +39,8 @@ describe('library theme styles', () => {
     expect(light).toContain('--lib-hero-shade:')
     expect(light).toContain('--lib-ambient-tint: rgb(255 255 255 / 58%)')
 
+    expect(themed).toContain('--lib-paper: #0e0f14')
+    expect(themed).toContain('--lib-ink: #f7f7fa')
     expect(themed).toContain('--lib-primary-soft: #cfe0ff')
     expect(themed).toContain('--lib-overlay-strong: #fff')
     expect(themed).toContain('--lib-hero-fallback: #141826')
