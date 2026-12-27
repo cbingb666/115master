@@ -417,7 +417,6 @@
   margin: 0 var(--lib-task-inline-inset, 0px) 0 0;
   padding: 6px 0 6px var(--front-pad);
   scroll-padding: 0 0 0 var(--front-pad);
-  scrollbar-width: none;
 }
 
 .lib-front .lib-rail--landscape {

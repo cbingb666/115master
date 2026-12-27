@@ -2015,6 +2015,7 @@ html[data-app-immersive] [data-app-task-entry] {
   scroll-padding-right: 40px;
   scroll-padding-left: 40px;
   overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
 
 .app-library-immersive .lib-rail {

@@ -149,6 +149,7 @@ export default defineComponent({
             aria-label={props.title}
             id={`rail-${props.railId}`}
             data-rail-id={props.railId}
+            data-ui-scrollbar-hidden=""
             ref={track}
           >
             {visibleFilms.value.map(film => props.kind === 'landscape'
