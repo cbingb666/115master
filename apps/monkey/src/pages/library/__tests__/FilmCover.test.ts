@@ -125,6 +125,16 @@ function javFilm(code: string, images: Pick<MediaRecordRow, 'poster' | 'backdrop
 
 const cleanups = new Set<() => void>()
 
+async function loadImage(img: HTMLImageElement, width: number, height: number) {
+  Object.defineProperties(img, {
+    naturalWidth: { value: width },
+    naturalHeight: { value: height },
+  })
+  img.dispatchEvent(new Event('load'))
+  await nextTick()
+  return img.style.objectPosition
+}
+
 function mount(initial: LibraryFilm) {
   const source = shallowRef(initial)
   const root = document.createElement('div')
@@ -188,6 +198,7 @@ describe('影库封面', () => {
     await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
     await vi.waitFor(() => expect(createImageBitmap).toHaveBeenCalledOnce())
     await vi.waitFor(() => expect(a.img()?.src).toBe('blob:cover-test'))
+    expect(await loadImage(a.img()!, 800, 600)).toBe('right center')
     expect(b.img()?.src).toBe('blob:cover-test')
     expect(request).toHaveBeenCalledExactlyOnceWith(url, expect.objectContaining({
       credentials: 'omit',
@@ -203,8 +214,36 @@ describe('影库封面', () => {
     await nextTick()
     remount.visible()
     await vi.waitFor(() => expect(remount.img()?.src).toBe('blob:cover-test'))
+    expect(await loadImage(remount.img()!, 800, 600)).toBe('right center')
     expect(request).toHaveBeenCalledOnce()
     expect(capture).not.toHaveBeenCalled()
+  })
+
+  it('番号原海报为竖图时保留居中构图，不读取横图或写回', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.now() + 1000)
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close() {} })))
+    const poster = { url: 'https://c0.jdbstatic.com/covers/portrait.jpg', source: 'JavDB' }
+    const backdrop = { url: 'https://c0.jdbstatic.com/covers/wide.jpg', source: 'JavDB' }
+    request.mockResolvedValue(new Response('portrait'))
+    const view = mount(javFilm('DEMO-456', { poster, backdrop }))
+    await nextTick()
+    view.visible()
+    await vi.waitFor(() => expect(view.img()).toBeTruthy())
+    expect(await loadImage(view.img()!, 480, 600)).toBe('')
+    expect(request.mock.calls.map(([url]) => url)).toEqual([poster.url])
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('非番号影片即使带编号也不右裁，番号影片的截帧同样保持居中', async () => {
+    const view = mount(film({ code: 'DEMO-123', posterUrl: '/wide.jpg' }))
+    expect(await loadImage(view.img()!, 800, 600)).toBe('')
+    capture.mockResolvedValue(new Blob(['frame']))
+    const frame = mount(film({ mediaType: 'jav' }))
+    await nextTick()
+    frame.visible()
+    await vi.waitFor(() => expect(frame.img()).toBeTruthy())
+    expect(await loadImage(frame.img()!, 1280, 720)).toBe('')
   })
 
   it('首帧显示设计封面，海报请求成功时淡入且从不取帧', async () => {
@@ -357,6 +396,7 @@ describe('影库封面', () => {
     await vi.advanceTimersByTimeAsync(1)
     await vi.waitFor(() => expect(view.img()?.src).toBe('blob:cover-test'))
     expect(request.mock.calls.map(([url]) => url)).toEqual([poster.url, backdrop.url])
+    expect(await loadImage(view.img()!, 800, 600)).toBe('right center')
     expect(commit).toHaveBeenCalledExactlyOnceWith('poster', { ...backdrop, referer: 'https://javdb.com/' })
     expect(lookup).not.toHaveBeenCalled()
     expect(capture).not.toHaveBeenCalled()
