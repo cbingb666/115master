@@ -8,6 +8,12 @@ export interface SubtitleDecoderOptions {
   readonly loadModule?: CdnModuleLoaderFn
 }
 
+export class DamagedSubtitleError extends Error {
+  constructor() {
+    super('字幕内容已损坏，请选择其他字幕')
+  }
+}
+
 const chardetPackage = 'chardet'
 const chardetModuleUrl = npmCdnUrl({
   pkg: chardetPackage,
@@ -176,7 +182,11 @@ export function createSubtitleDecoder({
   async function decodeSubtitleText(raw: Blob): Promise<string> {
     const bytes = await raw.arrayBuffer()
     const utf8 = await convertToUtf8Blob(bytes, raw.type)
-    return utf8.text()
+    const text = await utf8.text()
+    const damagedLines = text.matchAll(/\uFFFD{4}[^\r\n]*/g)
+    if (!damagedLines.next().done && !damagedLines.next().done)
+      throw new DamagedSubtitleError()
+    return text
   }
   return { convertToUtf8Blob, decodeSubtitleText }
 }

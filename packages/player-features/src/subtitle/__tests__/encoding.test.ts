@@ -47,6 +47,16 @@ describe('字幕编码转换', () => {
     expect(new Uint8Array(await raw.arrayBuffer())).toEqual(bytes)
   })
 
+  it('拒绝多行已被替换字符破坏的 UTF-8 字幕', async () => {
+    const raw = new Blob([`${timing}损坏����\r\n\r\n2\r\n00:00:04,000 --> 00:00:05,000\r\n����\r\n`])
+    await expect(decodeSubtitleText(raw)).rejects.toThrow('字幕内容已损坏，请选择其他字幕')
+  })
+
+  it('保留含单个替换字符的 UTF-8 字幕', async () => {
+    const text = `${timing}中文�字幕\r\n`
+    expect(await decodeSubtitleText(new Blob([text]))).toBe(text)
+  })
+
   it('按 Windows-1252 解码欧元符号与标点，保留非映射字节', async () => {
     const raw = new Blob([new Uint8Array([0x80, 0x81, 0x93, 0x94, 0x97, 0x9F])], { type: 'text/plain; charset=windows-1252' })
     expect(await decodeSubtitleText(raw)).toBe('€\u0081“”—Ÿ')

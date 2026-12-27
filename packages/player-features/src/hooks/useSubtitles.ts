@@ -4,7 +4,7 @@ import type { Subtitle } from '../types.js'
 import { xPlayerLogger } from '@115master/player-session'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { parseAssSubtitle } from '../subtitle/ass.js'
-import { decodeSubtitleText as defaultDecodeSubtitleText } from '../subtitle/encoding.js'
+import { DamagedSubtitleError, decodeSubtitleText as defaultDecodeSubtitleText } from '../subtitle/encoding.js'
 import { parseSubtitlePreview } from '../subtitle/preview/parseSubtitlePreview.js'
 
 const maxLocalFileSize = 5 * 1024 * 1024
@@ -319,7 +319,7 @@ export function useSubtitles(options: SubtitlesOptions) {
   }
 
   function failureMessage(error: unknown) {
-    return error instanceof SubtitleSelectionError
+    return error instanceof SubtitleSelectionError || error instanceof DamagedSubtitleError
       ? error.message
       : '字幕加载失败，请重试或选择其他字幕'
   }
@@ -392,7 +392,7 @@ export function useSubtitles(options: SubtitlesOptions) {
         loadError.value = failureMessage(error)
         if (sources === options.sources.value)
           warning.value = { kind: 'load', message: loadError.value, cause: error }
-        if (subtitle && error instanceof SubtitleSelectionError && error.unavailable)
+        if (subtitle && (error instanceof DamagedSubtitleError || (error instanceof SubtitleSelectionError && error.unavailable)))
           unavailable.value = new Map(unavailable.value).set(subtitle.id, { subtitle, message: error.message })
         if (isImport)
           importError.value = loadError.value
@@ -444,7 +444,7 @@ export function useSubtitles(options: SubtitlesOptions) {
     }
     catch (error) {
       if (!controller.signal.aborted) {
-        importError.value = error instanceof SubtitleSelectionError ? error.message : '无法读取字幕文件，请重新选择'
+        importError.value = error instanceof SubtitleSelectionError || error instanceof DamagedSubtitleError ? error.message : '无法读取字幕文件，请重新选择'
         if (sources === options.sources.value)
           warning.value = { kind: 'load', message: importError.value, cause: error }
       }

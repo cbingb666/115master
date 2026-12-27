@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types.js'
 import { onScopeDispose, shallowRef, watch } from 'vue'
-import { decodeSubtitleText as defaultDecodeSubtitleText } from '../encoding.js'
+import { DamagedSubtitleError, decodeSubtitleText as defaultDecodeSubtitleText } from '../encoding.js'
 
 export function useSubtitlePreviewContent(
   item: Readonly<Ref<SubtitlePreviewItem | undefined>>,
@@ -32,8 +32,8 @@ export function useSubtitlePreviewContent(
       const raw = await load()(item.value.id, signal)
       if (signal.aborted)
         return
+      blob.value = raw
       if (raw.size > 10 * 1024 * 1024) {
-        blob.value = raw
         error.value = '字幕文件超过 10 MB，请下载后查看'
         return
       }
@@ -41,11 +41,10 @@ export function useSubtitlePreviewContent(
       if (current !== revision || signal.aborted)
         return
       text.value = content
-      blob.value = raw
     }
-    catch {
+    catch (cause) {
       if (current === revision && !signal.aborted)
-        error.value = '字幕加载失败，请重试'
+        error.value = cause instanceof DamagedSubtitleError ? cause.message : '字幕加载失败，请重试'
     }
     finally {
       if (current === revision)
