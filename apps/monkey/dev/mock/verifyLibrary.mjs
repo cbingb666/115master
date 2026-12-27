@@ -1813,7 +1813,8 @@ export async function verifyLibraryFilters(page, origin, capture) {
     assert.equal(await track.count(), 1)
     assert.equal(await content.evaluate(el => getComputedStyle(el).scrollbarWidth), 'none', '覆盖式滑块出现时不应同时显示原生滚动条')
     const scrollers = await dialog.evaluate(el => [...el.querySelectorAll('*')]
-      .filter(node => node.scrollHeight > node.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(node).overflowY)).length)
+      .filter(node => node.scrollHeight > node.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(node).overflowY))
+      .length)
     assert.equal(scrollers, 1, '弹窗应只有一个纵向滚动区')
     await capture?.(`library-filters-${width}`)
 
