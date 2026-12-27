@@ -2,7 +2,6 @@ import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import { defineComponent, withMemo } from 'vue'
 import { I, Icon } from '@/icons'
-import { detailEpisode } from '../detailModel'
 import { filmDisplayTitle, formatRating, remainingMinutes, resolveLibraryPlayback } from '../model'
 
 import FilmArtwork from './FilmArtwork'
@@ -146,6 +145,12 @@ export const FilmLandscapeCard = defineComponent({
         const progress = playback?.progress
         const percent = progress?.percent ?? 0
         const remaining = progress ? remainingMinutes(film) : undefined
+        const { season, episode } = playback?.version ?? {}
+        const caption = [
+          season !== undefined && `第 ${season} 季`,
+          episode !== undefined && `第 ${episode} 集`,
+          remaining !== undefined && `剩余 ${remaining} 分钟`,
+        ].filter(Boolean).join(' · ')
         return (
           <div class="lib-cwcard" data-film={film.mediaKey}>
             <span class="lib-cwcard__media">
@@ -165,7 +170,7 @@ export const FilmLandscapeCard = defineComponent({
                 {filmDisplayTitle(film)}
               </b>
               <span class="lib-cwcard__meta">
-                {[detailEpisode(playback?.version), remaining !== undefined && `剩余 ${remaining} 分钟`].filter(Boolean).join(' · ')}
+                {caption}
               </span>
             </span>
             <button

@@ -337,6 +337,17 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it('labels the resumed episode and rounds a partial remaining minute up', async () => {
+    const version = makeVersion({ season: 2, episode: 3 })
+    mocks.data.films = [makeFilm({
+      versions: [version],
+      progress: { ...filmA.progress!, version, seconds: 2519 },
+    })]
+    const view = await mountHome()
+    expect(view.root.querySelector('.lib-cwcard__meta')?.textContent).toBe('第 2 季 · 第 3 集 · 剩余 79 分钟')
+    view.dispose()
+  })
+
   it('keeps the selected hero, description, artwork and pressed pick in sync', async () => {
     const view = await mountHome()
     const wrap = view.root.querySelector<HTMLElement>('.hero-wrap')!

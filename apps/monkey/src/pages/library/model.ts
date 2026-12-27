@@ -1170,5 +1170,5 @@ export function remainingMinutes(film: LibraryFilm): number | undefined {
   if (!duration || !Number.isFinite(duration) || duration <= 0)
     return undefined
   const remaining = Math.max(0, duration - film.progress.seconds)
-  return Math.max(1, Math.round(remaining / 60))
+  return Math.max(1, Math.ceil(remaining / 60))
 }
