@@ -2045,6 +2045,11 @@ export async function verifyLibraryStills(page, origin, capture) {
   await page.setViewportSize({ width: 1200, height: 900 })
   await scanVideoFolder(page, `${origin}/#/library`)
   const state = await page.context().storageState({ indexedDB: true })
+  // storageState 不能还原图片 Blob。手机端复用影库索引，从冷缓存加载封面。
+  for (const site of state.origins) {
+    if (site.indexedDB)
+      site.indexedDB = site.indexedDB.filter(db => db.name !== '115master_cache_v2-dev')
+  }
   const mobile = await page.context().browser().newContext({
     storageState: state,
     viewport: { width: 390, height: 844 },
@@ -2086,6 +2091,9 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
     await expectFades(home, fraction > 0, fraction < 1)
     await capture?.(`library-home-${device}-${edge}`, page)
   }
+  const numbered = home.locator('.lib-pcard[data-numbered]').first()
+  await numbered.scrollIntoViewIfNeeded()
+  await numbered.locator('.lib-cover__image.is-loaded[src^="blob:"]').waitFor()
   if (!touch) {
     await page.setViewportSize({ width: 1800, height: 900 })
     await expectFades(home, false, false)
