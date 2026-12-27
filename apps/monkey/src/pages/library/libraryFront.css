@@ -7,7 +7,6 @@
 .lib-front,
 .lib-home-header {
   --front-pad: clamp(30px, 4.5cqw, 116px);
-  --front-gap: clamp(12px, 1.32cqw, 26px);
   --front-muted: #626674;
   --front-soft: #12152a0c;
   --front-accent: #006ade;
@@ -162,8 +161,7 @@
 }
 
 .lib-front {
-  --front-cols: 7;
-  --front-wide-cols: 4;
+  --rail-pad: var(--front-pad);
 
   padding-top: 64px;
   padding-bottom: max(64px, var(--lib-task-scroll-inset, 0px));
@@ -388,26 +386,6 @@
   border: 0;
 }
 
-.lib-front .lib-rail {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: calc((100% - (var(--front-cols) - 1) * var(--front-gap)) / var(--front-cols));
-  gap: var(--front-gap);
-  overflow: auto hidden;
-  --rail-end: max(var(--front-pad), var(--lib-task-inline-inset, 0px));
-
-  margin: 0;
-  padding: 6px var(--rail-end) 6px var(--front-pad);
-  scroll-padding-inline: var(--front-pad) var(--rail-end);
-}
-
-.lib-front .lib-rail--landscape {
-  grid-auto-columns: calc((100% - (var(--front-wide-cols) - 1) * var(--front-gap)) / var(--front-wide-cols));
-}
-.lib-front .lib-rail > :is(.lib-pcard, .lib-cwcard) {
-  width: 100%;
-  min-width: 0;
-}
 .lib-explore__tile {
   position: relative;
   flex: 0 0 min(260px, 70cqw);
@@ -441,24 +419,12 @@
   outline-offset: 2px;
 }
 
-@container library-home (min-width: 1700px) {
-  .lib-front {
-    --front-cols: 8;
-  }
-}
 @container library-home (max-width: 1180px) {
-  .lib-front {
-    --front-cols: 6;
-    --front-wide-cols: 3;
-  }
   .lib-home-header nav {
     gap: 20px;
   }
 }
 @container library-home (max-width: 990px) {
-  .lib-front {
-    --front-cols: 5;
-  }
   .lib-home-header nav {
     gap: 18px;
   }
@@ -480,7 +446,6 @@
   .lib-front,
   .lib-home-header {
     --front-pad: 16px;
-    --front-gap: 11px;
   }
   [data-app-library-shell] [data-app-library-home] .lib-home-header {
     height: 104px;
@@ -647,15 +612,6 @@
     width: 18px;
     background: white;
   }
-  .lib-front .lib-rail,
-  .lib-front .lib-rail--landscape {
-    margin: 0;
-    padding-inline-end: max(var(--front-pad), var(--lib-task-inline-inset, 0px));
-    grid-auto-columns: calc((100cqw - 2 * var(--front-pad)) * var(--rail-fraction, 0.316));
-  }
-  .lib-front .lib-rail--landscape {
-    --rail-fraction: 0.64;
-  }
   .lib-front .lib-rail-sec,
   .lib-front .lib-explore {
     padding-top: 19px;
@@ -684,7 +640,6 @@
   .lib-front,
   .lib-home-header {
     --front-pad: 13px;
-    --front-gap: 10px;
   }
   .lib-front .lib-hero h1 {
     font-size: 34px;
@@ -707,12 +662,6 @@
   }
   .lib-front .lib-hero__actions .lib-btn {
     padding-inline: 11px;
-  }
-  .lib-front .lib-rail {
-    --rail-fraction: 0.4;
-  }
-  .lib-front .lib-rail--landscape {
-    --rail-fraction: 0.73;
   }
   .lib-home-header[data-scrolled] nav {
     left: 55px;

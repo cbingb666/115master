@@ -581,17 +581,14 @@ export default defineComponent({
                 ))}
               </div>
             </section>
-            {related.value.length > 0 && (
-              <section class="lib-detail-related">
-                <LibraryRail
-                  railId="related"
-                  title="相关影片"
-                  films={related.value}
-                  onOpen={openFilm}
-                  onPlay={playRelated}
-                />
-              </section>
-            )}
+            <LibraryRail
+              class="lib-detail-related"
+              railId="related"
+              title="相关影片"
+              films={related.value}
+              onOpen={openFilm}
+              onPlay={playRelated}
+            />
           </div>
         </div>
       )

@@ -355,13 +355,17 @@
 }
 
 .lib-page--detail .lib-detail-body {
-  max-width: none;
-  padding: 0 var(--detail-end) max(64px, var(--lib-task-scroll-inset, 0px)) var(--detail-pad);
+  --rail-pad: var(--detail-pad);
+}
+
+.lib-detail-body > :not(.lib-rail-sec),
+.lib-detail-body .lib-rail-sec .lib-sec-head {
+  margin-inline: var(--detail-pad) var(--detail-end);
 }
 
 .lib-page--detail .lib-detail-body .lib-dt-series {
   max-width: none;
-  margin: 10px 0 0;
+  margin-block: 10px 0;
   padding: 2px 0 10px;
   border-bottom: 1px solid var(--lib-hairline);
 }
@@ -477,7 +481,7 @@
 }
 
 .lib-page--detail .lib-detail-body .lib-dt-files {
-  margin: 25px 0 0;
+  margin-block: 25px 0;
 }
 
 .lib-page--detail .lib-dt-files-head {
@@ -499,14 +503,12 @@
   min-height: 40px;
 }
 
-.lib-page--detail .lib-detail-related {
-  margin-top: 26px;
+.lib-detail-body .lib-rail-sec .lib-sec-head__tools {
+  width: auto;
 }
 
-.lib-page--detail :is(.lib-stills__track, .lib-detail-related .lib-rail) {
-  margin-inline: calc(-1 * var(--detail-pad)) calc(-1 * var(--detail-end));
-  padding-inline: var(--detail-pad) var(--detail-end);
-  scroll-padding-inline: var(--detail-pad) var(--detail-end);
+.lib-page--detail .lib-detail-related {
+  margin-top: 26px;
 }
 
 @container film-detail (width <= 990px) {

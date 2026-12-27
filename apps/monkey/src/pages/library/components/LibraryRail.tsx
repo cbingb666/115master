@@ -1,10 +1,12 @@
 import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import { useReducedMotion } from '@115master/ui'
+import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import { useDragScroll } from '@/hooks/useDragScroll'
 import { I, Icon } from '@/icons'
 import { FilmLandscapeCard, FilmPosterCard } from './FilmCard'
+import './libraryRail.css'
 
 export default defineComponent({
   name: 'LibraryRail',
@@ -15,12 +17,15 @@ export default defineComponent({
     films: { type: Array as PropType<LibraryFilm[]>, default: () => [] },
     itemCount: { type: Number, default: undefined },
     kind: { type: String as PropType<'poster' | 'landscape'>, default: 'poster' },
+    restoreLeft: { type: Number, default: 0 },
+    loading: Boolean,
     limit: { type: Number, default: 20 },
     onOpen: { type: Function as PropType<(film: LibraryFilm) => void>, default: undefined },
     onPlay: { type: Function as PropType<(film: LibraryFilm) => void>, default: undefined },
     onViewAll: { type: Function as PropType<(railId: string) => void>, default: undefined },
   },
-  setup(props, { slots }) {
+  emits: ['ready'],
+  setup(props, { slots, emit }) {
     const count = computed(() => props.itemCount ?? props.films.length)
     const reducedMotion = useReducedMotion()
     const track = ref<HTMLElement | null>(null)
@@ -35,6 +40,14 @@ export default defineComponent({
     const stopInertia = useDragScroll(track, { ignoreInteractive: false, inertia: true })
 
     let maxScrollLeft = 0
+    let restoring = props.restoreLeft > 0
+
+    function keepCurrentPosition() {
+      restoring = false
+    }
+
+    if (restoring)
+      useEventListener(track, ['pointerdown', 'wheel', 'keydown'], keepCurrentPosition, { passive: true })
 
     function updateEdges() {
       const left = track.value?.scrollLeft ?? 0
@@ -50,6 +63,11 @@ export default defineComponent({
         canScrollRight.value = false
         return
       }
+      // 逐张加载的剧照可能暂时还滚不到上次的位置。
+      if (restoring) {
+        el.scrollLeft = props.restoreLeft
+        restoring = props.loading && el.scrollLeft < props.restoreLeft
+      }
       maxScrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
       overflowing.value = maxScrollLeft > 1
       updateEdges()
@@ -58,6 +76,7 @@ export default defineComponent({
     function scroll(direction: -1 | 1) {
       if ((direction < 0 && !canScrollLeft.value) || (direction > 0 && !canScrollRight.value))
         return
+      keepCurrentPosition()
       stopInertia()
       track.value?.scrollBy({ left: direction * Math.min(620, Math.max(260, track.value.clientWidth * 0.72)), behavior: reducedMotion.value ? 'instant' : 'smooth' })
     }
@@ -65,6 +84,7 @@ export default defineComponent({
     watch(track, (el, _, cleanup) => {
       if (!el)
         return
+      emit('ready')
       el.addEventListener('scroll', updateEdges, { passive: true })
       if (typeof ResizeObserver !== 'undefined') {
         resizeObserver = new ResizeObserver(measureTrack)
@@ -81,7 +101,7 @@ export default defineComponent({
       })
     }, { flush: 'post' })
 
-    watch([visibleFilms, count], () => nextTick(measureTrack))
+    watch([visibleFilms, count, () => props.loading], () => nextTick(measureTrack))
 
     return () => {
       if (!count.value)

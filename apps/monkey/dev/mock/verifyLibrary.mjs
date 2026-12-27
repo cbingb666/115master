@@ -1851,6 +1851,8 @@ export async function verifyLibraryFilters(page, origin, capture) {
 }
 
 export async function verifyLibraryStills(page, origin, capture) {
+  // 保留侧栏，让 6 张相关影片海报在桌面也能横向滚动。
+  await page.setViewportSize({ width: 1200, height: 900 })
   await scanVideoFolder(page, `${origin}/#/library`)
   const state = await page.context().storageState({ indexedDB: true })
   const mobile = await page.context().browser().newContext({
@@ -1887,7 +1889,7 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   await page.goto(multi)
   await page.locator('.lib-dt-files').waitFor()
   const section = page.getByRole('region', { name: '剧照', exact: true })
-  const track = section.locator('.lib-stills__track')
+  const track = section.locator('[data-rail-id="stills"]')
   const buttons = track.getByRole('button')
   await section.getByText('4 张', { exact: true }).waitFor()
   await (await bannerResponse).finished()
@@ -1908,10 +1910,79 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   assert.ok(box)
   const controlBoxes = await Promise.all((await dock.all()).map(control => control.boundingBox()))
   assert.equal(controlBoxes.length, touch ? 1 : 2)
-  const viewport = await page.locator('[data-app-library-detail] [data-app-library-scroll]').boundingBox()
-  assert.ok(viewport)
-  assert.ok(Math.abs(box.x - viewport.x) <= 1 && Math.abs(box.x + box.width - viewport.x - viewport.width) <= 1, '剧照栏应铺满影库视口')
 
+  async function checkRail(rail, id, ratio) {
+    const metrics = await rail.evaluate((el) => {
+      const scroll = el.closest('[data-app-library-scroll]')
+      const viewport = scroll.getBoundingClientRect()
+      const files = scroll.querySelector('.lib-dt-files').getBoundingClientRect()
+      const head = el.parentElement.querySelector('.lib-sec-head')
+      const title = head.querySelector('h2').getBoundingClientRect()
+      const nav = head.querySelector('.lib-rail-nav')?.getBoundingClientRect()
+      const bounds = el.getBoundingClientRect()
+      const first = el.firstElementChild
+      const art = (first.querySelector('.lib-pcard__art') ?? first).getBoundingClientRect()
+      const max = el.scrollWidth - el.clientWidth
+      const start = el.scrollLeft
+      el.scrollLeft = max / 2
+      const cards = [...el.children].map(card => card.getBoundingClientRect())
+      const visible = cards.filter(card => card.left < bounds.right && card.right > bounds.left)
+      return {
+        start,
+        max,
+        ratio: art.width / art.height,
+        fullWidth: Math.abs(bounds.left - viewport.left) <= 1 && Math.abs(bounds.right - viewport.right) <= 1,
+        aligned: Math.abs(title.left - files.left) <= 1 && Math.abs(art.left - files.left) <= 1
+          && (!nav?.width || (Math.abs(nav.right - files.right) <= 1 && nav.top < title.bottom && nav.bottom > title.top)),
+        edges: visible[0].left < files.left && visible.at(-1).right > files.right,
+        overflow: [scroll, document.documentElement].some(node => node.scrollWidth > node.clientWidth),
+      }
+    })
+    assert.equal(metrics.start, 0)
+    assert.ok(metrics.max > 1 && metrics.fullWidth, `${id} 应铺满影库视口且可滚动`)
+    assert.ok(metrics.aligned, `${id} 的标题栏和首卡应与文件列表对齐`)
+    assert.ok(Math.abs(metrics.ratio - ratio) < 0.01, `${id} 应保留图片比例`)
+    assert.ok(metrics.edges && !metrics.overflow, `${id} 滚动时应在两侧露卡且整页不横向溢出`)
+    await capture?.(`library-${id}-${device}-middle`, page)
+    await rail.evaluate((el) => {
+      el.scrollLeft = 0
+    })
+  }
+
+  async function swipeToEnd(rail) {
+    const box = await rail.boundingBox()
+    assert.ok(box)
+    const y = box.y + box.height / 2
+    const x = box.x + Math.min(305, box.width - 10)
+    const travel = x - box.x - 12
+    if (touch) {
+      const cdp = await page.context().newCDPSession(page)
+      for (let swipe = 0; swipe < 4; swipe += 1) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+        for (const part of [0.25, 0.5, 0.75, 1]) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - travel * part, y }] })
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+      await cdp.detach()
+    }
+    else {
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x - travel, y, { steps: 8 })
+      await page.mouse.up()
+    }
+    await page.waitForFunction((el) => {
+      return el.scrollLeft > 0 && el.scrollWidth - el.clientWidth - el.scrollLeft <= 1
+    }, await rail.elementHandle())
+    const end = await rail.evaluate((el) => {
+      const files = el.closest('[data-app-library-scroll]').querySelector('.lib-dt-files')
+      return el.lastElementChild.getBoundingClientRect().right - files.getBoundingClientRect().right
+    })
+    assert.ok(Math.abs(end) <= 1, '末卡应与文件列表右侧对齐')
+  }
+
+  await checkRail(track, 'stills', 2.42)
   const viewer = page.locator('.app-image-preview')
   const coordinates = () => track.evaluate(el => [
     el.closest('[data-app-library-scroll]').scrollTop,
@@ -1979,33 +2050,26 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
 
   const first = await verifyEdge(0, 'start')
   assert.equal(first[1], 0)
-  const y = box.y + box.height / 2
-  const x = box.x + Math.min(305, box.width - 10)
-  const travel = x - box.x - 12
-  if (touch) {
-    const cdp = await page.context().newCDPSession(page)
-    for (let swipe = 0; swipe < 4; swipe += 1) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-      for (const part of [0.25, 0.5, 0.75, 1]) {
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - travel * part, y }] })
-      }
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    }
-    await cdp.detach()
-  }
-  else {
-    await page.mouse.move(x, y)
-    await page.mouse.down()
-    await page.mouse.move(x - travel, y, { steps: 8 })
-    await page.mouse.up()
-  }
-  await page.waitForFunction(() => {
-    const el = document.querySelector('.lib-stills__track')
-    return el && el.scrollLeft > 0 && el.scrollWidth - el.clientWidth - el.scrollLeft <= 1
-  })
+  await swipeToEnd(track)
   assert.equal(await viewer.count(), 0, '拖动或滑动时不应打开大图')
   const last = await verifyEdge(3, 'end')
   assert.equal(last[0], first[0])
+
+  const related = page.locator('#rail-related')
+  await related.scrollIntoViewIfNeeded()
+  await capture?.(`library-related-${device}-start`, page)
+  await checkRail(related, 'related', 2 / 3)
+  await swipeToEnd(related)
+  await capture?.(`library-related-${device}-end`, page)
+  const open = related.locator('[data-action="open-film"]').last()
+  const target = await open.getAttribute('data-film')
+  const left = await related.evaluate(el => el.scrollLeft)
+  await (touch ? open.tap() : open.click())
+  await page.locator(`[data-app-library-detail][data-film="${target}"]`).waitFor()
+  await page.goBack()
+  await section.getByText('4 张', { exact: true }).waitFor()
+  await page.waitForFunction(([stills, related]) => document.querySelector('#rail-stills')?.scrollLeft === stills
+    && document.querySelector('#rail-related')?.scrollLeft === related, [last[1], left])
 
   await page.goto(`${origin}/#/library/film/douban:mock_interstellar`)
   await section.getByText('1 张', { exact: true }).waitFor()
@@ -2045,5 +2109,5 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   await page.locator('.lib-dt-files').waitFor()
   await (await finished).finished()
   assert.equal(await section.count(), 0)
-  console.log(`剧照 ${device} 通过，首张 ${JSON.stringify(first)} 与末张 ${JSON.stringify(last)} 在关闭画廊后均保持位置。`)
+  console.log(`剧照与相关影片 ${device} 通过，首张 ${JSON.stringify(first)} 与末张 ${JSON.stringify(last)} 在关闭画廊后均保持位置。`)
 }

@@ -1,0 +1,68 @@
+:is(.lib-front, .lib-detail-body) .lib-rail {
+  --rail-cols: 7;
+  --rail-gap: clamp(12px, 1.32cqw, 26px);
+  --rail-end: max(var(--rail-pad), var(--lib-task-inline-inset, 0px));
+
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - (var(--rail-cols) - 1) * var(--rail-gap)) / var(--rail-cols));
+  gap: var(--rail-gap);
+  overflow: auto hidden;
+  margin: 0;
+  padding: 6px var(--rail-end) 6px var(--rail-pad);
+  scroll-padding-inline: var(--rail-pad) var(--rail-end);
+}
+
+:is(.lib-front, .lib-detail-body) .lib-rail--landscape {
+  --rail-cols: 4;
+}
+
+:is(.lib-front, .lib-detail-body) .lib-rail > :is(.lib-pcard, .lib-cwcard) {
+  width: 100%;
+  min-width: 0;
+}
+
+@container (width >= 1700px) {
+  :is(.lib-front, .lib-detail-body) .lib-rail:not(.lib-rail--landscape) {
+    --rail-cols: 8;
+  }
+}
+
+@container (width <= 1180px) {
+  :is(.lib-front, .lib-detail-body) .lib-rail {
+    --rail-cols: 6;
+  }
+
+  :is(.lib-front, .lib-detail-body) .lib-rail--landscape {
+    --rail-cols: 3;
+  }
+}
+
+@container (width <= 990px) {
+  :is(.lib-front, .lib-detail-body) .lib-rail:not(.lib-rail--landscape) {
+    --rail-cols: 5;
+  }
+}
+
+@container (width <= 740px) {
+  :is(.lib-front, .lib-detail-body) .lib-rail {
+    --rail-gap: 11px;
+
+    grid-auto-columns: calc((100cqw - 2 * var(--rail-pad)) * var(--rail-fraction, 0.316));
+  }
+
+  .lib-rail--landscape {
+    --rail-fraction: 0.64;
+  }
+}
+
+@container (width <= 365px) {
+  :is(.lib-front, .lib-detail-body) .lib-rail {
+    --rail-gap: 10px;
+    --rail-fraction: 0.4;
+  }
+
+  :is(.lib-front, .lib-detail-body) .lib-rail--landscape {
+    --rail-fraction: 0.73;
+  }
+}
