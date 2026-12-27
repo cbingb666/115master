@@ -31,7 +31,7 @@ describe('library theme styles', () => {
   })
 
   it('普通与沉浸模式都从同一主题语义变量取色', () => {
-    const themed = block('[data-theme=\'dark\'] .lib-page {', '\n}')
+    const themed = block('[data-theme=\'dark\'] [data-app-library-shell],', '[data-app-library-shell]:not(.app-library-immersive) .lib-page--detail')
     const light = block('.lib-page {', '[data-theme=\'dark\'] .lib-page {')
 
     expect(light).toContain('--lib-primary-soft: var(--color-primary)')
