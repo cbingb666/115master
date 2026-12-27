@@ -13,6 +13,26 @@
   scroll-padding-inline: var(--rail-pad) var(--rail-end);
 }
 
+.lib-rail:is([data-fade-left], [data-fade-right]) {
+  --rail-fade-width: clamp(24px, 6cqw, 80px);
+
+  mask-image: linear-gradient(
+    to right,
+    var(--rail-fade-left, #000),
+    #000 var(--rail-fade-width),
+    #000 calc(100% - var(--rail-fade-width)),
+    var(--rail-fade-right, #000)
+  );
+}
+
+.lib-rail[data-fade-left] {
+  --rail-fade-left: transparent;
+}
+
+.lib-rail[data-fade-right] {
+  --rail-fade-right: transparent;
+}
+
 :is(.lib-front, .lib-detail-body) .lib-rail--landscape {
   --rail-cols: 4;
 }

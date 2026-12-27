@@ -1940,6 +1940,7 @@ export async function verifyLibraryStills(page, origin, capture) {
   const mobile = await page.context().browser().newContext({
     storageState: state,
     viewport: { width: 390, height: 844 },
+    colorScheme: 'dark',
     deviceScaleFactor: 2,
     isMobile: true,
     hasTouch: true,
@@ -1956,6 +1957,37 @@ export async function verifyLibraryStills(page, origin, capture) {
 
 async function verifyStillsOnDevice(page, origin, touch, capture) {
   const device = touch ? 'mobile' : 'desktop'
+  async function expectFades(rail, left, right) {
+    await page.waitForFunction(({ el, left, right }) => {
+      const style = getComputedStyle(el)
+      return (style.maskImage !== 'none') === (left || right)
+        && (style.getPropertyValue('--rail-fade-left').trim() === 'transparent') === left
+        && (style.getPropertyValue('--rail-fade-right').trim() === 'transparent') === right
+    }, { el: await rail.elementHandle(), left, right })
+  }
+
+  if (touch)
+    await page.goto(`${origin}/#/library`)
+  const home = page.locator('#rail-all')
+  await home.scrollIntoViewIfNeeded()
+  assert.equal(await page.locator('html').getAttribute('data-theme'), touch ? 'dark' : 'light')
+  for (const [edge, fraction] of [['start', 0], ['middle', 0.5], ['end', 1]]) {
+    await home.evaluate((el, fraction) => {
+      el.scrollLeft = (el.scrollWidth - el.clientWidth) * fraction
+    }, fraction)
+    await expectFades(home, fraction > 0, fraction < 1)
+    await capture?.(`library-home-${device}-${edge}`, page)
+  }
+  if (!touch) {
+    await page.setViewportSize({ width: 1800, height: 900 })
+    await expectFades(home, false, false)
+    await page.setViewportSize({ width: 1200, height: 900 })
+    await expectFades(home, false, true)
+    await home.focus()
+    await page.keyboard.press('Tab')
+    assert.equal(await home.evaluate(el => el.firstElementChild.contains(document.activeElement)), true)
+  }
+
   const multi = `${origin}/#/library/film/douban:mock_multi_format`
   const corrupt = '**/mock-assets/films/tide.jpg'
   const banner = '**/mock-assets/sample.webp'
@@ -1994,6 +2026,7 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   assert.equal(controlBoxes.length, touch ? 1 : 2)
 
   async function checkRail(rail, id, ratio) {
+    await expectFades(rail, false, true)
     const metrics = await rail.evaluate((el) => {
       const scroll = el.closest('[data-app-library-scroll]')
       const viewport = scroll.getBoundingClientRect()
@@ -2025,10 +2058,12 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
     assert.ok(metrics.aligned, `${id} 的标题栏和首卡应与文件列表对齐`)
     assert.ok(Math.abs(metrics.ratio - ratio) < 0.01, `${id} 应保留图片比例`)
     assert.ok(metrics.edges && !metrics.overflow, `${id} 滚动时应在两侧露卡且整页不横向溢出`)
+    await expectFades(rail, true, true)
     await capture?.(`library-${id}-${device}-middle`, page)
     await rail.evaluate((el) => {
       el.scrollLeft = 0
     })
+    await expectFades(rail, false, true)
   }
 
   async function swipeToEnd(rail) {
@@ -2062,6 +2097,7 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
       return el.lastElementChild.getBoundingClientRect().right - files.getBoundingClientRect().right
     })
     assert.ok(Math.abs(end) <= 1, '末卡应与文件列表右侧对齐')
+    await expectFades(rail, true, false)
   }
 
   await checkRail(track, 'stills', 2.42)
@@ -2156,6 +2192,9 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   await page.goto(`${origin}/#/library/film/douban:mock_interstellar`)
   await section.getByText('1 张', { exact: true }).waitFor()
   assert.equal(await section.locator('.lib-rail-nav').count(), 0)
+  await expectFades(track, false, false)
+  await track.scrollIntoViewIfNeeded()
+  await capture?.(`library-stills-${device}-fit`, page)
   await buttons.first().click()
   await viewer.waitFor()
   assert.equal(await shown.textContent(), '1/1')

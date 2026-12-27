@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { LibraryFilm } from '../model'
 import { describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, reactive } from 'vue'
 import LibraryRail from '../components/LibraryRail'
 
 function makeFilm(index: number): LibraryFilm {
@@ -27,7 +27,7 @@ async function settle() {
 }
 
 async function mountRail() {
-  const films = [makeFilm(1), makeFilm(2), makeFilm(3)]
+  const films = reactive([makeFilm(1), makeFilm(2), makeFilm(3)])
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp({
@@ -44,6 +44,8 @@ async function mountRail() {
   return {
     root,
     track,
+    films,
+    fades: () => [track.hasAttribute('data-fade-left'), track.hasAttribute('data-fade-right')],
     dispose: () => {
       app.unmount()
       root.remove()
@@ -76,7 +78,7 @@ function setScrollMetrics(track: HTMLElement, metrics: { scrollWidth: number, cl
   }
 }
 
-describe('library rail arrows', () => {
+describe('library rail arrows and edge fades', () => {
   it('hides arrows when the rail content does not overflow', async () => {
     const view = await mountRail()
     expect(view.root.querySelector('.lib-rail-nav')).toBeNull()
@@ -84,6 +86,7 @@ describe('library rail arrows', () => {
     window.dispatchEvent(new Event('resize'))
     await settle()
     expect(view.root.querySelector('.lib-rail-nav')).toBeNull()
+    expect(view.fades()).toEqual([false, false])
     view.dispose()
   })
 
@@ -100,14 +103,20 @@ describe('library rail arrows', () => {
     expect(left().getAttribute('aria-disabled')).toBe('true')
     expect(right().disabled).toBe(false)
     expect(right().title).toBe('向右滚动')
+    expect(view.fades()).toEqual([false, true])
 
     right().click()
     expect(metrics.scrollBy).toHaveBeenCalledTimes(1)
     expect(metrics.scrollBy.mock.calls[0]?.[0]).toMatchObject({ behavior: 'smooth' })
     expect(metrics.scrollBy.mock.calls[0]?.[0]?.left).toBeGreaterThan(0)
 
+    metrics.setScrollLeft(300)
+    await settle()
+    expect(view.fades()).toEqual([true, true])
+
     metrics.setScrollLeft(600)
     await settle()
+    expect(view.fades()).toEqual([true, false])
     expect(left().disabled).toBe(false)
     expect(right().disabled).toBe(true)
     metrics.scrollBy.mockClear()
@@ -121,6 +130,23 @@ describe('library rail arrows', () => {
     window.dispatchEvent(new Event('resize'))
     await settle()
     expect(view.root.querySelector('.lib-rail-nav')).toBeNull()
+    expect(view.fades()).toEqual([false, false])
+    view.dispose()
+  })
+
+  it('remeasures the edges when cards are added or removed without a resize', async () => {
+    const view = await mountRail()
+    const metrics = { scrollWidth: 300, clientWidth: 300 }
+    setScrollMetrics(view.track, metrics)
+    metrics.scrollWidth = 400
+    view.films.push(makeFilm(4))
+    await settle()
+    expect(view.fades()).toEqual([false, true])
+
+    metrics.scrollWidth = 300
+    view.films.pop()
+    await settle()
+    expect(view.fades()).toEqual([false, false])
     view.dispose()
   })
 })

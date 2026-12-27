@@ -51,8 +51,8 @@ export default defineComponent({
 
     function updateEdges() {
       const left = track.value?.scrollLeft ?? 0
-      canScrollLeft.value = left > 1
-      canScrollRight.value = left < maxScrollLeft - 1
+      canScrollLeft.value = overflowing.value && left > 1
+      canScrollRight.value = overflowing.value && left < maxScrollLeft - 1
     }
 
     function measureTrack() {
@@ -169,6 +169,8 @@ export default defineComponent({
             aria-label={props.title}
             id={`rail-${props.railId}`}
             data-rail-id={props.railId}
+            data-fade-left={canScrollLeft.value || undefined}
+            data-fade-right={canScrollRight.value || undefined}
             data-ui-scrollbar-hidden=""
             ref={track}
           >
