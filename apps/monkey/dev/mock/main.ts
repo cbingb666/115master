@@ -75,6 +75,8 @@ async function main() {
   const { prepareResources } = await import('./resources')
   prepareResources()
 
+  // 与 bootstrap115 一致，先载入文件预览样式，再由应用挂载主样式。
+  await import('@/components/FileItem/inAppMediaRuntime')
   const { createMasterApp } = await import('@/app')
   await createMasterApp()
 }
