@@ -81,6 +81,9 @@ export class Thunder {
 
     const results = await Promise.all(
       data.data.map(async (item) => {
+        if (typeof item.ext === 'string' && item.ext.toLowerCase() === 'smi')
+          return null
+
         try {
           return {
             id: md5(item.gcid + item.cid),
