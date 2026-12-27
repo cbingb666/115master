@@ -144,6 +144,8 @@ export const I = {
   LIBRARY_PLAY_CIRCLE: 'ion:play-circle',
   CHEVRON_LEFT: 'ion:chevron-back',
   CHEVRON_RIGHT: 'ion:chevron-forward',
+  CHEVRON_UP: 'ion:chevron-up',
+  CHEVRON_DOWN: 'ion:chevron-down',
 } as const
 
 export type IconValue = (typeof I)[keyof typeof I]

@@ -592,20 +592,20 @@ export default defineComponent({
       focusNavigation()
     }
 
-    function clearEmptySearch() {
-      const toolbar = toolbarElement.value
-      const width = toolbar?.closest<HTMLElement>('.lib-page')?.clientWidth ?? 0
+    function clearEmptySearch(event: MouseEvent) {
+      const page = (event.currentTarget as HTMLElement).closest<HTMLElement>('.lib-page')
+      const width = page?.clientWidth ?? 0
       const action = width > 0 && width <= 990
         ? '[data-library-cancel-search]'
         : '.lib-search__clear'
-      const button = toolbar?.querySelector<HTMLButtonElement>(action)
+      const button = page?.querySelector<HTMLButtonElement>(action)
       if (button)
         button.click()
       else
         void setLibraryRouteSearch(router, '')
     }
 
-    function renderEmptyState(icon: typeof I[keyof typeof I], kind: string, title: string, description: string, label: string, action: () => void) {
+    function renderEmptyState(icon: typeof I[keyof typeof I], kind: string, title: string, description: string, label: string, action: (event: MouseEvent) => void) {
       return (
         <LibraryEmptyState class="lib-list-empty" data-app-lib-empty="" data-empty-kind={kind} icon={icon} title={title} description={description}>
           <button type="button" class="lib-list-empty__action" onClick={action}>{label}</button>

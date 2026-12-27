@@ -258,7 +258,10 @@ export default defineComponent({
             data-app-library-toolbar=""
             data-mode={props.mode}
             data-featured={props.featured ? '' : undefined}
-            data-scrolled={props.mode !== 'detail' && scrolled.value ? '' : undefined}
+            data-scrolled={scrolled.value ? '' : undefined}
+            style={props.mode === 'detail'
+              ? { '--lib-header-progress': Math.min(1, Math.max(0, (props.restoreTop ?? scrollTop.value) / 120)) }
+              : undefined}
             data-library-nav-gutter={collapsed.value && !libraryUi.immersive && !routeState.value.query && props.mode !== 'detail' ? '' : undefined}
           >
             <HeaderStart>

@@ -29,6 +29,7 @@ export default defineComponent({
     const field = ref<HTMLInputElement>()
     const trigger = ref<HTMLButtonElement>()
     const more = ref<HTMLButtonElement>()
+    const restoreSearchFocus = ref<'input' | 'trigger'>()
     const dark = ref(resolveStandaloneTheme() === 'dark')
     const immersiveLabel = computed(() => libraryUi.immersive ? '退出沉浸模式' : '进入沉浸模式')
 
@@ -39,8 +40,8 @@ export default defineComponent({
     }
 
     function clearSearch() {
+      restoreSearchFocus.value = 'input'
       void setLibraryRouteSearch(router, '')
-      field.value?.focus()
     }
 
     function openOptions() {
@@ -49,13 +50,19 @@ export default defineComponent({
     }
 
     function cancelSearch() {
+      restoreSearchFocus.value = 'trigger'
       void setLibraryRouteSearch(router, '')
       emit('search', false)
-      void nextTick(() => {
-        const target = [trigger.value, more.value].find(button => button?.getClientRects().length)
-        target?.focus({ preventScroll: true })
-      })
     }
+
+    watch([() => props.query, restoreSearchFocus], async ([query, target]) => {
+      if (query || !target)
+        return
+      restoreSearchFocus.value = undefined
+      await nextTick()
+      const choices = target === 'input' ? [field.value, trigger.value, more.value] : [trigger.value, more.value]
+      choices.find(element => element?.getClientRects().length)?.focus({ preventScroll: true })
+    }, { flush: 'post' })
 
     useEventListener(window, 'keydown', (event) => {
       if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]'))

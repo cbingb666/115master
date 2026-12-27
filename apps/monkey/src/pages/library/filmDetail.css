@@ -10,14 +10,12 @@
   gap: 4px 12px;
 }
 
-.lib-dt-credit-links button,
-.lib-dt-more {
+.lib-dt-credit-links button {
   color: var(--lib-overlay-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.lib-dt-more,
 .lib-dt-episode {
   margin-top: 6px;
   font-size: 12.5px;
@@ -174,23 +172,96 @@
   color: white;
   font-size: 14px;
   line-height: 1.85;
-  text-wrap: balance;
 }
 
-.lib-page--detail .lib-dt-synopsis {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+.lib-dt-synopsis-wrap {
+  position: relative;
+  overflow: clip;
 }
 
-.lib-dt-credits .lib-dt-synopsis {
+.lib-dt-synopsis {
   margin: 0;
+  white-space: pre-line;
 }
 
-.lib-page--detail .lib-dt-synopsis[data-expanded] {
-  display: block;
-  -webkit-line-clamp: unset;
+.lib-dt-synopsis-probe {
+  position: absolute;
+  inset: 0 0 auto;
+  visibility: hidden;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.lib-dt-synopsis-wrap .lib-dt-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-inline-start: 6px;
+  color: var(--lib-overlay-strong);
+  font-size: 0.92em;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.lib-dt-synopsis-wrap .lib-dt-more[hidden] {
+  display: none;
+}
+
+.lib-dt-synopsis-wrap button:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}
+
+.lib-page--detail .lib-dt-genres,
+.lib-page--detail .lib-dt-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  margin-block-start: 5px;
+  color: #e2e2ed;
+}
+
+.lib-dt-genre {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.lib-dt-genre__separator {
+  opacity: 0.58;
+}
+
+.lib-dt-genre button {
+  min-height: 30px;
+  padding-inline: 5px;
+  border-radius: 5px;
+  text-align: start;
+}
+
+.lib-dt-genre button:hover {
+  background: rgb(255 255 255 / 12%);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.lib-dt-genre button:focus-visible {
+  outline: 2px solid currentColor;
+}
+
+@container film-detail (width <= 740px) {
+  .lib-dt-genre button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (pointer: coarse) {
+  .lib-dt-genre button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .lib-page--detail .lib-dt-credits {
@@ -561,14 +632,39 @@
   }
 }
 
-.lib-page--detail .lib-toolbar {
-  border-bottom: 0;
-  background: var(--color-base-200);
-  box-shadow: inset 0 -1px var(--lib-hairline);
+[data-app-library-shell] .lib-page--detail .lib-toolbar {
+  --lib-header-strength: calc(0.76 + var(--lib-header-progress, 0) * 0.24);
+
+  position: absolute;
+  isolation: isolate;
+  inset: 0 0 auto;
+  height: 60px;
+  min-height: 60px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 
-.lib-page--detail .lib-toolbar .ui-header__content {
-  padding-inline: clamp(30px, 4.5cqw, 116px);
+[data-theme='dark'] .lib-page--detail .lib-toolbar {
+  --lib-header-strength: calc(0.54 + var(--lib-header-progress, 0) * 0.46);
+}
+
+.lib-page--detail .lib-page__scroll {
+  scroll-padding-top: 60px;
+}
+
+.lib-page--detail .lib-dt-hero__content {
+  border-top: 60px solid transparent;
+}
+
+.lib-page--detail .lib-page__scroll:not(:has(.lib-dt-hero)) {
+  padding-top: 60px;
+}
+
+[data-app-library-shell] .lib-page--detail .lib-toolbar .ui-header__content {
+  min-height: 60px;
+  padding: 0 clamp(30px, 4.5cqw, 116px);
 }
 
 .lib-page--detail .lib-toolbar__actions > .lib-immersive {
@@ -586,7 +682,7 @@
 }
 
 @container film-detail (width <= 740px) {
-  .lib-page--detail .lib-toolbar .ui-header__content {
+  [data-app-library-shell] .lib-page--detail .lib-toolbar .ui-header__content {
     padding-inline: 8px 10px;
   }
 
