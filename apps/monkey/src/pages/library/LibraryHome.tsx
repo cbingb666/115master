@@ -441,7 +441,7 @@ export default defineComponent({
     function pickFilter(menu: FilterMenu, value: string) {
       filterMenu.value = null
       const patch = menu === 'genre' ? { genre: value } : { tag: value }
-      void setLibraryRouteFilter(router, patch, { keepView: true })
+      return setLibraryRouteFilter(router, patch, { keepView: true })
     }
 
     function renderFilterMenu(
@@ -678,24 +678,30 @@ export default defineComponent({
     function openQuickGenres() {
       const handle = modal.open({
         title: '全部题材',
+        immersive: false,
         showCancel: false,
         showConfirm: false,
         headerActions: () => <button type="button" class="lib-advanced-close" aria-label="关闭" onClick={() => handle.close()}><Icon name={I.CLOSE} size="sm" /></button>,
-        content: () => <div class="lib-advanced-fields lib-advanced-genres">{renderGenreButtons(() => handle.close())}</div>,
+        content: () => <div class="lib-advanced-fields lib-advanced-genres">{renderGenreButtons(selectGenre)}</div>,
       })
+
+      async function selectGenre(value: string) {
+        handle.close()
+        await Promise.all([handle.closed, pickFilter('genre', value)])
+        await nextTick()
+        if (document.activeElement === document.body)
+          filtersRef.value?.querySelector<HTMLButtonElement>('[data-menu="genre"]')?.focus({ preventScroll: true })
+      }
     }
 
-    function renderGenreButtons(done?: () => void) {
+    function renderGenreButtons(select = (value: string) => pickFilter('genre', value)) {
       return quickGenres.value.map(({ value, label }) => (
         <button
           type="button"
           key={value}
           class="lib-genre-chip"
           aria-pressed={value === genre.value && !routeState.value.refinements?.genres?.length}
-          onClick={() => {
-            pickFilter('genre', value)
-            done?.()
-          }}
+          onClick={() => select(value)}
         >
           {label}
         </button>

@@ -79,7 +79,7 @@
   .ui-dialog__header {
     justify-content: space-between;
     margin: 0 0 13px;
-    padding: 0;
+    padding: 0 3px;
   }
   .ui-dialog__title {
     font-size: 20px;
