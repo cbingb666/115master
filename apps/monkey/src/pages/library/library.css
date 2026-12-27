@@ -308,7 +308,8 @@ html[data-app-immersive] [data-app-task-entry] {
   padding-bottom: 0;
 }
 
-.lib-toolbar::before {
+.lib-toolbar::before,
+.lib-list-filters::before {
   position: absolute;
   z-index: var(--ui-z-under);
   inset: 0;
@@ -317,16 +318,22 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-toolbar::before,
-.lib-filters {
+.lib-list-filters::before,
+.lib-filters:not(.lib-list-filters) {
   background: linear-gradient(
     color-mix(in srgb, var(--lib-paper) calc(99% * var(--lib-header-strength, 1)), transparent),
-    color-mix(in srgb, var(--lib-paper) calc(77% * var(--lib-header-strength, 1)), transparent) 55%,
+    color-mix(
+        in srgb,
+        var(--lib-paper) calc(var(--lib-header-middle, 77%) * var(--lib-header-strength, 1)),
+        transparent
+      )
+      55%,
     color-mix(in srgb, var(--lib-paper) calc(100% * var(--lib-header-strength, 1)), transparent)
   );
   backdrop-filter: blur(28px) saturate(86%);
 }
 
-.lib-toolbar:is([data-featured], [data-mode='detail'])::before {
+.lib-toolbar:is(.lib-home-header, [data-mode='detail'])::before {
   bottom: -52px;
   mask-image: linear-gradient(
     #000 calc(100% - 68px),
@@ -337,9 +344,52 @@ html[data-app-immersive] [data-app-task-entry] {
   );
 }
 
-[data-app-library-home] .lib-toolbar:not([data-featured]),
-.lib-filters {
-  --lib-header-strength: 0.88;
+/* 让同一层模糊覆盖导航和题材，避免两次采样在交界处产生色带。
+   扫描、错误横幅排在筛选前时仍需要独立的导航背景。 */
+.lib-home-header:has(~ .lib-page__scroll .lib-content--listing > :first-child .lib-list-filters)::before {
+  content: none;
+}
+
+.lib-content--listing > :first-child .lib-list-filters::before {
+  top: calc(-1 * var(--lib-filters-top));
+}
+
+.lib-list-filters::before {
+  --fade: 48px;
+
+  bottom: calc(-1 * var(--fade));
+  background: linear-gradient(
+    color-mix(in srgb, var(--lib-paper) 99%, transparent),
+    color-mix(in srgb, var(--lib-paper) 93%, transparent) var(--lib-filters-top),
+    color-mix(in srgb, var(--lib-paper) 84%, transparent) calc(100% - var(--fade) - 18px),
+    var(--lib-paper)
+  );
+  mask-image: linear-gradient(
+    #000 calc(100% - var(--fade) - 22px),
+    #000e calc(100% - var(--fade) - 4px),
+    #000a calc(100% - var(--fade) + 8px),
+    #0003 calc(100% - var(--fade) + 28px),
+    transparent
+  );
+
+  @container library-home (width <= 740px) {
+    --fade: 42px;
+  }
+
+  @supports (animation-timeline: scroll()) {
+    animation: lib-list-backdrop linear both;
+    animation-timeline: scroll();
+    animation-range: 0px 42px;
+  }
+}
+
+@keyframes lib-list-backdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 [data-app-library-home] .lib-toolbar:not([data-featured]) ~ .lib-page__scroll {
@@ -1237,10 +1287,6 @@ html[data-app-immersive] [data-app-task-entry] {
   border-bottom: 1px solid var(--lib-hairline);
 }
 
-.lib-page__scroll :is(.lib-pcard, .lib-cwcard, [data-action='open-film'], [data-action='play-film']) {
-  scroll-margin-top: calc(var(--lib-filters-top, 0px) + var(--lib-filters-height, 0px));
-}
-
 .lib-filters :is(.lib-category-nav, .lib-quick-genres) {
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -1255,16 +1301,16 @@ html[data-app-immersive] [data-app-task-entry] {
   margin-block-start: 8px;
 }
 
-.lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filters:not(.lib-list-filters) {
+.lib-filters[data-compact]:not(.lib-list-filters) {
   padding-block: 4px;
 }
 
-.lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filters .lib-flt-row + .lib-flt-row {
+.lib-filters[data-compact] .lib-flt-row + .lib-flt-row {
   margin-block-start: 4px;
 }
 
 @media (pointer: fine) {
-  .lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filters .lib-flt-btn {
+  .lib-filters[data-compact] .lib-flt-btn {
     height: 30px;
   }
 }
@@ -2197,6 +2243,11 @@ html[data-app-immersive] [data-app-task-entry] {
   transition:
     transform 420ms ease,
     opacity 220ms ease;
+}
+
+/* 长列表滚动时会成排加载海报，保留悬停缩放，避免同时为多张图片做淡入合成。 */
+.lib-poster-grid .lib-cover__image {
+  transition-property: transform;
 }
 
 .lib-cover .lib-cover__image.is-loaded {
@@ -3644,13 +3695,13 @@ html[data-app-immersive] [data-app-task-entry] {
     position: static;
   }
 
-  .lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filter-actions {
+  .lib-filters[data-compact] .lib-filter-actions {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
   }
 
-  .lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filter-actions .lib-flt-btn {
+  .lib-filters[data-compact] .lib-filter-actions .lib-flt-btn {
     width: 100%;
     min-width: 0;
     justify-content: center;
@@ -3658,7 +3709,7 @@ html[data-app-immersive] [data-app-task-entry] {
     padding-inline: 4px;
   }
 
-  .lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filter-actions .lib-flt-btn__value {
+  .lib-filters[data-compact] .lib-filter-actions .lib-flt-btn__value {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -3666,7 +3717,7 @@ html[data-app-immersive] [data-app-task-entry] {
     clip-path: inset(50%);
   }
 
-  .lib-toolbar[data-scrolled] ~ .lib-page__scroll .lib-filter-actions .lib-flt-tail {
+  .lib-filters[data-compact] .lib-filter-actions .lib-flt-tail {
     grid-column: 1 / -1;
   }
 

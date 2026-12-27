@@ -1991,32 +1991,46 @@ export async function verifyLibraryFilters(page, origin, capture) {
     await page.locator('.lib-poster-grid .lib-pcard').first().waitFor()
     const scroll = page.locator('[data-app-library-scroll]')
     const filters = page.locator('.lib-list-filters')
-    const posterGap = await filters.evaluate((el) => {
-      const chip = el.querySelector('.lib-genre-chip').getBoundingClientRect()
-      return document.querySelector('.lib-poster-grid .lib-pcard').getBoundingClientRect().top - chip.bottom
-    })
-    assert.ok(posterGap >= 0 && posterGap <= 20, `首张海报与题材按钮间距异常：${posterGap}px`)
-    await scroll.evaluate(el => el.scrollTop = 210)
-    await page.locator('.lib-home-header[data-scrolled]').waitFor()
-    await page.waitForFunction(() => {
+    await filters.locator('.lib-genre-chip').first().waitFor()
+    await page.locator('[data-app-lib-scan-banner]').waitFor({ state: 'hidden' })
+    await page.locator('.lib-home-header').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+    const measure = () => filters.evaluate((el) => {
       const header = document.querySelector('.lib-home-header')
-      const filters = document.querySelector('.lib-list-filters')
-      return !header.getAnimations().length && Math.abs(header.getBoundingClientRect().bottom - filters.getBoundingClientRect().top) < 1
-    })
-    const layout = await filters.evaluate((el) => {
-      const rect = el.getBoundingClientRect()
       const chip = el.querySelector('.lib-genre-chip').getBoundingClientRect()
       const tools = el.querySelector('.lib-list-tools').getBoundingClientRect()
+      const rect = el.getBoundingClientRect()
+      const poster = document.querySelector('.lib-poster-grid .lib-pcard').getBoundingClientRect()
+      const viewport = el.closest('[data-app-library-scroll]')
       return {
-        top: chip.top - rect.top,
-        bottom: rect.bottom - chip.bottom,
+        nav: header.getBoundingClientRect().bottom,
+        top: rect.top,
+        above: chip.top - rect.top,
+        below: rect.bottom - chip.bottom,
+        gap: poster.top - chip.bottom,
+        poster: poster.top,
+        inset: Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop),
+        bottom: rect.bottom - viewport.getBoundingClientRect().top,
         inline: tools.left >= chip.right && tools.top < chip.bottom && tools.bottom > chip.top,
+        continuous: getComputedStyle(header, '::before').content === 'none'
+          && getComputedStyle(el, '::before').maskImage !== 'none',
       }
     })
+    const initial = await measure()
+    assert.ok(Math.abs(initial.inset - initial.bottom) < 1, '键盘定位应避开导航与展开的题材栏')
+    const wide = width > 740
+    assert.ok(Math.abs(initial.gap - (wide ? 39 : 25.5)) < 1, `首张海报与题材按钮间距异常：${initial.gap}px`)
+    await scroll.evaluate(el => el.scrollTop = 210)
+    await page.locator('.lib-home-header[data-scrolled="list"]').waitFor()
+    await filters.locator('.lib-list-genre-bar').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+    const layout = await measure()
+    assert.ok(Math.abs(layout.inset - layout.bottom) < 1, '收起后应同步更新滚动容器的顶部留白')
+    assert.ok(layout.continuous, '导航与题材应共用一层渐隐背景')
+    assert.equal(layout.nav, initial.nav, '收起题材栏时主导航应保持原高')
+    assert.equal(layout.top, layout.nav)
     assert.ok(layout.inline, '吸顶后题材和操作按钮应同排')
-    assert.ok(layout.top >= 0 && layout.top <= 10 && layout.bottom >= 0 && layout.bottom <= 12, `吸顶后题材行上下留白异常：${JSON.stringify(layout)}`)
+    assert.ok(Math.abs(layout.above - (wide ? 11 : 6.5)) < 1 && Math.abs(layout.below - (wide ? 19 : 12.5)) < 1, `吸顶后题材行上下留白异常：${JSON.stringify(layout)}`)
     assert.equal(await scroll.evaluate(el => el.scrollTop), 210)
-    assert.equal(await scroll.evaluate(el => el.getBoundingClientRect().top), await page.locator('.lib-home-header').evaluate(el => el.getBoundingClientRect().top), '列表应能滚动到导航下方')
+    assert.equal(initial.poster - layout.poster, 210, '吸顶过渡不应额外移动海报')
     await capture?.(`library-sticky-${width}`)
     await filters.locator('.lib-sortbtn').click()
     await filters.getByRole('option', { name: '评分最高' }).waitFor()

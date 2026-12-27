@@ -20,6 +20,7 @@ export default defineComponent({
     featured: Boolean,
     hideSort: Boolean,
     scroll: HTMLElement,
+    filters: HTMLElement,
     restoreTop: Number,
     mode: {
       type: String as () => 'home' | 'detail' | 'onboarding',
@@ -41,6 +42,7 @@ export default defineComponent({
     const sortOpen = ref(false)
     const scrollTop = ref(0)
     const scrolled = computed(() => (props.restoreTop ?? scrollTop.value) > 12)
+    const headerProgress = computed(() => Math.min(1, Math.max(0, (props.restoreTop ?? scrollTop.value) / (props.featured ? 56 : 120))))
     const navigation = inject(mobileNavigationKey, undefined)
     const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
     const detailMenu = ref(false)
@@ -48,10 +50,11 @@ export default defineComponent({
     function updateScrollTop() {
       scrollTop.value = props.scroll?.scrollTop ?? 0
       const y = props.restoreTop ?? scrollTop.value
-      tightHome.value = !reducedMotion.value && (y > 44 || (tightHome.value && y >= 14))
+      const threshold = props.featured ? 44 : 35
+      tightHome.value = !reducedMotion.value && (y > threshold || (tightHome.value && y >= 14))
     }
 
-    watch([() => props.scroll, () => props.restoreTop, reducedMotion], updateScrollTop, { immediate: true })
+    watch([() => props.scroll, () => props.restoreTop, () => props.featured, reducedMotion], updateScrollTop, { immediate: true })
     useEventListener(() => props.scroll, 'scroll', updateScrollTop, { passive: true })
     const sortWrapRef = ref<HTMLElement | null>(null)
 
@@ -89,6 +92,11 @@ export default defineComponent({
       ? `打开扫描与匹配面板 · ${scanStatus.value}`
       : '打开扫描与匹配面板')
     const routeState = computed(() => readLibraryRouteState(route))
+    const searching = computed(() => homeSearch.value || Boolean(routeState.value.query))
+    /** 把状态写在筛选栏本身，避免通过工具栏的兄弟选择器重新匹配整个海报列表。 */
+    watch([() => props.filters, tightHome, searching], ([filters, tight, search]) => {
+      filters?.toggleAttribute('data-compact', tight && !search)
+    }, { immediate: true, flush: 'post' })
     const sortLabel = computed(() => librarySortLabel(routeState.value.sort))
     const showSort = computed(() => routeState.value.view !== 'cw' && routeState.value.view !== 'top')
 
@@ -243,8 +251,9 @@ export default defineComponent({
           <LibraryHomeHeader
             query={routeState.value.query}
             tight={tightHome.value}
+            style={props.featured ? { '--lib-header-middle': `${77 + 18 * headerProgress.value}%` } : undefined}
             featured={props.featured}
-            searching={homeSearch.value || Boolean(routeState.value.query)}
+            searching={searching.value}
             onSearch={value => homeSearch.value = value}
             v-slots={{
               navigation: slots.navigation,
@@ -260,7 +269,7 @@ export default defineComponent({
             data-featured={props.featured ? '' : undefined}
             data-scrolled={scrolled.value ? '' : undefined}
             style={props.mode === 'detail'
-              ? { '--lib-header-progress': Math.min(1, Math.max(0, (props.restoreTop ?? scrollTop.value) / 120)) }
+              ? { '--lib-header-progress': headerProgress.value }
               : undefined}
             data-library-nav-gutter={collapsed.value && !libraryUi.immersive && !routeState.value.query && props.mode !== 'detail' ? '' : undefined}
           >

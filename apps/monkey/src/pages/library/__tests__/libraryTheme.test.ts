@@ -75,8 +75,8 @@ describe('library theme styles', () => {
   it('首页、详情与列表共用悬浮工具栏，筛选栏使用相同的半透明背景', () => {
     const toolbar = block('.lib-toolbar {', '.lib-toolbar::before')
     expect(toolbar).toContain('position: absolute')
-    const backdrop = block('.lib-toolbar::before,', '.lib-toolbar:is([data-featured]')
-    expect(backdrop).toContain('.lib-filters {')
+    const backdrop = block('.lib-toolbar::before,', '.lib-toolbar:is(.lib-home-header')
+    expect(backdrop).toContain('.lib-list-filters::before,')
     expect(backdrop).toContain('backdrop-filter: blur(')
     expect(backdrop).toContain('var(--lib-header-strength')
     expect(css).toContain('padding-top: var(--lib-filters-top)')

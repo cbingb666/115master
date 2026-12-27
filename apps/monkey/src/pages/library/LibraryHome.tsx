@@ -318,13 +318,14 @@ export default defineComponent({
         return sortedFilms.value
       return []
     })
+    const listing = computed(() => !!viewAllRail.value || filtersActive.value)
     const activeGridFilms = computed(() => filtersActive.value ? visibleFilms.value : viewAllFilms.value)
     const waitingForHistory = computed(() => !data.initialized && data.refreshing && !scanning.value
       && !filtersActive.value && (!viewAllRail.value || viewAllRail.value === 'cw'))
     const position = useLibraryPosition(
       () => !loadingHome.value && !waitingForHistory.value && ((!favoritesView.value && tag.value === 'all') || !labelsPending.value),
       {
-        active: () => !!viewAllRail.value || filtersActive.value,
+        active: () => listing.value,
         mode: useDriveListMode(),
         size: useFilePageSize(),
         films: () => activeGridFilms.value,
@@ -388,7 +389,12 @@ export default defineComponent({
     const toolbar = ref<InstanceType<typeof LibraryToolbar>>()
     const { height: filterTop } = useElementSize(toolbar, undefined, { box: 'border-box' })
     const { height: filterHeight } = useElementSize(filtersRef, undefined, { box: 'border-box' })
-    watch([filterTop, filterHeight], position.realign, { flush: 'post' })
+    // 动画期间只更新滚动容器，避免每帧让整页海报继承新的高度变量。
+    watch([position.scroll, filterTop, filterHeight], ([scroll, top, height]) => {
+      if (scroll)
+        scroll.style.scrollPaddingTop = `${top + height}px`
+      position.realign()
+    }, { flush: 'post' })
     const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
     const categoryLabel = computed(() => category.value === 'tv' ? '电视剧' : category.value === 'anime' ? '动漫' : categories.value.find(option => option.value === category.value)?.label ?? '全部')
@@ -636,7 +642,7 @@ export default defineComponent({
 
     function renderEmptyState(icon: typeof I[keyof typeof I], kind: string, title: string, description: string, label: string, action: (event: MouseEvent) => void) {
       return (
-        <LibraryEmptyState class="lib-list-empty" data-app-lib-empty="" data-empty-kind={kind} icon={icon} title={title} description={description}>
+        <LibraryEmptyState class="lib-list-empty" style={{ '--lib-filters-height': `${filterHeight.value}px` }} data-app-lib-empty="" data-empty-kind={kind} icon={icon} title={title} description={description}>
           <button type="button" class="lib-list-empty__action" onClick={action}>{label}</button>
         </LibraryEmptyState>
       )
@@ -1135,7 +1141,7 @@ export default defineComponent({
 
     return () => (
       <Main class="relative h-dvh min-h-0 overflow-hidden">
-        <div class={['lib-page', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
+        <div class={['lib-page', listing.value && 'lib-page--listing', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
           <LibraryToolbar
             featured={showHero.value}
             hideSort={filtersActive.value || Boolean(viewAllRail.value)}
@@ -1145,6 +1151,7 @@ export default defineComponent({
             mode={toolbarMode.value}
             pending={loadingHome.value && !enabled.value}
             scroll={position.scroll.value ?? undefined}
+            filters={filtersRef.value ?? undefined}
             restoreTop={position.restoreTop.value}
           />
           {homeState.value.kind === 'films' && (data.indexReading || data.error) && requestedBatch.value === undefined && (
@@ -1163,8 +1170,7 @@ export default defineComponent({
             ref={position.scroll}
             class={['lib-page__scroll', showDock.value && 'lib-page__scroll--with-dock']}
             style={{
-              '--lib-filters-top': `${filterTop.value}px`,
-              '--lib-filters-height': `${filterHeight.value}px`,
+              '--lib-filters-top': showHero.value ? undefined : `${filterTop.value}px`,
               'visibility': position.restoring.value ? 'hidden' : undefined,
             }}
             data-app-library-scroll=""
@@ -1174,7 +1180,7 @@ export default defineComponent({
               : (
                   <div class={['lib-page__body', showHero.value && 'lib-front']}>
                     {loadingHero.value ? renderLoadingHero() : renderHeroArea()}
-                    <div class={['lib-content', (filtersActive.value || viewAllRail.value) && 'lib-content--listing']}>
+                    <div class={['lib-content', listing.value && 'lib-content--listing']}>
                       {scanning.value && renderScanBanner()}
                       {renderNotices()}
                       {!showHero.value && !filtersActive.value && !viewAllRail.value && renderHomeFilters()}

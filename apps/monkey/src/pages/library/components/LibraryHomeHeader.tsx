@@ -107,7 +107,7 @@ export default defineComponent({
         data-app-library-toolbar=""
         data-featured={props.featured ? '' : undefined}
         data-mode="home"
-        data-scrolled={props.tight && !props.searching ? '' : undefined}
+        data-scrolled={props.tight && !props.searching ? (props.featured ? 'featured' : 'list') : undefined}
         data-searching={props.searching ? '' : undefined}
       >
         {slots.navigation?.()}
