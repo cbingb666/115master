@@ -2245,6 +2245,11 @@ html[data-app-immersive] [data-app-task-entry] {
     opacity 220ms ease;
 }
 
+/* 长列表滚动时会成排加载海报，保留悬停缩放，避免同时为多张图片做淡入合成。 */
+.lib-poster-grid .lib-cover__image {
+  transition-property: transform;
+}
+
 .lib-cover .lib-cover__image.is-loaded {
   opacity: 1;
 }
