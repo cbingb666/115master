@@ -1962,6 +1962,27 @@ export async function verifyLibraryFilters(page, origin, capture) {
     await page.waitForURL(url => !url.hash.includes('refine='))
   }
 
+  await page.setViewportSize({ width: 1280, height: 760 })
+  await page.locator('.lib-poster-grid .lib-pcard__open').click()
+  const detail = page.locator('[data-app-film-detail]')
+  await detail.locator('.lib-dt-genres').waitFor()
+  assert.equal(await detail.locator('.lib-dt-genre').count(), 202)
+  const poster = detail.locator('.lib-dt-poster')
+  assert.ok(await poster.evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    const info = el.parentElement.querySelector('.lib-dt-info').getBoundingClientRect()
+    return Math.abs(rect.top - info.top) <= 1 && rect.right <= info.left && rect.bottom < innerHeight
+  }), '长题材列表不应将详情左侧海报推离首屏')
+  await page.waitForFunction(() => {
+    const image = document.querySelector('.lib-dt-poster img.is-loaded')
+    return image && getComputedStyle(image).opacity === '1'
+  })
+  await capture?.('library-genres-detail-1280')
+  await page.setViewportSize({ width: 375, height: 760 })
+  await poster.waitFor({ state: 'hidden' })
+  assert.ok(await detail.locator('h1').evaluate(el => el.getBoundingClientRect().bottom < innerHeight))
+  await capture?.('library-genres-detail-375')
+
   await page.goto(`${origin}/bench.html`)
   await page.evaluate(() => window.__guiBench.seedApp({ size: 300, pending: 0, failed: 0 }))
   for (const [width, query] of [[1280, 'cat=tv'], [375, 'cat=jav&sort=rating']]) {
