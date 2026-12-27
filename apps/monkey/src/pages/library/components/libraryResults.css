@@ -129,6 +129,14 @@
   border: 0;
   background: var(--lib-paper);
 }
+.lib-content--listing .lib-list-filters--folded::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 24px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--lib-paper), transparent);
+}
 [data-theme='dark'] .lib-content--listing .lib-results .lib-list-filters {
   --list-muted: #c4c6d2;
   --list-soft: #ffffff0d;
