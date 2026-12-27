@@ -1,0 +1,51 @@
+.tag-row {
+  min-block-size: 3.5rem;
+}
+
+.tag-row:hover,
+.tag-row:has(.tag-row__more[aria-expanded='true']) {
+  background-color: color-mix(in oklab, var(--color-base-content) 5%, transparent);
+}
+
+.tag-row[data-checked='true'] {
+  background-color: color-mix(in oklab, var(--color-primary) 10%, transparent);
+}
+
+.tag-row[data-checked='true']:is(:hover, :has(.tag-row__more[aria-expanded='true'])) {
+  background-color: color-mix(in oklab, var(--color-primary) 15%, transparent);
+}
+
+.tag-row:has(:focus-visible) {
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 85%, var(--color-base-content));
+  outline-offset: -2px;
+}
+
+.tag-row__more {
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.tag-row:hover .tag-row__more,
+.tag-row__more[aria-expanded='true'] {
+  color: var(--color-primary);
+  background: color-mix(in oklab, var(--color-primary) 13%, var(--color-base-100));
+}
+
+.tag-row__more:focus-visible {
+  outline: 2px solid var(--color-base-content);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tag-row:not(:hover, :has(:focus-visible)) .tag-row__more[aria-expanded='false'] {
+    pointer-events: none;
+    opacity: 0;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .tag-row__more {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+}

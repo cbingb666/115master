@@ -2,7 +2,7 @@ import type { ActionMenuGroup } from '@115master/ui'
 import { ActionMenu, Button, Empty, errorFeedback, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pill, SelectionHeader, Skeleton, StatusFeedback, useToast } from '@115master/ui'
 import { useTitle } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
-import { computed, defineComponent, onBeforeMount, ref, watch } from 'vue'
+import { computed, defineComponent, onBeforeMount, ref, shallowRef, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { useSpaceReady } from '@/app/spaceReady'
@@ -47,6 +47,19 @@ const Tags = defineComponent({
       () => listRef.value,
       tag => router.push({ name: 'drive', query: { tags: tag.id } }),
     )
+    const rowMenu = shallowRef<{ tagId: string, anchor: HTMLElement }>()
+    const rowMenuTag = computed(() => store.filtered.find(tag => tag.id === rowMenu.value?.tagId))
+
+    function openRowMenu(tagId: string, event: MouseEvent) {
+      const anchor = event.currentTarget as HTMLElement
+      multi.closeContextmenu()
+      rowMenu.value = rowMenu.value?.anchor === anchor ? undefined : { tagId, anchor }
+    }
+
+    watch(rowMenuTag, (tag) => {
+      if (!tag)
+        rowMenu.value = undefined
+    })
 
     async function deleteBatch() {
       const ids = store.selectedIds
@@ -90,9 +103,9 @@ const Tags = defineComponent({
         id: 'edit',
         label: '编辑',
         leading: actionIcon(I.RENAME),
-        visible: () => store.selectedCount === 1,
+        visible: () => !!rowMenuTag.value || store.selectedCount === 1,
         onSelect: () => {
-          const tag = store.filtered.find(t => store.isSelected(t.id))
+          const tag = rowMenuTag.value ?? store.filtered.find(t => store.isSelected(t.id))
           if (tag)
             commands.open(tag)
         },
@@ -102,7 +115,7 @@ const Tags = defineComponent({
         label: '删除',
         leading: actionIcon(I.DELETE),
         tone: 'destructive',
-        onSelect: () => deleteBatch(),
+        onSelect: () => rowMenuTag.value ? commands.remove(rowMenuTag.value) : deleteBatch(),
       }],
     ])
 
@@ -234,7 +247,7 @@ const Tags = defineComponent({
       }
       const list = store.filtered
       return (
-        <div ref={listRef} class="relative flex flex-1 flex-col pb-20">
+        <div ref={listRef} class="relative flex flex-1 flex-col pb-20" onContextmenu={() => rowMenu.value = undefined}>
           {store.loading && (
             <div role="status" class="w-full pt-2">
               <span class="sr-only">正在加载标签…</span>
@@ -272,9 +285,10 @@ const Tags = defineComponent({
                   tag={tag}
                   selected={store.isSelected(tag.id)}
                   selectMode={multi.selectMode.value}
+                  menuOpen={rowMenuTag.value?.id === tag.id}
                   {...multi.itemProps(tag)}
                   onToggle={on => multi.set(tag, on)}
-                  onMore={e => multi.openContextmenu(tag, e)}
+                  onMore={event => openRowMenu(tag.id, event)}
                 />
               ))}
             </ul>
@@ -295,11 +309,15 @@ const Tags = defineComponent({
         <ActionMenu
           aria-label="标签操作"
           groups={contextActions.value}
-          open={multi.contextmenuShow.value}
-          position={multi.contextmenuPosition.value}
+          open={!!rowMenuTag.value || multi.contextmenuShow.value}
+          anchor={rowMenu.value?.anchor}
+          position={rowMenu.value ? undefined : multi.contextmenuPosition.value}
+          placement={rowMenu.value ? 'bottom-end' : 'bottom-start'}
           onUpdate:open={(open) => {
-            if (!open)
+            if (!open) {
+              rowMenu.value = undefined
               multi.closeContextmenu()
+            }
           }}
         />
       </Main>

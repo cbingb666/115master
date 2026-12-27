@@ -5,6 +5,7 @@ import { Button } from '@115master/ui'
 import { defineComponent, ref } from 'vue'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
+import '@/components/tagRow.css'
 
 const { LabelColor } = Api.TagApi.Req
 
@@ -23,6 +24,7 @@ const TagItem = defineComponent({
       type: Boolean,
       default: false,
     },
+    menuOpen: Boolean,
     onToggle: {
       type: Function as PropType<(on: boolean) => void>,
       required: true,
@@ -50,21 +52,15 @@ const TagItem = defineComponent({
       return (
         <li
           ref={itemRef}
-          class={[
-            `
-              group data-[checked=true]:bg-primary/10!
-              data-[checked=true]:hover:bg-primary/15!
-              hover:bg-base-content/5
+          class="
+              tag-row
               even:bg-base-content/[0.03]
               dark:even:bg-base-content/5
-              dark:hover:bg-base-content/10
-              relative isolate flex min-h-14 min-w-0 cursor-pointer items-center
+              relative isolate flex min-w-0 cursor-pointer items-center
               overflow-x-clip rounded-xs
               px-(--main-content-gutter) transition ease-[var(--ui-ease-standard)] [contain-intrinsic-block-size:auto_3.5rem] [content-visibility:auto]
-              data-[checked=true]:bg-linear-to-br
               max-sm:select-none max-sm:[-webkit-touch-callout:none]
-            `,
-          ]}
+          "
           data-checked={props.selected}
           data-in-viewport={inViewport.value}
           data-select-mode={props.selectMode}
@@ -114,19 +110,22 @@ const TagItem = defineComponent({
               {props.tag.name}
             </span>
 
-            {/* 操作按钮：移动端常显；桌面端 hover/focus 时显现（opacity 保持布局稳定） */}
-            <div class="ml-3 flex flex-none items-center gap-0.5 transition-all ease-[var(--ui-ease-standard)] sm:pointer-events-none sm:opacity-0 sm:group-focus-within:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-hover:pointer-events-auto sm:group-hover:opacity-100">
-              <Button
-                variant="ghost"
-                size="sm"
-                shape="circle"
-                title="更多"
-                aria-label="更多"
-                onClick={e => props.onMore(e)}
-              >
-                <Icon name={I.MORE} size="sm" />
-              </Button>
-            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              shape="circle"
+              class="tag-row__more ml-3 shrink-0"
+              title="更多"
+              aria-label={`更多操作：${props.tag.name}`}
+              aria-haspopup="menu"
+              aria-expanded={props.menuOpen}
+              onClick={(event) => {
+                event.stopPropagation()
+                props.onMore(event)
+              }}
+            >
+              <Icon name={I.MORE} size="sm" aria-hidden="true" />
+            </Button>
           </div>
         </li>
       )

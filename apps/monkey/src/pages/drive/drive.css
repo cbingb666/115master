@@ -291,8 +291,18 @@
   outline-offset: -2px;
 }
 
-.drive-keyboard-list:focus-visible .drive-keyboard-item[data-keyboard-current] {
+.drive-keyboard-list:focus-visible:has(.drive-keyboard-item[data-view-type='card'][data-keyboard-current]) {
+  outline: none;
+}
+
+.drive-keyboard-list:focus-visible .drive-keyboard-item[data-keyboard-current]:not([data-view-type='card']) {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
   background: color-mix(in oklab, var(--color-primary) 8%, transparent);
+}
+
+.drive-keyboard-list:focus-visible .drive-keyboard-item[data-view-type='card'][data-keyboard-current] {
+  outline: 3px solid color-mix(in oklab, var(--color-primary) 85%, var(--color-base-content));
+  outline-offset: 2px;
+  border-radius: 3px;
 }

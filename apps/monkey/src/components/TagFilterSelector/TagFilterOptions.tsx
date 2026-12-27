@@ -10,6 +10,7 @@ import { useTagStore } from '@/store/tagList'
 import { actionIcon } from '@/utils/action'
 import { sameSet } from '@/utils/fileTag'
 import './TagFilterOptions.css'
+import '../tagRow.css'
 
 const { LabelColor } = Api.TagApi.Req
 
@@ -267,7 +268,7 @@ const TagFilterOptions = defineComponent({
                   ? <Empty layout="compact" title="无匹配标签" />
                   : (
                       <ul class="-mx-4 flex flex-col gap-0.5">
-                        {list.value.map((tag, index) => {
+                        {list.value.map((tag) => {
                           const blank = tag.color === LabelColor.Blank
                           const checked = selected.value.has(tag.id)
                           const menuOpen = menu.value?.tagId === tag.id
@@ -275,19 +276,13 @@ const TagFilterOptions = defineComponent({
                             <li
                               key={tag.id}
                               class={[
-                                'group relative flex min-h-10 items-center pr-4 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pr-1.5',
-                                checked
-                                  ? [
-                                      'text-primary font-medium',
-                                      menuOpen ? 'bg-primary/15' : 'bg-primary/10 hover:bg-primary/15',
-                                    ]
-                                  : menuOpen
-                                    ? 'bg-base-content/5'
-                                    : [index % 2 === 1 && 'not-hover:bg-base-content/[0.03]', 'hover:bg-base-content/5'],
+                                'tag-row even:bg-base-content/[0.03] dark:even:bg-base-content/5 relative flex items-center rounded-xs pr-2.5',
+                                checked && 'text-primary font-medium',
                               ]}
+                              data-checked={checked}
                               onContextmenu={event => openContextMenu(tag.id, event)}
                             >
-                              <label class="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-3 py-1.5 pr-2 pl-6 [@media(pointer:coarse)]:min-h-11">
+                              <label class="flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-3 py-1.5 pr-2 pl-4">
                                 <input
                                   type="checkbox"
                                   class="checkbox checkbox-sm checkbox-primary flex-none"
@@ -307,10 +302,7 @@ const TagFilterOptions = defineComponent({
                                 variant="ghost"
                                 size="xs"
                                 shape="circle"
-                                class={[
-                                  'ui-text-muted shrink-0 [@media(pointer:coarse)]:size-11',
-                                  !menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100',
-                                ]}
+                                class="tag-row__more ui-text-muted shrink-0"
                                 aria-label={`更多操作：${tag.name}`}
                                 aria-haspopup="menu"
                                 aria-expanded={menuOpen}
