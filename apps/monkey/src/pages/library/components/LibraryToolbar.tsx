@@ -41,6 +41,7 @@ export default defineComponent({
     const sortOpen = ref(false)
     const scrollTop = ref(0)
     const scrolled = computed(() => (props.restoreTop ?? scrollTop.value) > 12)
+    const headerProgress = computed(() => Math.min(1, Math.max(0, (props.restoreTop ?? scrollTop.value) / (props.featured ? 56 : 120))))
     const navigation = inject(mobileNavigationKey, undefined)
     const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
     const detailMenu = ref(false)
@@ -243,6 +244,7 @@ export default defineComponent({
           <LibraryHomeHeader
             query={routeState.value.query}
             tight={tightHome.value}
+            style={props.featured ? { '--lib-header-middle': `${77 + 18 * headerProgress.value}%` } : undefined}
             featured={props.featured}
             searching={homeSearch.value || Boolean(routeState.value.query)}
             onSearch={value => homeSearch.value = value}
@@ -260,7 +262,7 @@ export default defineComponent({
             data-featured={props.featured ? '' : undefined}
             data-scrolled={scrolled.value ? '' : undefined}
             style={props.mode === 'detail'
-              ? { '--lib-header-progress': Math.min(1, Math.max(0, (props.restoreTop ?? scrollTop.value) / 120)) }
+              ? { '--lib-header-progress': headerProgress.value }
               : undefined}
             data-library-nav-gutter={collapsed.value && !libraryUi.immersive && !routeState.value.query && props.mode !== 'detail' ? '' : undefined}
           >
