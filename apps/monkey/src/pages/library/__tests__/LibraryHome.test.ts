@@ -332,6 +332,7 @@ describe('library home', () => {
     expect(firstPoster.querySelector('.lib-pcard__rate')?.textContent?.replace(/\s+/g, '')).toBe('8.6')
     expect(all.textContent).not.toContain('★')
     const top = view.root.querySelector<HTMLElement>('[data-rail-sec="top"]')!
+    expect(view.root.querySelector('[data-rail-sec="topics"]')).toBeNull()
     expect(top.querySelector('.lib-sec-sub')).toBeNull()
     expect(top.textContent).not.toContain('8 分以上')
     expect(top.querySelector('.lib-sec-cnt')?.textContent).toContain('部')
@@ -602,19 +603,6 @@ describe('library home', () => {
     expect(choices()).toEqual(['all', '剧情'])
     await view.router.push({ query: { cat: 'tv' } })
     expect(choices()).toEqual([])
-    view.dispose()
-  })
-
-  it('opens an explored genre in movies even when TV shares that genre', async () => {
-    mocks.data.films = [filmA, { ...filmB, mediaType: 'tv', genres: ['科幻', '剧情'] }]
-    const view = await mountHome()
-    await settle()
-    expect(view.root.querySelector('[data-topic="剧情"]')).toBeNull()
-    view.root.querySelector<HTMLButtonElement>('[data-topic="科幻"]')!.click()
-    await settle()
-    expect(view.root.querySelector('.lib-result-head h2')?.textContent).toBe('电影')
-    expect(view.root.querySelector('.lib-result-cnt')?.textContent).toBe('1 部')
-    expect(view.root.querySelector('.lib-pcard')?.getAttribute('data-film')).toBe(filmA.mediaKey)
     view.dispose()
   })
 
