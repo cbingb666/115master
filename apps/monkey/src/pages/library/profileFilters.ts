@@ -20,8 +20,8 @@ export type LibraryRefinements = Partial<Record<ProfileField, string[]>> & {
   genreMatch?: 'all'
 }
 
-export function libraryActorKey(actor: { name: string, url?: string }): string {
-  const link = actor.url?.trim()
+export function libraryActorKey(actor: { name: string, url?: string, profileUrl?: string }): string {
+  const link = actor.profileUrl ?? actor.url?.trim()
   return link ? `url:${link}` : `name:${actor.name.normalize('NFKC').trim().toLowerCase()}`
 }
 
