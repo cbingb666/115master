@@ -278,33 +278,52 @@ describe('library toolbar', () => {
     })
     const view = await mountToolbar({ mode: 'detail', title: '星际远航' })
     const trigger = view.root.querySelector<HTMLButtonElement>('.lib-detail-more > button')!
-    const option = () => view.root.querySelector<HTMLButtonElement>('.lib-detail-more .lib-flt-opt')!
+    const dialog = view.root.querySelector<HTMLDialogElement>('.lib-detail-more dialog')!
+    dialog.showModal = () => {
+      dialog.open = true
+    }
+    dialog.close = () => {
+      dialog.open = false
+    }
+    const option = (label: string) => [...dialog.querySelectorAll('button')].find(button => button.textContent === label)!
     trigger.click()
     await settle()
-    document.body.click()
+    expect(dialog.open).toBe(true)
+    // The native modal sends backdrop clicks to the dialog itself.
+    dialog.dispatchEvent(new MouseEvent('click', { clientX: -1, clientY: -1 }))
     await nextTick()
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
 
     trigger.click()
     await nextTick()
-    option().focus()
-    option().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    option('导航菜单').focus()
+    option('导航菜单').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await nextTick()
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(trigger)
 
     trigger.click()
     await nextTick()
-    option().click()
+    option('导航菜单').click()
     await nextTick()
     expect(view.navigation.value).toBe(true)
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     trigger.click()
     await nextTick()
-    view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!.click()
+    option('匹配记录').click()
     await nextTick()
     expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home', trigger)
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    trigger.click()
+    await settle()
+    libraryUi.immersive = true
+    await nextTick()
+    expect(dialog.open).toBe(false)
+    trigger.click()
+    await settle()
+    await view.router.push('/library/film/another')
+    await nextTick()
+    expect(dialog.open).toBe(false)
     view.dispose()
   })
 

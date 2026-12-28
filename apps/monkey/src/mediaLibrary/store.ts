@@ -12,7 +12,7 @@ import type {
   MediaVersionGroup,
 } from '@115master/media-library'
 import type { IdbMediaLibraryStore } from '@115master/media-library/idb'
-import type { ScrapePolicy, ScrapePriority } from '@115master/movie-source'
+import type { MovieSourceEntry, ScrapePolicy, ScrapePriority } from '@115master/movie-source'
 import type { BrowserMediaLibraryCoordinator } from './coordination'
 import type { Drive115FileSource } from './driveAdapter'
 import type {
@@ -1263,11 +1263,11 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         const budget = AbortSignal.any([activeSignal, AbortSignal.timeout(8000)])
         return lookupJavArtworkSource(source, code, interactive ? 1 : 2, budget)
       },
-      async commit(kind: 'poster' | 'backdrop', artwork: MediaRecordArtwork) {
+      async commit(kind: 'poster' | 'backdrop', artwork: MediaRecordArtwork, origin?: MovieSourceEntry) {
         activeSignal.throwIfAborted()
         if (active !== runtime || !snapshot.value.enabled)
           return false
-        const written = await active.libraryStore.replaceJavArtwork(record, kind, artwork, activeSignal)
+        const written = await active.libraryStore.replaceJavArtwork(record, kind, artwork, activeSignal, origin)
         if (written && runtime === active)
           active.queueRecordUpdate?.({ mediaKey: record.mediaKey })
         return written

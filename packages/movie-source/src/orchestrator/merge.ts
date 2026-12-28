@@ -1,6 +1,9 @@
 import type { NfoMovie, Rating, UniqueId } from '../model/nfo.ts'
 import type { MovieSourceResult } from '../model/types.ts'
 
+import { movieFieldSource } from '../model/fieldSource.ts'
+import { getPrimaryRating } from '../model/nfo.ts'
+
 function mergeUniqueIds(local?: UniqueId[], remote?: UniqueId[]): UniqueId[] | undefined {
   if (!local?.length)
     return remote?.length ? remote : undefined
@@ -102,6 +105,24 @@ export function mergeMovieSourceResults<Ctx = unknown>(
   if (!movie)
     return undefined
 
+  /** mergeNfoMovie 保留被选中的对象引用，评分和番号则分别按主评分与首个番号 ID 判断。 */
+  const fieldSources: NonNullable<MovieSourceResult['fieldSources']> = {}
+  function record(field: keyof typeof fieldSources, value: unknown, fromLocal: boolean) {
+    if (value == null)
+      return
+    const entry = movieFieldSource(fromLocal ? local! : remote!, field)
+    if (entry)
+      fieldSources[field] = entry
+  }
+  for (const field of ['title', 'originalTitle', 'plot', 'outline', 'year', 'premiered', 'runtime', 'directors', 'actors', 'studios', 'sets', 'genres', 'tags'] as const)
+    record(field, movie[field], movie[field] === local.movie[field])
+  record('collection', movie.collection, !remote.movie.collection)
+  for (const field of ['poster', 'landscape', 'fanart'] as const)
+    record(field, movie.art?.[field], movie.art?.[field] === local.movie.art?.[field])
+  const rating = getPrimaryRating(movie)
+  record('primaryRating', rating, rating === getPrimaryRating(local.movie))
+  const code = movie.uniqueIds?.find(id => ['jav', 'javdb', 'javbus', 'num'].includes(id.type.trim().toLowerCase()) && id.value.trim())
+  record('javCode', code, !!code && !!local.movie.uniqueIds?.includes(code))
   const sources = [...new Set([...local.sources, ...remote.sources])]
   const localArtwork = local.artwork
   const remoteArtwork = remote.artwork
@@ -119,6 +140,7 @@ export function mergeMovieSourceResults<Ctx = unknown>(
     movie,
     provider: local.provider,
     sources,
+    fieldSources,
     artwork,
     extra: local.extra ?? remote.extra,
   }

@@ -2,6 +2,7 @@ import type { FileIndexReader, FileUid, IndexedEntry, LeaderGuardPort, SourceId 
 import type { MediaCategory, ParsedMediaIdentity } from '@115master/movie-code'
 import type {
   MovieCollection,
+  MovieSourceEntry,
   ScrapableMediaCategory,
   ScrapePolicy,
   ScrapePriority,
@@ -168,6 +169,15 @@ export interface MediaBinding {
   updatedAtMs: number
 }
 
+// 题材和标签重刮时按值去重，逐项记录才能在下一次合并时移除已被替换的贡献。
+export type MediaRecordField = 'title' | 'originalTitle' | 'year' | 'releaseDate' | 'durationSec'
+  | 'plot' | 'directors' | 'actors' | 'studio' | 'seriesName' | 'primaryRating' | 'javCode'
+  | 'poster' | 'backdrop' | 'stills' | `genres:${number}` | `tags:${number}`
+
+export interface MediaRecordSource extends MovieSourceEntry {
+  fields: MediaRecordField[]
+}
+
 /** 表 3：records（按 mediaKey 聚合的影片元数据实体，支持两阶段孤儿 GC） */
 export interface MediaRecordRow {
   mediaKey: MediaKey
@@ -201,6 +211,7 @@ export interface MediaRecordRow {
   stills: MediaRecordStill[]
   plot?: string
   sources: string[]
+  fieldSources?: MediaRecordSource[]
   detailUrl?: string
   schemaVersion: number
   scrapedAtMs: number

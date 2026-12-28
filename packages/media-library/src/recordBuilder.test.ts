@@ -1,6 +1,7 @@
 import type { ParsedMediaIdentity } from '@115master/movie-code'
+import { mergeMovieSourceResults } from '@115master/movie-source'
 import { describe, expect, it } from 'vitest'
-import { buildDedupeQueryKey, buildMediaRecordFromResult } from './recordBuilder.ts'
+import { buildDedupeQueryKey, buildMediaRecordFromResult, recordFieldOwners } from './recordBuilder.ts'
 
 function identity(overrides: Partial<ParsedMediaIdentity> & Pick<ParsedMediaIdentity, 'category'>): ParsedMediaIdentity {
   return {
@@ -11,6 +12,49 @@ function identity(overrides: Partial<ParsedMediaIdentity> & Pick<ParsedMediaIden
 }
 
 describe('buildMediaRecordFromResult', () => {
+  it('records the provider of selected fields through merging and refresh, independent of rating and image hosts', () => {
+    const file = { fileUid: 'demo', fileName: 'demo.mp4', parsedIdentity: identity({ category: 'movie', year: 2020 }) }
+    const provider = { id: 'TMDB', name: 'TMDB', detailUrl: 'https://www.themoviedb.org/movie/42' } as const
+    const merged = mergeMovieSourceResults({
+      provider: { id: 'NFO', name: 'NFO' },
+      sources: ['NFO'],
+      movie: { title: '本地片名', genres: [{ name: '剧情' }, { name: '科幻' }] },
+    }, {
+      provider,
+      sources: ['TMDB'],
+      movie: {
+        plot: '线上简介',
+        ratings: [{ name: 'IMDb', max: 10, value: 8 }],
+        art: { poster: { url: 'https://image.example.test/42.jpg' } },
+      },
+    })!
+    const first = buildMediaRecordFromResult(file, merged, 1)
+    const owners = recordFieldOwners(first)
+    expect(owners.get('title')?.id).toBe('NFO')
+    expect(owners.get('plot')?.detailUrl).toBe(provider.detailUrl)
+    expect(owners.get('primaryRating')?.id).toBe('TMDB')
+    expect(first.ratings[0]?.source).toBe('IMDb')
+    expect(owners.get('poster')?.id).toBe('TMDB')
+    expect(owners.has('year')).toBe(false)
+    const fresh = buildMediaRecordFromResult(file, {
+      provider: { id: 'Douban', name: '豆瓣' },
+      sources: ['Douban'],
+      movie: { title: '新片名', genres: [{ name: '科幻' }], art: { poster: { url: 'invalid' } } },
+    }, 2, first)
+    const next = recordFieldOwners(fresh)
+    expect(next.get('title')?.id).toBe('Douban')
+    expect(next.get('poster')?.detailUrl).toBe(provider.detailUrl)
+    expect(next.get('genres:0')?.id).toBe('Douban')
+    expect(next.get('genres:1')?.id).toBe('NFO')
+    expect(fresh.genres).toEqual(['科幻', '剧情'])
+    const legacy = buildMediaRecordFromResult(file, {
+      provider,
+      sources: ['TMDB', 'NFO'],
+      movie: { title: '未知' },
+    }, 3, fresh)
+    expect(recordFieldOwners(legacy).has('title')).toBe(false)
+  })
+
   it.each(['jav_code', 'movie'] as const)('仅番号影片在新来源只返回横图时保留已有独立海报（%s）', (category) => {
     const file = { fileUid: 'demo', fileName: 'demo.mp4', parsedIdentity: identity({ category }) }
     const provider = { id: 'NFO', name: 'NFO' } as const
@@ -21,6 +65,13 @@ describe('buildMediaRecordFromResult', () => {
     const updated = buildMediaRecordFromResult(file, result, 2, original)
     expect(updated.poster?.url).toBe(category === 'jav_code' ? poster.url : landscape.url)
     expect(updated.backdrop?.url).toBe(landscape.url)
+    const refreshedArt = buildMediaRecordFromResult(file, {
+      ...result,
+      provider: { id: 'JavBus', name: 'JavBus' },
+      sources: ['JavBus'],
+    }, 3, original)
+    expect(recordFieldOwners(refreshedArt).get('poster')?.id).toBe(category === 'jav_code' ? 'NFO' : 'JavBus')
+    expect(recordFieldOwners(refreshedArt).get('backdrop')?.id).toBe('JavBus')
 
     const fallback = buildMediaRecordFromResult(file, result, 1)
     expect(fallback.poster).toEqual(fallback.backdrop)

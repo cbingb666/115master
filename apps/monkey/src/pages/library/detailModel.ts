@@ -126,7 +126,7 @@ export function detailSeries(film: LibraryFilm, films: readonly LibraryFilm[], i
 
 export type DetailCredit = 'actor' | 'studio' | 'series'
 
-export function detailProfile(film: LibraryFilm) {
+export function detailTitles(film: Pick<LibraryFilm, 'title' | 'code' | 'originalTitle' | 'aliases' | 'mediaType'>) {
   const key = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
   const title = filmDisplayTitle(film).trim()
   const code = film.code && key(title) !== key(film.code) ? film.code : undefined
@@ -138,13 +138,17 @@ export function detailProfile(film: LibraryFilm) {
     seenTitles.add(key(display))
     return [display]
   })
+  return { title, code, titles }
+}
+
+export function detailProfile(film: LibraryFilm) {
   const date = libraryReleaseDate(film.record?.releaseDate) ?? film.year
   const actors = new Map<string, string>()
   for (const { value, label } of profileValues(film, 'actor')) {
     if (!actors.has(value))
       actors.set(value, label)
   }
-  return { title, code, titles, date, actors: [...actors], studio: film.record?.studio?.trim(), series: film.record?.seriesName?.trim() }
+  return { ...detailTitles(film), date, actors: [...actors], studio: film.record?.studio?.trim(), series: film.record?.seriesName?.trim() }
 }
 
 export function detailEpisode(version: LibraryVersion | undefined): string {

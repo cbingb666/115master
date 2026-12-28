@@ -1,4 +1,5 @@
 import type { ExplicitMediaIds, MediaCategory, MediaIdentity, ParsedMediaIdentity, TmdbQuery } from '@115master/movie-code'
+import type { MovieSourceEntry, MovieSourceField } from './fieldSource.ts'
 import type { NamedItem, NfoMovie } from './nfo.ts'
 
 export type { ExplicitMediaIds, MediaCategory, MediaIdentity, ParsedMediaIdentity, TmdbQuery }
@@ -139,6 +140,7 @@ export interface MovieSourceResult<Ctx = unknown> {
   movie: NfoMovie
   provider: MovieSourceProviderMeta
   sources: string[]
+  fieldSources?: Partial<Record<MovieSourceField, MovieSourceEntry>>
   artwork?: MovieSourceArtwork<Ctx>
   extra?: MovieSourceExtra
 }

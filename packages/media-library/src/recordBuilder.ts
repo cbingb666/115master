@@ -1,18 +1,20 @@
 import type { ParsedMediaIdentity } from '@115master/movie-code'
-import type { MovieSourceResult, NfoMovie } from '@115master/movie-source'
+import type { MovieSourceEntry, MovieSourceField, MovieSourceResult, NfoMovie } from '@115master/movie-source'
 import type {
   MediaBinding,
   MediaExternalIds,
   MediaKey,
   MediaRecordActor,
   MediaRecordArtwork,
+  MediaRecordField,
   MediaRecordPerson,
   MediaRecordRating,
   MediaRecordRow,
+  MediaRecordSource,
   MediaRecordStill,
   MediaRecordType,
 } from './types.ts'
-import { getPrimaryRating } from '@115master/movie-source'
+import { getPrimaryRating, movieFieldSource, movieSourceEntry } from '@115master/movie-source'
 import { createMediaKey, MEDIA_LIBRARY_SCHEMA_VERSION } from './types.ts'
 
 const EPHEMERAL_SIGNED_HOST_RE = /^qnmob\d*-sign\.doubanio\.com$/i
@@ -165,21 +167,20 @@ export function buildMediaKey(
   return createMediaKey(`local:${fileUid}`)
 }
 
-function parseYear(movie: NfoMovie, fallbackYear?: number): number | undefined {
+function parseYear(movie: NfoMovie): { value: number, field: 'year' | 'premiered' } | undefined {
   if (movie.year) {
     const parsed = Number.parseInt(movie.year, 10)
     if (Number.isInteger(parsed) && parsed >= 1880 && parsed <= 2100)
-      return parsed
+      return { value: parsed, field: 'year' }
   }
   if (movie.premiered) {
     const match = /(\d{4})/.exec(movie.premiered)
     if (match) {
       const parsed = Number.parseInt(match[1]!, 10)
       if (parsed >= 1880 && parsed <= 2100)
-        return parsed
+        return { value: parsed, field: 'premiered' }
     }
   }
-  return fallbackYear
 }
 
 function normalizeRatings(movie: NfoMovie, primarySource: string): { ratings: MediaRecordRating[], primaryRating?: number } {
@@ -243,6 +244,31 @@ function toRecordBuildInput(source: MediaBinding | MediaRecordBuildInput): Media
   return source
 }
 
+export function groupFieldSources(owners: Map<MediaRecordField, MovieSourceEntry | undefined>): MediaRecordSource[] {
+  const groups: MediaRecordSource[] = []
+  for (const [field, owner] of owners) {
+    const entry = movieSourceEntry(owner)
+    if (!entry)
+      continue
+    let group = groups.find(item => item.id === entry.id && item.detailUrl === entry.detailUrl)
+    if (!group) {
+      group = { ...entry, fields: [] }
+      groups.push(group)
+    }
+    group.fields.push(field)
+  }
+  return groups
+}
+
+export function recordFieldOwners(record?: MediaRecordRow) {
+  const owners = new Map<MediaRecordField, MovieSourceEntry | undefined>()
+  for (const entry of record?.fieldSources ?? []) {
+    for (const field of entry.fields)
+      owners.set(field, entry)
+  }
+  return owners
+}
+
 export function buildMediaRecordFromResult(
   source: MediaBinding | MediaRecordBuildInput,
   result: MovieSourceResult,
@@ -266,7 +292,8 @@ export function buildMediaRecordFromResult(
       : undefined,
   ])
 
-  const year = parseYear(movie, existing?.year ?? file.parsedIdentity.year)
+  const scrapedYear = parseYear(movie)
+  const year = scrapedYear?.value ?? existing?.year ?? file.parsedIdentity.year
   const releaseDate = movie.premiered?.trim() || existing?.releaseDate
   const { ratings, primaryRating } = normalizeRatings(movie, primarySource)
   const mergedRatings = ratings.length ? ratings : (existing?.ratings ?? [])
@@ -303,12 +330,14 @@ export function buildMediaRecordFromResult(
     : (existing?.actors ?? [])
   const actorNames = uniqueStrings(actors.map(actor => actor.name))
 
-  const landscape = toPersistableArtwork(movie.art?.landscape, primarySource)
+  const from = (field: MovieSourceField) => movieFieldSource(result, field)
+  const landscape = toPersistableArtwork(movie.art?.landscape, from('landscape')?.id ?? primarySource)
+  const portrait = toPersistableArtwork(movie.art?.poster, from('poster')?.id ?? primarySource)
   /** 番号来源可能只返回横图。保留已有的独立海报，但不沿用旧横图的副本。 */
   const savedPoster = mediaType === 'jav' && existing?.poster?.url !== existing?.backdrop?.url
     ? existing?.poster
     : undefined
-  const poster = toPersistableArtwork(movie.art?.poster, primarySource) ?? savedPoster ?? landscape ?? existing?.poster
+  const poster = portrait ?? savedPoster ?? landscape ?? existing?.poster
   const backdrop = landscape ?? existing?.backdrop
   const stills: MediaRecordStill[] = (movie.art?.fanart ?? [])
     .filter(item => isPersistableImageUrl(item.url))
@@ -317,7 +346,7 @@ export function buildMediaRecordFromResult(
       url: item.url,
       ...(item.preview && isPersistableImageUrl(item.preview) ? { previewUrl: item.preview } : {}),
       ...(item.referer ? { referer: item.referer } : {}),
-      source: primarySource,
+      source: from('fanart')?.id ?? primarySource,
     }))
 
   const collection = movie.collection
@@ -335,6 +364,50 @@ export function buildMediaRecordFromResult(
   const plot = movie.plot?.trim() || movie.outline?.trim() || existing?.plot
   const sources = uniqueStrings([...(existing?.sources ?? []), ...(result.sources ?? []), primarySource])
   const dedupeQueryKey = file.dedupeQueryKey ?? buildDedupeQueryKey(file.parsedIdentity) ?? existing?.dedupeQueryKey
+
+  /** 仅在实际采用新值时覆盖旧来源，包括新值本身来源未知的情况。 */
+  const owners = recordFieldOwners(existing)
+  if (movie.title?.trim())
+    owners.set('title', from('title'))
+  if (movie.originalTitle?.trim())
+    owners.set('originalTitle', from('originalTitle'))
+  if (movie.plot?.trim() || movie.outline?.trim())
+    owners.set('plot', from(movie.plot?.trim() ? 'plot' : 'outline'))
+  if (movie.directors?.length)
+    owners.set('directors', from('directors'))
+  if (movie.actors?.length)
+    owners.set('actors', from('actors'))
+  if (primaryRating !== undefined)
+    owners.set('primaryRating', from('primaryRating'))
+  if (portrait || (!savedPoster && landscape))
+    owners.set('poster', from(portrait ? 'poster' : 'landscape'))
+  if (landscape)
+    owners.set('backdrop', from('landscape'))
+  if (stills.length)
+    owners.set('stills', from('fanart'))
+  if (scrapedYear)
+    owners.set('year', from(scrapedYear.field))
+  if (movie.premiered?.trim())
+    owners.set('releaseDate', from('premiered'))
+  if (movie.runtime && movie.runtime > 0)
+    owners.set('durationSec', from('runtime'))
+  if (movie.studios?.[0]?.name?.trim())
+    owners.set('studio', from('studios'))
+  if (movie.collection?.name)
+    owners.set('seriesName', from('collection'))
+  else if (!collection?.name && movie.sets?.[0]?.name?.trim())
+    owners.set('seriesName', from('sets'))
+  if (extractExternalIds(movie).javCode)
+    owners.set('javCode', from('javCode'))
+  else if (ids.javCode !== existing?.ids.javCode)
+    owners.delete('javCode')
+  for (const field of ['genres', 'tags'] as const) {
+    const incoming = new Set(movie[field]?.map(item => item.name.trim()))
+    const prior = new Map(existing?.[field].map((value, index) => [value, owners.get(`${field}:${index}`)]))
+    const values = field === 'genres' ? genres : tags
+    values.forEach((value, index) => owners.set(`${field}:${index}`, incoming.has(value) ? from(field) : prior.get(value)))
+  }
+  const fieldSources = groupFieldSources(owners)
 
   return {
     mediaKey,
@@ -368,6 +441,7 @@ export function buildMediaRecordFromResult(
     stills: stills.length ? stills : (existing?.stills ?? []),
     ...(plot ? { plot } : {}),
     sources,
+    ...(fieldSources.length ? { fieldSources } : {}),
     ...(result.provider.detailUrl ? { detailUrl: result.provider.detailUrl } : existing?.detailUrl ? { detailUrl: existing.detailUrl } : {}),
     schemaVersion: MEDIA_LIBRARY_SCHEMA_VERSION,
     scrapedAtMs: existing?.scrapedAtMs ?? nowMs,

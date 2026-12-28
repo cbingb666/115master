@@ -34,6 +34,8 @@ export type {
 export type { MovieComment, MovieCommentPage } from './model/comments.ts'
 export { isScraperError, ScraperError } from './model/errors.ts'
 export type { ScraperErrorCode, ScraperErrorKind, ScraperErrorOptions } from './model/errors.ts'
+export { movieFieldSource, movieSourceEntry } from './model/fieldSource.ts'
+export type { MovieSourceEntry, MovieSourceField } from './model/fieldSource.ts'
 export {
   getMovieAvNumber,
   getMovieTmdbIds,

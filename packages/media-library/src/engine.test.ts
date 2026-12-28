@@ -1094,6 +1094,11 @@ describe('@115master/media-library v2 engine & scheduler', () => {
           title: '演示作品',
           durationSec: 5400,
           sources: ['AVBase'],
+          fieldSources: [{
+            id: 'AVBase',
+            detailUrl: `${AVBASE_ORIGIN}/works/studio:DEMO-123`,
+            fields: expect.arrayContaining(['title', 'durationSec', 'backdrop']),
+          }],
           detailUrl: `${AVBASE_ORIGIN}/works/studio:DEMO-123`,
           backdrop: { source: 'AVBase', url: 'https://pics.dmm.co.jp/demo/cover.jpg' },
         },
@@ -1203,6 +1208,11 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     )
     expect(httpCalls).toBe(1)
     expect(results.every(r => r.record?.title === 'Breaking Bad')).toBe(true)
+    expect(results[0]?.record?.fieldSources).toEqual([{
+      id: 'TVmaze',
+      detailUrl: 'https://www.tvmaze.com/shows/169',
+      fields: expect.arrayContaining(['title', 'primaryRating', 'releaseDate', 'genres:0']),
+    }])
 
     setItems([
       ...episodes,
@@ -1226,6 +1236,7 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const soloRes = await library.getLocalRecordForFile(soloUid)
     expect(soloRes.binding?.matchedSource).toBe('NFO')
     expect(soloRes.record?.title).toBe('单视频目录NFO')
+    expect(soloRes.record?.fieldSources).toContainEqual({ id: 'NFO', fields: ['title', 'year'] })
 
     await library.setManualOverride(soloUid, {
       mode: 'custom_query',

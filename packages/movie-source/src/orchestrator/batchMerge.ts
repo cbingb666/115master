@@ -16,7 +16,7 @@ import {
   shouldSkipSourceForTitle,
 } from '../registry/index.ts'
 import { DEFAULT_HARD_DEADLINE_MS, DEFAULT_HEDGE_DELAY_MS, runHedgedCandidates } from './hedged.ts'
-import { mergeNfoMovie } from './merge.ts'
+import { mergeMovieSourceResults } from './merge.ts'
 
 export { DEFAULT_PORTRAIT_LIMIT }
 export const DEFAULT_LOCAL_NFO_WINDOW_MS = 600
@@ -156,17 +156,11 @@ function combinePayloads<Ctx>(
   local: BatchMergeSitePayload<Ctx>,
   remote: BatchMergeSitePayload<Ctx>,
 ): BatchMergeSitePayload<Ctx> {
-  const mergedMovie = mergeNfoMovie(local.result?.movie, remote.result?.movie)
-  const mergedSources = local.result && remote.result
-    ? [...new Set([...local.result.sources, ...remote.result.sources])]
-    : (local.result?.sources ?? remote.result?.sources ?? [])
+  const merged = mergeMovieSourceResults(local.result, remote.result)
   const mergedPortraits = local.result?.movie.actors?.length ? local.portraits : remote.portraits
-  const combinedResult: MovieSourceResult<Ctx> | undefined = mergedMovie
+  const combinedResult: MovieSourceResult<Ctx> | undefined = merged
     ? {
-        movie: mergedMovie,
-        provider: local.result?.provider ?? remote.result!.provider,
-        sources: mergedSources,
-        extra: local.result?.extra ?? remote.result?.extra,
+        ...merged,
         artwork: {
           poster: local.poster ?? remote.poster,
           stills: local.stills.length ? local.stills : remote.stills,

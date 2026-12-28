@@ -388,7 +388,7 @@ describe('影库封面', () => {
     await vi.advanceTimersByTimeAsync(1000)
     if (matching) {
       expect(request).toHaveBeenCalledOnce()
-      expect(commit).toHaveBeenCalledExactlyOnceWith('poster', { url, source: 'JavDB', referer: 'https://javdb.com/' })
+      expect(commit).toHaveBeenCalledExactlyOnceWith('poster', { url, source: 'JavDB', referer: 'https://javdb.com/' }, { id: 'JavDB' })
       expect(view.img()?.src).toBe('blob:cover-test')
       expect(capture).not.toHaveBeenCalled()
     }
@@ -418,7 +418,7 @@ describe('影库封面', () => {
     await vi.waitFor(() => expect(view.img()?.src).toBe('blob:cover-test'))
     expect(request.mock.calls.map(([url]) => url)).toEqual([poster.url, backdrop.url])
     expect(await loadImage(view.img()!, 800, 600)).toBe('right center')
-    expect(commit).toHaveBeenCalledExactlyOnceWith('poster', { ...backdrop, referer: 'https://javdb.com/' })
+    expect(commit).toHaveBeenCalledExactlyOnceWith('poster', { ...backdrop, referer: 'https://javdb.com/' }, undefined)
     expect(lookup).not.toHaveBeenCalled()
     expect(capture).not.toHaveBeenCalled()
   })

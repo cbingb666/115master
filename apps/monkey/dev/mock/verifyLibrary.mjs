@@ -1773,7 +1773,7 @@ export async function verifyLibrary(page, _context, origin, capture) {
   await verifyMobilePreferencesScope(page, capture)
 }
 
-async function scanVideoFolder(page, url) {
+export async function scanVideoFolder(page, url) {
   await page.goto(url)
   const onboarding = page.locator('[data-app-library-onboarding]')
   await onboarding.locator('[data-app-lib-onb-scope-choice] input[value="folders"]').click()

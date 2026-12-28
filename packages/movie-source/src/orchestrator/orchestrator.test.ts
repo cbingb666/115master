@@ -5,7 +5,7 @@ import { ScraperError } from '../model/errors.ts'
 import { getPrimaryRating } from '../model/nfo.ts'
 import { extractOnlineArtworkHandles, resolveBatchMerge } from './batchMerge.ts'
 import { createOriginChallengeGuard } from './challengeGuard.ts'
-import { mergeNfoMovie } from './merge.ts'
+import { mergeMovieSourceResults, mergeNfoMovie } from './merge.ts'
 import { lookupByCodeOrOshash, lookupWithCacheFallback } from './single.ts'
 
 afterEach(() => {
@@ -13,6 +13,25 @@ afterEach(() => {
 })
 
 describe('orchestrator', () => {
+  it('keeps the actual winner for local and remote fields, including a remote default rating', () => {
+    const merged = mergeMovieSourceResults({
+      provider: { id: 'NFO', name: 'NFO' },
+      sources: ['NFO'],
+      movie: { title: '本地', ratings: [{ name: 'IMDb', value: 7, max: 10 }] },
+    }, {
+      provider: { id: 'JavDB', name: 'JavDB', detailUrl: 'https://javdb.com/v/demo' },
+      sources: ['JavDB'],
+      movie: {
+        title: '线上',
+        plot: '简介',
+        ratings: [{ name: '其他', value: 9, max: 10, default: true }],
+        art: { landscape: { url: 'https://example.test/image.jpg' } },
+      },
+    })
+    const remote = { id: 'JavDB', detailUrl: 'https://javdb.com/v/demo' }
+    expect(merged?.fieldSources).toEqual({ title: { id: 'NFO' }, plot: remote, landscape: remote, primaryRating: remote })
+  })
+
   it('merges local NFO and remote NfoMovie field-by-field while preserving all NFO fields', () => {
     const merged = mergeNfoMovie(
       {
