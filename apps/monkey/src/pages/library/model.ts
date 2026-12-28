@@ -104,6 +104,7 @@ const CATEGORY_LABELS: Record<MediaRecordRow['mediaType'], string> = {
 
 const CATEGORY_ORDER: MediaRecordRow['mediaType'][] = ['movie', 'tv', 'anime', 'jav']
 
+const QUICK_GENRE_ORDER = ['科幻', '冒险', '剧情', '动作', '悬疑', '喜剧', '爱情', '奇幻', '犯罪', '惊悚', '音乐', '历史', '战争']
 const GENRE_ORDER = ['科幻', '悬疑', '剧情', '冒险', '动作', '喜剧', '爱情', '犯罪', '动画', '奇幻', '战争', '历史', '音乐', '家庭', '纪录片', '恐怖', '惊悚']
 
 const EXTENSION_RE = /\.[^./\\]+$/
@@ -881,6 +882,10 @@ export function categoryOptions(films: readonly LibraryFilm[]): Array<{ value: s
   ]
   categoryOptionCache.set(films, options)
   return options
+}
+
+export function orderedGenres(available: Set<string>) {
+  return new Set([...QUICK_GENRE_ORDER.filter(genre => available.has(genre)), ...available])
 }
 
 /** 题材之间可以直接切换，候选范围只受其他条件限制。 */

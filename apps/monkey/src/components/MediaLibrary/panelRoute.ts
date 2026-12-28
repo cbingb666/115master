@@ -274,6 +274,12 @@ export function useMediaLibraryPanelRoute(
     const desired = buildDesiredRouteState(mediaLibrary.panelOpen, mediaLibrary.panelView, auditState)
     const nextQuery = mergePanelRouteQuery(route.query, desired)
     const location = { path: route.path, query: nextQuery, hash: route.hash }
+    // 从影库打开的面板单独占用一条历史，关闭时回到原条目，避免重复列表或丢失已选版本。
+    if (!desired.panel && (route.name === 'library' || route.name === 'library-film')
+      && router.options.history.state.back === router.resolve(location).fullPath) {
+      router.back()
+      return
+    }
     const shouldPush = desired.panel !== null && parsePanelRouteState(route.query).panel === null
     expectedNavigation = { path: location.path, hash: location.hash, query: desiredQuery }
     syncingToRoute = true

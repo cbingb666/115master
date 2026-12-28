@@ -118,6 +118,7 @@ export default defineComponent({
                 type="button"
                 class="lib-btn lib-btn--hero"
                 data-action="hero-play"
+                data-library-return-focus="hero-play"
                 disabled={!playback}
                 title={!playback ? '暂无可播放版本' : undefined}
                 onClick={() => props.onPlay(film)}
@@ -129,6 +130,7 @@ export default defineComponent({
                 type="button"
                 class="lib-btn lib-btn--ghost"
                 data-action="hero-detail"
+                data-library-return-focus="hero-detail"
                 onClick={() => props.onOpen(film)}
               >
                 查看详情

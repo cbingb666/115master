@@ -86,6 +86,8 @@ describe('library onboarding', () => {
 
   it('validates folder scope before enabling and submits the selected folders', async () => {
     const root = mountOnboarding()
+    const revealScope = vi.fn()
+    root.querySelector<HTMLElement>('[data-app-lib-onb-scope]')!.scrollIntoView = revealScope
     const enableBtn = root.querySelector<HTMLButtonElement>('[data-action="onb-enable"]')!
     expect(enableBtn.disabled).toBe(false)
     expect(root.querySelector('[data-app-lib-onb-scope-hint]')?.textContent).toContain('偏好设置 → 影库')
@@ -93,13 +95,14 @@ describe('library onboarding', () => {
     root.querySelector<HTMLInputElement>('[data-app-lib-onb-scope-choice] input[value="folders"]')!.click()
     await nextTick()
     expect(enableBtn.disabled).toBe(true)
+    expect(revealScope).toHaveBeenCalledWith({ block: 'start' })
     expect(root.querySelector('[data-app-lib-onb-selected]')?.textContent).toContain('至少选择一个目录')
     await vi.waitFor(() => expect(root.querySelector('[data-ml-folder-checkbox="100"]')).toBeTruthy())
 
     root.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="100"]')!.click()
     await nextTick()
     expect(enableBtn.disabled).toBe(false)
-    expect(root.querySelector('[data-app-lib-onb-selected]')?.textContent).toBe('已选 1 个目录')
+    expect(root.querySelector('[data-app-lib-onb-selected][role="status"]')?.textContent).toBe('已选 1 个目录')
     expect(root.querySelector('[data-ml-folder-confirm]')).toBeNull()
 
     const enabling = createDeferred<void>()
@@ -114,6 +117,44 @@ describe('library onboarding', () => {
     expect(enableBtn.disabled).toBe(true)
     enabling.resolve()
     await vi.waitFor(() => expect(enableBtn.disabled).toBe(false))
+  })
+
+  it('restores the directory list position without moving the onboarding page on return', async () => {
+    const root = mountOnboarding()
+    root.style.overflowY = 'auto'
+    root.querySelector<HTMLInputElement>('[data-app-lib-onb-scope-choice] input[value="folders"]')!.click()
+    await vi.waitFor(() => expect(root.querySelector('[data-ml-folder-enter="100"]')).toBeTruthy())
+    const list = root.querySelector<HTMLElement>('[data-media-library-folder-picker] .ml-group')!
+    list.style.overflowY = 'auto'
+    list.scrollTop = 210
+    root.scrollTop = 120
+    root.querySelector<HTMLButtonElement>('[data-ml-folder-enter="100"]')!.click()
+    await vi.waitFor(() => expect(list.scrollTop).toBe(0))
+    expect(root.scrollTop).toBe(120)
+    root.querySelector<HTMLButtonElement>('[data-ml-folder-up]')!.click()
+    await vi.waitFor(() => expect(list.scrollTop).toBe(210))
+    expect(root.scrollTop).toBe(120)
+  })
+
+  it('keeps the full path for same-named folders when compacting long selection labels', async () => {
+    state.snapshot.scope = {
+      mode: 'folders',
+      folders: ['2025', '2026'].map(year => ({
+        cid: year,
+        name: '电影',
+        path: `归档 / ${year} / 电影`,
+        pathSegments: ['归档', year, '电影'],
+      })),
+    }
+    const root = mountOnboarding()
+    await nextTick()
+    for (const year of ['2025', '2026']) {
+      const chip = root.querySelector(`[data-ml-folder-chip="${year}"]`)!
+      const path = `归档 / ${year} / 电影`
+      expect(chip.textContent).toContain(path)
+      expect(chip.getAttribute('aria-label')).toBe(`移除 ${path}`)
+      expect(chip.querySelector('[title]')?.getAttribute('title')).toBe(path)
+    }
   })
 
   it('enables the whole drive by default and shows an inline error while closing the panel on failure', async () => {

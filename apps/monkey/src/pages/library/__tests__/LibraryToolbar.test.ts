@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { mobileNavigationKey } from '@/components/Sider/mobileNavigation'
 import LibraryToolbar from '../components/LibraryToolbar'
 import { libraryUi } from '../state'
 
@@ -51,12 +52,15 @@ async function mountToolbar(
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp({ render: () => h(LibraryToolbar, props) })
+  const navigation = ref(false)
+  app.provide(mobileNavigationKey, navigation)
   app.use(router)
   app.mount(root)
   await settle()
   return {
     root,
     router,
+    navigation,
     dispose: () => {
       app.unmount()
       root.remove()
@@ -259,6 +263,48 @@ describe('library toolbar', () => {
     back.click()
     await settle()
     expect(view.router.currentRoute.value.name).toBe('library')
+    view.dispose()
+  })
+
+  it('dismisses detail options outside, on Escape and when opening a panel', async ({ onTestFinished }) => {
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media,
+      matches: media.includes('56rem'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    const view = await mountToolbar({ mode: 'detail', title: '星际远航' })
+    const trigger = view.root.querySelector<HTMLButtonElement>('.lib-detail-more > button')!
+    const option = () => view.root.querySelector<HTMLButtonElement>('.lib-detail-more .lib-flt-opt')!
+    trigger.click()
+    await settle()
+    document.body.click()
+    await nextTick()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+
+    trigger.click()
+    await nextTick()
+    option().focus()
+    option().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await nextTick()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(trigger)
+
+    trigger.click()
+    await nextTick()
+    option().click()
+    await nextTick()
+    expect(view.navigation.value).toBe(true)
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    trigger.click()
+    await nextTick()
+    view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!.click()
+    await nextTick()
+    expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home', trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
     view.dispose()
   })
 

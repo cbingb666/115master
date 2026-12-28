@@ -38,6 +38,7 @@ import {
   hasActiveLibraryFilter,
   heroCandidates,
   highRatedFilms,
+  orderedGenres,
   sortLibraryFilms,
 } from './model'
 import { playLibraryFilm, playLibraryVersion } from './playback'
@@ -61,8 +62,6 @@ import './libraryFront.css'
 import './components/libraryResults.css'
 
 type FilterMenu = 'genre' | 'tag'
-
-const QUICK_GENRE_ORDER = ['科幻', '冒险', '剧情', '动作', '悬疑', '喜剧', '爱情', '奇幻', '犯罪', '惊悚', '音乐', '历史', '战争']
 
 export const LIBRARY_RAIL_PREVIEW_LIMIT = 16
 
@@ -252,10 +251,6 @@ export default defineComponent({
         void data.refreshFavorites()
     }, { immediate: true })
 
-    const orderedGenres = (available: Set<string>) => new Set([
-      ...QUICK_GENRE_ORDER.filter(genre => available.has(genre)),
-      ...available,
-    ])
     const quickGenres = computed(() => {
       const available = availableGenres(searchFilms.value, tag.value, routeState.value.refinements)
       if (genre.value !== 'all')
@@ -489,6 +484,13 @@ export default defineComponent({
       return setLibraryRouteFilter(router, patch, { keepView: true })
     }
 
+    async function pickQuickGenre(value: string) {
+      await pickFilter('genre', value)
+      await nextTick()
+      if (document.activeElement === document.body)
+        filtersRef.value?.querySelector<HTMLButtonElement>('[data-genre][aria-pressed="true"]')?.focus({ preventScroll: true })
+    }
+
     function renderFilterMenu(
       key: FilterMenu,
       label: string,
@@ -562,6 +564,13 @@ export default defineComponent({
     const appliedChips = computed(() => {
       const chips: Array<{ key: string, label: string, clear: () => void }> = []
       const refinements = routeState.value.refinements
+      if (refinements?.genres?.length) {
+        chips.push({
+          key: 'genres',
+          label: refinements.genres.join(refinements.genreMatch === 'all' ? ' 且 ' : ' 或 '),
+          clear: () => void pickQuickGenre('all'),
+        })
+      }
       for (const field of LIBRARY_PROFILE_FIELDS) {
         const values = refinements?.[field] ?? []
         if (!values.length)
@@ -596,9 +605,11 @@ export default defineComponent({
               class="empty-chip"
               data-action="lib-chip-clear"
               data-chip={chip.key}
+              aria-label={`移除筛选条件：${chip.label}`}
+              title={chip.label}
               onClick={chip.clear}
             >
-              {chip.label}
+              <span>{chip.label}</span>
               <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
             </button>
           ))}
@@ -783,7 +794,7 @@ export default defineComponent({
             <LibraryGenreBar
               options={quickGenres.value}
               selected={selectedGenres ? undefined : genre.value}
-              onSelect={value => pickFilter('genre', value)}
+              onSelect={pickQuickGenre}
             />
           )}
           {renderFilterChips()}
@@ -1144,7 +1155,7 @@ export default defineComponent({
         <div class={['lib-page', listing.value && 'lib-page--listing', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
           <LibraryToolbar
             featured={showHero.value}
-            hideSort={filtersActive.value || Boolean(viewAllRail.value)}
+            hideSort={homeState.value.kind !== 'films' || listing.value}
             v-slots={{ navigation: () => <LibraryCategoryNav onReselect={scrollToTop} /> }}
             key={toolbarMode.value}
             ref={toolbar}
@@ -1183,7 +1194,7 @@ export default defineComponent({
                     <div class={['lib-content', listing.value && 'lib-content--listing']}>
                       {scanning.value && renderScanBanner()}
                       {renderNotices()}
-                      {!showHero.value && !filtersActive.value && !viewAllRail.value && renderHomeFilters()}
+                      {homeState.value.kind === 'films' && !showHero.value && !listing.value && renderHomeFilters()}
                       <div key={position.scrollKey.value} class={homeState.value.kind === 'films' && revealOnLoad && 'lib-home-reveal'}>{renderContent()}</div>
                     </div>
                   </div>

@@ -146,7 +146,7 @@ export default defineComponent({
     const filterableGenres = computed(() => new Set(data.films.filter(item => item.mediaType === film.value?.mediaType).flatMap(item => item.genres)))
     const series = computed(() => film.value ? detailSeries(film.value, data.films, !data.indexPending && !data.error) : undefined)
 
-    watch([router.currentRoute, () => data.accountUid], () => {
+    watch([position.scrollKey, () => data.accountUid], () => {
       const saved = router.options.history.state.libraryFilmDetail as FilmDetailVisit | undefined
       visit.value = saved?.mediaKey === mediaKey.value && saved.accountUid === (data.accountUid ?? null) ? saved : undefined
     }, { immediate: true })
