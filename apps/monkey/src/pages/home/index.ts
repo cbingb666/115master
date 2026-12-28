@@ -5,38 +5,36 @@ import { TopFilePathMod } from './TopFilePathMod'
 import { TopHeaderMod } from './TopHeaderMod'
 import './index.css'
 
+const HOME_MOUNTED = 'data-115master-home'
+
 /**
  * 首页页面类
  */
 class HomePage {
   /** 修改器管理器 */
-  private modManager: ModManager | undefined = undefined
+  private modManager?: ModManager
 
-  /**
-   * 构造函数
-   */
   constructor() {
-    this.init()
-  }
+    // 同一官方文件页可能被多个脚本实例初始化，通过共享 DOM 避免重复挂载。
+    if (document.documentElement.hasAttribute(HOME_MOUNTED))
+      return
 
-  /**
-   * 销毁
-   */
-  destroy(): void {
-    window.removeEventListener('storage', onHistoryStorage)
-    this.modManager?.destroy()
-  }
-
-  /**
-   * 初始化
-   */
-  private async init(): Promise<void> {
-    window.addEventListener('storage', onHistoryStorage)
     this.modManager = new ModManager([
       new FileListMod(),
       new TopFilePathMod(),
       new TopHeaderMod(),
     ])
+    window.addEventListener('storage', onHistoryStorage)
+    document.documentElement.setAttribute(HOME_MOUNTED, '')
+  }
+
+  destroy(): void {
+    if (!this.modManager)
+      return
+    window.removeEventListener('storage', onHistoryStorage)
+    document.documentElement.removeAttribute(HOME_MOUNTED)
+    this.modManager.destroy()
+    this.modManager = undefined
   }
 }
 
