@@ -70,6 +70,29 @@
   font-weight: 700;
 }
 
+.lib-home-header button:enabled,
+.lib-front :is(.lib-hero, .lib-sec-head) button:enabled,
+.lib-explore__tile {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .lib-home-header nav button:hover {
+    color: var(--front-accent);
+  }
+}
+
+.lib-home-header .lib-search input::placeholder {
+  color: var(--front-muted);
+}
+
+.lib-home-header .lib-search__clear {
+  width: 36px;
+  height: 36px;
+  margin-right: -10px;
+  font-size: 18px;
+}
+
 .lib-home-header nav [aria-current]::after {
   position: absolute;
   bottom: 10px;
@@ -572,7 +595,8 @@
   }
   .lib-front .lib-hero__actions .lib-btn {
     height: 39px;
-    padding-inline: 16px;
+    /* 320 到 370px 之间逐步放宽，给两位数续播进度和三个切换按钮留出空间。 */
+    padding-inline: clamp(6px, 20cqw - 58px, 16px);
     font-size: 13px;
     gap: 6px;
   }
@@ -581,7 +605,7 @@
     gap: 1px;
   }
   [data-app-library-shell] .lib-front .lib-hero-pick {
-    width: 21px;
+    width: 24px;
     height: 36px;
     aspect-ratio: auto;
     border: 0;
@@ -590,7 +614,6 @@
     opacity: 1;
   }
   [data-app-library-shell] .lib-front .lib-hero-pick.is-on {
-    width: 29px;
     outline: 0;
   }
   .lib-front .lib-hero-pick__art {
@@ -648,17 +671,8 @@
     bottom: 17px;
     gap: 0;
   }
-  [data-app-library-shell] .lib-front .lib-hero-pick {
-    width: 16px;
-  }
-  [data-app-library-shell] .lib-front .lib-hero-pick.is-on {
-    width: 23px;
-  }
   .lib-front .lib-hero__actions {
     gap: 6px;
-  }
-  .lib-front .lib-hero__actions .lib-btn {
-    padding-inline: 11px;
   }
   .lib-home-header[data-scrolled='featured'] nav {
     left: 55px;

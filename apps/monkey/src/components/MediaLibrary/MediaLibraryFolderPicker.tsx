@@ -1,8 +1,9 @@
 import type { PropType } from 'vue'
 import type { DriveDirectoryEntry, LibraryScopeFolder } from '@/mediaLibrary'
-import { Button, Loading } from '@115master/ui'
+import { Button, FileName, Loading } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
+import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { useNestedScroll } from '@/hooks/useNestedScroll'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
@@ -29,6 +30,12 @@ function pathSegmentsOf(folder: DraftScopeFolder): string[] | undefined {
   if (!folder.path)
     return undefined
   return folder.path.split(' / ')
+}
+
+function chipSegments(folder: DraftScopeFolder): string[] {
+  const parts = pathSegmentsOf(folder) ?? [folder.name]
+  // 合并父路径，保留可区分同名目录的中间层级，给末级名称单独留出空间。
+  return parts.length > 2 ? [parts.slice(0, -1).join(' / '), parts[parts.length - 1]!] : parts
 }
 
 function isDescendantOf(candidate: DraftScopeFolder, ancestor: DraftScopeFolder): boolean {
@@ -67,7 +74,7 @@ export const MediaLibraryFolderPicker = defineComponent({
   },
   setup(props) {
     const mediaLibrary = useMediaLibraryStore()
-    const root = ref<HTMLElement>()
+    const directoryList = ref<HTMLElement | null>(null)
     const crumbs = ref<Crumb[]>([{ cid: '0', name: '全部文件' }])
     const folders = shallowRef<DriveDirectoryEntry[]>([])
     const loading = ref(false)
@@ -75,11 +82,13 @@ export const MediaLibraryFolderPicker = defineComponent({
     let controller: AbortController | null = null
 
     const currentCrumb = computed(() => crumbs.value[crumbs.value.length - 1]!)
+    const parentCrumb = computed(() => crumbs.value[crumbs.value.length - 2])
     const currentAncestorIds = computed(() => crumbs.value.filter(c => c.cid !== '0').map(c => c.cid))
     const selectedSet = computed(() => new Set(props.draft.map(item => item.cid)))
 
     function scrollContainer() {
-      for (let el = root.value?.parentElement; el; el = el.parentElement) {
+      // 首次开启时仅目录列表滚动，面板和偏好设置则随外层滚动。
+      for (let el = directoryList.value; el; el = el.parentElement) {
         if (['auto', 'scroll'].includes(getComputedStyle(el).overflowY))
           return el
       }
@@ -166,32 +175,25 @@ export const MediaLibraryFolderPicker = defineComponent({
         crumbs.value = crumbs.value.slice(0, -1)
     }
 
-    function chipLabel(folder: DraftScopeFolder): string {
-      const sameNameCount = props.draft.filter(item => item.name === folder.name).length
-      if (sameNameCount > 1 && folder.path)
-        return folder.path
-      return folder.path || folder.name
-    }
-
     return () => (
-      <div ref={root} class="flex flex-col gap-3" data-media-library-folder-picker="">
+      <div class="flex flex-col gap-3" data-media-library-folder-picker="">
         <p class="ui-text-muted text-sm">包含所选目录里的所有子目录。</p>
 
         <div class="flex items-center gap-1.5 py-1 text-sm">
-          {crumbs.value.length > 1
+          {parentCrumb.value
             ? (
                 <>
                   <button
                     type="button"
-                    class="text-primary hover:bg-base-content/5 inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium"
+                    class="text-primary hover:bg-base-content/5 inline-flex max-w-[50%] shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium"
                     data-ml-folder-up=""
                     onClick={goUp}
                   >
-                    <Icon name={I.LEFT} size="xs" aria-hidden="true" />
-                    <span>{crumbs.value[crumbs.value.length - 2]!.name}</span>
+                    <Icon name={I.LEFT} size="xs" class="shrink-0" aria-hidden="true" />
+                    <FileName name={parentCrumb.value.name} directory />
                   </button>
                   <Icon name={I.RIGHT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
-                  <span class="truncate font-medium">{currentCrumb.value.name}</span>
+                  <FileName class="min-w-0 font-medium" name={currentCrumb.value.name} directory />
                 </>
               )
             : (
@@ -199,18 +201,18 @@ export const MediaLibraryFolderPicker = defineComponent({
               )}
         </div>
 
-        <div class="ml-group min-h-24">
+        <div ref={directoryList} class="ml-group min-h-24">
           {loading.value
             ? (
-                <div class="flex items-center justify-center py-8" role="status">
+                <div class="flex items-center justify-center py-8" role="status" aria-label="正在加载目录">
                   <Loading size="sm" />
                 </div>
               )
             : loadError.value
               ? (
                   <div class="flex flex-col items-center gap-2 py-6 text-center">
-                    <p class="ui-text-muted text-sm">{loadError.value}</p>
-                    <Button size="xs" variant="soft" onClick={() => loadDirectory(currentCrumb.value.cid)}>
+                    <p class="ui-text-muted text-sm" role="alert">{loadError.value}</p>
+                    <Button size="sm" class="min-h-10 min-w-16" variant="soft" onClick={() => loadDirectory(currentCrumb.value.cid)}>
                       重试
                     </Button>
                   </div>
@@ -245,7 +247,7 @@ export const MediaLibraryFolderPicker = defineComponent({
                                 onChange={() => toggleFolder(entry)}
                               />
                               <FileIcon data={{ fc: 0 }} size="md" class="shrink-0" aria-hidden="true" />
-                              <span class="min-w-0 flex-1 truncate">{entry.name}</span>
+                              <FileName class="min-w-0 flex-1" name={entry.name} directory />
                             </label>
                             <button
                               type="button"
@@ -275,12 +277,12 @@ export const MediaLibraryFolderPicker = defineComponent({
                 key={item.cid}
                 type="button"
                 class="bg-base-300 hover:bg-primary/12 hover:text-primary inline-flex max-w-full cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs transition-colors"
-                aria-label={`移除 ${chipLabel(item)}`}
+                aria-label={`移除 ${item.path || item.name}`}
                 data-ml-folder-chip={item.cid}
                 onClick={() => removeSelected(item.cid)}
               >
-                <span class="truncate">{chipLabel(item)}</span>
-                <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
+                <FilePathSummary segments={chipSegments(item)} />
+                <Icon name={I.CLOSE} size="xs" class="shrink-0" aria-hidden="true" />
               </button>
             ))}
           </div>

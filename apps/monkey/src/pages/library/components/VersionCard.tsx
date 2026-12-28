@@ -195,6 +195,7 @@ export default defineComponent({
       const playable = isPlayableVersion(version)
       const locatable = isLocatableVersion(version)
       const folderLabel = props.folderName || (version.parentNativeId === '0' ? '全部文件' : '')
+      const current = props.onSelect && props.selected
       return (
         <article class={['ver-row', missing && 'is-missing', props.selected && 'is-selected']} data-file-uid={version.fileUid}>
           <button
@@ -217,16 +218,16 @@ export default defineComponent({
                     </button>
                   )
                 : <b class="ver-filename" title={version.fileName}>{version.fileName}</b>}
-              {props.onSelect && props.selected && <span class="ver-current">当前版本</span>}
               {props.isDefault && <span class="def-tag" data-default-version="">默认</span>}
               {version.contentChangedWarning && <span class="ver-warning">文件已变化</span>}
               {missing && <span class="ver-warning">文件缺失</span>}
             </div>
-            {(folderLabel || specs.value) && (
+            {(folderLabel || specs.value || current) && (
               <div class="ver-meta">
                 {folderLabel && <span class="ver-meta__path">{folderLabel}</span>}
                 {folderLabel && specs.value && <i class="ver-meta__dot" aria-hidden="true" />}
                 {specs.value && <span>{specs.value}</span>}
+                {current && <span class="ver-current">当前版本</span>}
               </div>
             )}
             {quality.value.length > 0 && (

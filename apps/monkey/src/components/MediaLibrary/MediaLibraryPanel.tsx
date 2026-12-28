@@ -146,8 +146,6 @@ export const MediaLibraryPanel = defineComponent({
     syncDraftFromSnapshot()
 
     const enableBusy = computed(() => Boolean(mediaLibrary.enabling) || submitting.value)
-    const modalActive = computed(() => mediaLibrary.panelOpen && isModal.value)
-
     function clearInertBackground() {
       for (const element of inertElements)
         element.removeAttribute('inert')
@@ -170,17 +168,13 @@ export const MediaLibraryPanel = defineComponent({
       }
     }
 
-    watch(
-      [modalActive, () => mediaLibrary.panelOpen],
-      async (active) => {
-        await nextTick()
-        if (active)
-          applyInertBackground()
-        else
-          clearInertBackground()
-      },
-      { flush: 'post' },
-    )
+    // 桌面没有遮罩，点击面板外侧也只应返回，避免同时触发背景操作。
+    watch(panelRef, (panel) => {
+      if (panel)
+        applyInertBackground()
+      else
+        clearInertBackground()
+    }, { flush: 'post' })
 
     watch(
       () => mediaLibrary.panelOpen,
@@ -195,6 +189,8 @@ export const MediaLibraryPanel = defineComponent({
         else if (wasOpen) {
           const target = mediaLibrary.returnFocusTarget
           mediaLibrary.returnFocusTarget = null
+          // 浏览器会忽略对 inert 背景的聚焦。
+          clearInertBackground()
           if (target?.isConnected)
             target.focus({ preventScroll: true })
         }
@@ -228,6 +224,8 @@ export const MediaLibraryPanel = defineComponent({
           return
         if (state === 'ready')
           liveMessage.value = '影库已就绪'
+        else if (state === 'building')
+          liveMessage.value = '正在更新影库'
         else if (state === 'retrying')
           liveMessage.value = `${mediaLibrary.snapshot.counts.retrying} 项等待自动重试`
         else if (state === 'paused')

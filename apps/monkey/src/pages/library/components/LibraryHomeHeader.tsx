@@ -41,7 +41,19 @@ export default defineComponent({
 
     function clearSearch() {
       restoreSearchFocus.value = 'input'
-      void setLibraryRouteSearch(router, '')
+      emit('search', true)
+      if (props.query)
+        void setLibraryRouteSearch(router, '')
+    }
+
+    function updateSearch(event: Event) {
+      if ((event as InputEvent).isComposing)
+        return
+      const query = (event.target as HTMLInputElement).value
+      if (query.trim())
+        void setLibraryRouteSearch(router, query)
+      else
+        clearSearch()
     }
 
     function openOptions() {
@@ -51,7 +63,8 @@ export default defineComponent({
 
     function cancelSearch() {
       restoreSearchFocus.value = 'trigger'
-      void setLibraryRouteSearch(router, '')
+      if (props.query)
+        void setLibraryRouteSearch(router, '')
       emit('search', false)
     }
 
@@ -83,7 +96,11 @@ export default defineComponent({
       userSettings.value.theme = dark.value ? 'dark' : 'light'
     }
 
-    watch(() => router.currentRoute.value.query.cat, () => emit('search', false))
+    watch(() => router.currentRoute.value.query.cat, () => {
+      // 清空关键词会回到搜索前的分类，仍要允许接着输入。
+      if (restoreSearchFocus.value !== 'input')
+        emit('search', false)
+    })
 
     function option(label: string, icon: IconValue, action: () => void, attrs = {}) {
       return (
@@ -125,11 +142,8 @@ export default defineComponent({
               ref={field}
               value={props.query}
               onFocus={() => emit('search', true)}
-              onInput={(event) => {
-                if (!(event as InputEvent).isComposing)
-                  void setLibraryRouteSearch(router, (event.target as HTMLInputElement).value)
-              }}
-              onCompositionend={event => void setLibraryRouteSearch(router, (event.target as HTMLInputElement).value)}
+              onInput={updateSearch}
+              onCompositionend={updateSearch}
             />
             {props.query && <button class="lib-search__clear" type="button" aria-label="清除搜索" onClick={clearSearch}>×</button>}
           </label>
@@ -161,7 +175,7 @@ export default defineComponent({
             {props.searching && navigation && !libraryUi.immersive && option('导航菜单', I.MENU, () => navigation.value = true)}
             {props.tight && option('搜索影库', I.SEARCH, search, { 'data-search': '' })}
             {option('列表偏好', I.SETTINGS, () => preferences(['library']), { 'data-action': 'open-prefs' })}
-            {option('匹配记录', I.MEDIA_LIBRARY, () => data.openPanel('home'), { 'data-action': 'open-panel' })}
+            {option('扫描与匹配', I.MEDIA_LIBRARY, () => data.openPanel('home', more.value), { 'data-action': 'open-panel' })}
             {option(dark.value ? '浅色模式' : '深色模式', I.THEME_LIGHT, theme)}
             {option(immersiveLabel.value, I.LIBRARY_IMMERSIVE, toggleLibraryImmersive)}
             {option('全部文件', I.LIBRARY_FOLDER, () => { void router.push({ name: 'drive' }) })}

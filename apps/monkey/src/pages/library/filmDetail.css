@@ -451,6 +451,13 @@
 
 .lib-page--detail .ver-current {
   flex: none;
+  line-height: 14px;
+}
+
+.lib-page--detail .ver-row :is(.ver-meta, .ver-meta__path) {
+  color: var(--ui-content-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .lib-page--detail .ver-name {
@@ -735,6 +742,10 @@
   display: none;
 }
 
+.lib-page--detail .lib-pill__back {
+  height: 100%;
+}
+
 @container film-detail (width <= 740px) {
   [data-app-library-shell] .lib-page--detail .lib-toolbar .ui-header__content {
     padding-inline: 8px 10px;
@@ -750,8 +761,7 @@
   }
 
   .lib-page--detail .lib-pill__back {
-    width: 44px;
-    height: 44px;
+    min-width: 44px;
     justify-content: center;
   }
 
@@ -844,6 +854,7 @@
     font-size: 16px;
   }
   .lib-page--detail .lib-dt-files-link {
+    padding-inline: 6px;
     font-size: 12px;
   }
 }

@@ -18,7 +18,7 @@ export interface LibraryPosition {
   top: number
   anchor?: CardAnchor & { rail?: string }
   rails: Record<string, { left: number, anchor?: CardAnchor }>
-  focus?: { film: string, rail?: string } | { control: string }
+  focus?: { film: string, rail?: string, play: boolean } | { control: string }
   results?: LibraryResultWindow
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { LibraryFilm, LibraryVersion } from '../model'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createApp, h, nextTick, reactive } from 'vue'
 import { createMemoryHistory, createRouter, RouterView, useRoute, useRouter } from 'vue-router'
 import LibraryHome, { LIBRARY_RAIL_PREVIEW_LIMIT } from '../LibraryHome'
@@ -558,6 +558,30 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it.each([
+    [undefined, '冒险 或 剧情'],
+    ['all', '冒险 且 剧情'],
+  ])('shows the genre combination (%s) and clears it without losing other refinements', async (genreMatch, expected) => {
+    const view = await mountHome({
+      cat: 'movie',
+      refine: JSON.stringify({ genres: ['冒险', '剧情'], genreMatch, year: ['2024'] }),
+    })
+    const chip = view.root.querySelector<HTMLButtonElement>('[data-chip="genres"]')!
+    expect(chip.textContent).toBe(expected)
+    chip.focus()
+    chip.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.refine).toBe(JSON.stringify({ year: ['2024'] }))
+    expect(view.root.querySelector('[data-chip="genres"]')).toBeNull()
+    expect(document.activeElement).toBe(view.root.querySelector('[data-genre="all"]'))
+    const nextGenre = view.root.querySelector<HTMLButtonElement>('[data-genre="冒险"]')!
+    nextGenre.focus()
+    nextGenre.click()
+    await settle()
+    expect(document.activeElement).toBe(view.root.querySelector('[data-genre="冒险"]'))
+    view.dispose()
+  })
+
   it('scopes genres to the current rail, category and profile without carrying over another list’s selection', async () => {
     mocks.data.films = [
       filmA,
@@ -620,6 +644,36 @@ describe('library home', () => {
     await settle()
     expect(scroll.scrollTop).toBe(0)
     expect(view.router.currentRoute.value.query).toEqual({ cat: 'movie', genre: '科幻', sort: 'title' })
+    view.dispose()
+  })
+
+  it('keeps the current shelf when cancelling an empty search', async () => {
+    const view = await mountHome({ view: 'all', sort: 'title' })
+    view.root.querySelector<HTMLInputElement>('#libSearchInput')!.focus()
+    await nextTick()
+    view.root.querySelector<HTMLButtonElement>('[data-library-cancel-search]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query).toEqual({ view: 'all', sort: 'title' })
+    expect(view.root.querySelector('[data-searching]')).toBeNull()
+    view.dispose()
+  })
+
+  it('keeps search open for another title when clearing the last character in a category', async () => {
+    const view = await mountHome({ cat: 'movie', genre: '科幻' })
+    const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
+    input.focus()
+    for (const clear of ['erase', 'button']) {
+      setInput(input, '潮')
+      await settle()
+      expect(view.router.currentRoute.value.query.q).toBe('潮')
+      if (clear === 'erase')
+        setInput(input, '')
+      else
+        view.root.querySelector<HTMLButtonElement>('.lib-search__clear')!.click()
+      await settle()
+      expect(view.router.currentRoute.value.query).toEqual({ cat: 'movie', genre: '科幻' })
+      expect(view.root.querySelector('[data-searching]')).toBeTruthy()
+    }
     view.dispose()
   })
 
@@ -741,6 +795,31 @@ describe('library home', () => {
     expect(cards()[0]).toBe(firstCard)
     expect(view.root.querySelector('[aria-label="影片加载状态"]')?.textContent).toContain('已加载全部 37 部')
     view.dispose()
+  })
+
+  it.each([
+    ['#rail-all [data-action="play-film"]', 'video'],
+    ['#rail-cw [data-action="play-film"]', 'video'],
+    ['[data-action="hero-play"]', 'video'],
+    ['[data-action="hero-detail"]', 'library-film'],
+    ['[data-action="rail-view-all"][data-rail="all"]', 'library'],
+  ])('restores keyboard focus to %s after going back', async (selector, destination) => {
+    const previousScrollTo = HTMLElement.prototype.scrollTo
+    HTMLElement.prototype.scrollTo = vi.fn()
+    onTestFinished(() => {
+      HTMLElement.prototype.scrollTo = previousScrollTo
+    })
+    const view = await mountHome({}, true)
+    onTestFinished(view.dispose)
+    const trigger = () => view.root.querySelector<HTMLButtonElement>(selector)!
+    trigger().focus()
+    trigger().click()
+    await settle()
+    expect(view.router.currentRoute.value.name).toBe(destination)
+    expect(view.router.currentRoute.value.fullPath).not.toBe('/library')
+    view.router.back()
+    await settle()
+    expect(document.activeElement).toBe(trigger())
   })
 
   it.each(['pagination', 'infinite'])('restores the %s window on either return path and resets it on a new query', async (mode) => {
@@ -1288,6 +1367,15 @@ describe('library home', () => {
     banner.querySelector<HTMLButtonElement>('[data-action="retry-library"]')!.click()
     expect(mocks.data.retryHome).toHaveBeenCalled()
     stale.dispose()
+  })
+
+  it('offers scan management without unusable filters and sort in an empty library', async () => {
+    mocks.data.films = []
+    mocks.media.snapshot.counts.presentFiles = 0
+    const view = await mountHome()
+    expect(view.root.querySelector('[data-empty-kind="empty"] button')?.textContent).toBe('打开扫描管理')
+    expect(view.root.querySelector('.lib-filters, [data-action="lib-sort-menu"]')).toBeNull()
+    view.dispose()
   })
 
   it('keeps the toolbar and skeleton through account and index reads before showing a confirmed empty library', async () => {

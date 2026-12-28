@@ -6,11 +6,16 @@
 }
 
 .lib-content--listing > .lib-filters,
+.lib-content--listing > .lib-banner,
 .lib-content--listing .lib-results {
   --lib-list-pad: clamp(30px, 4.5cqw, 116px);
   --lib-list-gap: clamp(12px, 1.32cqw, 26px);
   --lib-list-columns: 7;
   --lib-list-trailing: max(var(--lib-list-pad), var(--lib-task-inline-inset, 0px));
+}
+
+.lib-content--listing > .lib-banner {
+  margin: 10px var(--lib-list-pad);
 }
 
 .lib-content--listing > .lib-filters,
@@ -75,6 +80,7 @@
 
 @container library-list (width <= 740px) {
   .lib-content--listing > .lib-filters,
+  .lib-content--listing > .lib-banner,
   .lib-content--listing .lib-results {
     --lib-list-pad: 16px;
     --lib-list-gap: 11px;
@@ -94,6 +100,7 @@
 
 @container library-list (width <= 365px) {
   .lib-content--listing > .lib-filters,
+  .lib-content--listing > .lib-banner,
   .lib-content--listing .lib-results {
     --lib-list-pad: 13px;
     --lib-list-gap: 10px;
@@ -144,6 +151,13 @@
   --list-soft: #ffffff0d;
   --list-hover: #ffffff17;
   --list-accent: #72acff;
+}
+.lib-list-filters button:enabled {
+  cursor: pointer;
+}
+.lib-list-filters button:focus-visible {
+  outline: 2px solid var(--list-accent);
+  outline-offset: -2px;
 }
 .lib-content--listing .lib-list-filters .lib-result-head {
   flex-wrap: nowrap;
@@ -263,14 +277,23 @@
 }
 .lib-list-filters .empty-chip {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
+  max-width: calc(100% - 3.5rem);
   height: 32px;
   padding: 0 12px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--list-accent) 12%, transparent);
   color: var(--list-accent);
   white-space: nowrap;
+}
+.lib-list-filters .empty-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lib-list-filters .empty-chip svg {
+  flex: none;
 }
 .lib-list-filters .lib-flt-clear {
   margin: 0;

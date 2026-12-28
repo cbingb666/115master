@@ -354,6 +354,28 @@ describe('library film detail page', () => {
     view.dispose()
   })
 
+  it('keeps the chosen version across panel query changes but resets on a new film visit', async () => {
+    const previous = '/library/film/douban%3A2'
+    const view = await mountDetail(previous, true)
+    const selected = () => view.root.querySelector('.ver-select[aria-pressed="true"]')?.textContent
+    const path = '/library/film/douban%3A1'
+    await view.router.push({ path, state: { libraryDetailFrom: previous } })
+    await settle()
+    view.root.querySelectorAll<HTMLButtonElement>('.ver-select')[1]!.click()
+    await view.router.push({ path, query: { panel: 'home' } })
+    await settle()
+    expect(selected()).toBe(versionB.fileName)
+    await view.router.replace({ path, query: { panel: 'results' } })
+    await settle()
+    expect(selected()).toBe(versionB.fileName)
+    expect(view.root.querySelector('[data-action="back-home"]')?.getAttribute('aria-label')).toBe('返回上一部影片')
+    await view.router.push(previous)
+    await view.router.push(path)
+    await settle()
+    expect(selected()).toBe(versionA.fileName)
+    view.dispose()
+  })
+
   it('keeps verified playback records and specs on their own files, including incomplete records', async () => {
     const versions = [
       { ...versionA, fileName: '星际远航.4K.HDR.中文字幕.mkv', edition: '4K', qualityTags: ['4K', 'HDR', '中字'] },

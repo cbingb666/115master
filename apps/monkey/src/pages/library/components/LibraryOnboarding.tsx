@@ -1,7 +1,7 @@
 import type { DraftScopeFolder } from '@/components/MediaLibrary/MediaLibraryFolderPicker'
 import type { LibraryScope } from '@/mediaLibrary'
 import { Button, SegmentedControl } from '@115master/ui'
-import { computed, defineComponent, ref, watch } from 'vue'
+import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import { MediaLibraryFolderPicker } from '@/components/MediaLibrary'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { I, Icon } from '@/icons'
@@ -44,6 +44,7 @@ export default defineComponent({
     const browsing = useBrowsingPreferences()
 
     const mode = ref<LibraryScope['mode']>(mediaLibrary.snapshot.scope.mode)
+    const scopeSection = ref<HTMLElement>()
     const folders = ref<DraftScopeFolder[]>(mediaLibrary.snapshot.scope.folders.map(item => ({ ...item })))
     const starting = ref(false)
     const startError = ref('')
@@ -80,6 +81,8 @@ export default defineComponent({
     function handleModeChange(next: 'all' | 'folders') {
       mode.value = next
       startError.value = ''
+      if (next === 'folders')
+        void nextTick(() => scopeSection.value?.scrollIntoView?.({ block: 'start' }))
     }
 
     function buildScope(): LibraryScope {
@@ -229,7 +232,7 @@ export default defineComponent({
                   </div>
                 )
               : (
-                  <div class="lib-onb-scope" data-app-lib-onb-scope="">
+                  <div ref={scopeSection} class="lib-onb-scope" data-app-lib-onb-scope="">
                     <div class="lib-onb-label">扫描范围</div>
                     <SegmentedControl
                       data-app-lib-onb-scope-choice=""
@@ -249,7 +252,8 @@ export default defineComponent({
                       : (
                           <>
                             <p
-                              class={['lib-onb-selected', !folders.value.length && 'is-warning']}
+                              class="lib-onb-selected"
+                              role="status"
                               data-app-lib-onb-selected=""
                             >
                               {folders.value.length ? `已选 ${folders.value.length} 个目录` : '至少选择一个目录，或改为整个网盘。'}

@@ -46,6 +46,8 @@ export default defineComponent({
     const navigation = inject(mobileNavigationKey, undefined)
     const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
     const detailMenu = ref(false)
+    const detailMenuWrap = ref<HTMLElement>()
+    const detailMenuTrigger = ref<HTMLButtonElement>()
 
     function updateScrollTop() {
       scrollTop.value = props.scroll?.scrollTop ?? 0
@@ -100,7 +102,11 @@ export default defineComponent({
     const sortLabel = computed(() => librarySortLabel(routeState.value.sort))
     const showSort = computed(() => routeState.value.view !== 'cw' && routeState.value.view !== 'top')
 
-    const detailReturn = computed(() => route.name === 'library-film' && hasPreviousLibraryDetail(router))
+    const detailReturn = ref(false)
+    watch(router.currentRoute, (to, from) => {
+      if (!to.query.panel || to.path !== from?.path)
+        detailReturn.value = to.name === 'library-film' && hasPreviousLibraryDetail(router)
+    }, { immediate: true })
     const backLabel = computed(() => detailReturn.value ? '返回上一部影片' : '返回影库')
 
     function goHome() {
@@ -108,7 +114,8 @@ export default defineComponent({
     }
 
     function openScanPanel(event?: MouseEvent) {
-      const trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
+      const trigger = detailMenuTrigger.value ?? (event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined)
+      closeDetailMenu()
       mediaLibrary.openPanel('home', trigger)
     }
 
@@ -116,12 +123,24 @@ export default defineComponent({
       sortOpen.value = false
     }
 
+    function closeDetailMenu() {
+      detailMenu.value = false
+    }
+
+    function dismissDetailMenu() {
+      closeDetailMenu()
+      detailMenuTrigger.value?.focus({ preventScroll: true })
+    }
+
+    watch([collapsed, () => libraryUi.immersive, () => route.path], closeDetailMenu)
+    onClickOutside(detailMenuWrap, closeDetailMenu)
     onClickOutside(sortWrapRef, closeSort)
     useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented)
         return
       closeSort()
-      detailMenu.value = false
+      if (detailMenu.value)
+        dismissDetailMenu()
     })
 
     function renderSort() {
@@ -206,7 +225,7 @@ export default defineComponent({
       return (
         <button
           type="button"
-          class={['lib-icon-btn lib-labeled-btn', scanning.value && 'is-busy']}
+          class={[detailMenu.value ? 'lib-flt-opt' : 'lib-icon-btn', 'lib-labeled-btn', scanning.value && 'is-busy']}
           data-action="open-panel"
           aria-label={scanLabel.value}
           aria-expanded={mediaLibrary.panelOpen}
@@ -340,14 +359,27 @@ export default defineComponent({
                     ? (
                         <>
                           {renderImmersive()}
-                          <div class="lib-flt lib-detail-more">
-                            <button type="button" class="lib-icon-btn" aria-label="更多选项" aria-expanded={detailMenu.value} onClick={() => detailMenu.value = !detailMenu.value}>
+                          <div
+                            ref={detailMenuWrap}
+                            class="lib-flt lib-detail-more"
+                            onFocusout={(event) => {
+                              if (event.relatedTarget instanceof Node && !detailMenuWrap.value?.contains(event.relatedTarget))
+                                closeDetailMenu()
+                            }}
+                          >
+                            <button ref={detailMenuTrigger} type="button" class="lib-icon-btn" aria-label="更多选项" aria-expanded={detailMenu.value} onClick={() => detailMenu.value = !detailMenu.value}>
                               <Icon name={I.MORE} size="md" aria-hidden="true" />
                             </button>
                             {detailMenu.value && (
                               <div class="lib-flt-pop lib-flt-pop--right">
-                                <button type="button" class="lib-flt-opt" onClick={() => navigation.value = true}>
-                                  <Icon name={I.MENU} size="sm" aria-hidden="true" />
+                                <button
+                                  type="button"
+                                  class="lib-flt-opt"
+                                  onClick={() => {
+                                    dismissDetailMenu()
+                                    navigation.value = true
+                                  }}
+                                >
                                   导航菜单
                                 </button>
                                 {(enabled.value || props.pending) && renderScan()}

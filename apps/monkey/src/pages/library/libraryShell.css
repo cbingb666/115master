@@ -6,6 +6,13 @@ html [data-app-library-mobile-nav].fixed {
   backdrop-filter: none;
 }
 
+/* 输入第一个字前路由还没有 q，但“取消”已占用菜单的位置。 */
+@media (max-width: 740px) {
+  [data-app-library-shell]:has(.lib-home-header[data-searching]) [data-app-library-mobile-nav].fixed {
+    display: none;
+  }
+}
+
 html[data-app-library-route] [data-app-task-entry].fixed > .ui-pill {
   border-color: color-mix(in srgb, var(--color-base-content) 10%, transparent);
   background: color-mix(in srgb, var(--color-base-100) 79%, transparent);

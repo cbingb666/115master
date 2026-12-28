@@ -350,6 +350,10 @@ html[data-app-immersive] [data-app-task-entry] {
   content: none;
 }
 
+.lib-home-header:not([data-scrolled]):has(~ .lib-page__scroll .lib-content > .lib-banner)::before {
+  bottom: 0;
+}
+
 .lib-content--listing > :first-child .lib-list-filters::before {
   top: calc(-1 * var(--lib-filters-top));
 }
@@ -377,6 +381,8 @@ html[data-app-immersive] [data-app-task-entry] {
   }
 
   @supports (animation-timeline: scroll()) {
+    /* 结果不足一屏时滚动时间线不启动，应沿用起点的透明背景。 */
+    opacity: 0;
     animation: lib-list-backdrop linear both;
     animation-timeline: scroll();
     animation-range: 0px 42px;
@@ -949,7 +955,7 @@ html[data-app-immersive] [data-app-task-entry] {
 .lib-onb-stage {
   display: flex;
   align-items: center;
-  gap: 56px;
+  gap: 5%;
   margin-bottom: 30px;
 }
 
@@ -1014,7 +1020,7 @@ html[data-app-immersive] [data-app-task-entry] {
   align-items: center;
   gap: 7px;
   margin: 20px 0 0;
-  color: color-mix(in oklab, var(--color-base-content) 56%, transparent);
+  color: color-mix(in oklab, var(--color-base-content) 68%, transparent);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -1026,8 +1032,8 @@ html[data-app-immersive] [data-app-task-entry] {
 
 .lib-onb-art {
   position: relative;
-  width: 372px;
-  height: 368px;
+  width: min(45%, 372px);
+  aspect-ratio: 372 / 368;
   flex: none;
 }
 
@@ -1035,8 +1041,8 @@ html[data-app-immersive] [data-app-task-entry] {
   position: absolute;
   top: 46%;
   left: 50%;
-  width: 360px;
-  height: 300px;
+  width: 98%;
+  height: 82%;
   border-radius: 999px;
   background: radial-gradient(closest-side, color-mix(in oklab, var(--color-primary) 20%, transparent), transparent);
   content: '';
@@ -1046,8 +1052,8 @@ html[data-app-immersive] [data-app-task-entry] {
 
 .lib-onb-fan {
   position: absolute;
-  width: 166px;
-  height: 250px;
+  width: 44.6%;
+  aspect-ratio: 166 / 250;
   overflow: hidden;
   border: 3px solid rgb(255 255 255 / 68%);
   border-radius: 14px;
@@ -1077,23 +1083,23 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-onb-fan--1 {
-  top: 54px;
-  left: 2px;
+  top: 14.7%;
+  left: 0.5%;
   background: #182354;
   transform: rotate(-9deg);
 }
 
 .lib-onb-fan--2 {
   z-index: var(--ui-z-raised);
-  top: 16px;
-  left: 103px;
+  top: 4.3%;
+  left: 27.7%;
   border-color: rgb(255 255 255 / 84%);
   background: #08141e;
 }
 
 .lib-onb-fan--3 {
-  top: 58px;
-  left: 204px;
+  top: 15.8%;
+  left: 54.8%;
   background: radial-gradient(120px 90px at 52% 58%, #ffd9a0 0%, #e48a54 32%, #7a3f46 62%, #1e1626 100%);
   transform: rotate(9deg);
 }
@@ -1101,7 +1107,7 @@ html[data-app-immersive] [data-app-task-entry] {
 .lib-onb-setup {
   display: flex;
   align-items: flex-start;
-  padding-top: 20px;
+  padding: 20px 48px 0 0;
   border-top: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
 }
 
@@ -1113,10 +1119,10 @@ html[data-app-immersive] [data-app-task-entry] {
 
 .lib-onb-label {
   margin-bottom: 10px;
-  color: color-mix(in oklab, var(--color-base-content) 45%, transparent);
-  font-size: 11px;
+  color: color-mix(in oklab, var(--color-base-content) 68%, transparent);
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
 }
 
 .lib-onb-scope .lib-onb-seg {
@@ -1127,7 +1133,7 @@ html[data-app-immersive] [data-app-task-entry] {
 
 .lib-onb-hint {
   margin: 8px 0 0;
-  color: color-mix(in oklab, var(--color-base-content) 58%, transparent);
+  color: color-mix(in oklab, var(--color-base-content) 68%, transparent);
   font-size: 12px;
   line-height: 1.65;
 }
@@ -1139,16 +1145,24 @@ html[data-app-immersive] [data-app-task-entry] {
   line-height: 1.55;
 }
 
-.lib-onb-selected.is-warning {
-  color: var(--color-warning);
+.lib-onb-folder-picker {
+  margin-top: 8px;
 }
 
-.lib-onb-folder-picker {
-  max-height: 210px;
-  margin-top: 8px;
-  padding-right: 4px;
+.lib-onb-folder-picker .ml-group {
+  max-height: clamp(168px, 45dvh, 360px);
+  margin: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
+}
+
+.lib-onb-folder-picker .ml-group:has(> [role='status']) {
+  display: grid;
+  min-height: min(45dvh, 288px);
+  align-items: center;
+}
+
+.lib-onb-folder-picker [data-ml-selected-count] {
+  display: none;
 }
 
 .lib-onb-actions {
@@ -1222,7 +1236,7 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-banner__meta {
-  color: color-mix(in oklab, var(--color-base-content) 56%, transparent);
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
 }
 
 .lib-banner__bar {
@@ -1257,6 +1271,8 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-banner__btn {
+  min-height: 36px;
+  cursor: pointer;
   padding: 3px 9px;
   border-radius: 999px;
   background: color-mix(in oklab, currentcolor 12%, transparent);
@@ -3614,35 +3630,6 @@ html[data-app-immersive] [data-app-task-entry] {
     height: 225px;
   }
 
-  .lib-onb-stage {
-    gap: 28px;
-  }
-
-  .lib-onb-art {
-    width: 320px;
-    height: 330px;
-  }
-
-  .lib-onb-fan {
-    width: 142px;
-    height: 214px;
-  }
-
-  .lib-onb-fan--1 {
-    top: 48px;
-    left: 2px;
-  }
-
-  .lib-onb-fan--2 {
-    top: 14px;
-    left: 88px;
-  }
-
-  .lib-onb-fan--3 {
-    top: 52px;
-    left: 174px;
-  }
-
   .app-library-immersive .lib-dt-hero {
     min-height: 560px;
     padding: 106px 22px 150px;
@@ -3769,39 +3756,56 @@ html[data-app-immersive] [data-app-task-entry] {
   }
 
   .lib-onb-stage {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 20px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(32vw, 160px);
+    gap: 0;
+    margin-bottom: 22px;
+  }
+
+  .lib-onb-copy {
+    display: contents;
+  }
+
+  .lib-onb-copy > :not(.lib-onb-steps) {
+    grid-column: 1 / -1;
   }
 
   .lib-onb-copy h1 {
     font-size: 30px;
   }
 
+  .lib-onb-steps {
+    margin-top: 20px;
+  }
+
   .lib-onb-art {
-    width: 280px;
-    height: 280px;
-    margin: 0 auto;
+    grid-area: 3 / 2;
+    width: 100%;
+    aspect-ratio: 1.15;
+    margin-top: 20px;
   }
 
   .lib-onb-fan {
-    width: 128px;
-    height: 194px;
+    border-width: 1.5px;
+    border-radius: 6px;
+    box-shadow: 0 9px 16px rgb(14 18 34 / 14%);
   }
 
-  .lib-onb-fan--1 {
-    top: 42px;
-    left: 0;
+  .lib-onb-fan::after {
+    right: 10%;
+    bottom: 7%;
+    left: 10%;
+    height: 1px;
+    box-shadow: 0 -4px 0 rgb(255 255 255 / 24%);
   }
 
   .lib-onb-fan--2 {
-    top: 10px;
-    left: 76px;
+    top: 0;
   }
 
-  .lib-onb-fan--3 {
-    top: 46px;
-    left: 152px;
+  .lib-onb-actions {
+    gap: 8px;
+    padding-right: 48px;
   }
 
   .lib-banner {

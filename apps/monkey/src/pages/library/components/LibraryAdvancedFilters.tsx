@@ -4,7 +4,7 @@ import type { AppModalService } from '@/app/modalAdapter'
 import { computed, ref } from 'vue'
 import LibraryEmptyState from '@/components/MediaLibrary/LibraryEmptyState'
 import { I, Icon } from '@/icons'
-import { availableGenres, matchesLibraryFilters } from '../model'
+import { availableGenres, matchesLibraryFilters, orderedGenres } from '../model'
 import { libraryProfileSearch, PROFILE_FIELDS, profileValues } from '../profileFilters'
 import './libraryAdvancedFilters.css'
 
@@ -37,7 +37,7 @@ export function openLibraryAdvancedFilters(options: {
     const available = availableGenres(scope.value, tag.value, draft.value)
     for (const selected of draft.value.genres ?? [])
       available.add(selected)
-    return [...available]
+    return [...orderedGenres(available)]
   })
   const jav = category === 'jav'
   const fields: Field[] = jav
@@ -265,6 +265,15 @@ export function openLibraryAdvancedFilters(options: {
     },
     content: () => (
       <div class="lib-advanced-fields">
+        {jav
+          ? fields.filter(field => choices.value.get(field)?.size || selected(field).length).map(field => (
+              <button type="button" class="lib-advanced-field" key={field} onClick={() => openField(field)}>
+                {fieldLabels[field]}
+                <span>{selected(field).map(value => display(field, value)).join('、') || '全部'}</span>
+                <Icon name={I.CHEVRON_RIGHT} size="xs" />
+              </button>
+            ))
+          : fields.map(renderSelect)}
         <div class="lib-advanced-genre-head">
           <b>题材</b>
           <small>可多选</small>
@@ -282,15 +291,6 @@ export function openLibraryAdvancedFilters(options: {
             return <button type="button" key={genre} aria-pressed={on} onClick={() => setGenres(on ? draft.value.genres!.filter(value => value !== genre) : [...draft.value.genres ?? [], genre])}>{genre}</button>
           })}
         </div>
-        {jav
-          ? fields.filter(field => choices.value.get(field)?.size || selected(field).length).map(field => (
-              <button type="button" class="lib-advanced-field" key={field} onClick={() => openField(field)}>
-                {fieldLabels[field]}
-                <span>{selected(field).map(value => display(field, value)).join('、') || '全部'}</span>
-                <Icon name={I.CHEVRON_RIGHT} size="xs" />
-              </button>
-            ))
-          : fields.map(renderSelect)}
       </div>
     ),
   })

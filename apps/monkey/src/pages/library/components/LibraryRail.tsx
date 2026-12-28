@@ -120,6 +120,7 @@ export default defineComponent({
                   type="button"
                   class="lib-sec-more"
                   data-action="rail-view-all"
+                  data-library-return-focus={`rail:${props.railId}`}
                   data-rail={props.railId}
                   onClick={() => props.onViewAll?.(props.railId)}
                 >

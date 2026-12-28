@@ -65,6 +65,9 @@
 [data-theme='dark'] .lib-pcard[data-film] .lib-pcard__meta {
   color: #a3a5b3;
 }
+.lib-card-play:enabled {
+  cursor: pointer;
+}
 .lib-pcard[data-film] .lib-card-play {
   width: var(--play-size);
   height: var(--play-size);
@@ -194,6 +197,11 @@
 }
 
 @container library-home (max-width: 740px) {
+  /* 横向滑动时保持播放键位置稳定，避开右侧悬浮任务入口。 */
+  [data-app-library-shell][data-library-task-visible] .lib-front .lib-rail .lib-pcard .lib-card-play {
+    left: var(--play-gap);
+    right: auto;
+  }
   .lib-pcard[data-film] {
     --play-gap: 7px;
     --play-size: 32px;

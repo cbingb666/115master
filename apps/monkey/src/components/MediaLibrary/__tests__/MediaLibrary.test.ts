@@ -1134,6 +1134,7 @@ describe('mediaLibrary UI components', () => {
 
     const home = host.querySelector<HTMLElement>('[data-ml-view="building"]')!
     expect(home.getAttribute('data-ml-phase')).toBe('scanning')
+    expect(host.querySelector('.sr-only[role="status"]')?.textContent).toBe('正在更新影库')
     expect(home.textContent).toContain('正在扫描网盘视频目录')
     expect(home.querySelector('[data-ml-scan-count]')?.textContent).toBe('已发现 5 / 5 个视频')
     expect(home.querySelector('[data-ml-progress-pct]')).toBeNull()
@@ -1496,6 +1497,27 @@ describe('mediaLibrary UI components', () => {
     await vi.waitFor(() => expect(store.panelOpen).toBe(false))
     expect(router.currentRoute.value.path).toBe('/library')
     expect(host.querySelector('[data-media-library-panel]')).toBeNull()
+  })
+
+  it.each(['/library?cat=movie', '/library/film/douban:1?from=/library'])('returns to the original entry for %s when closing its panel, but keeps a direct link', async (path) => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth(`${path}&panel=home`)
+    const store = useMediaLibraryStore()
+    const back = vi.spyOn(router, 'back')
+    store.closePanel()
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path))
+    expect(back).not.toHaveBeenCalled()
+
+    const history = router.options.history
+    history.replace(path, { libraryFilmDetail: { fileUid: 'chosen' } })
+    store.openPanel('home')
+    await vi.waitFor(() => expect(router.currentRoute.value.query.panel).toBe('home'))
+    // Memory history does not populate the browser's back pointer.
+    history.replace(history.location, { back: path })
+    store.closePanel()
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path))
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(history.state.libraryFilmDetail).toEqual({ fileUid: 'chosen' })
   })
 
   it('closes the panel by replacing the URL with every panel key removed', async () => {
@@ -1887,11 +1909,13 @@ describe('mediaLibrary UI components', () => {
     unmount = () => app.unmount()
     const store = (await import('@/mediaLibrary')).useMediaLibraryStore()
 
-    store.openPanel('home')
+    const background = host.querySelector<HTMLElement>('#background-action')!
+    const backgroundFocus = vi.fn(() => background.hasAttribute('inert'))
+    background.addEventListener('focus', backgroundFocus)
+    store.openPanel('home', background)
     await nextTick()
     await nextTick()
     const panel = host.querySelector<HTMLElement>('[data-media-library-panel]')!
-    const background = host.querySelector<HTMLElement>('#background-action')!
     expect(panel.getAttribute('role')).toBe('dialog')
     expect(panel.getAttribute('aria-modal')).toBe('true')
     expect(panel.getAttribute('data-ml-modal')).toBe('true')
@@ -1916,6 +1940,8 @@ describe('mediaLibrary UI components', () => {
     await nextTick()
     await nextTick()
     expect(background.hasAttribute('inert')).toBe(false)
+    expect(backgroundFocus).toHaveReturnedWith(false)
+    expect(document.activeElement).toBe(background)
   })
 
   it('moves focus to the panel heading and announces view changes', async () => {
