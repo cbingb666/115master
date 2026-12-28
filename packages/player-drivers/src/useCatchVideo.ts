@@ -12,8 +12,9 @@ import { watch } from 'vue'
  * 我们可以在 playing 事件后，通过检查视频的 playbackQuality 来判断是否发生轨道丢失异常。
  * 如果 totalVideoFrames 为 0，则表示发生轨道丢失异常。
  *
- * 为了检查的准确性，加入了 defer 防抖，避免在 playing 事件后立即检查，导致检查不准确。
- * 加入 defer 是否更准确没有经过验证，只是保险起见加入。
+ * 为了检查的准确性，在 playing 事件后延迟检查，避免首帧尚未呈现时误判。
+ * Firefox 在 playing 后数毫秒内仍可能尚未呈现首帧（totalVideoFrames 为 0），
+ * 因此等待首帧渲染的时间需要留出余量，不能只延迟 1ms。
  * @param videoElement 视频元素
  * @param onError 错误回调
  */
@@ -21,6 +22,8 @@ export function useCatchVideoTrackLoss(
   videoElement: Ref<HTMLVideoElement | undefined>,
   onError: (error: Error) => void,
 ) {
+  /** 等待首帧呈现的最大延迟 */
+  const TRACK_LOSS_CHECK_DELAY = 1000
   return watch(videoElement, (value, _, onCleanup) => {
     if (!value)
       return
@@ -35,7 +38,7 @@ export function useCatchVideoTrackLoss(
         const quality = el.getVideoPlaybackQuality()
         if (quality.totalVideoFrames <= 0)
           onError(VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS)
-      }, 1)
+      }, TRACK_LOSS_CHECK_DELAY)
     }
 
     el.addEventListener('playing', catchException, { once: true })
@@ -60,6 +63,8 @@ export function useCatchVideoTrackLoss(
  * （例如，与 mediaTime 相同）的编码数据包到解码器，直到解码帧准备好显示为止，所经过的时间（以秒为单位）。
  *
  * 如果 metadata.processingDuration 为 undefined，则表示帧解码失败。
+ * 不过 Firefox 等浏览器不会在 VideoFrameCallbackMetadata 中提供 processingDuration 字段，
+ * 因此只有确认浏览器提供该字段后，才按字段缺失判断解码失败，避免把正常帧误判为异常。
  * @see https://web.dev/articles/requestvideoframecallback-rvfc?hl=zh-cn#using_the_requestvideoframecallback_method
  * @param videoElement 视频元素
  * @param onError 错误回调
@@ -81,13 +86,22 @@ export function useCatchVideoFramedDropped(
     let active = true
     let errCount = 0
     let requestId: number | null = null
+    /** 是否已观察到浏览器提供 processingDuration 字段。 */
+    let processingDurationSupported = false
 
     function frameCallback(_now: number, metadata: VideoFrameCallbackMetadata) {
       if (!active || videoElement.value !== el)
         return
       requestId = null
 
-      if (metadata.processingDuration === undefined) {
+      const hasProcessingDuration = 'processingDuration' in metadata
+      if (hasProcessingDuration)
+        processingDurationSupported = true
+      const frameDecodeFailed = hasProcessingDuration
+        ? metadata.processingDuration === undefined
+        : processingDurationSupported
+
+      if (frameDecodeFailed) {
         errCount++
         logger.warn(`当前帧解码错误，错误次数：${errCount}`, metadata)
         if (errCount >= ERR_COUNT_THRESHOLD) {

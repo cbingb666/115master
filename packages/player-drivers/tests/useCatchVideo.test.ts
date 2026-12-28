@@ -62,6 +62,15 @@ it.each([0, 1])('当前视频正常执行轨道检测，帧数为 %s', async (to
     expect(onError).not.toHaveBeenCalled()
 })
 
+it('首帧延迟到 playing 后数毫秒渲染时不误报轨道丢失', async () => {
+  const { current, onError } = await setup(useCatchVideoTrackLoss, 0)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(onError).not.toHaveBeenCalled()
+  current.quality.mockReturnValue({ totalVideoFrames: 3 })
+  await vi.runAllTimersAsync()
+  expect(onError).not.toHaveBeenCalled()
+})
+
 it.each(['clear', 'replace', 'stop', 'dispose'] as const)('%s 后取消旧视频的延迟轨道检测', async (action) => {
   const { current, element, onError, scope, stop } = await setup(useCatchVideoTrackLoss)
   if (action === 'clear')
@@ -83,6 +92,10 @@ function deliver(callback: VideoFrameRequestCallback, processingDuration?: numbe
   callback(0, { processingDuration } as VideoFrameCallbackMetadata)
 }
 
+function deliverMetadata(callback: VideoFrameRequestCallback, metadata: Partial<VideoFrameCallbackMetadata>) {
+  callback(0, metadata as VideoFrameCallbackMetadata)
+}
+
 it('当前视频累计两次帧解码异常仍正常通知', async () => {
   const { current, onError } = await setup(useCatchVideoFramedDropped)
   deliver(current.callbacks[0]!)
@@ -90,6 +103,23 @@ it('当前视频累计两次帧解码异常仍正常通知', async () => {
   deliver(current.callbacks[1]!)
   expect(onError).toHaveBeenCalledExactlyOnceWith(VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED)
   expect(current.request).toHaveBeenCalledTimes(2)
+})
+
+it('帧元数据不提供 processingDuration 字段时不误报解码异常', async () => {
+  const { current, onError } = await setup(useCatchVideoFramedDropped)
+  for (let index = 0; index < 5; index++)
+    deliverMetadata(current.callbacks[index]!, { presentedFrames: index + 1 })
+  expect(onError).not.toHaveBeenCalled()
+  expect(current.request).toHaveBeenCalledTimes(6)
+})
+
+it('确认支持 processingDuration 后缺少字段仍按解码异常累计', async () => {
+  const { current, onError } = await setup(useCatchVideoFramedDropped)
+  deliverMetadata(current.callbacks[0]!, { processingDuration: 0.01 })
+  deliverMetadata(current.callbacks[1]!, { presentedFrames: 2 })
+  expect(onError).not.toHaveBeenCalled()
+  deliverMetadata(current.callbacks[2]!, { presentedFrames: 3 })
+  expect(onError).toHaveBeenCalledExactlyOnceWith(VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED)
 })
 
 it('替换视频后重新计数，正常帧仍继续检测后续异常', async () => {
