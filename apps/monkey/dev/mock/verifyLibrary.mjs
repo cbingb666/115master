@@ -223,7 +223,7 @@ async function verifyHomeContent(page, origin, capture) {
   assert.equal(await scan.textContent(), '扫描管理')
   assert.equal(await toolbar.getByRole('button', { name: '进入沉浸模式' }).textContent(), '沉浸')
 
-  const rails = page.locator('[data-rail-sec]:not([data-rail-sec="topics"])')
+  const rails = page.locator('[data-rail-sec]')
   await page.locator('#rail-favorites').waitFor()
   assert.deepEqual(await rails.locator('.lib-sec-head h2').allTextContents(), ['继续观看', '最近加入', '最近收藏', '高分推荐'])
   assert.equal(await page.locator('[data-rail-sec="cw"] .lib-sec-sub').count(), 0, '继续观看不应带重复副标题')

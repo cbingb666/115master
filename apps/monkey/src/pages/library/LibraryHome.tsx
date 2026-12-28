@@ -16,7 +16,6 @@ import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { resolveActorChoices } from './actorProfiles'
 import { useLibraryArtwork } from './artwork'
-import FilmArtwork from './components/FilmArtwork'
 import { FilmPosterCard } from './components/FilmCard'
 import { openLibraryAdvancedFilters } from './components/LibraryAdvancedFilters'
 import LibraryCategoryNav from './components/LibraryCategoryNav'
@@ -48,7 +47,6 @@ import {
   clearLibraryRouteFilters,
   closeLibraryRouteViewAll,
   libraryFilmTarget,
-  libraryGenreTarget,
   openLibraryRouteViewAll,
   readLibraryRouteState,
   returnFromLibraryProfile,
@@ -265,17 +263,6 @@ export default defineComponent({
         { value: 'all', label: '全部' },
         ...[...orderedGenres(available)].map(value => ({ value, label: value })),
       ]
-    })
-    const exploreGenres = computed(() => {
-      const movies = data.films.filter(film => film.mediaType === 'movie')
-      const artwork = new Map<string, LibraryFilm>()
-      for (const film of movies) {
-        for (const genre of film.genres) {
-          if (!artwork.has(genre))
-            artwork.set(genre, film)
-        }
-      }
-      return [...orderedGenres(new Set(artwork.keys()))].map(value => ({ value, film: artwork.get(value) }))
     })
     const visibleFilms = computed(() => filterLibraryFilms(listSource.value, {
       query: query.value,
@@ -1144,14 +1131,6 @@ export default defineComponent({
               onViewAll={openViewAll}
             />
           )}
-          <LibraryRail railId="topics" title="探索题材" kind="landscape" itemCount={exploreGenres.value.length}>
-            {exploreGenres.value.map(({ value, film }) => (
-              <button type="button" key={value} class="lib-explore__tile" data-topic={value} data-library-return-focus={value} onClick={() => void router.push(libraryGenreTarget(route, 'movie', value))}>
-                {film && <FilmArtwork film={film} />}
-                <b>{value}</b>
-              </button>
-            ))}
-          </LibraryRail>
         </>
       )
     }
