@@ -1,6 +1,7 @@
 import type { MovieSourceProviderMeta, MovieSourceResult } from './types.ts'
 import {
   ANILIST_WEB_ORIGIN,
+  AVBASE_ORIGIN,
   BANGUMI_WEB_ORIGIN,
   DEFAULT_JAV_ORIGINS,
   DEFAULT_STASHDB_ORIGIN,
@@ -30,6 +31,7 @@ const pages: Partial<Record<MovieSourceEntry['id'], [string, RegExp]>> = {
   JustWatch: [JUSTWATCH_WEB_ORIGIN, /^\/[a-z]{2}\/(?:movie|tv-show)\/[\w-]+\/?$/],
   JavDB: [DEFAULT_JAV_ORIGINS.JavDB, /^\/v\/[a-z\d-]+\/?$/i],
   JavBus: [DEFAULT_JAV_ORIGINS.JavBus, /^\/[-A-Z_]*\d[-\w]*\/?$/i],
+  AVBase: [AVBASE_ORIGIN, /^\/works\/(?:[\w-]+:)?[\w-]+\/?$/],
   StashDB: [DEFAULT_STASHDB_ORIGIN, /^\/scenes\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/?$/i],
   ThePornDB: [THE_PORN_DB_WEB_ORIGIN, /^\/(?:scenes|jav|movies)\/[\w-]+\/?$/],
 }

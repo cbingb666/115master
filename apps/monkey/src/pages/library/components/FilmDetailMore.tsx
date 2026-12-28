@@ -57,12 +57,17 @@ export default defineComponent({
       open.value = false
       trigger.value?.focus({ preventScroll: true })
     }
-    watch(() => props.record?.mediaKey, close)
+    watch([
+      mobile,
+      () => props.showNavigation,
+      () => libraryUi.immersive,
+      () => router.currentRoute.value.path,
+      () => props.record?.mediaKey,
+    ], close)
     watch(rows, (value) => {
       if (sources.value && !value.length)
         close()
     })
-    watch(mobile, close)
 
     async function show(detail: boolean) {
       sources.value = detail

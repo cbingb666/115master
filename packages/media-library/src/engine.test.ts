@@ -1094,6 +1094,11 @@ describe('@115master/media-library v2 engine & scheduler', () => {
           title: '演示作品',
           durationSec: 5400,
           sources: ['AVBase'],
+          fieldSources: [{
+            id: 'AVBase',
+            detailUrl: `${AVBASE_ORIGIN}/works/studio:DEMO-123`,
+            fields: expect.arrayContaining(['title', 'durationSec', 'backdrop']),
+          }],
           detailUrl: `${AVBASE_ORIGIN}/works/studio:DEMO-123`,
           backdrop: { source: 'AVBase', url: 'https://pics.dmm.co.jp/demo/cover.jpg' },
         },

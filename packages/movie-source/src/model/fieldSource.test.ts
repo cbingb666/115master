@@ -22,4 +22,14 @@ describe('movieSourceEntry', () => {
     expect(movieSourceEntry({ id: 'Cinemeta', detailUrl })).toEqual({ id: 'Cinemeta' })
     expect(movieSourceEntry({ id: 'IMDb', detailUrl })).toEqual({ id: 'IMDb', detailUrl })
   })
+
+  it('accepts only AVBase work paths with an optional studio prefix', () => {
+    for (const slug of ['DEMO-123', 'studio:DEMO-123']) {
+      const entry = { id: 'AVBase', detailUrl: `https://www.avbase.net/works/${slug}` } as const
+      expect(movieSourceEntry(entry)).toEqual(entry)
+    }
+    for (const path of ['/works?q=DEMO-123', '/works/studio:', '/works/DEMO-123?next=other', '/works/a:b:c']) {
+      expect(movieSourceEntry({ id: 'AVBase', detailUrl: `https://www.avbase.net${path}` })).toEqual({ id: 'AVBase' })
+    }
+  })
 })
