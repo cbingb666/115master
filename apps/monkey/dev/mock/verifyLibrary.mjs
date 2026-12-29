@@ -1826,6 +1826,10 @@ export async function verifyLibraryFavorites(page, origin, capture) {
   await capture?.('library-favorites-empty')
 }
 
+async function waitForGenreBar(page) {
+  await page.waitForFunction(() => document.querySelector('.lib-list-genre-bar')?.getAnimations().length === 0)
+}
+
 async function verifyQuickGenres(page, capture) {
   const row = page.getByRole('group', { name: '快捷题材' })
   const toggle = page.locator('.lib-list-genre-bar > button')
@@ -1846,6 +1850,7 @@ async function verifyQuickGenres(page, capture) {
       if (expand) {
         await toggle.click()
         assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+        await waitForGenreBar(page)
         assert.equal(await page.getByRole('dialog').count(), 0)
         // 浏览器聚焦吸顶按钮时可能滚动页面。回到页首检查换行是否推开海报。
         await page.locator('[data-app-library-scroll]').evaluate(el => el.scrollTop = 0)
@@ -1863,8 +1868,10 @@ async function verifyQuickGenres(page, capture) {
         await capture?.(`library-genres-${key}-${width}`)
         await toggle.click()
         assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+        await waitForGenreBar(page)
         assert.ok(await row.evaluate(el => el.lastElementChild.offsetTop === el.firstElementChild.offsetTop))
         await toggle.click()
+        await waitForGenreBar(page)
       }
       else {
         assert.equal(await toggle.count(), 0)
@@ -2096,6 +2103,7 @@ async function verifyExpandedGenreBackdrop(page, origin, capture) {
     const box = await filters.locator('[data-menu="genre"]').boundingBox()
     assert(box)
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await waitForGenreBar(page)
   }
   for (const width of [1440, 375]) {
     await page.setViewportSize({ width, height: 760 })
@@ -2139,8 +2147,43 @@ async function verifyExpandedGenreBackdrop(page, origin, capture) {
       await page.mouse.wheel(0, delta)
       await page.waitForFunction(({ top, delta }) => (document.querySelector('[data-app-library-scroll]').scrollTop - top) * delta > 0, { top, delta })
       await filters.locator('[data-menu="genre"][aria-expanded="false"]').waitFor({ timeout: 3000 })
+      await waitForGenreBar(page)
       assert.equal(await row.locator('[aria-pressed="true"]').textContent(), '4K')
     }
+
+    await toggle()
+    assert.ok(await button.evaluate(async (el) => {
+      const bar = el.parentElement
+      const full = bar.offsetHeight
+      el.click()
+      await new Promise(requestAnimationFrame)
+      const [fold] = bar.getAnimations()
+      if (!fold)
+        return false
+      fold.pause()
+      fold.currentTime = fold.effect.getTiming().duration / 2
+      const half = bar.offsetHeight
+      el.click()
+      await new Promise(requestAnimationFrame)
+      const [reopen] = bar.getAnimations()
+      const start = Number.parseFloat(reopen?.effect.getKeyframes()[0].height)
+      return half < full && half > el.offsetHeight && Math.abs(start - half) <= 1
+    }), '收起中途重新展开应从当前高度继续')
+    await waitForGenreBar(page)
+    await button.focus()
+    await page.keyboard.press('PageDown')
+    await filters.locator('[data-menu="genre"][aria-expanded="false"]').waitFor({ timeout: 3000 })
+    await waitForGenreBar(page)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-list-genre-bar > button')).transitionDuration === '0s')
+    assert.ok(await button.evaluate(async (el) => {
+      await new Promise(requestAnimationFrame)
+      el.click()
+      await new Promise(requestAnimationFrame)
+      return el.parentElement.offsetHeight > el.offsetHeight * 2 && !el.parentElement.getAnimations().length && !el.getAnimations().length
+    }), '减少动态效果时直接展开，箭头与题材栏均无需过渡')
+    await toggle()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
   }
 }
 
