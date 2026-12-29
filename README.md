@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/github/license/cbingb666/115master)](LICENSE)
 [![通过爱发电赞助 115Master][afdian-badge]](https://afdian.com/a/115Master)
 
-[afdian-badge]: https://img.shields.io/badge/爱发电-已有27人发电-d34878?logo=githubsponsors&logoColor=ff92bd
+[afdian-badge]: https://img.shields.io/badge/爱发电-已有28人发电-d34878?logo=githubsponsors&logoColor=ff92bd
 
 https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
 
@@ -66,7 +66,7 @@ https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
       <source media="(prefers-reduced-motion: reduce) and (max-width: 760px)" srcset="./.github/img/sponsors-mobile.svg#still" />
       <source media="(prefers-reduced-motion: reduce)" srcset="./.github/img/sponsors.svg#still" />
       <source media="(max-width: 760px)" srcset="./.github/img/sponsors-mobile.svg" />
-      <img src="./.github/img/sponsors.svg" alt="感谢 27 位朋友为 115Master 发电，图中展示最近 24 位公开赞助者，查看爱发电公开赞助名单" />
+      <img src="./.github/img/sponsors.svg" alt="感谢 28 位朋友为 115Master 发电，图中展示最近 24 位公开赞助者，查看爱发电公开赞助名单" />
     </picture>
   </a>
 </p>
