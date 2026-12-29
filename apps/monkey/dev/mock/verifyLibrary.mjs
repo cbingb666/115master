@@ -1913,8 +1913,8 @@ async function verifyCrossSourceActors(page, origin, capture) {
   await picker.getByRole('button', { name: /^完成/ }).click()
   await dialog.getByRole('button', { name: /^查看/ }).click()
   await page.waitForURL(/refine=/)
-  const cards = page.locator('.lib-poster-grid .lib-pcard')
-  const ids = () => cards.evaluateAll(nodes => nodes.map(node => node.dataset.film).sort())
+  const grid = page.locator('[data-app-lib-result-grid]:has(.lib-pcard)')
+  const ids = () => grid.evaluate(el => [...el.querySelectorAll('.lib-pcard')].map(node => node.dataset.film).sort())
   const expected = await ids()
   assert.equal(expected.length, 3)
   await capture?.('library-actor-both-sources')
@@ -1922,14 +1922,11 @@ async function verifyCrossSourceActors(page, origin, capture) {
     await page.locator(`.lib-poster-grid [data-film="${key}"] .lib-pcard__open`).click()
     await page.getByRole('button', { name: '夏川', exact: true }).click()
     await page.waitForURL(url => url.hash.startsWith('#/library?') && url.hash.includes('profileFrom='))
-    await cards.first().waitFor()
     assert.deepEqual(await ids(), expected)
   }
   const refine = encodeURIComponent(JSON.stringify({ actor: ['url:https://bus.example/star/b'] }))
   await page.goto(`${origin}/#/library?cat=jav&refine=${refine}`)
   await page.reload()
-  await page.locator('[data-app-lib-scan-banner]').waitFor({ state: 'hidden' })
-  await cards.first().waitFor()
   assert.deepEqual(await ids(), expected)
 }
 
