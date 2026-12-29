@@ -383,7 +383,8 @@ html[data-app-immersive] [data-app-task-entry] {
   @supports (animation-timeline: scroll()) {
     /* 结果不足一屏时滚动时间线不启动，应沿用起点的透明背景。 */
     opacity: 0;
-    animation: lib-list-backdrop linear both;
+    /* 使用缓动变量，防止压缩器把 scroll() 合进浏览器不接受的 animation 简写。 */
+    animation: lib-list-backdrop var(--ui-ease-linear) both;
     animation-timeline: scroll();
     animation-range: 0px 42px;
   }
