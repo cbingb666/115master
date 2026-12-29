@@ -2113,7 +2113,7 @@ async function verifyExpandedGenreBackdrop(page, origin, capture) {
     await toggle()
     await page.waitForFunction(() => {
       const style = getComputedStyle(document.querySelector('.lib-list-filters'), '::before')
-      return style.opacity === '1' && style.maskImage !== 'none' && style.backdropFilter !== 'none'
+      return style.opacity === '1' && style.maskImage !== 'none' && style.backdropFilter === 'none'
     })
     assert.equal(await scroll.evaluate(el => el.scrollTop), 550)
     assert.equal(await row.locator('[aria-pressed="true"]').textContent(), '4K')
