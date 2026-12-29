@@ -384,16 +384,6 @@ html[data-app-immersive] [data-app-task-entry] {
   }
 }
 
-/* 多行题材的最后一行和已选条件也需要完整的实色底。 */
-.lib-list-filters:has(> .lib-list-genre-bar[data-expanded])::before {
-  bottom: 0;
-  background: var(--lib-paper);
-  box-shadow: 0 1px var(--lib-hairline);
-  mask-image: none;
-  opacity: 1;
-  animation: none;
-}
-
 @keyframes lib-list-backdrop {
   from {
     opacity: 0;

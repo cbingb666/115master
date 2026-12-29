@@ -2078,6 +2078,19 @@ async function verifyExpandedGenreBackdrop(page, origin, capture) {
   const filters = page.locator('.lib-list-filters')
   const row = filters.locator('.lib-quick-genres')
   const scroll = page.locator('[data-app-library-scroll]')
+  const backdrop = () => filters.evaluate((el) => {
+    const style = getComputedStyle(el, '::before')
+    return {
+      color: style.backgroundColor,
+      mask: style.maskImage,
+      shadow: style.boxShadow,
+      filter: style.backdropFilter,
+      animation: style.animationName,
+      opacity: style.opacity,
+      top: el.getBoundingClientRect().top + Number.parseFloat(style.top),
+      bottom: Number.parseFloat(style.bottom),
+    }
+  })
   /** 直接点可见按钮，避免 Playwright 自动将吸顶按钮滚到页面中间。 */
   const toggle = async () => {
     const box = await filters.locator('[data-menu="genre"]').boundingBox()
@@ -2098,20 +2111,19 @@ async function verifyExpandedGenreBackdrop(page, origin, capture) {
     if (width === 375)
       await toggle()
     await filters.locator('.lib-list-genre-bar[data-expanded]').waitFor()
-    assert.ok(await filters.evaluate((el) => {
-      const style = getComputedStyle(el, '::before')
-      return style.opacity === '1' && style.backgroundColor === getComputedStyle(el.closest('.lib-page')).backgroundColor
-        && style.backdropFilter === 'none' && style.maskImage === 'none'
-        && el.getBoundingClientRect().top + Number.parseFloat(style.top) <= 1
-    }), '展开题材时应以实色覆盖导航与筛选，不应扩大模糊区域')
+    const expanded = await backdrop()
+    assert.ok(expanded.top <= 1 && expanded.bottom < 0, '背景应从导航延伸到题材栏下方')
+    assert.equal(expanded.opacity, '1')
+    assert.notEqual(expanded.mask, 'none')
+    assert.equal(expanded.filter, 'none')
+    assert.equal(expanded.shadow, 'none')
     await capture?.(`library-genres-sticky-${width}`)
     await row.evaluate(el => el.scrollTop = el.scrollHeight)
     assert.ok(await row.evaluate(el => el.scrollTop > 0 && el.lastElementChild.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1))
     await toggle()
-    await page.waitForFunction(() => {
-      const style = getComputedStyle(document.querySelector('.lib-list-filters'), '::before')
-      return style.opacity === '1' && style.maskImage !== 'none' && style.backdropFilter === 'none'
-    })
+    await filters.locator('[data-menu="genre"][aria-expanded="false"]').waitFor()
+    assert.deepEqual(await backdrop(), expanded, '展开与收起应共用半透明渐隐背景和滚动动画')
+    await capture?.(`library-genres-folded-${width}`)
     assert.equal(await scroll.evaluate(el => el.scrollTop), 550)
     assert.equal(await row.locator('[aria-pressed="true"]').textContent(), '4K')
   }
