@@ -79,6 +79,7 @@ import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { searchFilters, searchIssue } from '@/utils/searchFilters'
 import { NfoPreview } from './NfoPreview'
+import { useDeleteCurrentFolder } from './useDeleteCurrentFolder'
 import { useDriveKeyboard } from './useDriveKeyboard'
 import { useDrivePageActions } from './useDrivePageActions'
 import { useDriveNfoPreview } from './useNfoPreview'
@@ -352,7 +353,9 @@ const Drive = defineComponent({
     }
 
     let leaveSelectMode: () => void = () => {}
+    const deleteCurrentFolder = useDeleteCurrentFolder(store, account)
     const actions = useDrivePageActions(store, action, shortcuts, undefined, {
+      deleteCurrentFolder,
       onConfirmed: () => leaveSelectMode(),
       ratingFocus,
       review: (files, destination) => ordinary.value && viewType.value === 'gallery' ? reviewMove(files, destination) : undefined,
@@ -631,6 +634,7 @@ const Drive = defineComponent({
         disabled: () => items.value.length === 0,
         onSelect: selectAll,
       }],
+      [deleteCurrentFolder],
     ]
 
     function handleBlankContextmenu(event: MouseEvent) {

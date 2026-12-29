@@ -25,6 +25,7 @@ interface ActionSource {
 }
 
 interface ActionOptions {
+  deleteCurrentFolder?: ActionMenuItem
   onConfirmed?: () => void
   ratingFocus?: () => (() => void) | undefined
   review?: (items: Share.Entity.FilesItem[], destination?: string) => Promise<boolean> | undefined
@@ -334,7 +335,7 @@ export function useDrivePageActions(
           action.showFeedback(values.value[0]!.n)
       },
     }],
-    [atoms.delete],
+    options?.deleteCurrentFolder ? [options.deleteCurrentFolder, atoms.delete] : [atoms.delete],
   ]
 
   return {

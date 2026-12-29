@@ -239,6 +239,16 @@ export function createDriveHistory(router: Router, options: CreateDriveHistoryOp
     return true
   }
 
+  /** 删除后父目录会带定位参数重新打开，后退时也不能复用删除前的列表。 */
+  function discardDirectory(cid: string) {
+    for (const entry of entries.value) {
+      const { path } = entry.route.value
+      if (!entry.active.value && (path === `/drive/${cid}` || (cid === '0' && path === '/drive')))
+        evict(entry)
+    }
+    syncEntries()
+  }
+
   function backToDirectory(cid: string) {
     for (let index = cursor.value - 1; index >= 0; index--) {
       const record = records[index]
@@ -255,7 +265,7 @@ export function createDriveHistory(router: Router, options: CreateDriveHistoryOp
     return false
   }
 
-  return { entries, current, canBack, back, backToDirectory, saveScroll, discardAccountVisits }
+  return { entries, current, canBack, back, backToDirectory, discardDirectory, saveScroll, discardAccountVisits }
 }
 
 export type DriveHistory = ReturnType<typeof createDriveHistory>
