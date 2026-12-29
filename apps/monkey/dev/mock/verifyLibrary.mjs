@@ -2126,6 +2126,21 @@ async function verifyExpandedGenreBackdrop(page, origin, capture) {
     await capture?.(`library-genres-folded-${width}`)
     assert.equal(await scroll.evaluate(el => el.scrollTop), 550)
     assert.equal(await row.locator('[aria-pressed="true"]').textContent(), '4K')
+
+    const button = filters.locator('[data-menu="genre"]')
+    for (const delta of [120, -120]) {
+      await toggle()
+      await row.hover()
+      await page.mouse.wheel(0, 160)
+      await page.waitForFunction(() => document.querySelector('.lib-quick-genres').scrollTop > 0)
+      assert.equal(await button.getAttribute('aria-expanded'), 'true', '题材内部滚动不能收起')
+      const top = await scroll.evaluate(el => el.scrollTop)
+      await page.mouse.move(width / 2, 560)
+      await page.mouse.wheel(0, delta)
+      await page.waitForFunction(({ top, delta }) => (document.querySelector('[data-app-library-scroll]').scrollTop - top) * delta > 0, { top, delta })
+      await filters.locator('[data-menu="genre"][aria-expanded="false"]').waitFor({ timeout: 3000 })
+      assert.equal(await row.locator('[aria-pressed="true"]').textContent(), '4K')
+    }
   }
 }
 

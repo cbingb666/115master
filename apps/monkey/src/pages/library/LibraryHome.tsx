@@ -785,6 +785,7 @@ export default defineComponent({
           </div>
           {showTools && (
             <LibraryGenreBar
+              scroll={position.scroll.value ?? undefined}
               options={quickGenres.value}
               selected={selectedGenres ? undefined : genre.value}
               onSelect={pickQuickGenre}

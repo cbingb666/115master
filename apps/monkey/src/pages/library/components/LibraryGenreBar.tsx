@@ -6,6 +6,7 @@ import { I, Icon } from '@/icons'
 export default defineComponent({
   name: 'LibraryGenreBar',
   props: {
+    scroll: HTMLElement,
     options: { type: Array as PropType<{ value: string, label: string }[]>, required: true },
     selected: String,
   },
@@ -18,6 +19,42 @@ export default defineComponent({
     const row = ref<HTMLElement>()
     const overflow = ref(false)
     const expanded = ref(false)
+
+    /** scroll 也会由布局、焦点和历史位置恢复触发。只消费紧跟用户输入的外层位移。 */
+    watch(() => expanded.value ? props.scroll : undefined, (scroll, _, onCleanup) => {
+      const list = row.value
+      if (!scroll || !list)
+        return
+      const controller = new AbortController()
+      onCleanup(() => controller.abort())
+      const options = { passive: true, signal: controller.signal }
+      let top = scroll.scrollTop
+      let inputAt = -Infinity
+      function mark() {
+        inputAt = performance.now()
+      }
+      scroll.addEventListener('wheel', (event) => {
+        if (event.deltaY && !event.ctrlKey && !event.shiftKey && !event.defaultPrevented && !event.composedPath().includes(list))
+          mark()
+      }, options)
+      scroll.addEventListener('touchmove', (event) => {
+        if (event.touches.length === 1 && !event.composedPath().includes(list))
+          mark()
+      }, options)
+      scroll.addEventListener('keydown', (event) => {
+        if (!event.defaultPrevented && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key))
+          mark()
+      }, options)
+      window.addEventListener('pointermove', (event) => {
+        if (event.buttons === 1 && scroll.hasAttribute('data-ui-scrollbar-active') && event.target instanceof Element && event.target.closest('[data-ui-scrollbar-track="y"]'))
+          mark()
+      }, options)
+      scroll.addEventListener('scroll', () => {
+        if (scroll.scrollTop !== top && performance.now() - inputAt < 150)
+          expanded.value = false
+        top = scroll.scrollTop
+      }, options)
+    })
 
     function updateLayout() {
       const container = bar.value
