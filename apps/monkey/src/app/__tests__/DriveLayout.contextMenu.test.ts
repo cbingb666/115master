@@ -14,6 +14,7 @@ import {
 } from './driveLayoutHarness'
 
 const api = vi.hoisted(() => ({
+  getUserAq: vi.fn(),
   getShortcuts: vi.fn(),
   setShortcuts: vi.fn(),
   postOfflineAddUrls: vi.fn(),
@@ -39,7 +40,7 @@ const api = vi.hoisted(() => ({
 }))
 
 vi.mock('@/utils/drive115Instance', () => ({
-  drive115: { file: api, tag: { getLabels: api.getLabels, addLabels: api.addLabels }, upload: { account: api.account }, offline: api },
+  drive115: { user: api, file: api, tag: { getLabels: api.getLabels, addLabels: api.addLabels }, upload: { account: api.account }, offline: api },
 }))
 
 const databases = vi.hoisted(() => new Map<string, Map<string, unknown>>())
@@ -114,6 +115,92 @@ it('空目录右键按新建、刷新、选择分组，并禁用选择操作', a
     expect(menu!.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="select-all"]')!.disabled).toBe(true)
   })
   expect(event.defaultPrevented).toBe(true)
+})
+
+async function openFolderAction(entry: '条目' | '空白', route = '/drive/20') {
+  const root = { cid: '0', name: '全部文件', aid: '1', pid: '0' }
+  const parent = { ...root, cid: '10', name: '项目' }
+  const folder = { ...root, cid: '20', name: '校对稿', pid: '10' }
+  const next = { fc: 0, cid: '21', pid: '10', n: '终稿', s: 0, t: 0 }
+  const file = { fc: 1, fid: '30', cid: '20', n: '说明.txt', ico: 'txt', s: 1, t: 0 }
+  api.getUserAq.mockResolvedValue({ state: true, data: { uid: 7 } })
+  api.getFilesWithFallback.mockImplementation(async ({ cid }) => cid === '20'
+    ? { state: true, path: [root, parent, folder], data: [file], count: 1 }
+    : { state: true, path: [root, parent], data: [next], count: 1 })
+  api.getFiles.mockResolvedValue({
+    state: true,
+    path: [root, parent],
+    offset: 0,
+    count: 2,
+    data: [{ fc: 0, cid: '20', pid: '10', n: '校对稿' }, next],
+  })
+  api.deleteFiles.mockResolvedValue({ state: true })
+  const host = await mount(route)
+  const list = await vi.waitFor(() => getByRole(host, 'region', { name: '文件内容' }))
+  const menu = entry === '空白'
+    ? await contextmenu(list)
+    : await contextmenu(getByRole(list, 'listitem'), '文件操作')
+  return { menu, host }
+}
+
+it.each(['条目', '空白'] as const)('%s右键删除上级目录，确认的目标始终为当前目录，成功后聚焦同级文件夹', async (entry) => {
+  const { menu, host } = await openFolderAction(entry)
+  expect(getAllByRole(menu, 'menuitem').slice(-2).map(item => item.textContent))
+    .toEqual([entry === '条目' ? '删除' : '全选', '删除上级目录'])
+  getByRole(menu, 'menuitem', { name: '删除上级目录' }).click()
+  const dialog = await vi.waitFor(() => getByRole(document.body, 'dialog', { name: '删除上级目录' }))
+  expect(dialog.textContent).toContain('当前文件夹「校对稿」及其全部内容')
+  expect(dialog.textContent).toContain('全部文件 / 项目 / 校对稿')
+  expect(api.getFiles).not.toHaveBeenCalled()
+  vi.useFakeTimers()
+  try {
+    const confirm = getByRole(dialog, 'button', { name: '删除整个文件夹' })
+    confirm.click()
+    confirm.click()
+    await vi.advanceTimersByTimeAsync(999)
+    expect(api.getFiles).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(api.getFiles).toHaveBeenCalledTimes(1)
+    expect(api.deleteFiles).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(api.deleteFiles).toHaveBeenCalledExactlyOnceWith({ 'pid': '10', 'fid[0]': '20' })
+    expect(router.currentRoute.value.path).toBe('/drive/10')
+    expect(host.querySelector('[data-keyboard-current]')?.textContent).toContain('终稿')
+    expect(document.activeElement).toBe(getByRole(host, 'region', { name: '文件内容' }))
+  }
+  finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each(['取消', '切换目录', '无权读取', '删除失败', '账号变化'] as const)('删除上级目录时%s不错误提交或跳转', async (reason) => {
+  const { menu } = await openFolderAction('空白')
+  getByRole(menu, 'menuitem', { name: '删除上级目录' }).click()
+  const dialog = await vi.waitFor(() => getByRole(document.body, 'dialog', { name: '删除上级目录' }))
+  if (reason === '无权读取')
+    api.getFiles.mockResolvedValue({ state: false })
+  if (reason === '删除失败')
+    api.deleteFiles.mockResolvedValue({ state: false, message: '无权删除' })
+  if (reason === '账号变化')
+    api.getUserAq.mockResolvedValue({ state: true, data: { uid: 8 } })
+  vi.useFakeTimers()
+  try {
+    getByRole(dialog, 'button', { name: reason === '取消' ? '取消' : '删除整个文件夹' }).click()
+    await vi.advanceTimersByTimeAsync(1100)
+    if (reason === '切换目录')
+      await router.push('/drive/55')
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(api.deleteFiles).toHaveBeenCalledTimes(reason === '删除失败' ? 1 : 0)
+    expect(router.currentRoute.value.path).toBe(reason === '切换目录' ? '/drive/55' : '/drive/20')
+  }
+  finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each(['/drive/20?type=4', '/drive/20?star=1', '/drive/star/20'])('筛选或虚拟视图 %s 不提供目录删除', async (route) => {
+  const { menu } = await openFolderAction('空白', route)
+  expect(menu.textContent).not.toContain('删除上级目录')
 })
 
 it.each(['文件', '文件夹', '目录路径'])('%s 右键反馈先选择类型，再提供当前名称与代码的 GitHub 链接', async (entry) => {

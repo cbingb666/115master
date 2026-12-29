@@ -58,6 +58,21 @@ async function travel(router: Awaited<ReturnType<typeof setup>>['router'], delta
   await completed
 }
 
+it.each(['/drive', '/drive/0', '/drive/42?page=3'])('删除后回到 %s 不复用旧列表，其他访问仍保留', async (path) => {
+  const { router, history } = await setup()
+  const search = history.current.value
+  await router.push(path)
+  const previous = history.current.value
+  await router.push('/drive/55')
+  const folder = history.current.value
+  history.discardDirectory(path.includes('42') ? '42' : '0')
+  expect(history.entries.value).toEqual([search, folder])
+  await router.replace('/drive/42?locate=18&locateKind=folder&focus=1')
+  await travel(router, -1)
+  expect(history.current.value).not.toBe(previous)
+  expect(history.current.value?.route.value.fullPath).toBe(path)
+})
+
 it('返回最近的普通父目录时保留页码，跳过弹窗、定位、筛选和其他账号的访问', async () => {
   const { router, history } = await setup()
   await router.push('/drive/42')
