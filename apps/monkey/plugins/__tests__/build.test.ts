@@ -34,7 +34,7 @@ it('serves the file browser and playlist gradients without nested conditions on 
   }
 })
 
-it('preserves the application motion override when minifying the torrent scroll fade', async () => {
+async function minifyStyles(input: string) {
   const { build: { cssTarget } } = await resolveConfig({}, 'build')
   const result = await build({
     configFile: false,
@@ -43,12 +43,23 @@ it('preserves the application motion override when minifying the torrent scroll 
     build: {
       write: false,
       cssTarget,
-      rolldownOptions: { input: 'src/components/CloudDownload/CloudDownload.css' },
+      rolldownOptions: { input },
     },
   })
   assert('output' in result)
   const css = result.output.find(asset => asset.type === 'asset' && asset.fileName.endsWith('.css'))
   assert(css?.type === 'asset')
-  expect(css.source, '将 @variant motion-reduce 放在宿主选择器上，再嵌套 &::after')
+  return css.source
+}
+
+it('preserves the application motion override when minifying the torrent scroll fade', async () => {
+  const css = await minifyStyles('src/components/CloudDownload/CloudDownload.css')
+  expect(css, '将 @variant motion-reduce 放在宿主选择器上，再嵌套 &::after')
     .toMatch(/\.app-cloud-download-torrent-settings[^{}]*data-ui-motion=["']?reduce[^{}]*::?after\s*\{[^}]*animation-range/)
+})
+
+it('keeps the library backdrop scroll timeline outside the animation shorthand', async () => {
+  const css = await minifyStyles('src/pages/library/library.css')
+  expect(css, '浏览器会丢弃包含 scroll() 的 animation 简写，导致吸顶背景始终透明')
+    .toMatch(/\.lib-list-filters::?before\s*\{[^{}]*animation-timeline:\s*scroll\(/)
 })

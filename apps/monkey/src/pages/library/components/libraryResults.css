@@ -226,6 +226,12 @@
   width: 32px;
   height: 34px;
   place-items: center;
+  @variant motion-safe {
+    transition: transform 180ms ease-out;
+  }
+}
+.lib-list-genre-bar > button[aria-expanded='true'] {
+  transform: rotate(180deg);
 }
 .lib-list-genre-bar:has(> button) .lib-quick-genres {
   flex: 1;
@@ -236,6 +242,7 @@
 }
 .lib-list-genre-bar[data-expanded] {
   align-items: flex-start;
+  overflow: clip;
 }
 .lib-list-genre-bar[data-expanded] .lib-quick-genres {
   flex-wrap: wrap;

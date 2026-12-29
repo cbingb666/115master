@@ -1,11 +1,13 @@
 import type { PropType } from 'vue'
+import { useReducedMotion } from '@115master/ui'
 import { useResizeObserver } from '@vueuse/core'
-import { defineComponent, ref, useId, watch } from 'vue'
+import { defineComponent, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
 
 export default defineComponent({
   name: 'LibraryGenreBar',
   props: {
+    scroll: HTMLElement,
     options: { type: Array as PropType<{ value: string, label: string }[]>, required: true },
     selected: String,
   },
@@ -18,6 +20,76 @@ export default defineComponent({
     const row = ref<HTMLElement>()
     const overflow = ref(false)
     const expanded = ref(false)
+    const wrapped = ref(false)
+    const reducedMotion = useReducedMotion()
+    let motion: Animation | undefined
+
+    /** 收起结束后再切回单行，反向操作从当前可见高度继续。 */
+    watch(expanded, async (open) => {
+      const el = bar.value
+      const from = el?.getBoundingClientRect().height
+      motion?.cancel()
+      if (!el || !from || reducedMotion.value || !overflow.value) {
+        wrapped.value = open
+        return
+      }
+      wrapped.value = true
+      await nextTick()
+      if (expanded.value !== open || !el.isConnected)
+        return
+      const to = open ? el.getBoundingClientRect().height : Number.parseFloat(getComputedStyle(el).minHeight)
+      const animation = el.animate({ height: [`${from}px`, `${to}px`] }, {
+        duration: 180,
+        easing: 'ease-out',
+        fill: 'forwards',
+      })
+      motion = animation
+      animation.onfinish = () => {
+        if (motion === animation) {
+          wrapped.value = open
+          animation.cancel()
+          motion = undefined
+        }
+      }
+    })
+    watch(reducedMotion, reduced => reduced && motion?.finish())
+    onBeforeUnmount(() => motion?.cancel())
+
+    /** scroll 也会由布局、焦点和历史位置恢复触发。只消费紧跟用户输入的外层位移。 */
+    watch(() => expanded.value ? props.scroll : undefined, (scroll, _, onCleanup) => {
+      const list = row.value
+      if (!scroll || !list)
+        return
+      const controller = new AbortController()
+      onCleanup(() => controller.abort())
+      const options = { passive: true, signal: controller.signal }
+      let top = scroll.scrollTop
+      let inputAt = -Infinity
+      function mark() {
+        inputAt = performance.now()
+      }
+      scroll.addEventListener('wheel', (event) => {
+        if (event.deltaY && !event.ctrlKey && !event.shiftKey && !event.defaultPrevented && !event.composedPath().includes(list))
+          mark()
+      }, options)
+      scroll.addEventListener('touchmove', (event) => {
+        if (event.touches.length === 1 && !event.composedPath().includes(list))
+          mark()
+      }, options)
+      scroll.addEventListener('keydown', (event) => {
+        if (!event.defaultPrevented && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key))
+          mark()
+      }, options)
+      window.addEventListener('pointermove', (event) => {
+        if (event.buttons === 1 && scroll.hasAttribute('data-ui-scrollbar-active') && event.target instanceof Element && event.target.closest('[data-ui-scrollbar-track="y"]'))
+          mark()
+      }, options)
+      scroll.addEventListener('scroll', () => {
+        if (scroll.scrollTop !== top && performance.now() - inputAt < 150)
+          expanded.value = false
+        top = scroll.scrollTop
+      }, options)
+    })
 
     function updateLayout() {
       const container = bar.value
@@ -44,7 +116,7 @@ export default defineComponent({
         return
       const viewport = list.getBoundingClientRect()
       const choice = selected.getBoundingClientRect()
-      if (expanded.value) {
+      if (wrapped.value) {
         if (choice.top < viewport.top || choice.bottom > viewport.bottom)
           list.scrollTop += choice.top - viewport.top
       }
@@ -52,11 +124,17 @@ export default defineComponent({
         list.scrollLeft += choice.left - viewport.left
       }
     }
-    useResizeObserver(bar, updateLayout)
-    watch([row, () => props.options, () => props.selected, expanded, overflow], updateLayout, { flush: 'post' })
+    let lastWidth = 0
+    useResizeObserver(bar, ([entry]) => {
+      if (entry && entry.contentRect.width !== lastWidth) {
+        lastWidth = entry.contentRect.width
+        updateLayout()
+      }
+    })
+    watch([row, () => props.options, () => props.selected, wrapped, overflow], updateLayout, { flush: 'post' })
 
     return () => (
-      <div class="lib-list-genre-bar" ref={bar} data-expanded={expanded.value || undefined}>
+      <div class="lib-list-genre-bar" ref={bar} data-expanded={wrapped.value || undefined}>
         <div id={id} class="lib-quick-genres" data-ui-scrollbar-hidden={expanded.value ? undefined : ''} ref={row} role="group" aria-label="快捷题材">
           {props.options.map(({ value, label }) => (
             <button
@@ -80,7 +158,7 @@ export default defineComponent({
             aria-label={expanded.value ? '收起题材' : '展开全部题材'}
             onClick={() => expanded.value = !expanded.value}
           >
-            <Icon name={expanded.value ? I.CHEVRON_UP : I.CHEVRON_DOWN} size="sm" aria-hidden="true" />
+            <Icon name={I.CHEVRON_DOWN} size="sm" aria-hidden="true" />
           </button>
         )}
       </div>

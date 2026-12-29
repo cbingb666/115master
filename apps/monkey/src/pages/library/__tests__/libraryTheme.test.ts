@@ -72,13 +72,17 @@ describe('library theme styles', () => {
     expect(css).not.toContain('@variant motion-safe {\n  .app-library-immersive')
   })
 
-  it('首页、详情与列表共用悬浮工具栏，筛选栏使用相同的半透明背景', () => {
+  it('首页与详情保留模糊工具栏，列表只用半透明底色和渐隐遮罩', () => {
     const toolbar = block('.lib-toolbar {', '.lib-toolbar::before')
     expect(toolbar).toContain('position: absolute')
     const backdrop = block('.lib-toolbar::before,', '.lib-toolbar:is(.lib-home-header')
-    expect(backdrop).toContain('.lib-list-filters::before,')
+    expect(backdrop).not.toContain('.lib-list-filters::before,')
     expect(backdrop).toContain('backdrop-filter: blur(')
     expect(backdrop).toContain('var(--lib-header-strength')
+    const listing = block('.lib-content--listing > :first-child .lib-list-filters::before', '@keyframes lib-list-backdrop')
+    expect(listing).toContain('background: color-mix(in srgb, var(--lib-paper)')
+    expect(listing).toContain('mask-image: linear-gradient(')
+    expect(listing).not.toContain('backdrop-filter')
     expect(css).toContain('padding-top: var(--lib-filters-top)')
   })
 

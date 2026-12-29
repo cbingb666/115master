@@ -1826,6 +1826,10 @@ export async function verifyLibraryFavorites(page, origin, capture) {
   await capture?.('library-favorites-empty')
 }
 
+async function waitForGenreBar(page) {
+  await page.waitForFunction(() => document.querySelector('.lib-list-genre-bar')?.getAnimations().length === 0)
+}
+
 async function verifyQuickGenres(page, capture) {
   const row = page.getByRole('group', { name: '快捷题材' })
   const toggle = page.locator('.lib-list-genre-bar > button')
@@ -1846,6 +1850,7 @@ async function verifyQuickGenres(page, capture) {
       if (expand) {
         await toggle.click()
         assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+        await waitForGenreBar(page)
         assert.equal(await page.getByRole('dialog').count(), 0)
         // 浏览器聚焦吸顶按钮时可能滚动页面。回到页首检查换行是否推开海报。
         await page.locator('[data-app-library-scroll]').evaluate(el => el.scrollTop = 0)
@@ -1863,8 +1868,10 @@ async function verifyQuickGenres(page, capture) {
         await capture?.(`library-genres-${key}-${width}`)
         await toggle.click()
         assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+        await waitForGenreBar(page)
         assert.ok(await row.evaluate(el => el.lastElementChild.offsetTop === el.firstElementChild.offsetTop))
         await toggle.click()
+        await waitForGenreBar(page)
       }
       else {
         assert.equal(await toggle.count(), 0)
@@ -1913,8 +1920,8 @@ async function verifyCrossSourceActors(page, origin, capture) {
   await picker.getByRole('button', { name: /^完成/ }).click()
   await dialog.getByRole('button', { name: /^查看/ }).click()
   await page.waitForURL(/refine=/)
-  const cards = page.locator('.lib-poster-grid .lib-pcard')
-  const ids = () => cards.evaluateAll(nodes => nodes.map(node => node.dataset.film).sort())
+  const grid = page.locator('[data-app-lib-result-grid]:has(.lib-pcard)')
+  const ids = () => grid.evaluate(el => [...el.querySelectorAll('.lib-pcard')].map(node => node.dataset.film).sort())
   const expected = await ids()
   assert.equal(expected.length, 3)
   await capture?.('library-actor-both-sources')
@@ -1922,13 +1929,11 @@ async function verifyCrossSourceActors(page, origin, capture) {
     await page.locator(`.lib-poster-grid [data-film="${key}"] .lib-pcard__open`).click()
     await page.getByRole('button', { name: '夏川', exact: true }).click()
     await page.waitForURL(url => url.hash.startsWith('#/library?') && url.hash.includes('profileFrom='))
-    await cards.first().waitFor()
     assert.deepEqual(await ids(), expected)
   }
   const refine = encodeURIComponent(JSON.stringify({ actor: ['url:https://bus.example/star/b'] }))
   await page.goto(`${origin}/#/library?cat=jav&refine=${refine}`)
   await page.reload()
-  await cards.first().waitFor()
   assert.deepEqual(await ids(), expected)
 }
 
@@ -2018,7 +2023,7 @@ export async function verifyLibraryFilters(page, origin, capture) {
   await capture?.('library-genres-detail-375')
 
   await page.goto(`${origin}/bench.html`)
-  await page.evaluate(() => window.__guiBench.seedApp({ size: 300, pending: 0, failed: 0, crossSourceActors: true }))
+  await page.evaluate(() => window.__guiBench.seedApp({ size: 300, pending: 0, failed: 0, crossSourceActors: true, longMovieGenres: true }))
   await verifyCrossSourceActors(page, origin, capture)
   for (const [width, query] of [[1280, 'cat=tv'], [375, 'cat=jav&sort=rating']]) {
     await page.setViewportSize({ width, height: 760 })
@@ -2072,6 +2077,113 @@ export async function verifyLibraryFilters(page, origin, capture) {
     await page.keyboard.press('Escape')
     await open.click()
     await dialog.getByRole('button', { name: '取消' }).click()
+  }
+  await verifyExpandedGenreBackdrop(page, origin, capture)
+}
+
+async function verifyExpandedGenreBackdrop(page, origin, capture) {
+  const filters = page.locator('.lib-list-filters')
+  const row = filters.locator('.lib-quick-genres')
+  const scroll = page.locator('[data-app-library-scroll]')
+  const backdrop = () => filters.evaluate((el) => {
+    const style = getComputedStyle(el, '::before')
+    return {
+      color: style.backgroundColor,
+      mask: style.maskImage,
+      shadow: style.boxShadow,
+      filter: style.backdropFilter,
+      animation: style.animationName,
+      opacity: style.opacity,
+      top: el.getBoundingClientRect().top + Number.parseFloat(style.top),
+      bottom: Number.parseFloat(style.bottom),
+    }
+  })
+  /** 直接点可见按钮，避免 Playwright 自动将吸顶按钮滚到页面中间。 */
+  const toggle = async () => {
+    const box = await filters.locator('[data-menu="genre"]').boundingBox()
+    assert(box)
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await waitForGenreBar(page)
+  }
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 760 })
+    await page.emulateMedia({ colorScheme: width === 1440 ? 'dark' : 'light' })
+    await page.goto(`${origin}/#/library?cat=movie&genre=4K`)
+    await row.locator('[data-genre="4K"][aria-pressed="true"]').waitFor()
+    await page.locator('[data-app-lib-scan-banner]').waitFor({ state: 'hidden' })
+    if (width === 1440)
+      await toggle()
+    await scroll.evaluate(el => el.scrollTop = 550)
+    await page.locator('.lib-list-filters[data-compact]').waitFor()
+    await filters.locator('.lib-list-genre-bar').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+    if (width === 375)
+      await toggle()
+    await filters.locator('.lib-list-genre-bar[data-expanded]').waitFor()
+    const expanded = await backdrop()
+    assert.ok(expanded.top <= 1 && expanded.bottom < 0, '背景应从导航延伸到题材栏下方')
+    assert.equal(expanded.opacity, '1')
+    assert.notEqual(expanded.mask, 'none')
+    assert.equal(expanded.filter, 'none')
+    assert.equal(expanded.shadow, 'none')
+    await capture?.(`library-genres-sticky-${width}`)
+    await row.evaluate(el => el.scrollTop = el.scrollHeight)
+    assert.ok(await row.evaluate(el => el.scrollTop > 0 && el.lastElementChild.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1))
+    await toggle()
+    await filters.locator('[data-menu="genre"][aria-expanded="false"]').waitFor()
+    assert.deepEqual(await backdrop(), expanded, '展开与收起应共用半透明渐隐背景和滚动动画')
+    await capture?.(`library-genres-folded-${width}`)
+    assert.equal(await scroll.evaluate(el => el.scrollTop), 550)
+    assert.equal(await row.locator('[aria-pressed="true"]').textContent(), '4K')
+
+    const button = filters.locator('[data-menu="genre"]')
+    for (const delta of [120, -120]) {
+      await toggle()
+      await row.hover()
+      await page.mouse.wheel(0, 160)
+      await page.waitForFunction(() => document.querySelector('.lib-quick-genres').scrollTop > 0)
+      assert.equal(await button.getAttribute('aria-expanded'), 'true', '题材内部滚动不能收起')
+      const top = await scroll.evaluate(el => el.scrollTop)
+      await page.mouse.move(width / 2, 560)
+      await page.mouse.wheel(0, delta)
+      await page.waitForFunction(({ top, delta }) => (document.querySelector('[data-app-library-scroll]').scrollTop - top) * delta > 0, { top, delta })
+      await filters.locator('[data-menu="genre"][aria-expanded="false"]').waitFor({ timeout: 3000 })
+      await waitForGenreBar(page)
+      assert.equal(await row.locator('[aria-pressed="true"]').textContent(), '4K')
+    }
+
+    await toggle()
+    assert.ok(await button.evaluate(async (el) => {
+      const bar = el.parentElement
+      const full = bar.offsetHeight
+      el.click()
+      await new Promise(requestAnimationFrame)
+      const [fold] = bar.getAnimations()
+      if (!fold)
+        return false
+      fold.pause()
+      fold.currentTime = fold.effect.getTiming().duration / 2
+      const half = bar.offsetHeight
+      el.click()
+      await new Promise(requestAnimationFrame)
+      const [reopen] = bar.getAnimations()
+      const start = Number.parseFloat(reopen?.effect.getKeyframes()[0].height)
+      return half < full && half > el.offsetHeight && Math.abs(start - half) <= 1
+    }), '收起中途重新展开应从当前高度继续')
+    await waitForGenreBar(page)
+    await button.focus()
+    await page.keyboard.press('PageDown')
+    await filters.locator('[data-menu="genre"][aria-expanded="false"]').waitFor({ timeout: 3000 })
+    await waitForGenreBar(page)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-list-genre-bar > button')).transitionDuration === '0s')
+    assert.ok(await button.evaluate(async (el) => {
+      await new Promise(requestAnimationFrame)
+      el.click()
+      await new Promise(requestAnimationFrame)
+      return el.parentElement.offsetHeight > el.offsetHeight * 2 && !el.parentElement.getAnimations().length && !el.getAnimations().length
+    }), '减少动态效果时直接展开，箭头与题材栏均无需过渡')
+    await toggle()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
   }
 }
 

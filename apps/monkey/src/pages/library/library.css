@@ -318,7 +318,6 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-toolbar::before,
-.lib-list-filters::before,
 .lib-filters:not(.lib-list-filters) {
   background: linear-gradient(
     color-mix(in srgb, var(--lib-paper) calc(99% * var(--lib-header-strength, 1)), transparent),
@@ -344,7 +343,7 @@ html[data-app-immersive] [data-app-task-entry] {
   );
 }
 
-/* 让同一层模糊覆盖导航和题材，避免两次采样在交界处产生色带。
+/* 让同一层背景覆盖导航和题材，避免交界处产生色带。
    扫描、错误横幅排在筛选前时仍需要独立的导航背景。 */
 .lib-home-header:has(~ .lib-page__scroll .lib-content--listing > :first-child .lib-list-filters)::before {
   content: none;
@@ -362,15 +361,10 @@ html[data-app-immersive] [data-app-task-entry] {
   --fade: 48px;
 
   bottom: calc(-1 * var(--fade));
-  background: linear-gradient(
-    color-mix(in srgb, var(--lib-paper) 99%, transparent),
-    color-mix(in srgb, var(--lib-paper) 93%, transparent) var(--lib-filters-top),
-    color-mix(in srgb, var(--lib-paper) 84%, transparent) calc(100% - var(--fade) - 18px),
-    var(--lib-paper)
-  );
+  /* 用半透明底色隔开海报，渐隐从按钮下方开始，滚动时无需逐帧模糊。 */
+  background: color-mix(in srgb, var(--lib-paper) 96%, transparent);
   mask-image: linear-gradient(
-    #000 calc(100% - var(--fade) - 22px),
-    #000e calc(100% - var(--fade) - 4px),
+    #000 calc(100% - var(--fade) - 8px),
     #000a calc(100% - var(--fade) + 8px),
     #0003 calc(100% - var(--fade) + 28px),
     transparent
@@ -383,7 +377,8 @@ html[data-app-immersive] [data-app-task-entry] {
   @supports (animation-timeline: scroll()) {
     /* 结果不足一屏时滚动时间线不启动，应沿用起点的透明背景。 */
     opacity: 0;
-    animation: lib-list-backdrop linear both;
+    /* 使用缓动变量，防止压缩器把 scroll() 合进浏览器不接受的 animation 简写。 */
+    animation: lib-list-backdrop var(--ui-ease-linear) both;
     animation-timeline: scroll();
     animation-range: 0px 42px;
   }
