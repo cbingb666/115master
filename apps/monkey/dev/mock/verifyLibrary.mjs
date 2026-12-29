@@ -1928,6 +1928,7 @@ async function verifyCrossSourceActors(page, origin, capture) {
   const refine = encodeURIComponent(JSON.stringify({ actor: ['url:https://bus.example/star/b'] }))
   await page.goto(`${origin}/#/library?cat=jav&refine=${refine}`)
   await page.reload()
+  await page.locator('[data-app-lib-scan-banner]').waitFor({ state: 'hidden' })
   await cards.first().waitFor()
   assert.deepEqual(await ids(), expected)
 }
@@ -2018,7 +2019,7 @@ export async function verifyLibraryFilters(page, origin, capture) {
   await capture?.('library-genres-detail-375')
 
   await page.goto(`${origin}/bench.html`)
-  await page.evaluate(() => window.__guiBench.seedApp({ size: 300, pending: 0, failed: 0, crossSourceActors: true }))
+  await page.evaluate(() => window.__guiBench.seedApp({ size: 300, pending: 0, failed: 0, crossSourceActors: true, longMovieGenres: true }))
   await verifyCrossSourceActors(page, origin, capture)
   for (const [width, query] of [[1280, 'cat=tv'], [375, 'cat=jav&sort=rating']]) {
     await page.setViewportSize({ width, height: 760 })
@@ -2072,6 +2073,50 @@ export async function verifyLibraryFilters(page, origin, capture) {
     await page.keyboard.press('Escape')
     await open.click()
     await dialog.getByRole('button', { name: '取消' }).click()
+  }
+  await verifyExpandedGenreBackdrop(page, origin, capture)
+}
+
+async function verifyExpandedGenreBackdrop(page, origin, capture) {
+  const filters = page.locator('.lib-list-filters')
+  const row = filters.locator('.lib-quick-genres')
+  const scroll = page.locator('[data-app-library-scroll]')
+  /** 直接点可见按钮，避免 Playwright 自动将吸顶按钮滚到页面中间。 */
+  const toggle = async () => {
+    const box = await filters.locator('[data-menu="genre"]').boundingBox()
+    assert(box)
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  }
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 760 })
+    await page.emulateMedia({ colorScheme: width === 1440 ? 'dark' : 'light' })
+    await page.goto(`${origin}/#/library?cat=movie&genre=4K`)
+    await row.locator('[data-genre="4K"][aria-pressed="true"]').waitFor()
+    await page.locator('[data-app-lib-scan-banner]').waitFor({ state: 'hidden' })
+    if (width === 1440)
+      await toggle()
+    await scroll.evaluate(el => el.scrollTop = 550)
+    await page.locator('.lib-list-filters[data-compact]').waitFor()
+    await filters.locator('.lib-list-genre-bar').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+    if (width === 375)
+      await toggle()
+    await filters.locator('.lib-list-genre-bar[data-expanded]').waitFor()
+    assert.ok(await filters.evaluate((el) => {
+      const style = getComputedStyle(el, '::before')
+      return style.opacity === '1' && style.backgroundColor === getComputedStyle(el.closest('.lib-page')).backgroundColor
+        && style.backdropFilter === 'none' && style.maskImage === 'none'
+        && el.getBoundingClientRect().top + Number.parseFloat(style.top) <= 1
+    }), '展开题材时应以实色覆盖导航与筛选，不应扩大模糊区域')
+    await capture?.(`library-genres-sticky-${width}`)
+    await row.evaluate(el => el.scrollTop = el.scrollHeight)
+    assert.ok(await row.evaluate(el => el.scrollTop > 0 && el.lastElementChild.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1))
+    await toggle()
+    await page.waitForFunction(() => {
+      const style = getComputedStyle(document.querySelector('.lib-list-filters'), '::before')
+      return style.opacity === '1' && style.maskImage !== 'none' && style.backdropFilter !== 'none'
+    })
+    assert.equal(await scroll.evaluate(el => el.scrollTop), 550)
+    assert.equal(await row.locator('[aria-pressed="true"]').textContent(), '4K')
   }
 }
 
