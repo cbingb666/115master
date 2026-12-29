@@ -335,7 +335,7 @@ export function useDrivePageActions(
           action.showFeedback(values.value[0]!.n)
       },
     }],
-    options?.deleteCurrentFolder ? [atoms.delete, options.deleteCurrentFolder] : [atoms.delete],
+    options?.deleteCurrentFolder ? [options.deleteCurrentFolder, atoms.delete] : [atoms.delete],
   ]
 
   return {

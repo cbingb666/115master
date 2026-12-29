@@ -146,7 +146,7 @@ async function openFolderAction(entry: '条目' | '空白', route = '/drive/20')
 it.each(['条目', '空白'] as const)('%s右键删除上级目录，确认的目标始终为当前目录，成功后聚焦同级文件夹', async (entry) => {
   const { menu, host } = await openFolderAction(entry)
   expect(getAllByRole(menu, 'menuitem').slice(-2).map(item => item.textContent))
-    .toEqual([entry === '条目' ? '删除' : '全选', '删除上级目录'])
+    .toEqual(entry === '条目' ? ['删除上级目录', '删除'] : ['全选', '删除上级目录'])
   getByRole(menu, 'menuitem', { name: '删除上级目录' }).click()
   const dialog = await vi.waitFor(() => getByRole(document.body, 'dialog', { name: '删除上级目录' }))
   expect(dialog.textContent).toContain('当前文件夹「校对稿」及其全部内容')
