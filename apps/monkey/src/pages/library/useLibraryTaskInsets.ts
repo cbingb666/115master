@@ -1,13 +1,12 @@
 import type { Ref } from 'vue'
 import { watchPostEffect } from 'vue'
-import { libraryUi } from './state'
 
 export function useLibraryTaskInsets(scroll: Ref<HTMLElement | null>) {
   watchPostEffect((cleanup) => {
     const viewport = scroll.value
     const shell = viewport?.closest<HTMLElement>('[data-app-library-shell]')
     const dock = document.querySelector<HTMLElement>('[data-app-task-entry]')
-    if (!viewport || !shell || !dock || libraryUi.immersive)
+    if (!viewport || !shell || !dock)
       return
 
     const update = () => {

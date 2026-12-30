@@ -57,7 +57,6 @@ import { closeLibraryOnboardingPreview, libraryUi } from './state'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
 import { useLibraryTaskInsets } from './useLibraryTaskInsets'
-import './libraryFront.css'
 import './components/libraryResults.css'
 
 type FilterMenu = 'genre' | 'tag'
@@ -383,7 +382,6 @@ export default defineComponent({
         scroll.style.scrollPaddingTop = `${top + height}px`
       position.realign()
     }, { flush: 'post' })
-    const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
     const categoryLabel = computed(() => category.value === 'tv' ? '电视剧' : category.value === 'anime' ? '动漫' : categories.value.find(option => option.value === category.value)?.label ?? '全部')
     const genreLabel = computed(() => routeState.value.refinements?.genres?.length
@@ -1137,8 +1135,8 @@ export default defineComponent({
     }
 
     return () => (
-      <Main class="relative h-dvh min-h-0 overflow-hidden">
-        <div class={['lib-page', listing.value && 'lib-page--listing', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
+      <Main data-library-main="" class="relative h-dvh min-h-0 overflow-hidden">
+        <div class={['lib-page', listing.value && 'lib-page--listing']} data-app-library-home="">
           <LibraryToolbar
             featured={showHero.value}
             hideSort={homeState.value.kind !== 'films' || listing.value}

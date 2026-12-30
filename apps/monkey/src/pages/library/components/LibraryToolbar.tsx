@@ -1,19 +1,19 @@
 import type { MediaRecordRow } from '@115master/media-library'
-import { Header, HeaderEnd, HeaderStart, useReducedMotion } from '@115master/ui'
+import { useReducedMotion } from '@115master/ui'
 import { onClickOutside, useEventListener, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
-import { usePreferencesDialog } from '@/components/Preferences/dialog'
-import { mobileNavigationKey } from '@/components/Sider/mobileNavigation'
+import { mobileNavigationKey, SIDER_COLLAPSED_QUERY } from '@/components/Sider/mobileNavigation'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from '../listboxKeyboard'
 import { LIBRARY_SORT_OPTIONS, librarySortLabel } from '../model'
-import { hasPreviousLibraryDetail, readLibraryRouteState, returnFromLibraryDetail, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
-import { libraryUi, toggleLibraryImmersive } from '../state'
-import FilmDetailMore from './FilmDetailMore'
-import LibraryHomeHeader from './LibraryHomeHeader'
+import { hasPreviousLibraryDetail, readLibraryRouteState, returnFromLibraryDetail, setLibraryRouteSort } from '../routeState'
+import { libraryUi } from '../state'
+import LibraryMore from './LibraryMore'
+import LibrarySearch from './LibrarySearch'
+import '../libraryFront.css'
 
 export default defineComponent({
   name: 'LibraryToolbar',
@@ -38,16 +38,14 @@ export default defineComponent({
     const router = useRouter()
     const route = useRoute()
     const mediaLibrary = useMediaLibraryStore()
-    const openPreferences = usePreferencesDialog()
     const homeSearch = ref(false)
     const tightHome = ref(false)
     const reducedMotion = useReducedMotion()
     const sortOpen = ref(false)
     const scrollTop = ref(0)
-    const scrolled = computed(() => (props.restoreTop ?? scrollTop.value) > 12)
     const headerProgress = computed(() => Math.min(1, Math.max(0, (props.restoreTop ?? scrollTop.value) / (props.featured ? 56 : 120))))
-    const navigation = inject(mobileNavigationKey, undefined)
-    const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
+    const navigation = inject(mobileNavigationKey, ref(false))
+    const collapsed = useMediaQuery(SIDER_COLLAPSED_QUERY)
 
     function updateScrollTop() {
       scrollTop.value = props.scroll?.scrollTop ?? 0
@@ -62,39 +60,19 @@ export default defineComponent({
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
     const onboardingPreview = computed(() => enabled.value && libraryUi.onboardingPreview)
-    const scanning = computed(() => {
-      const snapshot = mediaLibrary.snapshot
-      return snapshot.enabled && (
-        snapshot.syncing
-        || snapshot.indexPhase === 'scanning_full'
-        || snapshot.indexPhase === 'syncing_incremental'
-        || mediaLibrary.displayState === 'building'
-      )
-    })
-    const scanPercent = computed(() => {
-      const snapshot = mediaLibrary.snapshot
-      const percent = mediaLibrary.percent
-      if (percent !== undefined)
-        return percent
-      const denominator = snapshot.progressTotal ?? snapshot.counts.presentFiles
-      if (!snapshot.enabled || denominator <= 0)
-        return undefined
-      return Math.max(0, Math.min(99, Math.floor((snapshot.counts.processed / denominator) * 100)))
-    })
-    const pendingCount = computed(() => mediaLibrary.snapshot.counts.unmatched + mediaLibrary.snapshot.counts.failed)
-    const scanStatus = computed(() => {
-      if (scanning.value) {
-        const percent = scanPercent.value
-        return percent !== undefined ? `匹配中 ${percent}%` : '匹配中'
-      }
-      return pendingCount.value > 0 ? `${pendingCount.value} 个视频待处理` : ''
-    })
-    const scanLabel = computed(() => scanStatus.value ? `扫描管理 · ${scanStatus.value}` : '扫描管理')
-    const scanTitle = computed(() => scanStatus.value
-      ? `打开扫描与匹配面板 · ${scanStatus.value}`
-      : '打开扫描与匹配面板')
+    const showSearch = computed(() => props.mode !== 'onboarding' && (enabled.value || props.pending))
+    const expanded = computed(() => collapsed.value ? navigation.value : !libraryUi.sidebarCollapsed)
+    const menuLabel = computed(() => collapsed.value ? '打开菜单' : expanded.value ? '收起侧栏' : '展开侧栏')
+
+    function toggleSidebar() {
+      if (collapsed.value)
+        navigation.value = true
+      else
+        libraryUi.sidebarCollapsed = !libraryUi.sidebarCollapsed
+    }
+
     const routeState = computed(() => readLibraryRouteState(route))
-    const searching = computed(() => homeSearch.value || Boolean(routeState.value.query))
+    const searching = computed(() => showSearch.value && (homeSearch.value || Boolean(routeState.value.query)))
     /** 把状态写在筛选栏本身，避免通过工具栏的兄弟选择器重新匹配整个海报列表。 */
     watch([() => props.filters, tightHome, searching], ([filters, tight, search]) => {
       filters?.toggleAttribute('data-compact', tight && !search)
@@ -111,11 +89,6 @@ export default defineComponent({
 
     function goHome() {
       returnFromLibraryDetail(router, route.query.from)
-    }
-
-    function openScanPanel(event?: MouseEvent) {
-      const trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
-      mediaLibrary.openPanel('home', trigger)
     }
 
     function closeSort() {
@@ -190,175 +163,74 @@ export default defineComponent({
       )
     }
 
-    function renderImmersive() {
-      return (
-        <button
-          type="button"
-          class={['lib-icon-btn lib-labeled-btn lib-immersive', libraryUi.immersive && 'is-on']}
-          data-action="toggle-immersive"
-          aria-label={libraryUi.immersive ? '退出沉浸模式' : '进入沉浸模式'}
-          aria-pressed={libraryUi.immersive}
-          title={libraryUi.immersive ? '退出沉浸模式：恢复侧栏' : '进入沉浸模式：隐藏侧栏，整屏逛影库'}
-          onClick={toggleLibraryImmersive}
-        >
-          <Icon name={libraryUi.immersive ? I.LIBRARY_EXIT_IMMERSIVE : I.LIBRARY_IMMERSIVE} size="sm" aria-hidden="true" />
-          <span>沉浸</span>
-        </button>
-      )
-    }
-
-    function renderScan() {
-      return (
-        <button
-          type="button"
-          class={['lib-icon-btn lib-labeled-btn', scanning.value && 'is-busy']}
-          data-action="open-panel"
-          aria-label={scanLabel.value}
-          aria-expanded={mediaLibrary.panelOpen}
-          aria-controls={mediaLibrary.panelOpen ? 'app-media-library-panel' : undefined}
-          title={scanTitle.value}
-          disabled={props.pending}
-          onClick={(event: MouseEvent) => openScanPanel(event)}
-        >
-          <span>扫描管理</span>
-          <span
-            class={[
-              'lib-tb-dot',
-              scanning.value
-                ? 'is-busy'
-                : pendingCount.value > 0
-                  ? 'is-warn'
-                  : enabled.value ? 'is-ok' : 'is-off',
-            ]}
-            aria-hidden="true"
-          />
-        </button>
-      )
-    }
-
-    function renderGear() {
-      return (
+    return () => (
+      <header
+        class="lib-toolbar lib-home-header"
+        data-app-library-toolbar=""
+        data-mode={props.mode}
+        data-featured={props.featured ? '' : undefined}
+        data-scrolled={tightHome.value ? (props.featured ? 'featured' : 'list') : undefined}
+        data-searching={searching.value ? '' : undefined}
+        style={{ '--lib-header-progress': headerProgress.value }}
+      >
         <button
           type="button"
           class="lib-icon-btn"
-          data-action="open-prefs"
-          aria-label="偏好设置"
-          title="偏好设置"
-          onClick={() => openPreferences(['library'])}
+          data-library-menu=""
+          aria-label={menuLabel.value}
+          title={menuLabel.value}
+          aria-expanded={expanded.value}
+          aria-haspopup={collapsed.value ? 'dialog' : undefined}
+          onClick={toggleSidebar}
         >
-          <Icon name={I.SETTINGS} size="md" aria-hidden="true" />
+          <Icon name={I.MENU} class="text-xl" aria-hidden="true" />
         </button>
-      )
-    }
-
-    return () => props.mode === 'home' && slots.navigation && (enabled.value || props.pending)
-      ? (
-          <LibraryHomeHeader
-            query={routeState.value.query}
-            tight={tightHome.value}
-            style={props.featured ? { '--lib-header-middle': `${77 + 18 * headerProgress.value}%` } : undefined}
-            featured={props.featured}
-            searching={searching.value}
-            onSearch={value => homeSearch.value = value}
-            v-slots={{
-              navigation: slots.navigation,
-              sort: !props.featured && !props.hideSort && showSort.value ? renderSort : undefined,
-            }}
-          />
-        )
-      : (
-          <Header
-            class="lib-toolbar"
-            data-app-library-toolbar=""
-            data-mode={props.mode}
-            data-featured={props.featured ? '' : undefined}
-            data-scrolled={scrolled.value ? '' : undefined}
-            style={props.mode === 'detail'
-              ? { '--lib-header-progress': headerProgress.value }
-              : undefined}
-            data-library-nav-gutter={collapsed.value && !libraryUi.immersive && !routeState.value.query && props.mode !== 'detail' ? '' : undefined}
-          >
-            <HeaderStart>
-              {props.mode === 'detail'
-                ? (
-                    <div class="lib-pill">
-                      <button
-                        type="button"
-                        class="lib-pill__back"
-                        data-action="back-home"
-                        aria-label={backLabel.value}
-                        title={backLabel.value}
-                        onClick={goHome}
-                      >
-                        <Icon name={collapsed.value ? I.CHEVRON_LEFT : I.MEDIA_LIBRARY} size="sm" class="lib-pill__icon" aria-hidden="true" />
-                        <span>{detailReturn.value ? '上一部影片' : '影库'}</span>
-                        <Icon name={I.CHEVRON_RIGHT} size="xs" class="lib-pill__chev" aria-hidden="true" />
-                      </button>
-                      <b class="lib-pill__title" title={props.title}>{props.title}</b>
-                    </div>
-                  )
-                : (
-                    <LocationCapsule>
-                      <div class="flex min-h-8 min-w-0 items-center gap-2 pr-1.5 pl-2 pointer-coarse:pr-0">
-                        <Icon name={I.MEDIA_LIBRARY} size="md" class="ui-text-muted shrink-0 max-[360px]:hidden" aria-hidden="true" />
-                        <h1 class="truncate text-sm font-medium">影库</h1>
-                      </div>
-                    </LocationCapsule>
-                  )}
-              {props.mode === 'onboarding' && onboardingPreview.value && (
-                <span class="lib-onb-preview-note" data-app-lib-preview-note="" role="status">
-                  <Icon name={I.TOAST_INFO} size="sm" aria-hidden="true" />
-                  <span>正在预览开启引导 · 不会改动影库状态</span>
-                </span>
+        {props.mode === 'detail'
+          ? (
+              <div class="lib-pill">
+                <button
+                  type="button"
+                  class="lib-pill__back"
+                  data-action="back-home"
+                  aria-label={backLabel.value}
+                  title={backLabel.value}
+                  onClick={goHome}
+                >
+                  <Icon name={collapsed.value ? I.CHEVRON_LEFT : I.MEDIA_LIBRARY} size="sm" class="lib-pill__icon" aria-hidden="true" />
+                  <span>{detailReturn.value ? '上一部影片' : '影库'}</span>
+                  <Icon name={I.CHEVRON_RIGHT} size="xs" class="lib-pill__chev" aria-hidden="true" />
+                </button>
+                <b class="lib-pill__title" title={props.title}>{props.title}</b>
+              </div>
+            )
+          : props.mode === 'home' && slots.navigation && showSearch.value
+            ? slots.navigation()
+            : (
+                <LocationCapsule>
+                  <div class="flex min-h-8 min-w-0 items-center gap-2 pr-1.5 pl-2 pointer-coarse:pr-0">
+                    <Icon name={I.MEDIA_LIBRARY} size="md" class="ui-text-muted shrink-0 max-[360px]:hidden" aria-hidden="true" />
+                    <h1 class="truncate text-sm font-medium">影库</h1>
+                  </div>
+                </LocationCapsule>
               )}
-            </HeaderStart>
-            {props.mode === 'home' && (enabled.value || props.pending) && (
-              <label class="lib-search">
-                <Icon name={I.SEARCH} size="sm" class="lib-search__icon" aria-hidden="true" />
-                <input
-                  id="libSearchInput"
-                  type="search"
-                  value={routeState.value.query}
-                  placeholder="搜索影片、演员、文件名"
-                  autocomplete="off"
-                  spellcheck={false}
-                  aria-label="搜索影库"
-                  onInput={(event: Event) => void setLibraryRouteSearch(router, (event.target as HTMLInputElement).value)}
-                />
-                {routeState.value.query && (
-                  <button
-                    type="button"
-                    class="lib-search__clear"
-                    aria-label="清除搜索"
-                    onClick={() => void setLibraryRouteSearch(router, '')}
-                  >
-                    <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
-                  </button>
-                )}
-              </label>
-            )}
-            {props.mode !== 'onboarding' && (
-              <HeaderEnd class="lib-toolbar__end">
-                <div class="lib-toolbar__actions">
-                  {props.mode === 'home' && (enabled.value || props.pending) && !props.hideSort && showSort.value && renderSort()}
-                  {props.mode === 'detail'
-                    ? (
-                        <>
-                          {renderImmersive()}
-                          <FilmDetailMore record={props.record} showNavigation={collapsed.value && !!navigation && !libraryUi.immersive} />
-                        </>
-                      )
-                    : (
-                        <>
-                          {renderImmersive()}
-                          {(enabled.value || props.pending) && renderScan()}
-                          {libraryUi.immersive && renderGear()}
-                        </>
-                      )}
-                </div>
-              </HeaderEnd>
-            )}
-          </Header>
-        )
+        {props.mode === 'onboarding' && onboardingPreview.value && (
+          <span class="lib-onb-preview-note" data-app-lib-preview-note="" role="status">
+            <Icon name={I.TOAST_INFO} size="sm" aria-hidden="true" />
+            <span>正在预览开启引导 · 不会改动影库状态</span>
+          </span>
+        )}
+        <div class="lib-home-header__tools">
+          {props.mode === 'home' && showSearch.value && !props.featured && !props.hideSort && showSort.value && renderSort()}
+          {showSearch.value && (
+            <LibrarySearch
+              query={routeState.value.query}
+              searching={searching.value}
+              onSearch={value => homeSearch.value = value}
+            />
+          )}
+          <LibraryMore record={props.record} onboarding={props.mode === 'onboarding'} />
+        </div>
+      </header>
+    )
   },
 })

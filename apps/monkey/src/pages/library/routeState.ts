@@ -147,7 +147,9 @@ export function setLibraryRouteFilter(
 export function setLibraryRouteSearch(router: Router, query: string): Promise<void> {
   const route = router.currentRoute.value
   const source = resolveLibraryReturnPath(router, route.query.searchFrom)
-  if (!query.trim() && source && isLibraryHomePath(source)) {
+  if (route.name === 'library-film' && query.trim())
+    return router.push({ name: 'library', query: { q: query, searchFrom: route.fullPath } }).then(() => undefined)
+  if (!query.trim() && source && (isLibraryHomePath(source) || router.resolve(source).name === 'library-film')) {
     if (libraryVisitHistory(router)?.backToSource(source))
       return Promise.resolve()
     return router.replace(source).then(() => undefined)

@@ -82,6 +82,22 @@ describe('library visit history', () => {
     })
   })
 
+  it('returns to the same detail visit and version after editing a search', async () => {
+    await withLibrary(async (router, visits) => {
+      await router.push(libraryFilmTarget('movie:one', '/library', '42'))
+      const detail = router.currentRoute.value.fullPath
+      const visit = visits.active.value
+      await setLibraryRouteSearch(router, '星')
+      expect(router.currentRoute.value.name).toBe('library')
+      expect(router.currentRoute.value.query).toEqual({ q: '星', searchFrom: detail })
+      await setLibraryRouteSearch(router, '星际')
+      const returned = navigation(router)
+      await setLibraryRouteSearch(router, '')
+      expect(await returned).toBe(detail)
+      expect(visits.active.value).toBe(visit)
+    })
+  })
+
   it.each(['in-page return', 'browser back'])('restores the detail and original list after profile edits via %s', async (method) => {
     await withLibrary(async (router, visits) => {
       const list = router.currentRoute.value.fullPath

@@ -55,8 +55,8 @@
 }
 
 .lib-page--detail [data-app-film-detail] {
-  background: #12141d;
-  color: white;
+  background: var(--lib-paper);
+  color: var(--lib-ink);
 }
 
 .lib-page--detail .lib-dt-hero__bg {
@@ -67,8 +67,8 @@
 
 .lib-page--detail [data-app-film-detail] .lib-dt-hero__shade {
   background:
-    linear-gradient(90deg, #10121bf9, #10131eee 33%, #111522ae 51%, #0909150f 75%),
-    linear-gradient(0deg, #11141a55, transparent 32%);
+    linear-gradient(0deg, var(--lib-paper), transparent 24%),
+    linear-gradient(90deg, var(--lib-paper), var(--lib-art-shade) 66%, transparent 92%);
   mask-image: none;
 }
 
@@ -103,7 +103,7 @@
 }
 
 .lib-page--detail .lib-dt-kicker {
-  color: #e4e3ec;
+  color: var(--lib-art-body);
   font: 500 13px/1.4 system-ui;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -115,7 +115,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   margin: 6px 0 8px;
-  color: white;
+  color: var(--lib-ink);
   font:
     700 clamp(38px, 3.3cqw, 70px)/1.35 'Songti SC',
     'Noto Serif CJK SC',
@@ -131,7 +131,7 @@
   overflow: clip;
   gap: 5px var(--detail-meta-gap);
   margin: 0;
-  color: #e2e2ed;
+  color: var(--lib-art-body);
   font-size: 14px;
   font-weight: 500;
 }
@@ -170,7 +170,7 @@
   display: block;
   max-width: 26em;
   margin: 15px 0 0;
-  color: white;
+  color: var(--lib-ink);
   font-size: 14px;
   line-height: 1.85;
 }
@@ -220,7 +220,7 @@
   align-items: center;
   gap: 3px 8px;
   margin-block-start: 5px;
-  color: #e2e2ed;
+  color: var(--lib-art-body);
 }
 
 .lib-dt-genre {
@@ -276,14 +276,14 @@
   margin: 16px 0 0;
   padding: 0;
   border: 0;
-  color: #e8e9ed;
+  color: var(--lib-art-body);
   font-size: 13px;
   line-height: 1.9;
 }
 
 .lib-page--detail .lib-dt-credits dt {
   margin: 0;
-  color: #b1b3c1;
+  color: var(--lib-art-body);
 }
 
 .lib-page--detail .lib-dt-credits dd {
@@ -301,13 +301,13 @@
   align-items: center;
   gap: 3px;
   margin: 0;
-  color: white;
+  color: var(--lib-ink);
   text-decoration: none;
 }
 
 .lib-dt-info--profile .lib-dt-credit-links button:hover,
 .lib-dt-info--profile .lib-dt-more:hover {
-  color: #c6dfff;
+  color: var(--lib-ink);
   text-decoration: underline;
 }
 
@@ -317,7 +317,7 @@
   align-items: center;
   gap: 6px 14px;
   margin-top: 13px;
-  color: white;
+  color: var(--lib-ink);
   font-size: 14px;
   font-weight: 550;
   overflow-wrap: anywhere;
@@ -327,7 +327,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #e4e6ee;
+  color: var(--lib-art-body);
   font-size: 12px;
   font-weight: 400;
 }
@@ -341,17 +341,17 @@
   min-height: 44px;
   gap: 9px;
   padding-inline: 23px;
-  border: 1px solid #ffffff3d;
+  border: 1px solid var(--lib-hairline-strong);
   border-radius: 100px;
-  background: #ffffff16;
-  color: white;
+  background: var(--lib-art-button);
+  color: var(--lib-ink);
   font-size: 14px;
 }
 
 .lib-page--detail .lib-dt-actions .lib-btn--primary {
   border: 0;
-  background: white;
-  color: #12141a;
+  background: var(--lib-ink);
+  color: var(--lib-paper);
   box-shadow: none;
 }
 
@@ -543,9 +543,9 @@
   .lib-page--detail [data-app-film-detail] .lib-dt-hero__shade {
     background: linear-gradient(
       0deg,
-      #13151e,
-      #13151e calc(100% - 264px),
-      #13151ec9 calc(100% - 199px),
+      var(--lib-paper),
+      var(--lib-paper) calc(100% - 264px),
+      var(--lib-art-shade) calc(100% - 199px),
       transparent calc(100% - 85px)
     );
   }
@@ -656,7 +656,7 @@
   gap: 0 18px;
   align-items: baseline;
   margin: 14px 0 4px;
-  color: #f0f3f9;
+  color: var(--lib-art-body);
   font-size: 14px;
   line-height: 1.6;
 }
@@ -677,7 +677,7 @@
 }
 
 .lib-dt-info--profile .lib-dt-credits dt {
-  color: #c2c8d4;
+  color: var(--lib-art-body);
   font-size: 13px;
   line-height: 22px;
 }
@@ -701,16 +701,6 @@
   }
 }
 
-[data-app-library-shell] .lib-page--detail .lib-toolbar {
-  --lib-header-strength: calc(0.76 + var(--lib-header-progress, 0) * 0.24);
-
-  height: 60px;
-}
-
-[data-theme='dark'] .lib-page--detail .lib-toolbar {
-  --lib-header-strength: calc(0.54 + var(--lib-header-progress, 0) * 0.46);
-}
-
 .lib-page--detail .lib-page__scroll {
   scroll-padding-top: 60px;
 }
@@ -723,34 +713,11 @@
   padding-top: 60px;
 }
 
-[data-app-library-shell] .lib-page--detail .lib-toolbar .ui-header__content {
-  min-height: 60px;
-  padding: 0 clamp(30px, 4.5cqw, 116px);
-}
-
-.lib-page--detail .lib-toolbar__actions > .lib-immersive {
-  display: inline-flex;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.lib-page--detail .lib-toolbar__actions > .lib-immersive > span {
-  display: none;
-}
-
 .lib-page--detail .lib-pill__back {
   height: 100%;
 }
 
 @container film-detail (width <= 740px) {
-  [data-app-library-shell] .lib-page--detail .lib-toolbar .ui-header__content {
-    padding-inline: 8px 10px;
-  }
-
   .lib-page--detail .lib-pill {
     height: 44px;
     gap: 6px;
@@ -772,10 +739,6 @@
 
   .lib-page--detail .lib-pill__back .lib-pill__icon {
     color: inherit;
-  }
-
-  .lib-page--detail .lib-detail-more > button svg {
-    transform: rotate(90deg);
   }
 }
 
@@ -822,16 +785,6 @@
 }
 
 @container film-detail (width <= 740px) {
-  .lib-page--detail .lib-toolbar__actions {
-    gap: 6px;
-  }
-  .lib-page--detail .lib-toolbar__actions > .lib-immersive,
-  .lib-page--detail .lib-detail-more > button.lib-icon-btn {
-    width: 36px;
-    min-width: 36px;
-    height: 44px;
-  }
-
   .lib-page--detail .lib-dt-files-head h2 {
     font-size: 18px;
   }

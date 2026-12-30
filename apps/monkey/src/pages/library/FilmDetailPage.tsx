@@ -598,7 +598,7 @@ export default defineComponent({
       const state = detail.value
       const current = state.status === 'ready' ? state.film : undefined
       return (
-        <Main class="relative h-dvh min-h-0 overflow-hidden">
+        <Main data-library-main="" class="relative h-dvh min-h-0 overflow-hidden">
           <div class="lib-page lib-page--detail" data-app-library-detail="" data-film={current?.mediaKey}>
             <LibraryToolbar
               scroll={position.scroll.value ?? undefined}

@@ -261,7 +261,12 @@ const SiderContent = defineComponent({
     return () => (
       <>
         <div class="flex flex-none items-center justify-center px-3 py-4.5 [@media(height<=44rem)]:py-3">
-          <LogoWordmark role="img" aria-label="115Master Space" class="text-base-content h-10 w-auto max-w-full" />
+          <LogoWordmark role="img" aria-label="115Master Space" class="text-base-content h-10 w-auto max-w-full min-w-0" />
+          {closeDrawer && (route.name === 'library' || route.name === 'library-film') && (
+            <Button variant="ghost" shape="circle" class="ml-2 size-11 shrink-0" aria-label="关闭导航菜单" onClick={() => closeDrawer()}>
+              <Icon name={I.CLOSE} size="md" aria-hidden="true" />
+            </Button>
+          )}
         </div>
         <div class="flex-none px-1 pb-5 [@media(height<=44rem)]:pb-3">
           <Button

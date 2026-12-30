@@ -7,7 +7,7 @@ import { Layout, Sider, SiderContent } from '@/components'
 import { MediaLibraryPanel } from '@/components/MediaLibrary'
 import { mobileNavigationKey } from '@/components/Sider/mobileNavigation'
 import { useMediaLibraryStore } from '@/mediaLibrary'
-import { libraryUi } from '@/pages/library/state'
+import { librarySearchFocusKey, libraryUi } from '@/pages/library/state'
 import '@/pages/library/libraryShell.css'
 import '@/pages/library/library.css'
 
@@ -42,33 +42,25 @@ export default defineComponent({
     const mediaLibrary = getActivePinia() ? useMediaLibraryStore() : undefined
     provide(fileActions, actions)
     provide(mobileNavigationKey, ref(false))
+    provide(librarySearchFocusKey, ref())
     const libraryRoute = computed(() => route?.name === 'library' || route?.name === 'library-film')
-    const immersive = computed(() => (
-      libraryRoute.value && libraryUi.immersive
-    ))
     watchEffect(() => {
       if (typeof document === 'undefined')
         return
       document.documentElement.toggleAttribute('data-app-library-route', libraryRoute.value)
-      if (immersive.value)
-        document.documentElement.dataset.appImmersive = '1'
-      else
-        delete document.documentElement.dataset.appImmersive
     })
     onBeforeUnmount(() => {
-      if (typeof document !== 'undefined') {
+      if (typeof document !== 'undefined')
         document.documentElement.removeAttribute('data-app-library-route')
-        delete document.documentElement.dataset.appImmersive
-      }
     })
 
     return () => (
       <div
         data-app-library-shell={libraryRoute.value ? '' : undefined}
+        data-library-collapsed={libraryRoute.value && libraryUi.sidebarCollapsed ? '' : undefined}
         class={[
           'flex h-full flex-col [--main-content-gutter:calc(var(--spacing)*4)] [--ui-header-gutter:calc(var(--spacing)*2)] [--ui-header-offset:0px]',
           mediaLibrary?.panelOpen && 'app-media-library-open',
-          immersive.value && 'app-library-immersive',
         ]}
       >
         <Layout>

@@ -169,7 +169,7 @@ describe('library onboarding', () => {
 
   it('shows a read-only scope summary and returns without enabling in preview mode', async () => {
     libraryUi.onboardingPreview = true
-    libraryUi.immersive = true
+    libraryUi.sidebarCollapsed = true
     state.snapshot = {
       enabled: true,
       scope: { mode: 'folders', folders: [{ cid: '100', name: '视频与字幕' }, { cid: '101', name: '电影' }] },
@@ -190,7 +190,7 @@ describe('library onboarding', () => {
     back.click()
     await nextTick()
     expect(libraryUi.onboardingPreview).toBe(false)
-    expect(libraryUi.immersive).toBe(true)
+    expect(libraryUi.sidebarCollapsed).toBe(true)
     expect(state.enable).not.toHaveBeenCalled()
     expect(state.openPanel).not.toHaveBeenCalled()
   })

@@ -72,7 +72,7 @@ describe('library toolbar', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     Object.assign(libraryUi, {
-      immersive: false,
+      sidebarCollapsed: false,
       onboardingPreview: false,
     })
     mocks.mediaStore.snapshot = {
@@ -86,23 +86,27 @@ describe('library toolbar', () => {
     document.body.replaceChildren()
   })
 
-  it('renders the search, sort and labeled library controls without a gear', async () => {
+  it('keeps one sidebar toggle before the location and search before more', async () => {
     const view = await mountToolbar()
     const toolbar = view.root.querySelector<HTMLElement>('[data-app-library-toolbar]')!
     expect(toolbar.getAttribute('data-mode')).toBe('home')
     expect(toolbar.querySelector('[data-app-location-capsule] h1')?.textContent).toBe('影库')
     const search = toolbar.querySelector<HTMLInputElement>('#libSearchInput')!
     expect(search.getAttribute('aria-label')).toBe('搜索影库')
-    expect(toolbar.querySelectorAll('.lib-toolbar__actions > *')).toHaveLength(3)
     expect(toolbar.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label')).toBe('排序：最近加入')
-    expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.getAttribute('title')).toContain('沉浸模式')
-    expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.getAttribute('aria-pressed')).toBe('false')
-    expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.textContent).toBe('沉浸')
-    expect(toolbar.querySelector('[data-action="open-panel"]')?.textContent).toBe('扫描管理')
-    expect(toolbar.querySelector('[data-action="open-panel"]')?.getAttribute('title')).toBe('打开扫描与匹配面板')
-    expect(toolbar.querySelector('[data-action="open-panel"]')?.getAttribute('aria-expanded')).toBe('false')
-    expect(toolbar.querySelector('.lib-tb-dot')?.className).toContain('is-ok')
-    expect(toolbar.querySelector('[data-action="open-prefs"]')).toBeNull()
+    expect(toolbar.querySelectorAll('[data-library-menu]')).toHaveLength(1)
+    const menu = toolbar.querySelector<HTMLButtonElement>('[data-library-menu]')!
+    expect(toolbar.firstElementChild).toBe(menu)
+    expect(menu.getAttribute('aria-expanded')).toBe('true')
+    expect(toolbar.textContent).not.toContain('沉浸')
+    expect(toolbar.querySelector('.lib-home-header__search + .lib-detail-more')).toBeTruthy()
+    menu.click()
+    await nextTick()
+    expect(menu.getAttribute('aria-label')).toBe('展开侧栏')
+    expect(menu.getAttribute('aria-expanded')).toBe('false')
+    expect(view.navigation.value).toBe(false)
+    menu.click()
+    expect(libraryUi.sidebarCollapsed).toBe(false)
     view.dispose()
   })
 
@@ -212,23 +216,21 @@ describe('library toolbar', () => {
     mocks.mediaStore.snapshot.counts.failed = 2
     const view = await mountToolbar()
     const scan = view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!
-    expect(scan.getAttribute('aria-label')).toBe('扫描管理 · 3 个视频待处理')
-    expect(scan.getAttribute('title')).toBe('打开扫描与匹配面板 · 3 个视频待处理')
-    expect(scan.querySelector('.lib-tb-dot')?.classList.contains('is-warn')).toBe(true)
+    expect(scan.textContent).toBe('扫描与匹配')
+    expect(scan.getAttribute('aria-description')).toBe('3 个视频待处理')
     scan.click()
-    expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home', scan)
+    expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home', view.root.querySelector('.lib-detail-more > button'))
     view.dispose()
   })
 
-  it('shows scan progress with a busy dot and keeps the percent in tooltip and aria label', async () => {
+  it('exposes scan progress in the menu tooltip and accessible description', async () => {
     mocks.mediaStore.snapshot.syncing = true
     mocks.mediaStore.snapshot.counts.unmatched = 2
     mocks.mediaStore.percent = 42
     const view = await mountToolbar()
     const scan = view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!
-    expect(scan.getAttribute('aria-label')).toBe('扫描管理 · 匹配中 42%')
-    expect(scan.getAttribute('title')).toBe('打开扫描与匹配面板 · 匹配中 42%')
-    expect(scan.querySelector('.lib-tb-dot')?.classList.contains('is-busy')).toBe(true)
+    expect(scan.getAttribute('aria-description')).toBe('匹配中 42%')
+    expect(scan.getAttribute('title')).toBe('匹配中 42%')
     view.dispose()
   })
 
@@ -238,18 +240,18 @@ describe('library toolbar', () => {
     expect(view.root.querySelector('#libSearchInput')).toBeNull()
     expect(view.root.querySelector('[data-action="lib-sort-menu"]')).toBeNull()
     expect(view.root.querySelector('[data-action="open-panel"]')).toBeNull()
-    expect(view.root.querySelector('[data-action="toggle-immersive"]')).toBeTruthy()
+    expect(view.root.querySelector('[data-library-menu]')).toBeTruthy()
     view.dispose()
   })
 
-  it('shows the same gear only in immersive mode and opens the library preferences section', async () => {
-    libraryUi.immersive = true
+  it.each([false, true])('keeps library preferences in more with collapsed=%s', async (collapsed) => {
+    libraryUi.sidebarCollapsed = collapsed
     const view = await mountToolbar()
     const gear = view.root.querySelector<HTMLButtonElement>('[data-action="open-prefs"]')!
-    expect(gear.getAttribute('aria-label')).toBe('偏好设置')
+    expect(gear.textContent).toBe('列表偏好')
     gear.click()
     expect(mocks.openPreferences).toHaveBeenCalledWith(['library'])
-    expect(view.root.querySelector('[data-action="toggle-immersive"]')?.getAttribute('aria-label')).toBe('退出沉浸模式')
+    expect(view.root.querySelector('[data-action="toggle-immersive"]')).toBeNull()
     view.dispose()
   })
 
@@ -296,27 +298,26 @@ describe('library toolbar', () => {
 
     trigger.click()
     await nextTick()
-    option('导航菜单').focus()
-    option('导航菜单').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    option('列表偏好').focus()
+    option('列表偏好').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await nextTick()
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(trigger)
 
-    trigger.click()
-    await nextTick()
-    option('导航菜单').click()
+    expect(option('导航菜单')).toBeUndefined()
+    view.root.querySelector<HTMLButtonElement>('[data-library-menu]')!.click()
     await nextTick()
     expect(view.navigation.value).toBe(true)
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     trigger.click()
     await nextTick()
-    option('匹配记录').click()
+    option('扫描与匹配').click()
     await nextTick()
     expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home', trigger)
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     trigger.click()
     await settle()
-    libraryUi.immersive = true
+    libraryUi.sidebarCollapsed = true
     await nextTick()
     expect(dialog.open).toBe(false)
     trigger.click()
@@ -333,7 +334,10 @@ describe('library toolbar', () => {
     const view = await mountToolbar({ mode: 'onboarding' })
     const note = view.root.querySelector('[data-app-lib-preview-note]')
     expect(note?.textContent).toContain('正在预览开启引导 · 不会改动影库状态')
-    expect(view.root.querySelector('.lib-toolbar__actions')).toBeNull()
+    expect(view.root.querySelector('[data-library-menu]')).toBeTruthy()
+    expect(view.root.querySelector('.lib-detail-more')).toBeTruthy()
+    expect(view.root.querySelector('#libSearchInput')).toBeNull()
+    expect(view.root.querySelector('[data-action="open-panel"]')).toBeNull()
     expect(view.root.querySelector('[data-action="open-prefs"]')).toBeNull()
     view.dispose()
   })

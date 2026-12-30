@@ -294,7 +294,7 @@ function resetState() {
   mocks.data.error = ''
   mocks.data.recentError = ''
   Object.assign(libraryUi, {
-    immersive: false,
+    sidebarCollapsed: false,
     heroId: undefined,
     onboardingPreview: false,
   })
@@ -1191,25 +1191,15 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('puts the immersive toolbar in document flow whenever the hero is not shown', async () => {
-    libraryUi.immersive = true
-    const withHero = await mountHome()
-    expect(withHero.root.querySelector('.lib-page')?.classList.contains('lib-page--immersive-flow')).toBe(false)
-    withHero.dispose()
-
-    mocks.data.films = []
-    const emptyView = await mountHome()
-    expect(emptyView.root.querySelector('.lib-page')?.classList.contains('lib-page--immersive-flow')).toBe(true)
-    emptyView.dispose()
-
-    mocks.data.films = [filmA, filmB]
-    const filteredView = await mountHome({ cat: 'tv' })
-    expect(filteredView.root.querySelector('.lib-page')?.classList.contains('lib-page--immersive-flow')).toBe(true)
-    filteredView.dispose()
-
-    const viewAll = await mountHome({ view: 'all' })
-    expect(viewAll.root.querySelector('.lib-page')?.classList.contains('lib-page--immersive-flow')).toBe(true)
-    viewAll.dispose()
+  it.each<Record<string, string>>([{}, { cat: 'movie' }, { view: 'all' }])('keeps navigation, search and more when collapsed in %o', async (query) => {
+    libraryUi.sidebarCollapsed = true
+    const view = await mountHome(query)
+    const toolbar = view.root.querySelector('[data-app-library-toolbar]')!
+    expect(toolbar.querySelector('[data-library-menu] + .lib-category-nav')).toBeTruthy()
+    expect(toolbar.querySelector('#libSearchInput')).toBeTruthy()
+    expect(toolbar.querySelector('[aria-label="更多选项"]')).toBeTruthy()
+    expect(toolbar.textContent).not.toContain('沉浸')
+    view.dispose()
   })
 
   it('loads labels for every film folder, keeps a route tag while loading and filters by the hidden folder tag', async () => {
