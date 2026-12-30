@@ -124,7 +124,7 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
     const normal = mountPanel(false)
     try {
       expect(normal.shadow.querySelector('p')).toBeNull()
-      expect([...normal.shadow.querySelectorAll('button')].map(btn => btn.textContent)).toEqual([
+      expect([...normal.shadow.querySelectorAll('.actions button')].map(btn => btn.textContent)).toEqual([
         '一键下载',
         '选择位置下载',
         '复制链接',
@@ -206,13 +206,13 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
     expect(button).toBeDefined()
     const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 10, clientY: 10, button: 0 })
     Object.defineProperty(down, 'pointerType', { value: 'mouse' })
-    button.onpointerdown?.(down as unknown as PointerEvent)
+    button.dispatchEvent(down)
     const up = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 10, clientY: 10, button: 0, detail: 1 })
-    button.onclick?.(up as unknown as PointerEvent)
+    button.dispatchEvent(up)
     return button
   }
 
-  it('falls back to selectable readonly textarea on clipboard failure and keeps panel open on selectionchange', async () => {
+  it('falls back to isolated readonly textarea on clipboard failure and keeps panel open on selectionchange', async () => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
@@ -225,12 +225,13 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
     try {
       clickShadowButton(shadow, '复制链接')
       await vi.waitFor(() => {
-        expect(shadow.querySelector('textarea.copy-fallback')).not.toBeNull()
+        const field = shadow.querySelector('iframe[title="手动复制链接"]')
+        expect(field?.getAttribute('sandbox')).toBe('allow-scripts')
+        expect(field?.getAttribute('srcdoc')).toContain('readonly')
+        expect(field?.getAttribute('srcdoc')).not.toContain(magnetHref)
       })
-      const ta = shadow.querySelector<HTMLTextAreaElement>('textarea.copy-fallback')!
-      expect(ta.readOnly).toBe(true)
-      expect(ta.value).toBe(magnetHref)
 
+      shadow.querySelector<HTMLIFrameElement>('iframe')?.focus()
       // 模拟选区变更事件：浮层不应被误关闭
       vi.spyOn(window, 'getSelection').mockReturnValue({ isCollapsed: false } as Selection)
       document.dispatchEvent(new Event('selectionchange'))
@@ -249,9 +250,10 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
 
     const { panel, shadow } = mountPanel()
     try {
+      await vi.waitFor(() => expect(shadow.querySelector<HTMLButtonElement>('.actions button')?.disabled).toBe(false))
       clickShadowButton(shadow, '一键下载')
       await vi.waitFor(() => {
-        expect(quickSpy).toHaveBeenCalledWith(magnetHref)
+        expect(quickSpy).toHaveBeenCalledWith(magnetHref, undefined)
       })
     }
     finally {

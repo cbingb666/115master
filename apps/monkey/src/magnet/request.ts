@@ -1,5 +1,6 @@
 import type { IRequest, RequestOptions, ResponseType } from '@115master/shared'
 import { buildRequestUrl, InfraError, preparePost } from '@115master/shared'
+import { MagnetBudget } from './budget'
 import { createNullObject, getNatives } from './natives'
 
 const ORIGIN_115 = 'https://115.com'
@@ -13,7 +14,7 @@ interface AllowedEndpoint {
 }
 
 /**
- * 第三方页面硬编码白名单：仅放行 4 个官方主机 × 9 条精确路径
+ * 第三方页面硬编码白名单：仅放行 4 个官方主机、10 种方法与路径组合
  * （覆盖账号校验、原装 FileBrowserDialog 目录浏览/自然排序回退/搜索/文件夹信息、快捷入口、默认与最近保存目录、新建文件夹、添加离线任务；
  * 显式禁止删除、重命名与修改 115 全局目录排序）。
  */
@@ -26,6 +27,7 @@ const ALLOWED_ENDPOINTS: readonly AllowedEndpoint[] = Object.freeze([
   { method: 'GET', origin: 'https://webapi.115.com', pathname: '/category/get' },
   { method: 'GET', origin: 'https://webapi.115.com', pathname: '/offine/downpath' },
   { method: 'POST', origin: 'https://webapi.115.com', pathname: '/files/add' },
+  { method: 'GET', origin: 'https://clouddownload.115.com', pathname: '/web/' },
   { method: 'POST', origin: 'https://clouddownload.115.com', pathname: '/web/' },
 ])
 
@@ -41,6 +43,13 @@ export function assertAllowedMagnetEndpoint(method: string, target: URL): void {
   )
   if (!allowed)
     throw new InfraError('禁止访问非白名单 115 磁力接口', target.href)
+
+  if (target.origin === 'https://clouddownload.115.com' && upperMethod === 'GET') {
+    const params = target.searchParams
+    const page = params.get('page') ?? ''
+    if (params.size !== 2 || params.get('ac') !== 'task_lists' || !/^[1-9]\d*$/.test(page) || !Number.isSafeInteger(Number(page)))
+      throw new InfraError('禁止访问非白名单任务参数', target.href)
+  }
 
   if (target.origin === 'https://my.115.com' && target.pathname === '/') {
     const ctValues = target.searchParams.getAll('ct')
@@ -75,7 +84,21 @@ export class MagnetDirectRequest implements IRequest {
     redirect: 'error',
   }
 
+  constructor(private readonly budget?: MagnetBudget) {}
+
   async request(url: string, _options: RequestOptions = {}): Promise<ResponseType> {
+    return this.budget ? this.budget.run(() => this.send(url, _options), _options.signal ?? undefined) : this.send(url, _options)
+  }
+
+  get(url: string, options?: RequestOptions): Promise<ResponseType> {
+    return this.request(url, { ...options, method: 'GET' })
+  }
+
+  post(url: string, options?: RequestOptions): Promise<ResponseType> {
+    return this.request(url, preparePost({ ...this.options, ...options }))
+  }
+
+  private async send(url: string, _options: RequestOptions): Promise<ResponseType> {
     const natives = getNatives()
     const gmXhr = natives.gmXmlHttpRequest
     if (typeof gmXhr !== 'function')
@@ -163,6 +186,8 @@ export class MagnetDirectRequest implements IRequest {
             return
 
           const status = Number(rawResponse.status)
+          const parsedHeaders = parseResponseHeaders(rawResponse.responseHeaders ?? '')
+          this.budget?.stop(status, parsedHeaders['retry-after'])
           if (!Number.isFinite(status) || status < 200 || status >= 300) {
             fail(new InfraError('115 接口返回非 2xx 状态', target.href, status))
             return
@@ -170,7 +195,7 @@ export class MagnetDirectRequest implements IRequest {
 
           if (rawResponse.finalUrl) {
             const finalTarget = new natives.URL(rawResponse.finalUrl, target)
-            if (finalTarget.origin !== target.origin || finalTarget.pathname !== target.pathname) {
+            if (finalTarget.origin !== target.origin || finalTarget.pathname !== target.pathname || finalTarget.search !== target.search) {
               fail(new InfraError('115 接口发生非预期重定向', target.href, status))
               return
             }
@@ -188,7 +213,20 @@ export class MagnetDirectRequest implements IRequest {
             : typeof rawResponse.response === 'string'
               ? rawResponse.response
               : ''
-          const parsedHeaders = parseResponseHeaders(rawResponse.responseHeaders ?? '')
+          if (this.budget) {
+            let json
+            try {
+              json = natives.jsonParse(textBody)
+            }
+            catch {
+              if (/waf|访问过于频繁|请求被拦截/i.test(textBody))
+                this.budget.stop(405, parsedHeaders['retry-after'])
+            }
+            for (const row of [json, ...Array.isArray(json?.result) ? json.result : []]) {
+              for (const code of [row?.errNo, row?.errcode, row?.errno, row?.code, row?.msg_code])
+                this.budget.stop(Number(code), parsedHeaders['retry-after'])
+            }
+          }
           const responseHeaders = new Headers()
           for (const [k, v] of Object.entries(parsedHeaders))
             responseHeaders.append(k, v)
@@ -235,14 +273,7 @@ export class MagnetDirectRequest implements IRequest {
       handle = gmXhr(xhrDetails as unknown as Parameters<typeof gmXhr>[0])
     })
   }
-
-  get(url: string, options?: RequestOptions): Promise<ResponseType> {
-    return this.request(url, { ...options, method: 'GET' })
-  }
-
-  post(url: string, options?: RequestOptions): Promise<ResponseType> {
-    return this.request(url, preparePost({ ...this.options, ...options }))
-  }
 }
 
-export const magnetRequest = new MagnetDirectRequest()
+export const magnetBudget = new MagnetBudget()
+export const magnetRequest = new MagnetDirectRequest(magnetBudget)

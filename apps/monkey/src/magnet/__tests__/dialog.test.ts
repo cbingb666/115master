@@ -10,6 +10,20 @@ import { resetNativesForTest } from '../natives'
 import { magnetRequest } from '../request'
 import { magnetService } from '../service'
 
+// jsdom 不执行沙箱子帧。这里只验证 CloudDownload 的字段契约。
+vi.mock('../PrivateField', async () => {
+  const { h, defineComponent } = await import('vue')
+  return {
+    PrivateField: defineComponent({
+      emits: ['change', 'ready'],
+      setup(_, { attrs, emit }) {
+        emit('ready')
+        return () => h('textarea', { ...attrs, onInput: (event: Event) => emit('change', (event.target as HTMLTextAreaElement).value) })
+      },
+    }),
+  }
+})
+
 vi.mock('$', () => ({
   GM_getValue: vi.fn(),
   GM_setValue: vi.fn(),
@@ -221,6 +235,7 @@ describe('offsite magnet dialog reusing native FileBrowserDialog & CloudDownload
     })
 
     // 原装工具栏控件完整保留：搜索、新建文件夹、排序、布局切换
+    expect([...capturedShadow!.querySelectorAll('[inert]')].map(item => item.textContent).join('')).toContain('电影收藏')
     expect(capturedShadow!.querySelector('button[aria-label="搜索"]')).not.toBeNull()
     expect(capturedShadow!.querySelector('button[aria-label="新建文件夹"]')).not.toBeNull()
     expect(capturedShadow!.querySelector('button[aria-label^="当前排序："]')).not.toBeNull()

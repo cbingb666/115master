@@ -1,10 +1,11 @@
-import type { ToastHandle } from '@115master/ui'
-import { GM_setClipboard } from '$'
-import { showReceipt, toast, trackStaticToast } from './feedback'
+import { createApp } from 'vue'
+import dialogHostStyles from './dialog-host.css?inline'
 import { getNatives, isTrustedEvent } from './natives'
+import { registerOfflineMagnetIcons } from './offlineIcons'
 import panelCss from './panel.css?inline'
-import { magnetService } from './service'
+import { createPanelContent } from './PanelContent'
 import { applyShadowStyles, isolateHostElement } from './styles'
+import { magnetTheme } from './theme'
 
 export interface MagnetCandidate {
   raw: string
@@ -15,6 +16,7 @@ export interface MagnetCandidate {
 export interface ActivePanel {
   host: HTMLElement
   close: () => void
+  repeating?: (event: MouseEvent, hit?: MagnetCandidate) => boolean
 }
 
 export interface PanelHooks {
@@ -96,7 +98,7 @@ export function displayMagnetPanel(
   const { signal } = controller
   let observer: MutationObserver | undefined
   let checkTimer: ReturnType<typeof setInterval> | undefined
-  let selectingInPanel = false
+  let app: ReturnType<typeof createApp> | undefined
   let closed = false
 
   const close = () => {
@@ -113,42 +115,29 @@ export function displayMagnetPanel(
       checkTimer = undefined
     }
     try {
+      app?.unmount()
+    }
+    catch {}
+    try {
       host.remove()
     }
     catch {}
   }
 
   try {
-    isolateHostElement(host)
+    const theme = magnetTheme(node)
+    registerOfflineMagnetIcons()
+    isolateHostElement(host, theme)
     const shadow = natives.call.call(natives.attachShadow, host, { mode: 'closed' }) as ShadowRoot
-    applyShadowStyles(shadow, panelCss)
+    applyShadowStyles(shadow, [dialogHostStyles, panelCss])
 
     const box = natives.call.call(natives.createElement, document, 'section') as HTMLElement
 
-    const candidateEl = natives.call.call(natives.createElement, document, 'code') as HTMLElement
-    candidateEl.textContent = raw
-    candidateEl.id = 'candidate'
-
-    let fallbackTextarea: HTMLTextAreaElement | undefined
-
-    const actions = natives.call.call(natives.createElement, document, 'div') as HTMLDivElement
-    if (inferred) {
-      const caption = natives.call.call(natives.createElement, document, 'p') as HTMLParagraphElement
-      caption.textContent = '可能不是磁力链接，请核对'
-      box.append(caption)
-    }
-    box.append(candidateEl, actions)
+    box.setAttribute('data-theme', theme)
+    box.className = 'magnet-panel'
+    box.setAttribute('aria-label', '115Master 磁力悬浮板')
     shadow.append(box)
     document.documentElement.append(host)
-
-    // 在浮层内部划选文字或手动复制时标记状态，避免被外部 selectionchange 误关闭
-    natives.call.call(natives.addEventListener, box, 'pointerdown', () => {
-      selectingInPanel = true
-    }, { signal })
-    natives.windowAddEventListener('pointerup', () => {
-      if (selectingInPanel && !fallbackTextarea)
-        setTimeout(() => { selectingInPanel = false }, 0)
-    }, { capture: true, signal })
 
     const route = location.href
     const current = () =>
@@ -159,174 +148,70 @@ export function displayMagnetPanel(
       && host.parentNode === document.documentElement
 
     observer = new MutationObserver(close)
-    observer.observe(node, { attributes: true, characterData: true, childList: true, subtree: true })
+    observer.observe(node, { attributeFilter: ['href'], characterData: true, childList: true, subtree: true })
     checkTimer = setInterval(() => {
       if (!current())
         close()
     }, 150)
 
-    for (const type of ['pagehide', 'popstate', 'hashchange', 'blur', 'resize'])
+    for (const type of ['pagehide', 'popstate', 'hashchange', 'resize'])
       natives.windowAddEventListener(type, close, { signal })
-
-    natives.windowAddEventListener('scroll', (e: Event) => {
-      if (e.target !== host)
-        close()
-    }, { capture: true, signal })
     natives.documentAddEventListener('visibilitychange', close, { signal })
     natives.documentAddEventListener('selectionchange', () => {
-      if (selectingInPanel || shadow.activeElement || host.matches(':focus-within'))
+      if (!shadow.activeElement && !host.matches(':focus-within') && !getSelection()?.isCollapsed)
+        close()
+    }, { signal })
+
+    let down: PointerDownSnapshot | undefined
+    let pressed: HTMLButtonElement | undefined
+    let keyboardButton: HTMLButtonElement | undefined
+    const target = (e: Event) => e.target instanceof Element ? e.target.closest('button') ?? undefined : undefined
+    box.onpointerdown = (e) => {
+      if (!isTrustedEvent(e))
         return
-      if (!getSelection()?.isCollapsed)
-        close()
-    }, { signal })
-    natives.windowAddEventListener('keydown', (e: Event) => {
-      const ke = e as KeyboardEvent
-      if (ke.key === 'Escape') {
-        close()
-        if (node instanceof HTMLElement)
-          node.focus({ preventScroll: true })
-      }
-    }, { signal })
-
-    const addAction = (label: string, run: () => void | Promise<void>) => {
-      const button = natives.call.call(natives.createElement, document, 'button') as HTMLButtonElement
-      button.textContent = label
-      button.type = 'button'
-      button.setAttribute('aria-describedby', candidateEl.id)
-      actions.append(button)
-
-      let down: PointerDownSnapshot | undefined
-      let keyboard = false
-
-      button.onpointerdown = (e) => {
-        if (isTrustedEvent(e)) {
-          down = {
-            x: e.clientX,
-            y: e.clientY,
-            pointerType: e.pointerType,
-            button: e.button,
-            modified: isModified(e),
-          }
-          keyboard = false
-        }
-      }
-      button.onpointercancel = () => {
-        down = undefined
-      }
-      button.onkeydown = (e) => {
-        keyboard = isTrustedEvent(e) && !isModified(e) && !e.repeat && (e.key === 'Enter' || e.key === ' ')
-      }
-      button.onclick = (e) => {
-        if (!isTrustedEvent(e) || e.defaultPrevented || isModified(e) || !current() || !document.hasFocus())
-          return
-        if (!isButtonUsable(button, host, box, natives))
-          return
-        if (e.detail ? !down || !isPrimaryMouseClick(down, e) : !keyboard || shadow.activeElement !== button)
-          return
-        down = undefined
-        keyboard = false
-        try {
-          const result = run()
-          if (result && typeof (result as Promise<unknown>).catch === 'function') {
-            void (result as Promise<unknown>).catch((err) => {
-              hooks.onFault?.(err, false)
-            })
-          }
-        }
-        catch (err) {
-          hooks.onFault?.(err, false)
-        }
-      }
-      return button
+      keyboardButton = undefined
+      pressed = target(e)
+      down = { x: e.clientX, y: e.clientY, button: e.button, pointerType: e.pointerType, modified: isModified(e) }
     }
+    box.onpointercancel = () => {
+      down = undefined
+    }
+    box.onkeydown = (e) => {
+      keyboardButton = isTrustedEvent(e) && !isModified(e) && !e.repeat && (e.key === 'Enter' || e.key === ' ') ? target(e) : undefined
+    }
+    box.addEventListener('click', (e) => {
+      const button = target(e)
+      const allowed = button && !button.disabled && isTrustedEvent(e) && !e.defaultPrevented && !isModified(e)
+        && current() && document.hasFocus() && isButtonUsable(button, host, box, natives)
+        && (e.detail ? pressed === button && down && isPrimaryMouseClick(down, e) : keyboardButton === button && shadow.activeElement === button)
+      down = undefined
+      keyboardButton = undefined
+      if (!allowed)
+        e.stopImmediatePropagation()
+    }, true)
 
-    const primary = addAction('一键下载', async () => {
+    const content = createPanelContent({ raw, inferred, theme, current, close, hooks })
+    app = createApp(content.component)
+    app.config.errorHandler = (error) => {
       close()
-      let progress: ToastHandle | undefined
-      try {
-        progress = toast().loading('正在提交…', { duration: 0, closable: false })
-      }
-      catch {}
-      try {
-        const receipt = await magnetService.quickDownload(raw)
-        try {
-          showReceipt(receipt, progress)
-        }
-        catch {}
-      }
-      catch {
-        try {
-          showReceipt('unknown', progress)
-        }
-        catch {}
-      }
-    })
-
-    addAction('选择位置下载', () => {
+      hooks.onFault?.(error, false)
+    }
+    app.mount(box)
+    const actions = box.querySelector<HTMLElement>('.actions')
+    if (!actions) {
       close()
-      if (hooks.onChooseLocation) {
-        hooks.onChooseLocation(raw)
-        return
-      }
-      void import('./dialog')
-        .then(m => m.openMagnetDialog(raw, { onFault: hooks.onFault }))
-        .catch((err) => {
-          try {
-            trackStaticToast(toast().error('无法打开目录，请重试'))
-          }
-          catch {}
-          hooks.onFault?.(err, false)
-        })
-    })
-
-    const copyButton = addAction('复制链接', async () => {
-      try {
-        await navigator.clipboard.writeText(raw)
-        if (current())
-          copyButton.textContent = '已复制'
-        return
-      }
-      catch {
-        // 回退至 GM_setClipboard（在非安全上下文或受限权限页仍可用）
-        if (typeof GM_setClipboard === 'function') {
-          try {
-            GM_setClipboard(raw, 'text')
-            if (current())
-              copyButton.textContent = '已复制'
-            return
-          }
-          catch {}
+      return
+    }
+    natives.windowAddEventListener('keydown', (e: Event) => {
+      const key = e as KeyboardEvent
+      if (key.key === 'Escape' && !key.isComposing && isTrustedEvent(key)) {
+        if (!content.escape()) {
+          close()
+          if (node instanceof HTMLElement)
+            node.focus({ preventScroll: true })
         }
       }
-
-      if (!current())
-        return
-      // Closed Shadow DOM 下避免对 <code> 调用 document.getSelection().addRange()，改用可选中只读文本框
-      selectingInPanel = true
-      if (!fallbackTextarea) {
-        const ta = natives.call.call(natives.createElement, document, 'textarea') as HTMLTextAreaElement
-        ta.className = 'copy-fallback'
-        ta.readOnly = true
-        ta.rows = 3
-        ta.id = candidateEl.id
-        ta.setAttribute('aria-label', '手动复制链接')
-        ta.value = raw
-        candidateEl.replaceWith(ta)
-        fallbackTextarea = ta
-      }
-      fallbackTextarea.focus({ preventScroll: true })
-      fallbackTextarea.select()
-      try {
-        trackStaticToast(toast().warning('请按 Ctrl+C 或 ⌘C 复制'))
-      }
-      catch {}
-    })
-
-    addAction('用默认应用打开', () => {
-      close()
-      location.assign(raw)
-    })
-
+    }, { signal })
     if (typeof box.showPopover === 'function') {
       box.popover = 'manual'
       // 事务化：若 showPopover 在宿主环境抛错，向上抛出以回滚并放行原生点击
@@ -335,12 +220,20 @@ export function displayMagnetPanel(
 
     const keyboard = hooks.keyboard ?? event.detail === 0
     const rect = node instanceof Element ? node.getBoundingClientRect() : null
-    const x = keyboard && rect ? rect.left : event.clientX
-    const y = keyboard && rect ? rect.bottom : event.clientY
-    const width = box.offsetWidth || 360
-    const height = box.offsetHeight || 140
-    box.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, x - width / 2))}px`
-    box.style.top = `${Math.max(8, Math.min(innerHeight - height - 8, y + height + 20 > innerHeight ? y - height - 12 : y + 12))}px`
+    const x = keyboard && rect ? rect.left + rect.width / 2 : event.clientX
+    const y = rect ? rect.bottom : event.clientY
+    const place = () => {
+      const width = box.offsetWidth || 360
+      const height = box.offsetHeight || 140
+      box.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, x - width / 2))}px`
+      box.style.top = `${Math.max(8, Math.min(innerHeight - height - 8, y + height + 20 > innerHeight ? (rect?.top ?? y) - height - 12 : y + 12))}px`
+    }
+    place()
+    if (typeof ResizeObserver !== 'undefined') {
+      const resize = new ResizeObserver(place)
+      resize.observe(box)
+      signal.addEventListener('abort', () => resize.disconnect(), { once: true })
+    }
 
     // 同步验证浮层与全部操作按钮已挂载且可命中；视口过小或操作区被裁切时回退原生点击
     if (!isPanelUsable(host, box, actions, natives)) {
@@ -349,9 +242,16 @@ export function displayMagnetPanel(
     }
 
     if (keyboard)
-      primary.focus({ preventScroll: true })
-
-    return { host, close }
+      box.querySelector<HTMLElement>('.source')?.focus({ preventScroll: true })
+    content.start()
+    return {
+      host,
+      close,
+      repeating: (e, hit) => current() && content.pending() && (hit
+        ? hit.raw === raw
+        : e.composedPath().includes(node) || (node instanceof Text && node.parentElement === e.target)
+          || e.composedPath().some(item => item instanceof Element && item.getAttribute('href') === raw)),
+    }
   }
   catch (error) {
     close()

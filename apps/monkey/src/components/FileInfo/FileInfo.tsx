@@ -1,8 +1,8 @@
 import type { PropType } from 'vue'
 import type { FileInfoState, FileInfoTarget } from './types'
-import { Button, scrollbar, Skeleton, useToast } from '@115master/ui'
+import { Button, privateFileTextKey, scrollbar, Skeleton, useToast } from '@115master/ui'
 import { format } from '@115master/utils'
-import { computed, defineComponent } from 'vue'
+import { computed, defineComponent, inject } from 'vue'
 import { ALL_FILES_LABEL } from '@/constants'
 import { I, Icon } from '@/icons'
 import { imageExtension } from './image'
@@ -22,6 +22,7 @@ const FileInfo = defineComponent({
     navigate: (_cid: string) => true,
   },
   setup(props, { emit }) {
+    const isolated = inject(privateFileTextKey, false)
     const folder = computed(() => (props.state.data?.file_category ?? props.item.fc) === 0)
     const image = computed(() => folder.value ? undefined : props.state.image)
     const toast = useToast()
@@ -181,12 +182,12 @@ const FileInfo = defineComponent({
                             {locationPaths.value.map((path, index) => (
                               <span key={path.file_id}>
                                 {index > 0 && '/'}
-                                <button type="button" dir="auto" class="link app-file-name-wrap max-w-full text-start" onClick={() => emit('navigate', path.file_id)}>{path.file_name}</button>
+                                <button type="button" dir="auto" class="link app-file-name-wrap max-w-full text-start" onClick={() => emit('navigate', path.file_id)} aria-label={isolated ? path.file_name : undefined}>{isolated ? <span inert>{path.file_name}</span> : path.file_name}</button>
                               </span>
                             ))}
                           </span>
                         )
-                      : <span data-app-file-info-field={row.label} dir="auto" class="app-file-name-wrap">{row.value ?? '未知'}</span>}
+                      : <span inert={isolated} data-app-file-info-field={row.label} dir="auto" class="app-file-name-wrap">{row.value ?? '未知'}</span>}
                   {!row.skeleton && row.copy && row.value && (
                     <Button class="pointer-events-none ml-2 align-middle opacity-0 group-hover/info:pointer-events-auto group-hover/info:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100" size="xs" variant="ghost" shape="circle" aria-label={`复制${row.copy}`} onClick={() => copy(row.copy!, row.value!)}>
                       <Icon name={I.COPY} size="sm" class="ui-text-muted" aria-hidden="true" />

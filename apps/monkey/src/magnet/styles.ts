@@ -1,3 +1,4 @@
+import type { MagnetTheme } from './theme'
 import { normalizeShadowCss } from '@115master/ui'
 import { getNatives } from './natives'
 
@@ -48,7 +49,7 @@ export function applyShadowStyles(shadow: ShadowRoot, cssInput: string | readonl
 }
 
 /** 对挂载在第三方页面的 Shadow Host 写入高优先级内联样式，隔离宿主 CSS（如全局隐藏 div、暗色滤镜、根字号与继承字体属性等）。 */
-export function isolateHostElement(host: HTMLElement): void {
+export function isolateHostElement(host: HTMLElement, theme: MagnetTheme = 'light'): void {
   const { style } = host
   style.setProperty('all', 'initial', 'important')
   style.setProperty('position', 'fixed', 'important')
@@ -64,7 +65,7 @@ export function isolateHostElement(host: HTMLElement): void {
   style.setProperty('transform', 'none', 'important')
   style.setProperty('filter', 'none', 'important')
   style.setProperty('clip-path', 'none', 'important')
-  style.setProperty('color-scheme', 'light', 'important')
+  style.setProperty('color-scheme', theme, 'important')
   style.setProperty('font-size', '16px', 'important')
   style.setProperty('line-height', '1.5', 'important')
   style.setProperty('letter-spacing', 'normal', 'important')

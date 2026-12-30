@@ -67,6 +67,7 @@ it('imports the narrow runtime contract without browser globals', async () => {
     'mountHostToast',
     'normalizeShadowCss',
     'openLightbox',
+    'privateFileTextKey',
     'provideToastService',
     'renderFileNameToElement',
     'resolveDialogOrigin',

@@ -93,10 +93,62 @@ export function anchorLink(href: string): string | undefined {
   const raw = href.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '')
   if (isSingleLink(raw))
     return raw
+  // 只允许接管明确的 BTIH 锚点中的常见笔误，不改变正文扫描范围。
+  if (/^magnet:\?xt=urn:btih:(?:[a-f\d]{39}|[a-z2-7]{31})$/i.test(raw)
+    || (/[。；，、”“]$/.test(raw) && /^magnet:\?/i.test(raw) && isSingleLink(raw.slice(0, -1)))) {
+    return raw
+  }
   if (!/^magnet:\?/i.test(raw) || !raw.includes(' ') || /(?:magnet|ed2k):/i.test(raw.slice(8)))
     return undefined
   const encoded = raw.replace(/([?&]dn=)([^&]*)/gi, (_, key: string, name: string) => key + name.split(' ').join('%20'))
   if (isSingleLink(encoded))
     return encoded
   return undefined
+}
+
+/** Base32 和 40 位十六进制是同一 BTIH 的两种表示。 */
+export function canonicalBtih(value: string): string | undefined {
+  if (/^[\da-f]{40}$/i.test(value))
+    return value.toLowerCase()
+  if (!/^[a-z2-7]{32}$/i.test(value))
+    return
+  let result = ''
+  let buffer = 0
+  let bits = 0
+  for (const c of value.toUpperCase()) {
+    buffer = (buffer << 5) | 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c)
+    bits += 5
+    while (bits >= 4) {
+      bits -= 4
+      result += ((buffer >>> bits) & 15).toString(16)
+    }
+  }
+  return result
+}
+
+export function parseMagnet(text: string) {
+  const value = text.trim()
+  if (!value)
+    return { error: '请输入磁力链接。' }
+  if (!/^magnet:\?/i.test(value))
+    return { error: '链接需要以 magnet:? 开头。' }
+  if (/[\r\n]|magnet:\?/i.test(value.slice(8)))
+    return { error: '一次只能编辑一条磁力链接。' }
+  if (/\s/.test(value))
+    return { error: '请删除空格或使用 %20。' }
+  if (/[。；，、”“]$/.test(value))
+    return { error: value.endsWith('。') ? '请删除链接末尾的中文句号' : '请删除链接末尾的多余标点。' }
+  if (/%(?![\da-f]{2})/i.test(value))
+    return { error: '百分号后的编码不完整。' }
+  const topics = new URLSearchParams(value.slice(8)).getAll('xt')
+  const hashes = topics.filter(t => /^urn:btih:/i.test(t))
+  if (hashes.length > 1 || topics.length - hashes.length > 1)
+    return { error: '发现多个资源标识，请只保留一个。' }
+  const hash = hashes[0]?.slice(9)
+  const btih = hash && canonicalBtih(hash)
+  if (hash !== undefined && !btih)
+    return { error: '资源标识应为 40 位十六进制或 32 位 Base32。' }
+  if (!isSingleLink(value))
+    return { error: '请检查磁力标识和链接参数。' }
+  return { value, btih, digest: hash ?? topics[0]!.slice(9) }
 }

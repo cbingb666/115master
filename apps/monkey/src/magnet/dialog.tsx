@@ -1,7 +1,8 @@
 import type { SubmitResult } from './service'
+import type { MagnetTheme } from './theme'
 import type { CloudDownloadNotice } from '@/components/CloudDownload/CloudDownload'
 import type { FileBrowserPathSelection } from '@/components/FileBroswer/openFileBrowserDialog'
-import { createModalService, createToastService, DndRoot, ModalHost, PopupHost, provideToastService, ToastHost } from '@115master/ui'
+import { createModalService, createToastService, DndRoot, ModalHost, PopupHost, privateFileTextKey, provideToastService, ToastHost } from '@115master/ui'
 import { createApp, ref, shallowRef } from 'vue'
 import CloudDownload from '@/components/CloudDownload/CloudDownload'
 import cloudDownloadStyles from '@/components/CloudDownload/CloudDownload.css?inline'
@@ -24,10 +25,13 @@ import { dismissStaticMagnetToasts, feedback, toast, trackStaticToast } from './
 import { createOffsiteFileBrowserRuntime } from './fileBrowserAdapter'
 import { getNatives } from './natives'
 import { registerOfflineMagnetIcons } from './offlineIcons'
+import { PrivateField } from './PrivateField'
 import { magnetService } from './service'
 import { applyShadowStyles, isolateHostElement } from './styles'
 
 export interface OpenDialogOptions {
+  theme?: MagnetTheme
+  uid?: string
   onFault?: (error: unknown, fatal: boolean) => void
 }
 
@@ -97,11 +101,11 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
   }
 
   try {
-    isolateHostElement(host)
+    isolateHostElement(host, options.theme)
     const shadow = natives.call.call(natives.attachShadow, host, { mode: 'closed' }) as ShadowRoot
     applyShadowStyles(shadow, [dialogHostStyles, cloudDownloadStyles, filePathStyles])
     const mountRoot = natives.call.call(natives.createElement, document, 'div') as HTMLDivElement
-    mountRoot.setAttribute('data-theme', 'light')
+    mountRoot.setAttribute('data-theme', options.theme ?? 'light')
     mountRoot.className = 'text-base-content font-sans antialiased'
     shadow.append(mountRoot)
     document.documentElement.append(host)
@@ -124,7 +128,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
       onError: (error) => {
         close()
         try {
-          toast().error('下载窗口异常关闭，请重试')
+          toast(options.theme).error('下载窗口异常关闭，请重试')
         }
         catch {}
         options.onFault?.(error, true)
@@ -139,7 +143,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
           <DndRoot>
             <PopupHost>
               <ModalHost service={modal}>
-                <ToastHost service={dialogToast} />
+                <ToastHost service={dialogToast} hostIsolated />
               </ModalHost>
             </PopupHost>
           </DndRoot>
@@ -150,22 +154,30 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
     app.config.errorHandler = (error) => {
       close()
       try {
-        toast().error('下载窗口异常关闭，请重试')
+        toast(options.theme).error('下载窗口异常关闭，请重试')
       }
       catch {}
       options.onFault?.(error, true)
     }
 
+    app.provide(privateFileTextKey, true)
     app.mount(mountRoot)
 
     let sessionUid: string | undefined
     let accountRequest: Promise<string | null> | undefined
 
     function ensureAccount(): Promise<string | null> {
-      if (sessionUid)
-        return Promise.resolve(sessionUid)
+      if (!live())
+        return Promise.resolve(null)
       if (!accountRequest) {
         accountRequest = magnetService.account().then((uid) => {
+          if (!live())
+            return null
+          if ((options.uid && uid !== options.uid) || (sessionUid && uid !== sessionUid)) {
+            close()
+            trackStaticToast(toast(options.theme).warning(uid ? feedback.account[1] : feedback.login[1]))
+            return null
+          }
           if (uid)
             sessionUid = uid
           return uid
@@ -181,7 +193,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
         const currentUid = await magnetService.account()
         if (!currentUid)
           return 'login'
-        if (sessionUid && currentUid !== sessionUid)
+        if ((options.uid && currentUid !== options.uid) || (sessionUid && currentUid !== sessionUid))
           return 'switched'
         sessionUid = currentUid
         return 'ok'
@@ -196,10 +208,18 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
       verifyAccountForWrite,
     })
 
+    async function checkedFolders(load: typeof magnetService.recentFolders) {
+      const uid = await ensureAccount()
+      if (!uid)
+        return []
+      const folders = await load()
+      return await ensureAccount() === uid ? folders : []
+    }
+
     function createOffsiteLocations() {
       const sharedOffline = shareOfflineDownloadPath({
         async getOfflineDownloadPath() {
-          const folders = await magnetService.recentFolders()
+          const folders = await checkedFolders(magnetService.recentFolders)
           return {
             state: true,
             data: folders.map(folder => ({ file_id: folder.cid, file_name: folder.name })),
@@ -210,7 +230,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
         items: [] as Array<{ id: string, name: string }>,
         error: null as Error | null,
         async load() {
-          const folders = await magnetService.shortcuts()
+          const folders = await checkedFolders(magnetService.shortcuts)
           shortcutStore.items = folders.map(folder => ({ id: folder.cid, name: folder.name }))
         },
       }
@@ -247,7 +267,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
         },
       ).catch(() => false as const)
 
-      if (!live() || !picked || 'fc' in picked)
+      if (!live() || !picked || 'fc' in picked || !await ensureAccount())
         return null
       return picked
     }
@@ -257,6 +277,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
         return
       const directory = ref<FileBrowserPathSelection>(initialSelection)
       const input = ref(raw)
+      const ready = ref(false)
       const busy = ref(false)
       const linkError = ref('')
       const notice = shallowRef<CloudDownloadNotice>()
@@ -279,6 +300,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
         size: 'lg',
         confirmOnEnter: false,
         confirmText: '开始下载',
+        get showConfirm() { return ready.value },
         actions: () => (
           <CloudDownloadDestinationCard
             disabled={busy.value}
@@ -288,11 +310,31 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
         ),
         content: () => (
           <CloudDownload
-            disabled={busy.value}
+            disabled={busy.value || !ready.value}
             notice={notice.value}
             linkError={linkError.value}
             placeholder="支持 HTTP、HTTPS、FTP、磁力链和电驴链接，一行一个"
-            textareaClass="font-mono break-all text-xs leading-relaxed"
+            v-slots={{
+              field: () => (
+                <PrivateField
+                  label="下载链接"
+                  value={input.value}
+                  disabled={busy.value}
+                  invalid={!!linkError.value}
+                  placeholder="支持 HTTP、HTTPS、FTP、磁力链和电驴链接，一行一个"
+                  onChange={(value: string) => {
+                    linkError.value = ''
+                    input.value = value
+                  }}
+                  onCancel={close}
+                  onReady={() => { ready.value = true }}
+                  onBlocked={() => {
+                    ready.value = false
+                    reportNotice('warning', '本站限制了安全输入，请在 115 内编辑链接。')
+                  }}
+                />
+              ),
+            }}
             inputValue={input.value}
             onInput={(value) => {
               linkError.value = ''
@@ -301,7 +343,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
           />
         ),
         onConfirm: async () => {
-          if (!live() || busy.value)
+          if (!live() || busy.value || !ready.value)
             return false
           const urls = [...new Set(input.value.split('\n').map(line => line.trim()).filter(Boolean))]
           const invalid = urls.findIndex(url => !isDownloadLink(url))
@@ -332,7 +374,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
             }
             const summary = summarizeBatchToast(reply)
             try {
-              trackStaticToast(toast()[summary.type](summary.message))
+              trackStaticToast(toast(options.theme)[summary.type](summary.message))
             }
             catch {}
           }

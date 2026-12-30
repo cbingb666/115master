@@ -11,7 +11,7 @@ export {
   searchFiles,
   setFilesOrder,
 } from './clients/file/web.ts'
-export { addOfflineUrls, offlineDirectory, offlineFields, userAccount } from './clients/offline/web.ts'
+export { addOfflineUrls, listOfflineTasks, offlineDirectory, offlineFields, userAccount } from './clients/offline/web.ts'
 export { Drive115Error, Drive115ErrorCode, toDrive115Error } from './core/error.ts'
 export { checkWafResponse, normalizeResponse, parseJsonResponse, readCheckedText } from './core/response.ts'
 export { URL_115, VIDEO_QUALITY_BY_VDI } from './share/constant.ts'

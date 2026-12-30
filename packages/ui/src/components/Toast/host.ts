@@ -70,6 +70,7 @@ export function mountHostToast(options: HostToastOptions = {}): HostToastHandle 
   const doc = container.ownerDocument
   const service = options.service ?? getDefaultToastService()
 
+  const theme = resolveThemeValue(options.theme)
   const host = doc.createElement('div')
   host.id = id
   host.setAttribute('data-ui-toast-shadow-host', '')
@@ -88,7 +89,7 @@ export function mountHostToast(options: HostToastOptions = {}): HostToastHandle 
     host.style.setProperty('transform', 'none', 'important')
     host.style.setProperty('filter', 'none', 'important')
     host.style.setProperty('clip-path', 'none', 'important')
-    host.style.setProperty('color-scheme', 'light', 'important')
+    host.style.setProperty('color-scheme', theme, 'important')
     host.style.setProperty('font-size', '16px', 'important')
     host.style.setProperty('line-height', '1.5', 'important')
     host.style.setProperty('letter-spacing', 'normal', 'important')
@@ -103,7 +104,7 @@ export function mountHostToast(options: HostToastOptions = {}): HostToastHandle 
   applyHostStyles(shadowRoot, options.styles)
 
   const root = doc.createElement('div')
-  root.setAttribute('data-theme', resolveThemeValue(options.theme))
+  root.setAttribute('data-theme', theme)
   shadowRoot.append(root)
   container.append(host)
 

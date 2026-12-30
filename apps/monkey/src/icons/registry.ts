@@ -114,6 +114,7 @@ export const I = {
   UPLOAD: 'ion:cloud-upload',
   UPLOAD_OUTLINE: 'ion:cloud-upload-outline',
   LINK: 'ion:link',
+  LINK_OUTLINE: 'ion:link-outline',
   EXTERNAL_LINK: 'ion:open-outline',
   ADD_LINK: 'custom:add-link',
   ADD_TASK: 'custom:add-task',

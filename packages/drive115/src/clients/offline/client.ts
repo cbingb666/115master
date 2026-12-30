@@ -3,7 +3,7 @@ import type { Req, Res } from './index.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { parseTorrent } from './schema.ts'
-import { addOfflineUrls, offlineDirectory } from './web.ts'
+import { addOfflineUrls, listOfflineTasks, offlineDirectory } from './web.ts'
 
 /**
  * 离线下载（云下载）相关 API
@@ -52,13 +52,7 @@ export class OfflineApiClient extends BaseApiClient {
   /** 获取当前云下载任务列表（用于核对不确定的提交结果）。 */
   async getOfflineTaskLists(data: Pick<Req.OfflineTaskLists, 'page' | 'stat'> = {}): Promise<Drive115Response<Res.OfflineTaskLists>> {
     return this.handle<Res.OfflineTaskLists>(
-      this.fetchRequest.get(
-        new URL('/web/', URL_115.CLOUD_DOWNLOAD).href,
-        {
-          params: { ac: 'task_lists', page: 1, ...data },
-          credentials: 'include',
-        },
-      ),
+      listOfflineTasks(this.fetchRequest, data),
     )
   }
 

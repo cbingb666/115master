@@ -2,9 +2,9 @@ import type { Share } from '@115master/drive115'
 import type { ButtonProps, DndTargetBindings as FileDndTargetBindings } from '@115master/ui'
 import type { ComponentPublicInstance, PropType, SlotsType, VNodeChild } from 'vue'
 import type { IconValue } from '@/icons'
-import { Button, DrawerCloseButton, DrawerHeader, DrawerTitle, FileName, PanelScrollArea, Popup, scrollbar, Skeleton, Tooltip, useModal } from '@115master/ui'
+import { Button, DrawerCloseButton, DrawerHeader, DrawerTitle, FileName, PanelScrollArea, Popup, privateFileTextKey, scrollbar, Skeleton, Tooltip, useModal } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useEventListener } from '@vueuse/core'
-import { computed, defineComponent, mergeProps, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
+import { computed, defineComponent, inject, mergeProps, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import FileDndTarget from '../FileDnd/FileDndTarget'
 import FileIcon from '../FileIcon/FileIcon'
@@ -65,6 +65,7 @@ export default defineComponent({
     actions?: () => VNodeChild
   }>,
   setup(props, { slots }) {
+    const isolated = inject(privateFileTextKey, false)
     const modal = useModal()
     const mobile = useBreakpoints(breakpointsTailwind).smaller('sm')
     const anchor = shallowRef<HTMLDivElement>()
@@ -295,7 +296,7 @@ export default defineComponent({
                   class={['bg-base-content/6 flex min-h-11 items-start gap-2 rounded-2xl py-3 text-sm sm:min-h-10 sm:py-2.5', rowPadding]}
                 >
                   <LocationIcon archiveName={props.archiveName} icon={props.icon} avatar={props.avatar} size="md" />
-                  <span dir="auto" class="app-file-name-wrap min-w-0 flex-1 text-start leading-5 font-medium">{item.name}</span>
+                  <span dir="auto" class="app-file-name-wrap min-w-0 flex-1 text-start leading-5 font-medium">{isolated ? <span inert>{item.name}</span> : item.name}</span>
                   <span class="ui-text-muted bg-base-content/8 shrink-0 self-center rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium">当前</span>
                 </div>
               )
@@ -321,7 +322,7 @@ export default defineComponent({
                   <span aria-hidden="true" class="ui-text-muted group-data-[drop-zone=true]:text-primary flex size-5 shrink-0 items-center justify-center">
                     <FileIcon data={{ fc: 0 }} size="sm" />
                   </span>
-                  <span dir="auto" class="app-file-name-wrap min-w-0 flex-1 text-start leading-5">{item.name}</span>
+                  <span dir="auto" class="app-file-name-wrap min-w-0 flex-1 text-start leading-5">{isolated ? <span inert>{item.name}</span> : item.name}</span>
                 </button>
               )}
         </li>

@@ -618,10 +618,10 @@ export function createMagnetService(request: IRequest = magnetRequest) {
     }
   }
 
-  async function quickDownload(raw: string): Promise<Receipt> {
+  async function quickDownload(raw: string, uid?: string): Promise<Receipt> {
     if (!isSingleLink(raw))
       return 'invalidLink'
-    const reply = await submitInternal('quick', [raw])
+    const reply = await submitInternal('quick', [raw], undefined, uid)
     return typeof reply === 'string' ? reply : 'accepted'
   }
 

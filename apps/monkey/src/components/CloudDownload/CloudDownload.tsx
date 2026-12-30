@@ -125,19 +125,21 @@ const CloudDownload = defineComponent({
                   : slots.torrent?.()}
               </div>
             </div>
-            <Textarea
-              ref="textareaRef"
-              aria-label="下载链接"
-              aria-invalid={!!props.linkError || undefined}
-              aria-describedby={props.linkError ? linkErrorId : undefined}
-              class={['ui-field-soft field-sizing-content min-h-36 w-full resize-none', props.textareaClass]}
-              autofocus
-              disabled={props.disabled}
-              placeholder={props.placeholder}
-              rows={5}
-              value={props.inputValue}
-              onInput={e => props.onInput((e.target as HTMLTextAreaElement).value)}
-            />
+            {slots.field?.() ?? (
+              <Textarea
+                ref="textareaRef"
+                aria-label="下载链接"
+                aria-invalid={!!props.linkError || undefined}
+                aria-describedby={props.linkError ? linkErrorId : undefined}
+                class={['ui-field-soft field-sizing-content min-h-36 w-full resize-none', props.textareaClass]}
+                autofocus
+                disabled={props.disabled}
+                placeholder={props.placeholder}
+                rows={5}
+                value={props.inputValue}
+                onInput={e => props.onInput((e.target as HTMLTextAreaElement).value)}
+              />
+            )}
             {props.linkError && <span id={linkErrorId} hidden>{props.linkError}</span>}
           </div>
         )}

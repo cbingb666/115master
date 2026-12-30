@@ -403,10 +403,10 @@ export const ToastHost = defineComponent({
           onFocusout={handleFocusOut}
         >
           <div class="sr-only" aria-live="polite" aria-atomic="true" data-ui-toast-live-polite="">
-            {politeAnnouncement.value}
+            {effectiveHostIsolated.value ? <span aria-label={politeAnnouncement.value} role="status" /> : politeAnnouncement.value}
           </div>
           <div class="sr-only" aria-live="assertive" aria-atomic="true" data-ui-toast-live-assertive="">
-            {assertiveAnnouncement.value}
+            {effectiveHostIsolated.value ? <span aria-label={assertiveAnnouncement.value} role="status" /> : assertiveAnnouncement.value}
           </div>
 
           {hasEntries.value && (
@@ -418,6 +418,7 @@ export const ToastHost = defineComponent({
                 <ToastItem
                   key={entry.id}
                   entry={entry}
+                  isolated={effectiveHostIsolated.value}
                   index={index}
                   paused={service.paused.value}
                   collapsed={collapsed.value}
@@ -481,6 +482,7 @@ export const ToastHost = defineComponent({
             <ToastItem
               key={topEntry.id}
               entry={topEntry}
+              isolated={effectiveHostIsolated.value}
               index={0}
               paused={service.paused.value}
               pip

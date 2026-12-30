@@ -175,6 +175,11 @@ export function createOffsiteFileBrowserRuntime(options: {
     return promise.then(readMagnetResponse<T>)
   }
 
+  async function checkAccount() {
+    if (options.ensureAccount && !await options.ensureAccount())
+      throw new Drive115Error('请先登录 115', Drive115ErrorCode.Unknown)
+  }
+
   async function getFiles(
     params: Api.FileApi.Req.GetFiles,
     signal?: AbortSignal,
@@ -194,6 +199,7 @@ export function createOffsiteFileBrowserRuntime(options: {
     }
     try {
       const res = await callApi<Api.FileApi.Res.Files>(listFiles(request, params, signal))
+      await checkAccount()
       return sanitizeFailedResponse(res, '目录读取失败，请重试')
     }
     catch (error) {
@@ -218,6 +224,7 @@ export function createOffsiteFileBrowserRuntime(options: {
         ...(primary.order !== undefined && primary.order !== 'star_time' && { o: primary.order }),
         ...(primary.is_asc !== undefined && { asc: primary.is_asc }),
       }, signal))
+      await checkAccount()
       if (fallback.state)
         return fallback
       if (isSessionExpiredResponse(fallback))
@@ -250,6 +257,7 @@ export function createOffsiteFileBrowserRuntime(options: {
     }
     try {
       const res = await callApi<Api.FileApi.Res.GetFilesSearch>(searchFiles(request, params, signal))
+      await checkAccount()
       return sanitizeFailedResponse(res, '搜索失败，请重试')
     }
     catch (error) {
@@ -364,6 +372,7 @@ export function createOffsiteFileBrowserRuntime(options: {
           state.error = undefined
           try {
             const result = await callApi<Api.FileApi.Res.FileInfo>(getFileInfo(request, { cid: target.id }, controller.signal))
+            await checkAccount()
             if (controller.signal.aborted)
               return
             if (!result.state || !result.data) {

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="referrer" content="no-referrer" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: light dark;
+    }
+    body {
+      margin: 0;
+    }
+    textarea[aria-invalid='false']:focus {
+      border-radius: 10px;
+      outline: 2px solid var(--primary);
+      outline-offset: -2px;
+    }
+    textarea {
+      display: block;
+      width: 100%;
+      height: 100vh;
+      padding: 11px 12px;
+      border: 0;
+      background: transparent;
+      font:
+        12px/1.625 ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        Consolas,
+        monospace;
+      word-break: break-all;
+      outline: none;
+      resize: none;
+    }
+  </style>
+  <body>
+    <!--field-->
+    <script>
+      const field = document.querySelector('textarea')
+      function connect(event) {
+        if (event.source !== parent || event.data !== 'CHALLENGE' || !event.ports[0]) return
+        removeEventListener('message', connect)
+        const port = event.ports[0]
+        let initialized = false
+        port.onmessage = ({ data }) => {
+          if (data.value !== undefined && field.value !== data.value) {
+            field.value = data.value
+            field.setSelectionRange(field.value.length, field.value.length)
+          }
+          field.setAttribute('aria-invalid', String(data.invalid))
+          field.disabled = data.disabled
+          field.style.color = data.color
+          document.documentElement.style.colorScheme = data.theme
+          document.body.style.background = data.background
+          field.style.colorScheme = data.theme
+          field.style.setProperty('--primary', data.primary)
+          field.style.caretColor = data.primary
+          if (data.focus) field.focus()
+          if (data.select) field.select()
+          if (!initialized) {
+            initialized = true
+            port.postMessage({ initialized })
+          }
+        }
+        field.oninput = () => port.postMessage({ value: field.value })
+        field.onkeydown = (e) => {
+          if (e.isComposing || !e.isTrusted) return
+          if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
+            e.preventDefault()
+            port.postMessage({ key: e.key })
+          }
+        }
+        port.postMessage('ANSWER')
+      }
+      addEventListener('message', connect)
+    </script>
+  </body>
+</html>

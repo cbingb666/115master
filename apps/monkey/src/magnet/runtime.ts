@@ -300,8 +300,10 @@ export class MagnetRuntime {
             modified: isModified(e),
             ts: Date.now(),
           }
-          if (this.activePanel && e.target !== this.activePanel.host && e.pointerType === 'mouse' && e.button === 0)
+          if (this.activePanel && e.target !== this.activePanel.host && e.pointerType === 'mouse' && e.button === 0
+            && !this.activePanel.repeating?.(e)) {
             this.closePanel()
+          }
         }
         catch (error) {
           this.recordFault(error, false)
@@ -347,6 +349,14 @@ export class MagnetRuntime {
             return
 
           // 事务化点击拦截：必须先成功渲染并挂载可用的浮层，再调用 preventDefault / stopPropagation
+          if (this.activePanel?.repeating?.(e, hit)) {
+            if (hit.node instanceof Element) {
+              e.preventDefault()
+              if (stopMode !== 'none')
+                e.stopImmediatePropagation()
+            }
+            return
+          }
           this.closePanel()
           const panel = this.renderPanel(hit, e, {
             onFault: (err, fatal) => this.recordFault(err, fatal),

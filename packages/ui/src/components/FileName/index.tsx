@@ -1,6 +1,9 @@
-import type { PropType, SlotsType, VNodeChild } from 'vue'
-import { computed, defineComponent } from 'vue'
+import type { InjectionKey, PropType, SlotsType, VNodeChild } from 'vue'
+import { computed, defineComponent, inject } from 'vue'
 import { getFileNameWrapParts, splitFileName, splitFileNameForMatch } from './fileName'
+
+/** 封闭 Shadow DOM 内的文字仍可能被宿主通过页面查找选中。 */
+export const privateFileTextKey: InjectionKey<boolean> = Symbol('privateFileText')
 
 export interface FileNamePart {
   text: string
@@ -33,6 +36,7 @@ export default defineComponent({
     default: (part: FileNamePart) => VNodeChild
   }>,
   setup(props, { slots }) {
+    const isolated = inject(privateFileTextKey, false)
     const parts = computed(() => splitFileName(props.name, { directory: props.directory }))
     const matchSplit = computed(() => {
       if (props.lines !== 1 || props.truncate !== 'middle' || !props.matchRange)
@@ -42,7 +46,10 @@ export default defineComponent({
       })
     })
     const wrapParts = computed(() => getFileNameWrapParts(props.name, { directory: props.directory }))
-    const renderPart = (text: string, start: number) => slots.default?.({ text, start, end: start + text.length }) ?? text
+    const renderPart = (text: string, start: number) => {
+      const content = slots.default?.({ text, start, end: start + text.length }) ?? text
+      return isolated ? <span inert>{content}</span> : content
+    }
 
     function renderWrapPart(part: (typeof wrapParts.value)[number]) {
       switch (part.kind) {

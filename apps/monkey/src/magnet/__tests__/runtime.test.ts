@@ -429,7 +429,7 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
       expect(second.defaultPrevented).toBe(true)
       expect(hosts).toHaveLength(1)
       expect(hosts[0]!.isConnected).toBe(true)
-      expect(shadows[0]!.querySelectorAll('button')).toHaveLength(4)
+      expect(shadows[0]!.querySelectorAll('.actions button')).toHaveLength(4)
     }
     finally {
       runtime.destroy()
@@ -453,9 +453,8 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
 
       const second = dispatchTrustedClick(anchor, {}, 2)
       expect(second.defaultPrevented).toBe(true)
-      expect(hosts).toHaveLength(2)
-      expect(hosts[0]!.isConnected).toBe(false)
-      expect(hosts[1]!.isConnected).toBe(true)
+      expect(hosts).toHaveLength(1)
+      expect(hosts[0]!.isConnected).toBe(true)
     }
     finally {
       runtime.destroy()
@@ -789,7 +788,7 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
       expect(click.defaultPrevented).toBe(true)
       expect(hosts).toHaveLength(1)
       expect(hosts[0]!.isConnected).toBe(true)
-      expect(shadows[0]!.activeElement?.textContent).toBe('一键下载')
+      expect(shadows[0]!.activeElement?.getAttribute('aria-label')).toBe('编辑磁力链接')
     }
     finally {
       runtime.destroy()

@@ -76,6 +76,7 @@ export const ToastItem = defineComponent({
   name: 'ToastItem',
 
   props: {
+    isolated: Boolean,
     entry: {
       type: Object as PropType<ToastEntry>,
       required: true,
@@ -262,6 +263,7 @@ export const ToastItem = defineComponent({
           data-ui-toast-phase={entry.phase}
           data-ui-toast-count={String(entry.count)}
           data-ui-toast-multiline={isMultiline.value ? 'true' : 'false'}
+          aria-label={props.isolated && typeof entry.content === 'string' ? entry.content : undefined}
           role={entry.type === 'error' ? 'alert' : 'status'}
           onClick={handleCardClick}
           onKeydown={handleCardKeydown}
@@ -279,7 +281,7 @@ export const ToastItem = defineComponent({
             {renderSemanticIcon(entry.type)}
           </span>
 
-          <div class="ui-toast__body">
+          <div class="ui-toast__body" inert={props.isolated}>
             <div class={['ui-toast__title', !hasSecondary.value && 'ui-toast__title--single']}>
               <span class="ui-toast__title-text">
                 {entry.title

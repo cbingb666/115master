@@ -1,4 +1,5 @@
 import type { HostToastHandle, ToastHandle, ToastType } from '@115master/ui'
+import type { MagnetTheme } from './theme'
 import { mountHostToast } from '@115master/ui'
 import styles from '@115master/ui/toast.css?inline'
 
@@ -6,13 +7,17 @@ let activeToastHost: HostToastHandle | undefined
 const staticToastHandles = new Set<ToastHandle>()
 
 /** 第三方页面使用 Closed Shadow DOM 并挂载在 documentElement，避免触发 SPA body hydration 告警。 */
-export function toast() {
+let activeTheme: MagnetTheme | undefined
+export function toast(theme: MagnetTheme = 'light') {
+  if (activeTheme !== theme)
+    unmountMagnetToast()
+  activeTheme = theme
   activeToastHost = mountHostToast({
     id: '115master-magnet-toast',
     container: document.documentElement,
     styles,
     shadowMode: 'closed',
-    theme: 'light',
+    theme,
   })
   return activeToastHost.service
 }
