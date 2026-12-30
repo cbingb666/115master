@@ -447,7 +447,7 @@
   .lib-front .lib-hero__body::before {
     content: '';
     position: absolute;
-    z-index: -1;
+    z-index: var(--ui-z-under);
     inset: -58px -100cqw -20px;
     background: linear-gradient(transparent, var(--lib-art-shade) 94px, var(--lib-paper));
     pointer-events: none;

@@ -54,7 +54,7 @@ describe('library theme styles', () => {
     const shell = readFileSync(new URL('../libraryShell.css', import.meta.url), 'utf8')
     expect(shell).toContain('grid-template-columns: var(--sider-width) minmax(0, 1fr)')
     expect(shell).toContain('grid-template-columns: 0px minmax(0, 1fr)')
-    expect(shell).toMatch(/prefers-reduced-motion: no-preference[\s\S]*transition: grid-template-columns/)
+    expect(shell).toMatch(/@variant motion-safe[\s\S]*transition: grid-template-columns/)
   })
 
   it('首页与详情保留模糊工具栏，列表只用半透明底色和渐隐遮罩', () => {

@@ -1,3 +1,5 @@
+@reference '../../styles/main.css';
+
 /* 侧栏与主区共用一条网格边界，动画中也不会互相遮挡。 */
 [data-app-library-shell] > .app-sider-space {
   display: grid;
@@ -33,9 +35,9 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) and (width >= 56rem) {
+@variant motion-safe {
   [data-app-library-shell] > .app-sider-space {
-    transition: grid-template-columns 220ms cubic-bezier(0.25, 0.75, 0.23, 1);
+    transition: grid-template-columns 220ms var(--ui-ease-settle);
   }
 
   [data-library-collapsed] [data-app-sider] {
