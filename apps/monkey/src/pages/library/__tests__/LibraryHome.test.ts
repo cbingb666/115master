@@ -635,6 +635,17 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it('names the search back button after the source film and returns to it', async () => {
+    const searchFrom = '/library/film/test?from=/library'
+    const view = await mountHome({ q: '星', searchFrom }, true)
+    const back = view.root.querySelector<HTMLButtonElement>('.lib-list-back')!
+    expect(back.getAttribute('aria-label')).toBe('返回影片详情')
+    back.click()
+    await settle()
+    expect(view.router.currentRoute.value.fullPath).toBe(searchFrom)
+    view.dispose()
+  })
+
   it('keeps the current shelf when cancelling an empty search', async () => {
     const view = await mountHome({ view: 'all', sort: 'title' })
     view.root.querySelector<HTMLInputElement>('#libSearchInput')!.focus()

@@ -67,6 +67,12 @@ export default defineComponent({
       restoreSearchFocus.value = undefined
     }
 
+    // 结果页的返回箭头和浏览器后退都不经过取消按钮。在旧搜索框卸载前交接焦点。
+    watch(router.currentRoute, (to, from) => {
+      if (from.name === 'library' && from.query.q && from.query.searchFrom === to.fullPath && to.name === 'library-film')
+        restoreSearchFocus.value ??= 'trigger'
+    }, { flush: 'sync' })
+
     watch([() => props.query, restoreSearchFocus], ([query]) => {
       if (!query && (router.currentRoute.value.name !== 'library-film' || restoreSearchFocus.value === 'trigger'))
         void restoreFocus()

@@ -49,6 +49,7 @@ import {
   libraryFilmTarget,
   openLibraryRouteViewAll,
   readLibraryRouteState,
+  resolveLibraryReturnPath,
   returnFromLibraryProfile,
   setLibraryRouteFilter,
   setLibraryRouteSearch,
@@ -739,6 +740,7 @@ export default defineComponent({
       const search = Boolean(query.value.trim())
       const title = seriesListing.value?.title ?? (search ? '搜索结果' : viewAllRail.value ? viewAllTitle.value : category.value === 'all' ? '筛选结果' : categoryLabel.value)
       const back = profileSource.value || search || (viewAllRail.value && !favoritesView.value)
+      const source = resolveLibraryReturnPath(router, profileSource.value || (search && route.query.searchFrom))
       const fields = routeState.value.refinements
       const selectedGenres = fields?.genres?.length ?? 0
       const badge = LIBRARY_PROFILE_FIELDS.filter(field => fields?.[field]?.length).length + Number(tag.value !== 'all') + (selectedGenres > 1 ? selectedGenres : 0)
@@ -751,7 +753,7 @@ export default defineComponent({
                 type="button"
                 data-action="back-home"
                 class="lib-list-back"
-                aria-label={profileSource.value && router.resolve(profileSource.value).name === 'library-film' ? '返回影片详情' : '返回影库'}
+                aria-label={source && router.resolve(source).name === 'library-film' ? '返回影片详情' : '返回影库'}
                 onClick={() => {
                   if (profileSource.value)
                     returnFromLibraryProfile(router, profileSource.value)

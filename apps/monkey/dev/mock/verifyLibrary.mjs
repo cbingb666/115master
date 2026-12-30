@@ -2085,19 +2085,23 @@ async function verifyExpandedGenreBackdrop(page, origin, capture) {
   const filters = page.locator('.lib-list-filters')
   const row = filters.locator('.lib-quick-genres')
   const scroll = page.locator('[data-app-library-scroll]')
-  const backdrop = () => filters.evaluate((el) => {
-    const style = getComputedStyle(el, '::before')
-    return {
-      color: style.backgroundColor,
-      mask: style.maskImage,
-      shadow: style.boxShadow,
-      filter: style.backdropFilter,
-      animation: style.animationName,
-      opacity: style.opacity,
-      top: el.getBoundingClientRect().top + Number.parseFloat(style.top),
-      bottom: Number.parseFloat(style.bottom),
-    }
-  })
+  /** 题材高度动画结束后，浏览器还需按新的滚动范围更新伪元素的滚动时间线。 */
+  const backdrop = async () => {
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-list-filters'), '::before').opacity === '1')
+    return filters.evaluate((el) => {
+      const style = getComputedStyle(el, '::before')
+      return {
+        color: style.backgroundColor,
+        mask: style.maskImage,
+        shadow: style.boxShadow,
+        filter: style.backdropFilter,
+        animation: style.animationName,
+        opacity: style.opacity,
+        top: el.getBoundingClientRect().top + Number.parseFloat(style.top),
+        bottom: Number.parseFloat(style.bottom),
+      }
+    })
+  }
   /** 直接点可见按钮，避免 Playwright 自动将吸顶按钮滚到页面中间。 */
   const toggle = async () => {
     const box = await filters.locator('[data-menu="genre"]').boundingBox()
