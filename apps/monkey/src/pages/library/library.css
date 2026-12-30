@@ -318,6 +318,12 @@
   );
 }
 
+/* 引导文案紧接在顶栏下方，渐影在第一行文字前收尾。 */
+.lib-toolbar[data-mode='onboarding']::before {
+  bottom: -14px;
+  mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+}
+
 /* 让同一层背景覆盖导航和题材，避免交界处产生色带。
    扫描、错误横幅排在筛选前时仍需要独立的导航背景。 */
 .lib-home-header:has(~ .lib-page__scroll .lib-content--listing > :first-child .lib-list-filters)::before {
@@ -3351,7 +3357,7 @@
   }
 
   .lib-onboarding {
-    padding: 14px 16px 32px;
+    padding: 10px 16px 32px;
   }
 
   .lib-onb-stage {
