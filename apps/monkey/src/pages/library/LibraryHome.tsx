@@ -11,11 +11,9 @@ import { useAppCompact } from '@/hooks/useAppCompact'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { useNestedScroll } from '@/hooks/useNestedScroll'
-import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { resolveActorChoices } from './actorProfiles'
-import { useLibraryArtwork } from './artwork'
 import { FilmPosterCard } from './components/FilmCard'
 import { openLibraryAdvancedFilters } from './components/LibraryAdvancedFilters'
 import LibraryCategoryNav from './components/LibraryCategoryNav'
@@ -270,14 +268,6 @@ export default defineComponent({
     const activeHero = computed(() => heroList.value.find(film => film.mediaKey === libraryUi.heroId) ?? heroList.value[0])
     const showHero = computed(() => homeState.value.kind === 'films' && !scanning.value && !filtersActive.value && !viewAllRail.value && heroList.value.length > 0)
     const loadingHero = computed(() => loadingHome.value && !viewAllRail.value && !hasActiveLibraryFilter(routeState.value))
-    const heroElement = ref<HTMLElement>()
-    const heroVisible = useViewportVisibility(heroElement, true)
-    const { src: heroArt, pending: heroPending } = useLibraryArtwork(
-      () => showHero.value ? activeHero.value : undefined,
-      'backdrop',
-      () => heroVisible.value,
-      true,
-    )
     const continueWatching = computed(() => continueWatchingFilms(data.films))
     const showTopRail = computed(() => sort.value !== 'rating' && highRated.value.length > 0)
     const allRailTitle = computed(() => sort.value === 'added' ? '最近加入' : '全部影片')
@@ -730,10 +720,6 @@ export default defineComponent({
       )
     }
 
-    function setHeroElement(element: HTMLElement | undefined) {
-      heroElement.value = element
-    }
-
     function selectHero(key: string) {
       libraryUi.heroId = key
     }
@@ -747,9 +733,6 @@ export default defineComponent({
           <LibraryHero
             film={film}
             picks={heroList.value}
-            backdrop={heroArt.value}
-            pending={heroPending.value}
-            onElement={setHeroElement}
             onOpen={openFilm}
             onPlay={playFilm}
             onPick={selectHero}

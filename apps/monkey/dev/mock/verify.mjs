@@ -10,6 +10,7 @@ import { verifyDriveKeyboard } from './verifyDriveKeyboard.mjs'
 import { verifyFilmCredits } from './verifyFilmCredits.mjs'
 import { verifyFilmSources } from './verifyFilmSources.mjs'
 import { verifyLibrary, verifyLibraryFavorites, verifyLibraryFilters, verifyLibrarySidebar, verifyLibraryStills } from './verifyLibrary.mjs'
+import { verifyLibraryHero } from './verifyLibraryHero.mjs'
 import { verifyLibrarySources } from './verifyLibrarySources.mjs'
 import { verifyPreviewShortcuts } from './verifyPreviewShortcuts.mjs'
 import { verifyRecent } from './verifyRecent.mjs'
@@ -853,7 +854,7 @@ async function main() {
     },
   })
   const scenario = values.case
-  const scenarios = ['all', 'organize-files', 'preview-media', 'preferences', 'shortcut-sort', 'drive-keyboard', 'preview-shortcuts', 'recent-playback', 'library', 'library-favorites', 'library-filters', 'library-sidebar', 'library-stills', 'film-sources', 'film-credits']
+  const scenarios = ['all', 'organize-files', 'preview-media', 'preferences', 'shortcut-sort', 'drive-keyboard', 'preview-shortcuts', 'recent-playback', 'library', 'library-hero', 'library-favorites', 'library-filters', 'library-sidebar', 'library-stills', 'film-sources', 'film-credits']
   if (positionals.length > 1 || !scenarios.includes(scenario))
     throw new Error(`用法：verify:mock [URL] [--case ${scenarios.join('|')}] [--output-dir PATH]`)
 
@@ -862,7 +863,8 @@ async function main() {
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH && { executablePath: process.env.CHROME_PATH }) })
   let page
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const touchHero = scenario === 'library-hero'
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, hasTouch: touchHero, isMobile: touchHero })
     page = await context.newPage()
     const external = new Set()
     const errors = []
@@ -904,6 +906,11 @@ async function main() {
         break
       case 'library':
         await verifyLibrary(page, context, origin, capture)
+        break
+      case 'library-hero':
+        assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
+        await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+        await verifyLibraryHero(page, context, origin, capture)
         break
       case 'library-favorites':
         await verifyLibraryFavorites(page, origin, capture)

@@ -301,7 +301,7 @@ export function useLibraryArtwork(
   film: () => LibraryFilm | undefined,
   kind: ArtworkKind,
   visible: () => boolean,
-  interactive = false,
+  interactive: boolean | (() => boolean) = false,
 ) {
   const src = shallowRef<string>()
   let poster: CoverImage | undefined
@@ -357,7 +357,7 @@ export function useLibraryArtwork(
     if (!inView)
       return
     pending.value = true
-    const request = acquire(repairs, JSON.stringify([identity, kind]), () => interactive, (signal, priority) =>
+    const request = acquire(repairs, JSON.stringify([identity, kind]), typeof interactive === 'function' ? interactive : () => interactive, (signal, priority) =>
       loadFilmArtwork(current, kind, signal, priority))
     let active = true
     let url: string | undefined

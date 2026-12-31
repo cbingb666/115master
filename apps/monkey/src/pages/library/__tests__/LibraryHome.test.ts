@@ -395,22 +395,17 @@ describe('library home', () => {
     const view = await mountHome()
     const wrap = view.root.querySelector<HTMLElement>('.hero-wrap')!
     const hero = wrap.querySelector<HTMLElement>('[data-app-lib-hero]')!
-    const bg = hero.querySelector<HTMLElement>('.lib-hero__bg')!
+    const activeBackground = () => hero.querySelector<HTMLElement>('.lib-hero__slide.is-active .lib-hero__bg')!
     expect(hero.getAttribute('data-hero-film')).toBe('douban:1')
-    expect(bg.style.backgroundImage).toContain('backdrop-a.jpg')
+    expect(activeBackground().style.backgroundImage).toContain('backdrop-a.jpg')
     expect(hero.querySelector('.lib-hero__syn')?.textContent).toBe(filmA.plot)
 
     hero.querySelector<HTMLButtonElement>('[data-action="hero-pick"][data-film="douban:2"]')!.click()
     await settle()
     expect(view.router.currentRoute.value.fullPath).toBe('/library')
     expect(wrap.querySelector('[data-app-lib-hero]')?.getAttribute('data-hero-film')).toBe('douban:2')
-    await vi.waitFor(() => {
-      expect(wrap.querySelectorAll('.lib-hero__bg')).toHaveLength(1)
-    })
-    const backgrounds = wrap.querySelectorAll<HTMLElement>('.lib-hero__bg')
-    expect(backgrounds).toHaveLength(1)
-    expect(backgrounds[0]!.style.backgroundImage).toContain('backdrop-b.jpg')
-    expect(hero.querySelector('.lib-hero__syn')?.textContent).toBe(filmB.plot)
+    expect(activeBackground().style.backgroundImage).toContain('backdrop-b.jpg')
+    expect(hero.querySelector('.lib-hero__copy:not([aria-hidden]) .lib-hero__syn')?.textContent).toBe(filmB.plot)
     expect(hero.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1)
     expect(hero.querySelector('[aria-pressed="true"]')?.getAttribute('data-film')).toBe(filmB.mediaKey)
     const open = hero.querySelector<HTMLButtonElement>('[data-action="hero-detail"]')!
@@ -419,6 +414,18 @@ describe('library home', () => {
     await settle()
     expect(view.router.currentRoute.value.name).toBe('library-film')
     expect(view.router.currentRoute.value.path).toBe(`/library/film/${filmB.mediaKey}`)
+    view.dispose()
+  })
+
+  it('keeps detail and playback available for a single hero without carousel controls', async () => {
+    mocks.data.films = [filmA]
+    const view = await mountHome()
+    const hero = view.root.querySelector('[data-app-lib-hero]')!
+    expect(hero.querySelectorAll('[data-hero-slide]')).toHaveLength(1)
+    expect(hero.querySelector('[data-action="hero-rotation"]')).toBeNull()
+    expect(hero.querySelector('[data-action="hero-pick"]')).toBeNull()
+    expect(hero.querySelector('[data-action="hero-detail"]')).toBeTruthy()
+    expect(hero.querySelector('[data-action="hero-play"]')).toBeTruthy()
     view.dispose()
   })
 
@@ -1236,8 +1243,9 @@ describe('library home', () => {
     await settle()
     const fallbackHero = view.root.querySelector<HTMLElement>('[data-app-lib-hero]')!
     expect(fallbackHero.getAttribute('data-hero-film')).toBe('jav:missing')
-    expect(fallbackHero.querySelector('.lib-hero__kicker')?.textContent).toContain('番号 · JavDB')
-    expect(fallbackHero.querySelector('h1')?.textContent).toBe('午後の人妻 ～ 未匹配')
+    const fallbackCopy = fallbackHero.querySelector('.lib-hero__copy:not([aria-hidden])')
+    expect(fallbackCopy?.querySelector('.lib-hero__kicker')?.textContent).toContain('番号 · JavDB')
+    expect(fallbackCopy?.querySelector('h1')?.textContent).toBe('午後の人妻 ～ 未匹配')
     view.dispose()
   })
 

@@ -579,8 +579,7 @@
   padding-top: var(--lib-filters-top);
 }
 
-.lib-loading-hero,
-.lib-home-ready .lib-hero:has(.lib-hero-art-pending) {
+.lib-loading-hero {
   background:
     radial-gradient(ellipse at 80% 0%, color-mix(in oklab, var(--color-primary) 12%, transparent), transparent 75%),
     linear-gradient(180deg, var(--lib-hero-fallback), transparent);
@@ -1238,16 +1237,6 @@
     rgba(0, 0, 0, 0.06) calc(var(--hero-h-current) + 80px),
     rgba(0, 0, 0, 0) calc(var(--hero-h-current) + var(--poster-fall))
   );
-}
-
-.lib-hero-crossfade-enter-active,
-.lib-hero-crossfade-leave-active {
-  transition: opacity 240ms var(--ui-ease-standard);
-}
-
-.lib-hero-crossfade-enter-from,
-.lib-hero-crossfade-leave-to {
-  opacity: 0;
 }
 
 .lib-hero__shade {
@@ -3338,8 +3327,6 @@
     animation-duration: 2.4s;
   }
 
-  .lib-hero-crossfade-enter-active,
-  .lib-hero-crossfade-leave-active,
   .lib-pcard__art,
   .lib-cover .lib-cover__image,
   .lib-cwcard,

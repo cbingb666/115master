@@ -171,8 +171,51 @@
   align-content: normal;
   flex-wrap: nowrap;
   overflow: hidden;
-  background: rgb(var(--hero-tone, 21, 21, 46));
+  background: var(--lib-paper);
   color: var(--lib-ink);
+}
+
+.lib-front .lib-hero__slides {
+  position: absolute;
+  z-index: calc(var(--ui-z-under) - 1);
+  inset: 0;
+  pointer-events: none;
+}
+
+.lib-front .lib-hero__slide {
+  position: absolute;
+  z-index: var(--ui-z-under);
+  inset: 0;
+  background: rgb(var(--hero-tone));
+  opacity: 0;
+}
+
+.lib-front .lib-hero__slide.is-active {
+  z-index: var(--ui-z-raised);
+  opacity: 1;
+}
+
+.lib-front [data-hero-fade]:not([data-hero-motion], [data-hero-reduced]) .lib-hero__slide {
+  transition: opacity var(--hero-fade-duration) ease-in-out;
+}
+
+.lib-front .lib-hero__slide.is-sliding {
+  opacity: 1;
+  transform: translateX(var(--hero-slide-from));
+}
+
+.lib-front [data-hero-motion='advance'] .is-sliding,
+.lib-front [data-hero-motion='return'] .is-sliding {
+  animation: lib-hero-slide var(--hero-slide-duration) var(--ui-ease-settle) both;
+}
+
+@keyframes lib-hero-slide {
+  from {
+    transform: translateX(var(--hero-slide-from));
+  }
+  to {
+    transform: translateX(var(--hero-slide-to));
+  }
 }
 
 .lib-front .lib-hero__bg {
@@ -204,6 +247,26 @@
 .lib-front .lib-hero__open:focus-visible {
   outline: 2px solid var(--front-accent);
   outline-offset: -3px;
+}
+
+.lib-front .lib-hero__text {
+  position: relative;
+  display: flow-root;
+}
+
+.lib-front .lib-hero-copy-enter-active,
+.lib-front .lib-hero-copy-leave-active {
+  transition: opacity var(--hero-fade-duration) ease-in-out;
+}
+
+.lib-front .lib-hero-copy-leave-active {
+  position: absolute;
+  inset: auto 0 0;
+}
+
+.lib-front .lib-hero-copy-enter-from,
+.lib-front .lib-hero-copy-leave-to {
+  opacity: 0;
 }
 
 .lib-front :is(.lib-hero__body, .lib-hero__picks) {
@@ -291,6 +354,7 @@
   margin-top: 20px;
 }
 .lib-front .lib-hero__actions .lib-btn {
+  inline-size: 164px;
   height: 44px;
   padding-inline: 23px;
   border-radius: 100px;
@@ -325,6 +389,19 @@
   outline: 2px solid var(--lib-ink);
   box-shadow: 0 0 0 2px var(--lib-paper);
   outline-offset: 2px;
+}
+
+.lib-front .lib-hero__rotation {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  align-self: center;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--lib-art-body);
+  border-radius: 50%;
+  background: var(--lib-paper);
+  color: var(--lib-ink);
 }
 
 .lib-front .lib-rail-sec {
@@ -498,6 +575,7 @@
     gap: 9px;
   }
   .lib-front .lib-hero__actions .lib-btn {
+    inline-size: 144px;
     height: 39px;
     /* 320 到 370px 之间逐步放宽，给两位数续播进度和三个切换按钮留出空间。 */
     padding-inline: clamp(6px, 20cqw - 58px, 16px);
@@ -536,6 +614,11 @@
     width: 18px;
     background: var(--lib-ink);
     opacity: 1;
+  }
+  .lib-front .lib-hero__rotation {
+    width: 36px;
+    height: 36px;
+    margin-inline-start: 6px;
   }
   .lib-front .lib-rail-sec {
     padding-top: 19px;
@@ -579,7 +662,7 @@
   }
 }
 
-[data-app-library-shell] .lib-front .lib-hero-pick:focus-visible {
+[data-app-library-shell] .lib-front :is(.lib-hero-pick, .lib-hero__rotation):focus-visible {
   outline: 2px solid var(--front-accent);
   outline-offset: 2px;
 }
