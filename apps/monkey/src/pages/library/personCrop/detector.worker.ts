@@ -1,6 +1,6 @@
 import { EXTERNAL_CDN_ASSETS, githubCdnUrl } from '@115master/shared/cdn'
 import { fastestDetWasm } from './fastestDetWasm'
-import { faceBoxes, facePosition, faceProjection, personBoxes, posterPosition } from './position'
+import { faceBoxes, facePosition, faceProjection, personBoxes, posterPosition, scanCoverFaces } from './position'
 import { yuNetWasm } from './yuNetWasm'
 
 const size = 224
@@ -56,28 +56,24 @@ async function initialize() {
     6 * (28 ** 2 + 14 ** 2 + 7 ** 2),
   )
   let personDetector: ReturnType<typeof loadDetector> | undefined
-  const scanFaces = (image: ImageBitmap, angle: number) => {
-    const { cos, sin, scale, toSource } = faceProjection(image.width, image.height, size, angle)
-    context.resetTransform()
-    context.clearRect(0, 0, size, size)
-    context.setTransform(scale * cos, scale * sin, -scale * sin, scale * cos, size / 2, size / 2)
-    context.drawImage(image, -image.width / 2, -image.height / 2)
-    const grid = detectFaces(context.getImageData(0, 0, size, size).data)
-    return faceBoxes(grid, size).flatMap(toSource)
-  }
-
   return async (blob: Blob, aspect: number) => {
     const faceImage = await createImageBitmap(blob, {
-      resizeWidth: size,
-      resizeHeight: Math.max(1, Math.round(size / aspect)),
+      // 给局部取景保留细节，检测画布和模型输入仍为 224 × 224。
+      resizeWidth: size * 2,
+      resizeHeight: Math.max(1, Math.round(size * 2 / aspect)),
       resizeQuality: 'high',
     })
     try {
-      const upright = scanFaces(faceImage, 0)
-      /** 正向只找到小人脸时也检查倾斜画面，避免漏掉更大的主体。 */
-      const faces = upright.some(face => face.width * face.height >= 0.025)
-        ? upright
-        : [...upright, ...scanFaces(faceImage, Math.PI / 4), ...scanFaces(faceImage, -Math.PI / 4)]
+      const { width, height } = faceImage
+      const faces = scanCoverFaces(aspect, (view) => {
+        const { cos, sin, scale, centerX, centerY, toSource } = faceProjection(width, height, size, view)
+        context.resetTransform()
+        context.clearRect(0, 0, size, size)
+        context.setTransform(scale * cos, scale * sin, -scale * sin, scale * cos, size / 2, size / 2)
+        context.drawImage(faceImage, -width * centerX, -height * centerY)
+        const grid = detectFaces(context.getImageData(0, 0, size, size).data)
+        return faceBoxes(grid, size).flatMap(toSource)
+      })
       const position = facePosition(faces, aspect)
       if (position !== undefined)
         return position

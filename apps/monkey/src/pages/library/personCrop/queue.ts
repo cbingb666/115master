@@ -18,7 +18,7 @@ interface Job extends CoverImage {
   position?: number
 }
 
-const version = 3
+const version = 4
 const pending = new Map<string, Job>()
 let worker: Worker | undefined
 let running: Job | undefined

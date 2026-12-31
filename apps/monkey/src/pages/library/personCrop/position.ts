@@ -31,12 +31,20 @@ export function facePosition(boxes: DetectionBox[], aspect: number): number | un
     return
 
   const crop = 2 / 3 / aspect
-  const comparable = faces.filter(face => area(face) >= 0.6 * area(main))
-  const left = Math.min(...comparable.map(face => face.x))
-  const right = Math.max(...comparable.map(face => face.x + face.width))
-  /** 多个可辨认的人脸能够一起放入画面时，保留合照。 */
-  const center = right - left <= crop ? (left + right) / 2 : main.x + main.width / 2
-  return cropPosition(center, crop)
+  /** 从主脸开始，依面积纳入能同框的相近人脸，远处的第三人不应拆散合照。 */
+  let left = main.x
+  let right = main.x + main.width
+  for (const face of faces.slice(1)) {
+    if (area(face) < 0.6 * area(main))
+      break
+    const start = Math.min(left, face.x)
+    const end = Math.max(right, face.x + face.width)
+    if (end - start <= crop) {
+      left = start
+      right = end
+    }
+  }
+  return cropPosition((left + right) / 2, crop)
 }
 
 /** 输出 2:3 海报的 object-position 横向百分比。100 同时表示无法判断时的右裁。 */
@@ -89,18 +97,61 @@ export function faceBoxes(prediction: Float32Array, size: number): DetectionBox[
   return boxes
 }
 
+interface FaceView {
+  angle: number
+  x?: number
+  y?: number
+  zoom?: number
+}
+
+/** 按组补查，避免把小插图当作主角。正向已检出主脸时只运行一次。 */
+export function scanCoverFaces(aspect: number, scan: (view: FaceView) => DetectionBox[]) {
+  const faces = scan({ angle: 0 })
+  const hasMain = () => faces.some(face => face.width * face.height >= 0.025)
+  const step = Math.PI / 4
+  if (!hasMain())
+    faces.push(...scan({ angle: step }), ...scan({ angle: -step }))
+  if (!hasMain()) {
+    /** 相邻区域重叠，避免画面中线附近的人脸被切成两半。 */
+    const zoom = 2.25
+    const edge = 0.5 / zoom
+    for (const x of [edge, 0.5, 1 - edge])
+      faces.push(...scan({ angle: 0, x, zoom }))
+  }
+  if (!hasMain()) {
+    /** 横躺的侧脸在全图缩放后容易漏检，分别检查左右三分之二画面。 */
+    for (const angle of [2 * step, -2 * step]) {
+      for (const x of [1 / 3, 2 / 3])
+        faces.push(...scan({ angle, x, zoom: 1.5 }))
+    }
+  }
+  if (!hasMain())
+    faces.push(...scan({ angle: Math.PI }), ...scan({ angle: 3 * step }), ...scan({ angle: -3 * step }))
+  if (!faces.length) {
+    /** 居中放大会遗漏上下边缘的小脸，仅在没有候选时补查四角。 */
+    const zoom = 2.75
+    const dx = 0.5 / zoom
+    const dy = Math.min(0.5, dx * aspect)
+    for (const x of [dx, 1 - dx]) {
+      for (const y of dy === 0.5 ? [dy] : [dy, 1 - dy])
+        faces.push(...scan({ angle: 0, x, y, zoom }))
+    }
+  }
+  return faces
+}
+
 /** 将带留边的模型输入坐标反投影到原图，包含旋转后人脸框的四角。 */
-export function faceProjection(width: number, height: number, size: number, angle: number) {
+export function faceProjection(width: number, height: number, size: number, { angle, x: centerX = 0.5, y: centerY = 0.5, zoom = 1 }: FaceView) {
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
   const absCos = Math.abs(cos)
   const absSin = Math.abs(sin)
-  const scale = size / Math.max(absCos * width + absSin * height, absSin * width + absCos * height)
+  const scale = zoom * size / Math.max(absCos * width + absSin * height, absSin * width + absCos * height)
   function toSource(box: DetectionBox): DetectionBox[] {
     const dx = box.x + box.width / 2 - size / 2
     const dy = box.y + box.height / 2 - size / 2
-    const x = 0.5 + (cos * dx + sin * dy) / (scale * width)
-    const y = 0.5 + (cos * dy - sin * dx) / (scale * height)
+    const x = centerX + (cos * dx + sin * dy) / (scale * width)
+    const y = centerY + (cos * dy - sin * dx) / (scale * height)
     if (x < 0 || x > 1 || y < 0 || y > 1)
       return []
     const halfWidth = (absCos * box.width + absSin * box.height) / (2 * scale * width)
@@ -115,7 +166,7 @@ export function faceProjection(width: number, height: number, size: number, angl
       score: box.score,
     }]
   }
-  return { cos, sin, scale, toSource }
+  return { cos, sin, scale, centerX, centerY, toSource }
 }
 
 /** FastestDet 每格给出目标分数、四个框参数和 80 个 COCO 类别，person 是第 0 类。 */

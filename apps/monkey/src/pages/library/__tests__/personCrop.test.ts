@@ -2,7 +2,7 @@
 import type { CoverMeta } from '../personCrop/queue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fastestDetWasm } from '../personCrop/fastestDetWasm'
-import { faceBoxes, facePosition, faceProjection, personBoxes, posterPosition } from '../personCrop/position'
+import { faceBoxes, facePosition, faceProjection, personBoxes, posterPosition, scanCoverFaces } from '../personCrop/position'
 import { getPersonCrop, resetPersonCrops } from '../personCrop/queue'
 
 const { worker, updateMeta, clear } = vi.hoisted(() => ({
@@ -48,9 +48,61 @@ describe('按人脸选取 2:3 海报', () => {
     const start = cropStart(facePosition([face, close], aspect)!)
     expect(start).toBeLessThan(close.x)
     expect(start + cropWidth).toBeGreaterThan(face.x + face.width)
+    expect(facePosition([face, close, far], aspect)).toBe(facePosition([face, close], aspect))
     expect(facePosition([face, far], aspect)).toBe(facePosition([face], aspect))
     expect(facePosition([], aspect)).toBeUndefined()
     expect(facePosition([face, duplicate], aspect)).toBe(facePosition([face], aspect))
+  })
+
+  it('按需补查局部和旋转方向，不让插图的小脸遮住侧转的主脸', () => {
+    const upright = vi.fn(() => [face])
+    expect(scanCoverFaces(aspect, upright)).toEqual([face])
+    expect(upright).toHaveBeenCalledOnce()
+
+    const inset = { ...face, x: 0.02, width: 0.05, height: 0.13 }
+    const rotated = scanCoverFaces(aspect, ({ angle }) => angle === -Math.PI / 2 ? [face] : [inset])
+    expect(facePosition(rotated, aspect)).toBe(facePosition([face], aspect))
+    for (const angle of [Math.PI, 3 * Math.PI / 4, -3 * Math.PI / 4])
+      expect(scanCoverFaces(aspect, a => a.angle === angle ? [face] : [])).toEqual([face])
+    const miss = vi.fn(() => [])
+    expect(scanCoverFaces(aspect, miss)).toEqual([])
+    expect(miss).toHaveBeenCalledTimes(17)
+  })
+
+  it('局部补查左右对称，重叠区同一张脸映回同一位置', () => {
+    const projected = scanCoverFaces(aspect, (view) => {
+      const { angle, x: center = 0.5, zoom = 1 } = view
+      if (angle || zoom === 1)
+        return []
+      const projection = faceProjection(448, 252, 224, view)
+      const x = 112 + (0.36 - center) * 224 * zoom
+      if (x < 0 || x > 224)
+        return []
+      return projection.toSource({ x: x - 25, y: 82, width: 50, height: 60, score: 0.91 })
+    })
+    expect(projected).toHaveLength(2)
+    for (const box of projected) {
+      expect(box.x + box.width / 2).toBeCloseTo(0.36)
+      expect(box.width).toBeCloseTo(50 / (224 * 2.25))
+      expect(box.height).toBeCloseTo(60 / (126 * 2.25))
+    }
+    expect(facePosition(projected, aspect)).toBe(28)
+  })
+
+  it('右下角和横躺取景都映回原图，主体不会被移到画面中间', () => {
+    const corner = scanCoverFaces(aspect, (view) => {
+      if (!view.y || view.y <= 0.5 || !view.x || view.x <= 0.5)
+        return []
+      return faceProjection(448, 252, 224, view).toSource({ x: 150, y: 150, width: 40, height: 40, score: 0.9 })
+    })
+    expect(corner).toHaveLength(1)
+    expect(corner[0].x).toBeCloseTo(1 - 74 / (224 * 2.75))
+    expect(corner[0].y).toBeCloseTo(1 - 74 / (126 * 2.75))
+    expect(facePosition(corner, aspect)).toBe(100)
+    const side = faceProjection(448, 252, 224, { angle: Math.PI / 2, x: 1 / 3, zoom: 1.5 })
+    const [box] = side.toSource({ x: 92, y: 92, width: 40, height: 40, score: 0.9 })
+    expect(box.x + box.width / 2).toBeCloseTo(1 / 3)
+    expect(box.y + box.height / 2).toBeCloseTo(0.5)
   })
 
   it('解出 YuNet 的网格坐标，并从留边和倾斜画面映回原图', () => {
@@ -61,12 +113,12 @@ describe('按人脸选取 2:3 海报', () => {
     expect(faceBoxes(prediction, 224)).toHaveLength(1)
     expect(detected.x).toBeCloseTo(138)
     expect(detected.y).toBeCloseTo(68)
-    const [upright] = faceProjection(224, 126, 224, 0).toSource(detected)
+    const [upright] = faceProjection(224, 126, 224, { angle: 0 }).toSource(detected)
     expect(upright.x).toBeCloseTo(138 / 224)
     expect(upright.y).toBeCloseTo((68 - 49) / 126)
 
     /** 原图 x=75%、y=50% 的点在 45° 模型输入上的投影。 */
-    const projection = faceProjection(224, 112, 224, Math.PI / 4)
+    const projection = faceProjection(224, 112, 224, { angle: Math.PI / 4 })
     const center = 112 + 56 * projection.scale * Math.SQRT1_2
     const [rotated] = projection.toSource({ ...detected, x: center - 16, y: center - 20 })
     expect(rotated.x + rotated.width / 2).toBeCloseTo(0.75)
@@ -190,10 +242,10 @@ describe('封面后台检测', () => {
   })
 
   it('缓存版本命中时不检测，过期版本重算，清理后拒绝迟到的结果', async () => {
-    const crop = { position: 11, version: 3 }
+    const crop = { position: 11, version: 4 }
     expect(getPersonCrop({ ...image, meta: { crop } }, 1.8, onPosition, cleanup)).toBe(11)
     expect(cleanup).not.toHaveBeenCalled()
-    expect(getPersonCrop({ ...image, meta: { crop: { ...crop, version: 2 } } }, 1.8, onPosition, cleanup)).toBe(100)
+    expect(getPersonCrop({ ...image, meta: { crop: { ...crop, version: 3 } } }, 1.8, onPosition, cleanup)).toBe(100)
     await vi.advanceTimersByTimeAsync(300)
     const reply = worker.onmessage!
     resetPersonCrops()
@@ -212,7 +264,7 @@ describe('封面后台检测', () => {
     schedule('b')
     await vi.advanceTimersByTimeAsync(300)
     await worker.onmessage!({ data: 100 })
-    expect(writes).toEqual([{ revision: 'first', crop: { version: 3, position: 100 } }, undefined])
+    expect(writes).toEqual([{ revision: 'first', crop: { version: 4, position: 100 } }, undefined])
     await vi.advanceTimersByTimeAsync(161)
     expect(worker.postMessage).toHaveBeenCalledTimes(2)
   })
