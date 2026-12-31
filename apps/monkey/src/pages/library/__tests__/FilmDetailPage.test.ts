@@ -464,6 +464,33 @@ describe('library film detail page', () => {
     view.dispose()
   })
 
+  it.each([1, 2])('keeps only the profile series entry with %i stored films', async (count) => {
+    const seriesName = '星际系列'
+    const series = { ids: {}, sources: [] as string[], seriesKey: 'series:星际系列', seriesName: ` ${seriesName} ` } as MediaRecordRow
+    mocks.data.films = [filmA, filmB].slice(0, count).map(film => ({ ...film, mediaType: 'jav', record: series }))
+    const view = await mountDetail()
+    const entry = view.root.querySelector<HTMLButtonElement>(`.lib-dt-credits [data-library-return-focus='${JSON.stringify(['series', seriesName])}']`)!
+    expect(entry.textContent).toBe(seriesName)
+    expect(view.root.querySelector('.lib-dt-series')).toBeNull()
+
+    entry.click()
+    await settle()
+    expect(view.router.currentRoute.value).toMatchObject({
+      name: 'library',
+      query: { cat: 'jav', refine: JSON.stringify({ series: [seriesName] }), profileFrom: '/library/film/douban%3A1' },
+    })
+    view.dispose()
+  })
+
+  it('keeps a lower collection entry when it differs from the profile series', async () => {
+    const record = { ids: {}, sources: [] as string[], seriesName: '星际系列', collection: { id: '90', name: '远航合集' } } as MediaRecordRow
+    mocks.data.films = [{ ...filmA, mediaType: 'jav', record }]
+    const view = await mountDetail()
+    expect(view.root.querySelector('.lib-dt-credits')?.textContent).toContain('系列星际系列')
+    expect(view.root.querySelector('.lib-dt-series__link')?.textContent).toBe('系列 · 远航合集')
+    view.dispose()
+  })
+
   it.each([true, false])('opens only confirmed series members and keeps the original library route (catalogue: %s)', async (complete) => {
     const collection: NonNullable<MediaRecordRow['collection']> = { id: '90', name: '星际系列' }
     if (complete) {

@@ -306,6 +306,8 @@ export default defineComponent({
       const runtime = formatRuntime(current.durationSec)
       const metadata = profile.value!
       const jav = current.mediaType === 'jav'
+      const profileSeries = jav ? metadata.series : undefined
+      const filmSeries = series.value
       const castLimit = jav ? 3 : 8
       const castLabel = jav ? '演员' : '主演'
       const topics = jav ? current.recordTags.filter(tag => !current.genres.includes(tag)) : []
@@ -384,10 +386,10 @@ export default defineComponent({
                         <dd class="lib-dt-links">{creditButton(current.mediaType, 'studio', metadata.studio)}</dd>
                       </>
                     )}
-                    {jav && metadata.series && (
+                    {profileSeries && (
                       <>
                         <dt>系列</dt>
-                        <dd class="lib-dt-links">{creditButton(current.mediaType, 'series', metadata.series)}</dd>
+                        <dd class="lib-dt-links">{creditButton(current.mediaType, 'series', profileSeries)}</dd>
                       </>
                     )}
                     {jav && renderDirectors(current, metadata.directors)}
@@ -463,17 +465,17 @@ export default defineComponent({
                 <button type="button" class="lib-banner__btn" onClick={() => void data.refreshRecentNow()}>重试</button>
               </div>
             )}
-            {series.value && (
+            {filmSeries && filmSeries.title.trim() !== profileSeries && (
               <section class="lib-dt-series" aria-label="影片系列">
                 <div class="lib-dt-series__head">
                   <h2>
                     <button type="button" class="lib-dt-series__link lib-dt-text-link" data-library-return-focus="series" onClick={() => void openLibrarySeries(router, current)}>
                       {'系列 · '}
-                      <span class="lib-dt-text-label">{series.value.title}</span>
+                      <span class="lib-dt-text-label">{filmSeries.title}</span>
                     </button>
                   </h2>
-                  <span class="lib-dt-series__inventory">{series.value.inventory}</span>
-                  {series.value.members.length > 1 && (
+                  <span class="lib-dt-series__inventory">{filmSeries.inventory}</span>
+                  {filmSeries.members.length > 1 && (
                     <button
                       type="button"
                       class="lib-dt-series__toggle"
@@ -486,9 +488,9 @@ export default defineComponent({
                     </button>
                   )}
                 </div>
-                {series.value.members.length > 1 && (
+                {filmSeries.members.length > 1 && (
                   <ul id={seriesId} hidden={!visit.value?.seriesOpen}>
-                    {series.value.members.map(member => (
+                    {filmSeries.members.map(member => (
                       <li key={member.key} aria-current={member.status === 'current' ? 'true' : undefined}>
                         {member.status === 'in-library'
                           ? (
