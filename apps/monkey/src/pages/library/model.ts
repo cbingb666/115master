@@ -117,10 +117,6 @@ const collator = new Intl.Collator('zh-CN', {
 })
 const plainCollator = new Intl.Collator('zh-CN')
 
-interface FilmSearchMeta {
-  normalizedHaystack: string[]
-}
-
 interface IndexedRecent {
   recent: RecentItem
   percent: number
@@ -158,7 +154,7 @@ interface RelatedIndex {
   order: Map<LibraryFilm, number>
 }
 
-const filmSearchMetaCache = new WeakMap<LibraryFilm, FilmSearchMeta>()
+const filmSearchTextCache = new WeakMap<LibraryFilm, string>()
 const sortCache = new WeakMap<readonly LibraryFilm[], Map<LibrarySort, LibraryFilm[]>>()
 const heroCache = new WeakMap<readonly LibraryFilm[], Map<number, LibraryFilm[]>>()
 const highRatedCache = new WeakMap<readonly LibraryFilm[], Map<number, LibraryFilm[]>>()
@@ -382,9 +378,9 @@ function conflicts(a: string | number | undefined, b: string | number | undefine
   return a !== undefined && b !== undefined && a !== b
 }
 
-function getFilmSearchMeta(film: LibraryFilm): FilmSearchMeta {
-  const cached = filmSearchMetaCache.get(film)
-  if (cached)
+function getFilmSearchText(film: LibraryFilm): string {
+  const cached = filmSearchTextCache.get(film)
+  if (cached !== undefined)
     return cached
   const haystack: string[] = []
   const add = (value: string | undefined) => {
@@ -415,9 +411,10 @@ function getFilmSearchMeta(film: LibraryFilm): FilmSearchMeta {
     add(name)
   for (const version of film.versions)
     add(version.fileName)
-  const meta: FilmSearchMeta = { normalizedHaystack: haystack }
-  filmSearchMetaCache.set(film, meta)
-  return meta
+  /** 搜索词已按空白拆分，换行能阻止单个词跨字段命中。 */
+  const text = haystack.join('\n')
+  filmSearchTextCache.set(film, text)
+  return text
 }
 
 function addMapList<T>(map: Map<string, T[]>, key: string | undefined, value: T): void {
@@ -976,7 +973,7 @@ function matchesFilmQuery(
   tagsById: Readonly<Record<string, LibraryFileLabel>>,
   normalizedTagNames?: ReadonlyMap<string, string>,
 ): boolean {
-  if (getFilmSearchMeta(film).normalizedHaystack.some(value => value.includes(query)))
+  if (getFilmSearchText(film).includes(query))
     return true
   for (const id of film.labelIds) {
     const labelName = normalizedTagNames?.get(id) ?? normalizeComparable(tagsById[id]?.name ?? '')

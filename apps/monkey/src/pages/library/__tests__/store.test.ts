@@ -329,6 +329,32 @@ describe('library data store refresh and folder metadata', () => {
     expect(nextB).toBe(initialB)
   })
 
+  it('大库批量读取当前来源的视频，只保留已入库版本并沿用版本顺序', async () => {
+    mediaLibrary.snapshot = makeSnapshot({ counts: makeCounts({ matched: 10000, presentFiles: 11000 }) })
+    const groups = makeGroups()
+    const items = await mocks.media.getIndexedEntries(['drive::2', 'drive::3', 'drive::1'])
+    mocks.media.getIndexedEntries.mockClear()
+    const queryEntries = vi.fn(async () => ({ items, total: items.length }))
+    mocks.media.getHomeSource.mockReturnValueOnce({
+      sourceId: 'drive',
+      listGroups: async () => groups,
+      fileIndexStore: { queryEntries },
+    })
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    expect(queryEntries).toHaveBeenCalledExactlyOnceWith({ sourceId: 'drive', kinds: ['video'] })
+    expect(mediaLibrary.getIndexedEntries).not.toHaveBeenCalled()
+    expect(store.entries.map(entry => entry.uid)).toEqual(['drive::1', 'drive::2'])
+    expect(store.films.map(film => film.defaultVersion?.pickCode)).toEqual(['pick-drive::1', 'pick-drive::2'])
+  })
+
+  it('大量视频还未匹配时只读取已匹配的文件', async () => {
+    mediaLibrary.snapshot = makeSnapshot({ counts: makeCounts({ matched: 1000, presentFiles: 10000 }) })
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    expect(mediaLibrary.getIndexedEntries).toHaveBeenCalledExactlyOnceWith(['drive::1', 'drive::2'])
+  })
+
   it('loads films without querying the audit log or drive folders', async () => {
     const store = useLibraryDataStore()
     await store.ensureLoaded()

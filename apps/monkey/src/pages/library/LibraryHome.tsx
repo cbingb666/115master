@@ -265,13 +265,18 @@ export default defineComponent({
         ...[...orderedGenres(available)].map(value => ({ value, label: value })),
       ]
     })
-    const visibleFilms = computed(() => filterLibraryFilms(listSource.value, {
-      query: query.value,
-      category: category.value,
-      genre: genre.value,
-      tag: tag.value,
-      refinements: routeState.value.refinements,
-    }, sort.value, data.tagsById))
+    const visibleFilms = computed(() => {
+      // 默认搜索结果与题材候选共用一次匹配。
+      if (query.value.trim() && sort.value === 'added' && genre.value === 'all' && tag.value === 'all' && !routeState.value.refinements)
+        return searchFilms.value
+      return filterLibraryFilms(listSource.value, {
+        query: query.value,
+        category: category.value,
+        genre: genre.value,
+        tag: tag.value,
+        refinements: routeState.value.refinements,
+      }, sort.value, data.tagsById)
+    })
     const heroList = stableShelf(() => heroCandidates(data.films, data.films.length), 'picks', 3)
     const activeHero = computed(() => heroList.value.find(film => film.mediaKey === libraryUi.heroId) ?? heroList.value[0])
     const showHero = computed(() => homeState.value.kind === 'films' && !filtersActive.value && !viewAllRail.value && heroList.value.length > 0)

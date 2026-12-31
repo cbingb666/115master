@@ -298,9 +298,33 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   }
 
   async function readIndex(isCurrent: () => boolean) {
-    const source = previewOnly && mediaLibrary.getHomeSource()
-    if (source)
+    const source = mediaLibrary.getHomeSource()
+    if (previewOnly && source)
       return readHome(source, retainedKeys)
+
+    /**
+     * 大库按来源和类型批量读取，避免逐个版本请求 IndexedDB。
+     * 匹配不足一半时仍按需读取，限制额外读入的未匹配视频数量。
+     */
+    const { matched, presentFiles } = mediaLibrary.snapshot.counts
+    if (source && matched >= 1000 && matched * 2 >= presentFiles) {
+      const [groups, { items }] = await Promise.all([
+        source.listGroups(),
+        source.fileIndexStore.queryEntries({ sourceId: source.sourceId, kinds: ['video'] }),
+      ])
+      if (!isCurrent())
+        return
+      const byUid = new Map(items.map(entry => [entry.uid, entry]))
+      const entries: IndexedEntry[] = []
+      for (const group of groups) {
+        for (const version of group.versions) {
+          const entry = byUid.get(version.fileUid)
+          if (entry)
+            entries.push(entry)
+        }
+      }
+      return { groups, entries }
+    }
     const groups = await mediaLibrary.listVersionGroups()
     if (!isCurrent())
       return

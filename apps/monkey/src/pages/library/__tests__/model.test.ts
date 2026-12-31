@@ -412,6 +412,17 @@ describe('library sorting and filtering', () => {
     ])
   })
 
+  it('同一个词不能跨字段命中，分词可跨字段，资料更新后不命中旧词', () => {
+    const row = group('movie:1', { title: '云海', originalTitle: '归途' }, [version('drive::1', 'film.mp4', 1)])
+    const films = buildLibraryFilms({ groups: [row], entries: [], recent: [] })
+    const search = (query: string, source = films) => filterLibraryFilms(source, { query, category: 'all', genre: 'all', tag: 'all' }, 'added')
+    expect(search('海归')).toEqual([])
+    expect(search('海 归')).toEqual(films)
+    const next = buildLibraryFilms({ groups: [{ ...row, record: { ...row.record!, title: '晚风' } }], entries: [], recent: [], previous: films })
+    expect(search('云海', next)).toEqual([])
+    expect(search('晚风 归途', next)).toEqual(next)
+  })
+
   it('搜索覆盖片名、别名、类型、演职员、文件名和标签名，并组合筛选', () => {
     const films = sampleFilms()
     const tags = {
