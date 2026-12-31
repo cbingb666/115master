@@ -65,9 +65,11 @@
 }
 
 .ui-dialog__panel:has(.lib-advanced-fields, .lib-advanced-picker) {
+  --filter-panel-inline-padding: 24px;
+
   width: min(502px, calc(100% - 26px));
   max-height: 90dvh;
-  padding: 23px 24px 24px;
+  padding: 23px var(--filter-panel-inline-padding) 24px;
   border: 1px solid var(--filter-stroke);
   border-radius: 22px;
   background: var(--filter-paper);
@@ -96,6 +98,10 @@
   .ui-dialog__content {
     padding: 0 3px 3px;
     scroll-padding-block: 48px 20px;
+  }
+  &:has(.lib-advanced-fields) .ui-dialog__content {
+    margin-inline-end: calc(-1 * var(--filter-panel-inline-padding));
+    padding-inline-end: calc(3px + var(--filter-panel-inline-padding));
   }
   .ui-dialog__actions {
     flex-wrap: nowrap;
@@ -290,9 +296,11 @@
     align-items: flex-end;
   }
   .ui-dialog__panel:has(.lib-advanced-fields, .lib-advanced-picker) {
+    --filter-panel-inline-padding: 20px;
+
     width: 100%;
     max-width: none;
-    padding: 18px 20px calc(20px + env(safe-area-inset-bottom));
+    padding: 18px var(--filter-panel-inline-padding) calc(20px + env(safe-area-inset-bottom));
     border-radius: 22px 22px 0 0;
   }
   .lib-advanced-field {

@@ -705,7 +705,7 @@ async function verifyPinnedFilters(page, capture) {
   await capture?.('library-pinned-filters', page)
   await page.getByRole('button', { name: '高级筛选', exact: true }).tap()
   const advanced = page.getByRole('dialog', { name: '高级筛选', exact: true })
-  await advanced.getByRole('button', { name: '取消', exact: true }).tap()
+  await advanced.getByRole('button', { name: '关闭', exact: true }).tap()
 }
 
 async function verifyNumberPrefix(page, capture) {
@@ -2258,7 +2258,10 @@ export async function verifyLibraryFilters(page, origin, capture) {
   const dialog = page.getByRole('dialog', { name: '筛选', exact: true })
   const content = dialog.locator('.ui-dialog__content')
   const genres = dialog.locator('.lib-advanced-genres button')
+  const close = dialog.getByRole('button', { name: '关闭', exact: true })
   const confirm = dialog.getByRole('button', { name: /^查看/ })
+  const reset = dialog.getByRole('button', { name: '全部重置' })
+  const footer = dialog.locator('.ui-dialog__actions')
   const track = dialog.locator('[data-ui-scrollbar-track="y"]:visible')
 
   await page.locator('[data-category="movie"]').click()
@@ -2266,16 +2269,40 @@ export async function verifyLibraryFilters(page, origin, capture) {
   await content.hover()
   assert.equal(await content.evaluate(el => el.scrollHeight - el.clientHeight), 0)
   assert.equal(await track.count(), 0, '短列表不应显示滑块')
-  await dialog.getByRole('button', { name: '取消' }).click()
+  await close.click()
+  await dialog.waitFor({ state: 'hidden' })
 
   await page.locator('[data-category="jav"]').click()
   await page.waitForURL(/cat=jav/)
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 760 })
     await open.click()
+    await dialog.locator('.ui-dialog__panel').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
     await content.hover()
     await track.first().waitFor()
     assert.equal(await track.count(), 1)
+    const inset = width === 1280 ? 24 : 20
+    assert.ok(await track.evaluate((el) => {
+      const panel = el.closest('.ui-dialog').querySelector('.ui-dialog__panel')
+      const innerRight = panel.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(panel).borderRightWidth)
+      return Math.abs(el.getBoundingClientRect().right - innerRight) < 1
+    }), '纵向滚动条应贴齐弹窗右内沿')
+    assert.ok(await content.evaluate((el, padding) => {
+      const panel = el.closest('.ui-dialog__panel')
+      const fields = el.querySelector('.lib-advanced-fields').getBoundingClientRect()
+      const gutter = padding + Number.parseFloat(getComputedStyle(panel).borderRightWidth)
+      const { left, right } = panel.getBoundingClientRect()
+      return Math.abs(fields.left - left - gutter) < 1
+        && Math.abs(right - fields.right - gutter) < 1
+        && el.scrollWidth === el.clientWidth
+    }, inset + 3), '内容两侧应保留原有边距，且没有横向溢出')
+    assert.equal(await footer.getByRole('button').count(), 2)
+    const resetBounds = await reset.boundingBox()
+    const confirmBounds = await confirm.boundingBox()
+    assert.ok(resetBounds && confirmBounds
+      && resetBounds.x + resetBounds.width < confirmBounds.x
+      && Math.abs(resetBounds.y + resetBounds.height / 2 - confirmBounds.y - confirmBounds.height / 2) < 1, '重置和查看按钮应保持同排')
+    assert.ok(await confirm.evaluate(el => Math.abs(el.getBoundingClientRect().right - el.parentElement.getBoundingClientRect().right) < 1), '查看按钮应填满底栏剩余宽度')
     assert.equal(await content.evaluate(el => getComputedStyle(el).scrollbarWidth), 'none', '覆盖式滑块出现时不应同时显示原生滚动条')
     const scrollers = await dialog.evaluate(el => [...el.querySelectorAll('*')]
       .filter(node => node.scrollHeight > node.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(node).overflowY))
@@ -2300,6 +2327,17 @@ export async function verifyLibraryFilters(page, origin, capture) {
       return rect.top >= viewport.top && rect.bottom <= viewport.bottom
     }), '滚到底时末项应完整可见')
     await genres.last().click()
+    assert.deepEqual(await confirm.boundingBox(), confirmBounds, '滚动内容时底栏位置应保持固定')
+    await capture?.(`library-filters-bottom-${width}`)
+    const originalUrl = page.url()
+    await close.click()
+    await dialog.waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => document.activeElement?.matches('.lib-list-filter-trigger'))
+    assert.equal(page.url(), originalUrl, '关闭弹窗应丢弃未确认的选项')
+    await open.click()
+    assert.equal(await genres.first().getAttribute('aria-pressed'), 'true')
+    await genres.nth(1).click()
+    await genres.last().click()
     await dialog.getByRole('button', { name: /^演员/ }).click()
     const picker = page.getByRole('dialog', { name: /^演员/ })
     assert.equal(await picker.locator('.lib-advanced-choices').evaluate(el => getComputedStyle(el).scrollbarWidth), 'none', '二级列表也应沿用公共滚动条')
@@ -2309,9 +2347,10 @@ export async function verifyLibraryFilters(page, origin, capture) {
     await open.click()
     assert.equal(await genres.nth(1).getAttribute('aria-pressed'), 'true')
     assert.equal(await genres.last().getAttribute('aria-pressed'), 'true')
-    await dialog.getByRole('button', { name: '全部重置' }).click()
+    await reset.click()
     await confirm.click()
     await page.waitForURL(url => !url.hash.includes('refine='))
+    console.log(`影库筛选弹窗 ${width}px：滚动条贴右内沿、内容边距、底栏、关闭回焦和筛选操作均通过。`)
   }
 
   await page.setViewportSize({ width: 1280, height: 760 })
@@ -2389,7 +2428,7 @@ export async function verifyLibraryFilters(page, origin, capture) {
     await filters.getByRole('option', { name: '评分最高' }).waitFor()
     await page.keyboard.press('Escape')
     await open.click()
-    await dialog.getByRole('button', { name: '取消' }).click()
+    await close.click()
   }
   await verifyExpandedGenreBackdrop(page, origin, capture)
   await verifyLibraryTaskTargets(page, origin)
@@ -2424,7 +2463,7 @@ async function verifyLibraryTaskTargets(page, origin) {
     await phone.locator('[data-category="movie"]').tap()
     await tap(720, 390, '.lib-list-filter-trigger')
     const dialog = phone.getByRole('dialog', { name: '筛选', exact: true })
-    await dialog.getByRole('button', { name: '取消' }).tap()
+    await dialog.getByRole('button', { name: '关闭' }).tap()
     await dialog.waitFor({ state: 'hidden' })
     await tap(896, 414, '[data-menu="genre"]')
     await phone.locator('[data-menu="genre"][aria-expanded="true"]').waitFor()
@@ -2496,7 +2535,7 @@ async function verifyUploadFailureTargets(phone, tap) {
   for (const height of [480, 540]) {
     await scroll.evaluate(el => el.scrollTop = 0)
     await tap(320, height, '.lib-list-filter-trigger')
-    await filter.getByRole('button', { name: '取消' }).tap()
+    await filter.getByRole('button', { name: '关闭' }).tap()
     await filter.waitFor({ state: 'hidden' })
     const title = await phone.locator('.lib-result-head h2').boundingBox()
     const genres = await phone.locator('.lib-list-genre-bar').boundingBox()

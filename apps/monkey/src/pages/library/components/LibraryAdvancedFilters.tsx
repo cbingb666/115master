@@ -242,7 +242,7 @@ export function openLibraryAdvancedFilters(options: {
   const panel = modal.open({
     title: '筛选',
     confirmText: () => `查看 ${count.value} 部`,
-    cancelText: '取消',
+    showCancel: false,
     confirmOnEnter: false,
     immersive: false,
     headerActions: () => <button type="button" class="lib-advanced-close" aria-label="关闭" onClick={() => panel.close()}><Icon name={I.CLOSE} size="sm" /></button>,
