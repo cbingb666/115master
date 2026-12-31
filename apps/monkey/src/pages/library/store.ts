@@ -1,5 +1,5 @@
 import type { IndexedEntry } from '@115master/file-index'
-import type { MediaVersionGroup } from '@115master/media-library'
+import type { MediaRecordRow, MediaVersionGroup } from '@115master/media-library'
 import type { HomePreview } from '@115master/media-library/idb'
 import type { GfriendsAliasIndex } from '@115master/movie-source/actress'
 import type { LibraryRows } from './homeIndex'
@@ -696,6 +696,20 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       return films.value.find(film => film.mediaKey === mediaKey)
   }
 
+  async function refreshFilm(record: MediaRecordRow, fileUid: string | undefined, signal: AbortSignal) {
+    const uid = accountUid.value
+    const result = await mediaLibrary.refreshFilm(record.mediaKey, fileUid, signal)
+    signal.throwIfAborted()
+    const current = index.value
+    if (result.status === 'updated' && current && current.uid === uid && uid === accountUid.value) {
+      index.value = {
+        ...current,
+        groups: current.groups.map(group => group.mediaKey === result.record.mediaKey ? { ...group, record: result.record } : group),
+      }
+    }
+    return result
+  }
+
   async function loadFilm(mediaKey: string, options?: { retry?: boolean, signal?: AbortSignal }): Promise<LibraryFilm | undefined> {
     await mediaLibrary.whenFilmIndexReady(options)
     options?.signal?.throwIfAborted()
@@ -791,5 +805,6 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     setVersionStars,
     findFilm,
     loadFilm,
+    refreshFilm,
   }
 })

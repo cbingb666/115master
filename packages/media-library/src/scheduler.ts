@@ -74,6 +74,7 @@ interface SharedDedupeRun {
   promise: Promise<{
     outcome: ScrapeOutcome
     record?: MediaRecordRow
+    startedAtMs: number
   }>
 }
 
@@ -783,7 +784,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     initialOverrideLockedAtMs?: number,
     healSiblings = true,
     suppressProgress = false,
-  ): Promise<{ binding: MediaBinding, stale: boolean, override?: ManualOverride }> {
+    scrapeStartedAtMs?: number,
+  ): Promise<{ binding: MediaBinding, stale: boolean, override?: ManualOverride, savedRecord?: MediaRecordRow }> {
     const guard = await resolveWritableBinding(binding, initialOverrideLockedAtMs)
     if (guard.stale)
       return { binding: guard.latest, stale: true, override: guard.override }
@@ -818,17 +820,21 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     }
     if (dedupeQueryKey)
       dedupeKeyByUid.set(updated.fileUid, dedupeQueryKey)
-    if (commitRecord || record.unreferencedSinceMs !== undefined)
-      await store.commitMatch(record, [updated])
-    else
+    let savedRecord: MediaRecordRow | void
+    if (commitRecord || record.unreferencedSinceMs !== undefined) {
+      savedRecord = await store.commitMatch(record, [updated], scrapeStartedAtMs)
+    }
+    else {
       await store.upsertBindings([updated])
+      savedRecord = undefined
+    }
     removeFailedWait(updated.fileUid)
     onRecordUpdated?.({ fileUid: updated.fileUid, mediaKey: record.mediaKey })
     if (!suppressProgress)
       onProgressChanged?.()
     if (healSiblings)
-      await healWaitingBindingsForRecord(record, updated.fileUid)
-    return { binding: updated, stale: false, override: guard.override }
+      await healWaitingBindingsForRecord(savedRecord ?? record, updated.fileUid)
+    return { binding: updated, stale: false, override: guard.override, ...(savedRecord ? { savedRecord } : {}) }
   }
 
   async function settleBindingUnmatched(
@@ -1072,7 +1078,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   function awaitSharedRun(
     shared: SharedDedupeRun,
     callerSignal: AbortSignal,
-  ): Promise<{ outcome: ScrapeOutcome, record?: MediaRecordRow }> {
+  ): SharedDedupeRun['promise'] {
     if (callerSignal.aborted)
       return Promise.reject(createAbortError(callerSignal.reason))
 
@@ -1377,10 +1383,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         signal: runSignal,
         deferTitleIdentity: true,
       })
-      return { outcome, record: await recordForOutcome(outcome) }
+      return { outcome, record: await recordForOutcome(outcome), startedAtMs: startedAt }
     }
 
-    let runResult: { outcome: ScrapeOutcome, record?: MediaRecordRow }
+    let runResult: Awaited<SharedDedupeRun['promise']>
     if (canDedupeInFlight && dedupeKey) {
       let sharedEntry = inFlightByDedupeKey.get(dedupeKey)
       if (!sharedEntry || sharedEntry.policyVersion !== policy.version || sharedEntry.controller.signal.aborted) {
@@ -1432,6 +1438,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         policy.version,
         true,
         initialOverrideLockedAtMs,
+        true,
+        false,
+        runResult.startedAtMs,
       )
       if (settled.stale) {
         const pinnedRecord = settled.override?.mode === 'pinned_media'
@@ -1444,7 +1453,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           elapsedMs,
         }
       }
-      return { hit: 'scraped', binding: settled.binding, record, elapsedMs }
+      return { hit: 'scraped', binding: settled.binding, record: settled.savedRecord ?? record, elapsedMs }
     }
 
     if (outcome.status === 'failed' && outcome.allSourcesCooldown) {

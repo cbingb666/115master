@@ -13,12 +13,14 @@ export async function verifyFilmSources(page, origin, capture) {
   const source = target => target.getByRole('button', { name: '资料来源' })
   const panel = target => target.getByRole('dialog', { name: '资料来源' })
   const focused = locator => locator.evaluate(el => document.activeElement === el)
-  async function checkMenu(target, themeOption, hasSources = false) {
+  async function checkMenu(target, themeOption, hasSources = false, isDetail = false) {
     const menu = target.locator('#lib-film-options[open] .lib-film-menu')
     await menu.waitFor()
     const entries = ['影库设置', '扫描与匹配', themeOption]
+    if (isDetail)
+      entries.push('HR', '重新获取数据')
     if (hasSources)
-      entries.push('HR', '资料来源')
+      entries.push('资料来源')
     assert.deepEqual(await menu.locator(':scope > *').evaluateAll(items => items.map(item => item.tagName === 'HR' ? item.tagName : item.textContent.trim())), entries)
     const settings = menu.getByRole('button', { name: '影库设置' })
     assert.ok(await focused(settings))
@@ -26,6 +28,10 @@ export async function verifyFilmSources(page, origin, capture) {
     assert.ok(await focused(menu.getByRole('button', { name: '扫描与匹配' })))
     await target.keyboard.press('Tab')
     assert.ok(await focused(menu.getByRole('button', { name: themeOption })))
+    if (isDetail) {
+      await target.keyboard.press('ArrowDown')
+      assert.ok(await focused(menu.getByRole('button', { name: '重新获取数据' })))
+    }
     if (hasSources) {
       await target.keyboard.press('ArrowDown')
       assert.ok(await focused(source(target)))
@@ -90,7 +96,7 @@ export async function verifyFilmSources(page, origin, capture) {
       await target.goto(`${origin}/#/library`)
       await openFilm(target, untracked)
       await more(target).click()
-      await checkMenu(target, '深色模式')
+      await checkMenu(target, '深色模式', false, true)
       if (!phone)
         await capture?.('film-sources-untracked', target)
       await target.keyboard.press('Escape')
@@ -99,7 +105,7 @@ export async function verifyFilmSources(page, origin, capture) {
       await more(target).click()
       if (!phone)
         await capture?.('film-sources-legacy-menu', target)
-      await checkMenu(target, '深色模式', true)
+      await checkMenu(target, '深色模式', true, true)
       await source(target).click()
       const sheet = panel(target)
       assert.deepEqual(await sheet.locator('.lib-film-site').allTextContents(), ['JavDB'])
@@ -116,7 +122,7 @@ export async function verifyFilmSources(page, origin, capture) {
         await target.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
         await target.locator(`html[data-theme="${theme}"]`).waitFor()
         await more(target).click()
-        await checkMenu(target, theme === 'light' ? '深色模式' : '浅色模式', true)
+        await checkMenu(target, theme === 'light' ? '深色模式' : '浅色模式', true, true)
         await target.keyboard.press('End')
         assert.ok(await focused(source(target)))
         await target.keyboard.press('ArrowRight')

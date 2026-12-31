@@ -48,6 +48,84 @@ afterEach(() => {
 })
 
 describe('createScraperEngine (pure Node environment without DOMParser or DB)', () => {
+  it('refreshes all applicable providers past positive and negative caches, retaining successful fields', async () => {
+    const cache = createMemoryKeyValueCache()
+    const transport = vi.fn<MovieTransport>(async () => new Response(null, { status: 500 }))
+    const fileName = 'ABC-123.mkv'
+    const input = { identity: identifyMedia({ filename: fileName }), fileName }
+    const signal = new AbortController().signal
+    let cached = true
+    const lookup = vi.fn(async (id: MovieSourceId): Promise<MovieSourceResult | undefined> => {
+      if (id === 'JavDB' && !cached)
+        throw new Error('站点暂时不可用')
+      if (id === 'JavBus' && cached)
+        return undefined
+      return {
+        provider: { id, name: id },
+        sources: [id],
+        movie: { title: cached ? '旧资料' : '新资料', uniqueIds: [{ type: 'jav', value: 'ABC-123' }] },
+      }
+    })
+    const makeProvider = (id: MovieSourceId) => withMovieCache({
+      id,
+      baseUrl: id === 'JavDB' ? DEFAULT_JAV_ORIGINS.JavDB : DEFAULT_JAV_ORIGINS.JavBus,
+      lookup: () => lookup(id),
+    }, { cache })
+    await makeProvider('JavDB').lookup({ code: 'ABC-123' }, { signal })
+    await makeProvider('JavBus').lookup({ code: 'ABC-123' }, { signal })
+    lookup.mockClear()
+    cached = false
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+      createClient: makeProvider as unknown as MovieSourceClientFactory,
+      cache: { cache },
+    })
+    try {
+      const policy = createPolicy({ enabledSources: ['JavDB', 'JavBus', 'Douban'] })
+      expect(await engine.scrapeOne({ input, policy, priority: 0, signal })).toMatchObject({
+        status: 'matched',
+        result: { movie: { title: '旧资料' } },
+      })
+      expect(lookup).not.toHaveBeenCalled()
+      expect(await engine.scrapeOne({ input, policy, priority: 0, signal, refresh: true })).toMatchObject({
+        status: 'matched',
+        matchedSource: 'JavBus',
+        result: { movie: { title: '新资料' } },
+      })
+      expect(lookup.mock.calls.flat().sort()).toEqual(['JavBus', 'JavDB'])
+    }
+    finally {
+      engine.dispose()
+    }
+  })
+
+  it('reports refresh timeout instead of falling back to an old result', async () => {
+    vi.useFakeTimers()
+    const transport = vi.fn<MovieTransport>((_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+    }))
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+    try {
+      const fileName = 'ABC-123.mkv'
+      const attempt = engine.scrapeOne({
+        input: { identity: identifyMedia({ filename: fileName }), fileName },
+        policy: createPolicy({ enabledSources: ['JavBus'], hardDeadlineMs: 500 }),
+        priority: 0,
+        signal: new AbortController().signal,
+        refresh: true,
+      })
+      await vi.advanceTimersByTimeAsync(500)
+      expect(await attempt).toMatchObject({ status: 'failed', failureReason: expect.stringContaining('超时') })
+    }
+    finally {
+      engine.dispose()
+    }
+  })
+
   it.each([false, true])('tries the next source after an incompatible work ID (cached: %s)', async (cached) => {
     const cache = createMemoryKeyValueCache()
     const transport = vi.fn<MovieTransport>(async () => new Response(null, { status: 500 }))

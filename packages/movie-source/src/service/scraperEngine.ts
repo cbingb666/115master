@@ -29,6 +29,7 @@ import { parseNfo } from '../nfo/parse.ts'
 import { createOriginChallengeGuard, createOriginVerificationState } from '../orchestrator/challengeGuard.ts'
 import { createSourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
 import { DEFAULT_HARD_DEADLINE_MS, DEFAULT_HEDGE_DELAY_MS, runHedgedCandidates } from '../orchestrator/hedged.ts'
+import { mergeMovieSourceResults } from '../orchestrator/merge.ts'
 import { lookupByCodeOrOshash } from '../orchestrator/single.ts'
 import { createSourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
 import { createDoubanFallbackCooldownState } from '../providers/douban/client.ts'
@@ -59,6 +60,7 @@ export interface ScrapeInput {
   sizeBytes?: number
   parentDirNames?: readonly string[]
   durationSec?: number
+  animeIds?: MediaLookupQuery['animeIds']
   loadLocalNfo?: (signal: AbortSignal, helpers: ScrapeLocalNfoHelpers) => Promise<NfoMovie | null>
   computeOshash?: (signal: AbortSignal) => Promise<string | null>
 }
@@ -84,6 +86,8 @@ export interface ScrapeOneRequest {
   priority: ScrapePriority
   signal: AbortSignal
   deferTitleIdentity?: boolean
+  /** 主动刷新时逐源取最新结果，按来源顺序合并。 */
+  refresh?: boolean
 }
 
 export type ScrapeOutcome
@@ -280,6 +284,21 @@ function buildMediaQuery(category: ScrapableMediaCategory, identity: MediaIdenti
   }
 }
 
+function normalizeRefreshResult(result: MovieSourceResult): MovieSourceResult {
+  const movie = { ...result.movie }
+  for (const key of ['title', 'originalTitle', 'year', 'premiered', 'plot', 'outline', 'mpaa'] as const)
+    movie[key] = movie[key]?.trim() || undefined
+  for (const key of ['directors', 'actors', 'genres', 'tags', 'studios', 'sets'] as const) {
+    const items = movie[key]
+    if (items)
+      movie[key] = items.filter(item => item.name.trim())
+  }
+  if (!Number.isFinite(movie.runtime) || movie.runtime! <= 0)
+    delete movie.runtime
+  movie.ratings = movie.ratings?.filter(rating => Number.isFinite(rating.value) && rating.value > 0)
+  return { ...result, movie }
+}
+
 function resolveContextualIdentity(input: ScrapeInput): MediaIdentity {
   const parentDirs = input.parentDirNames?.filter(dir => dir.trim()) ?? []
   if (!parentDirs.length)
@@ -354,10 +373,11 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     decodeNfoDocument: (bytes, contentType) => decodeNfoDocument(bytes, contentType, { parseXml: options.parseXml }),
   }
 
-  function instantiateClient<Id extends MovieSourceId>(
+  function createPacedClient<Id extends MovieSourceId>(
     sourceId: Id,
     config: MovieSourceClientConfigMap[Id],
     runMeta?: HedgedCandidateRunMeta,
+    refresh = false,
   ): MovieSourceClientMap[Id] {
     const baseTransport = sourceId === 'TMDB'
       ? options.transports.bounded
@@ -370,7 +390,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       const timeout = init?.timeout !== undefined ? Math.min(init.timeout, effectiveBudget) : effectiveBudget
       const requestSignal = init?.signal ?? undefined
       const runRequest = (activeSignal?: AbortSignal) =>
-        baseTransport(url, { ...init, ...(activeSignal ? { signal: activeSignal } : {}), timeout })
+        baseTransport(url, { ...init, ...(activeSignal ? { signal: activeSignal } : {}), ...(refresh ? { cache: 'no-cache' } : {}), timeout })
       return paceHttp ? paceHttp(runRequest, requestSignal) : runRequest(requestSignal)
     }
     return clientFactory(sourceId, config, transport, options.cache)
@@ -403,9 +423,13 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     input: ScrapeInput,
     mediaQuery: MediaLookupQuery | undefined,
     loadOshash: (signal: AbortSignal) => Promise<string | null>,
+    refresh = false,
   ): HedgedCandidate<MovieSourceResult> | undefined {
     const avNumber = input.identity.code ?? input.identity.parsed.javCode
     const flowPolicy = rateLimiter.getFlowPolicy(sourceId)
+    const retry = refresh || undefined
+    const instantiateClient = <Id extends MovieSourceId>(id: Id, config: MovieSourceClientConfigMap[Id], meta?: HedgedCandidateRunMeta) =>
+      createPacedClient(id, config, meta, refresh)
 
     if (sourceId === 'JavDB') {
       if (!avNumber)
@@ -417,7 +441,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         readCache: createCacheReader(sourceId, { code: avNumber }, { baseUrl }),
         run: (signal, meta?: HedgedCandidateRunMeta) => {
           const client = instantiateClient('JavDB', { baseUrl, allowRedirect, parseHtml: options.parseHtml }, meta)
-          return client.lookup({ code: avNumber }, { signal, strict: false })
+          return client.lookup({ code: avNumber }, { signal, strict: false, retry })
         },
       }
     }
@@ -437,7 +461,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             challengeGuard,
             parseHtml: options.parseHtml,
           }, meta)
-          return client.lookup({ code: avNumber }, { signal, strict: false })
+          return client.lookup({ code: avNumber }, { signal, strict: false, retry })
         },
       }
     }
@@ -449,7 +473,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         id: sourceId,
         readCache: createCacheReader(sourceId, { code: avNumber }),
         run: (signal, meta) => instantiateClient('AVBase', { parseHtml: options.parseHtml }, meta)
-          .lookup({ code: avNumber }, { signal, strict: true }),
+          .lookup({ code: avNumber }, { signal, strict: true, retry }),
       }
     }
 
@@ -470,7 +494,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
               fallbackCooldownState: doubanFallbackCooldown,
               now,
             }, meta)
-            return client.lookup({ media: mediaQuery }, { signal, strict: false })
+            return client.lookup({ media: mediaQuery }, { signal, strict: false, retry })
           },
         }
       }
@@ -480,7 +504,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
           readCache,
           run: (signal, meta?: HedgedCandidateRunMeta) => {
             const client = instantiateClient('Bangumi', { userAgent: options.userAgent }, meta)
-            return client.lookup({ media: mediaQuery }, { signal, strict: false })
+            return client.lookup({ media: mediaQuery }, { signal, strict: false, retry })
           },
         }
       }
@@ -497,7 +521,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
                 }
               },
             }, meta)
-            return client.lookup({ media: mediaQuery }, { signal, strict: false })
+            return client.lookup({ media: mediaQuery }, { signal, strict: false, retry })
           },
         }
       }
@@ -506,7 +530,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         readCache,
         run: (signal, meta?: HedgedCandidateRunMeta) => {
           const client = instantiateClient(sourceId, {} as never, meta)
-          return client.lookup(lookupQuery, { signal, strict: false })
+          return client.lookup(lookupQuery, { signal, strict: false, retry })
         },
       }
     }
@@ -528,8 +552,8 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             getToken: () => options.config.getSnapshot().tmdb?.getToken(configId),
           }, meta)
           return tmdbQuery
-            ? client.lookup({ tmdb: tmdbQuery }, { signal, strict: false })
-            : client.lookup({ media: mediaQuery! }, { signal, strict: false })
+            ? client.lookup({ tmdb: tmdbQuery }, { signal, strict: false, retry })
+            : client.lookup({ media: mediaQuery! }, { signal, strict: false, retry })
         },
       }
     }
@@ -549,14 +573,16 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
           : undefined,
         run: (signal, meta?: HedgedCandidateRunMeta) => {
           const client = instantiateClient('StashDB', stashConfig, meta)
+          const findByCode = (code: string, active: AbortSignal, duration?: number) =>
+            client.lookup({ code, duration }, { signal: active, retry })
           if (!input.computeOshash)
-            return client.findMovieByCode(avNumber!, signal, input.durationSec)
+            return findByCode(avNumber!, signal, input.durationSec)
           return lookupByCodeOrOshash({
             avNumber,
             duration: input.durationSec,
             signal,
-            findByCode: async (code, active, length) => checkCodeMatch(code, await client.findMovieByCode(code, active, length)),
-            findByOshash: (hash, active) => hash ? client.findMovieByOshash(hash, active) : Promise.resolve(undefined),
+            findByCode: async (code, active, length) => checkCodeMatch(code, await findByCode(code, active, length)),
+            findByOshash: (hash, active) => hash ? client.lookup({ oshash: hash }, { signal: active, retry }) : Promise.resolve(undefined),
             loadOshash: async () => (await loadOshash(signal)) ?? '',
           })
         },
@@ -576,14 +602,16 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
           : undefined,
         run: (signal, meta?: HedgedCandidateRunMeta) => {
           const client = instantiateClient('ThePornDB', tpConfig, meta)
+          const findByCode = (code: string, active: AbortSignal, duration?: number) =>
+            client.lookup({ code, duration }, { signal: active, retry })
           if (!input.computeOshash)
-            return client.findMovieByCode(avNumber!, signal, input.durationSec)
+            return findByCode(avNumber!, signal, input.durationSec)
           return lookupByCodeOrOshash({
             avNumber,
             duration: input.durationSec,
             signal,
-            findByCode: async (code, active, length) => checkCodeMatch(code, await client.findMovieByCode(code, active, length)),
-            findByOshash: (hash, active) => hash ? client.findMovieByOshash(hash, active) : Promise.resolve(undefined),
+            findByCode: async (code, active, length) => checkCodeMatch(code, await findByCode(code, active, length)),
+            findByOshash: (hash, active) => hash ? client.lookup({ oshash: hash }, { signal: active, retry }) : Promise.resolve(undefined),
             loadOshash: async () => (await loadOshash(signal)) ?? '',
           })
         },
@@ -662,26 +690,39 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
   }
 
   async function scrapeOne(req: ScrapeOneRequest): Promise<ScrapeOutcome> {
-    const { input, policy, priority, signal, deferTitleIdentity } = req
+    const { input, policy, priority, signal, deferTitleIdentity, refresh = false } = req
     signal.throwIfAborted()
     const startedAt = now()
+    const hardDeadlineMs = policy.hardDeadlineMs ?? DEFAULT_HARD_DEADLINE_MS
+    let local: MovieSourceResult | undefined
+    let localFailure: string | undefined
 
     if (policy.nfoEnabled && input.loadLocalNfo) {
-      const localMovie = await input.loadLocalNfo(signal, localNfoHelpers)
+      const load = (active: AbortSignal) => input.loadLocalNfo!(active, localNfoHelpers)
+      const localMovie = refresh
+        ? await identityClock.within(startedAt + hardDeadlineMs, signal, load).catch(() => {
+            localFailure = '本地 NFO 读取失败或超时'
+            return null
+          })
+        : await load(signal)
       signal.throwIfAborted()
-      if (localMovie?.title) {
+      if (localMovie?.title?.trim()) {
+        local = { movie: localMovie, provider: { id: 'NFO', name: 'NFO' }, sources: ['NFO'] }
+        if (refresh)
+          local = normalizeRefreshResult(local)
+      }
+      if (local && !refresh) {
         return {
           status: 'matched',
-          result: {
-            movie: localMovie,
-            provider: { id: 'NFO', name: 'NFO' },
-            sources: ['NFO'],
-          },
+          result: local,
           matchedSource: 'NFO',
           elapsedMs: Math.max(0, now() - startedAt),
         }
       }
     }
+    const unavailable = (reason: string): ScrapeOutcome => local
+      ? { status: 'matched', result: local, matchedSource: 'NFO', elapsedMs: Math.max(0, now() - startedAt) }
+      : { status: 'unmatched', failureReason: localFailure ?? reason, elapsedMs: Math.max(0, now() - startedAt) }
 
     const enabledSet = new Set<MovieSourceId>(policy.enabledSources)
     const effectiveEnabled = policy.categoryEnabled ?? enabledSet
@@ -693,30 +734,24 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         || policy.categoryEnabled.anime.includes('TMDB'))
       : enabledSet.has('TMDB')
     const explicitTmdbOnly = !category && Boolean(effectiveInput.identity.tmdb && tmdbEnabled)
-    if (!category && !explicitTmdbOnly) {
-      return {
-        status: 'unmatched',
-        failureReason: '未识别出影片名称或番号',
-        elapsedMs: Math.max(0, now() - startedAt),
-      }
-    }
+    if (!category && !explicitTmdbOnly)
+      return unavailable('未识别出影片名称或番号')
 
     const orderedIds: MovieSourceId[] = explicitTmdbOnly
       ? ['TMDB']
       : getEffectiveCategorySources(category!, policy.categoryOrders, effectiveEnabled)
-    if (!orderedIds.length) {
-      return {
-        status: 'unmatched',
-        failureReason: '未启用可用在线来源',
-        elapsedMs: Math.max(0, now() - startedAt),
-      }
-    }
+    if (!orderedIds.length)
+      return unavailable('未启用可用在线来源')
 
     const snapshot = options.config.getSnapshot()
     const mediaQuery = category ? buildMediaQuery(category, effectiveInput.identity) : undefined
-    if (titleIdentity && mediaQuery?.category === 'anime' && orderedIds.some(id => id === 'Bangumi' || id === 'AniList')) {
-      mediaQuery.animeIds = titleIdentity.resolveAnime(mediaQuery)
-      void titleIdentity.refreshIndexes()
+    if (mediaQuery?.category === 'anime') {
+      if (titleIdentity && orderedIds.some(id => id === 'Bangumi' || id === 'AniList')) {
+        mediaQuery.animeIds = titleIdentity.resolveAnime(mediaQuery)
+        void titleIdentity.refreshIndexes()
+      }
+      if (input.animeIds)
+        mediaQuery.animeIds = { ...mediaQuery.animeIds, ...input.animeIds }
     }
 
     let cachedOshashPromise: Promise<string | null> | undefined
@@ -735,7 +770,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       const hasAnimeId = id === 'Bangumi' ? mediaQuery?.animeIds?.bangumi : id === 'AniList' && mediaQuery?.animeIds?.anilist
       if (!hasAnimeId && shouldSkipSourceForTitle(id, effectiveInput.identity.parsed.title, effectiveInput.identity.parsed.altTitle))
         continue
-      const candidate = createCandidate(id, snapshot, effectiveInput, mediaQuery, loadOshash)
+      const candidate = createCandidate(id, snapshot, effectiveInput, mediaQuery, loadOshash, refresh)
       if (candidate) {
         const checksCodeBeforeHash = Boolean(input.computeOshash && (id === 'StashDB' || id === 'ThePornDB'))
         candidates.push(checkCandidateEvidence(candidate, effectiveInput.identity, mediaQuery, {
@@ -745,16 +780,50 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       }
     }
 
-    if (!candidates.length) {
-      return {
-        status: 'unmatched',
-        failureReason: '无命中来源',
-        elapsedMs: Math.max(0, now() - startedAt),
+    if (!candidates.length)
+      return unavailable('没有可查询的已配置来源')
+
+    if (refresh) {
+      const outcomes = await Promise.all(candidates.map(candidate => runHedgedCandidates({
+        candidates: [{
+          id: candidate.id,
+          run: async (active, meta) => {
+            try {
+              const value = await candidate.run(active, meta)
+              return value?.movie.title?.trim() ? normalizeRefreshResult(value) : undefined
+            }
+            catch (error) {
+              if (!isScraperError(error, 'not_found'))
+                throw error
+              return undefined
+            }
+          },
+        }],
+        signal,
+        hardDeadlineMs,
+        priority,
+        rateLimiter,
+        circuitBreaker,
+        now,
+      })))
+      signal.throwIfAborted()
+      const result = outcomes.reduce((merged, run) => mergeMovieSourceResults(merged, run.value), local)
+      const elapsedMs = Math.max(0, now() - startedAt)
+      if (result)
+        return { status: 'matched', result, matchedSource: local ? 'NFO' : outcomes.find(run => run.value)!.sourceId!, elapsedMs }
+      const failure = outcomes.find(run => run.firstError || run.allSkippedCooldown || run.timedOut)
+      if (failure) {
+        const failureReason = failure.firstError
+          ? formatScrapeFailureReason(failure.firstError.sourceId, failure.firstError.error, hardDeadlineMs)
+          : failure.allSkippedCooldown
+            ? formatCooldownFailureReason(failure.cooldown?.sourceId, failure.cooldown?.error)
+            : formatDeadlineFailureReason(hardDeadlineMs)
+        return { status: 'failed', failureReason, elapsedMs }
       }
+      return unavailable('来源未返回有效匹配')
     }
 
     const candidateIds = candidates.map(candidate => candidate.id)
-    const hardDeadlineMs = policy.hardDeadlineMs ?? DEFAULT_HARD_DEADLINE_MS
     const canDedupe = !input.computeOshash
     const rawDedupeKey = canDedupe && category
       ? buildDedupeQueryKey(policy.version, category, candidateIds, effectiveInput.identity)

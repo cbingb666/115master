@@ -1,7 +1,9 @@
+import type { ToastHandle } from '@115master/ui'
 import type { RouteLocationRaw } from 'vue-router'
 import type { DisclosureItem } from './components/FilmDetailDisclosure'
 import type { LibraryFilm, LibraryVersion } from './model'
 import type { DetailCredit } from './profileFilters'
+import { useToast } from '@115master/ui'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowRef, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -60,6 +62,7 @@ export default defineComponent({
     const route = useRoute()
     const router = useRouter()
     const data = useLibraryDataStore()
+    const toast = useToast()
 
     const mediaKey = computed(() => {
       const params = route.params
@@ -69,6 +72,20 @@ export default defineComponent({
     const retry = ref(0)
     const reveal = ref(false)
     const film = computed(() => data.findFilm(mediaKey.value))
+    const refreshingFilm = ref(false)
+    let refreshScope: AbortController
+    let refreshToast: ToastHandle | undefined
+    watch([mediaKey, () => data.accountUid], (_, __, onCleanup) => {
+      const controller = new AbortController()
+      refreshScope = controller
+      onCleanup(() => {
+        controller.abort()
+        if (refreshToast)
+          toast.dismiss(refreshToast.id, { immediate: true })
+        refreshToast = undefined
+        refreshingFilm.value = false
+      })
+    }, { immediate: true, flush: 'sync' })
     const detail = computed<FilmDetailState>(() => {
       if (film.value)
         return { status: 'ready', film: film.value }
@@ -309,6 +326,48 @@ export default defineComponent({
 
     function retryLoad() {
       retry.value += 1
+    }
+
+    async function refreshFilm() {
+      const record = film.value?.record
+      if (!record || refreshingFilm.value)
+        return
+      const { signal } = refreshScope
+      refreshToast?.dismiss()
+      const notice = toast.loading({ title: '正在重新获取影片资料…', duration: 0 })
+      refreshToast = notice
+      refreshingFilm.value = true
+      const showFailure = (description: string) => notice.update({
+        type: 'error',
+        title: '重新获取数据失败',
+        description,
+        duration: 8000,
+        closable: true,
+        action: { label: '重试', onClick: () => signal.aborted ? undefined : refreshFilm() },
+      })
+      try {
+        const result = await data.refreshFilm(record, selected.value?.version.fileUid, signal)
+        if (signal.aborted)
+          return
+        if (result.status === 'unavailable') {
+          showFailure(result.message)
+          return
+        }
+        if (result.status === 'busy') {
+          notice.update({ type: 'info', title: result.message, duration: 3500, closable: true })
+          return
+        }
+        const updated = result.status === 'updated'
+        notice.update({ type: updated ? 'success' : 'info', title: updated ? '影片资料已更新' : '影片资料已是最新', duration: 3500, closable: true })
+      }
+      catch {
+        if (!signal.aborted)
+          showFailure('暂时无法获取影片资料')
+      }
+      finally {
+        if (!signal.aborted)
+          refreshingFilm.value = false
+      }
     }
 
     function renderUnavailable(state: Extract<FilmDetailState, { status: 'missing' | 'error' }>) {
@@ -600,6 +659,8 @@ export default defineComponent({
               restoreTop={position.restoreTop.value}
               mode="detail"
               record={current?.record}
+              refreshFilm={current?.record ? refreshFilm : undefined}
+              refreshingFilm={refreshingFilm.value}
               title={current?.title ?? '影片详情'}
             />
             <div

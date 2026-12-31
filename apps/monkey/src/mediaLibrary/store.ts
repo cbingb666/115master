@@ -4,6 +4,7 @@ import type {
   AuditQuery,
   AuditQueryResult,
   ForegroundLookupResult,
+  MediaKey,
   MediaLibraryDisplayState,
   MediaLibraryEngine,
   MediaLibrarySnapshot,
@@ -48,6 +49,7 @@ import {
   encodeDrive115DeltaCursor,
   extractDrive115Ext,
 } from './driveAdapter'
+import { refreshFilmRecord } from './filmRefresh'
 import { createJavDbRatingRepair } from './javDbRating'
 import { normalizeLibraryScope } from './types'
 
@@ -238,7 +240,7 @@ interface AccountRuntime {
   broadcastRefreshPending: boolean
   recordFlushTimer?: ReturnType<typeof setTimeout>
   pendingRecordEvents?: Array<{ fileUid?: FileUid, mediaKey?: string, fid?: string }>
-  queueRecordUpdate?: (event: { fileUid?: FileUid, mediaKey?: string }) => void
+  queueRecordUpdate?: (event: { fileUid?: FileUid, mediaKey?: string }, immediate?: boolean) => void
   pendingBroadcastCleared: boolean
   pendingBroadcastPolicy: boolean
   remoteSyncing: boolean
@@ -280,6 +282,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   let runtime: AccountRuntime | null = null
   const accountWaiters = new Set<() => void>()
   const externalRecordListeners = new Set<(event: { fid?: string, fileUid?: FileUid, mediaKey?: string }) => void>()
+  const refreshingFilms = new Set<string>()
 
   function notifyAccountWaiters() {
     for (const resolve of [...accountWaiters])
@@ -639,38 +642,38 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       }
     })
 
-    nextRuntime.queueRecordUpdate = (event) => {
+    function flushRecordUpdates() {
+      clearTimeout(nextRuntime.recordFlushTimer)
+      nextRuntime.recordFlushTimer = undefined
+      if (runtime !== nextRuntime)
+        return
+      const pendingEvents = nextRuntime.pendingRecordEvents ?? []
+      nextRuntime.pendingRecordEvents = undefined
+      if (!pendingEvents.length)
+        return
+      recordRevision.value += 1
+      for (const pending of pendingEvents) {
+        for (const listener of externalRecordListeners)
+          listener(pending)
+        nextRuntime.coordinator.broadcast({
+          type: 'record-updated',
+          ...(pending.fileUid ? { fileUid: pending.fileUid } : {}),
+          ...(pending.mediaKey ? { mediaKey: pending.mediaKey } : {}),
+        })
+      }
+    }
+
+    nextRuntime.queueRecordUpdate = (event, immediate) => {
       if (runtime !== nextRuntime)
         return
       const fid = event.fileUid ? parseFileUid(event.fileUid).nativeId : undefined
       lastUpdatedFid.value = fid
       nextRuntime.pendingRecordEvents ??= []
-      nextRuntime.pendingRecordEvents.push({
-        ...(event.fileUid ? { fileUid: event.fileUid } : {}),
-        ...(event.mediaKey ? { mediaKey: event.mediaKey } : {}),
-        ...(fid !== undefined ? { fid } : {}),
-      })
-      if (nextRuntime.recordFlushTimer !== undefined)
-        return
-      nextRuntime.recordFlushTimer = setTimeout(() => {
-        nextRuntime.recordFlushTimer = undefined
-        if (runtime !== nextRuntime)
-          return
-        const pendingEvents = nextRuntime.pendingRecordEvents ?? []
-        nextRuntime.pendingRecordEvents = undefined
-        if (!pendingEvents.length)
-          return
-        recordRevision.value += 1
-        for (const pending of pendingEvents) {
-          for (const listener of externalRecordListeners)
-            listener(pending)
-          nextRuntime.coordinator.broadcast({
-            type: 'record-updated',
-            ...(pending.fileUid ? { fileUid: pending.fileUid } : {}),
-            ...(pending.mediaKey ? { mediaKey: pending.mediaKey } : {}),
-          })
-        }
-      }, RECORD_EVENT_FLUSH_DELAY_MS)
+      nextRuntime.pendingRecordEvents.push({ ...event, ...(fid !== undefined ? { fid } : {}) })
+      if (immediate)
+        flushRecordUpdates()
+      else
+        nextRuntime.recordFlushTimer ??= setTimeout(flushRecordUpdates, RECORD_EVENT_FLUSH_DELAY_MS)
     }
     nextRuntime.unsubscribeRecord = libraryEngine.onRecordUpdated(nextRuntime.queueRecordUpdate)
 
@@ -1281,6 +1284,52 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
   }
 
+  async function refreshFilm(mediaKey: MediaKey, preferredFileUid: string | undefined, signal: AbortSignal): ReturnType<typeof refreshFilmRecord> {
+    const active = runtime
+    const permission = gallerySettings.permission
+    if (!active || !isEnabled.value || permission.uid !== active.uid || permission.revoked)
+      return { status: 'unavailable', message: '影库账号或资料来源尚未就绪' }
+
+    const key = `115master:film-refresh:${active.sourceId}:${mediaKey}`
+    const busy = { status: 'busy', message: '这部影片正在重新获取资料' } as const
+    if (refreshingFilms.has(key))
+      return busy
+
+    const controller = new AbortController()
+    const stop = watch([isEnabled, () => gallerySettings.permission], () => controller.abort(), { flush: 'sync' })
+    const activeSignal = AbortSignal.any([signal, permission.signal, controller.signal])
+    const policy = buildCurrentPolicy()
+    if (!permission.preferences.online) {
+      policy.enabledSources = []
+      policy.categoryEnabled = undefined
+    }
+    const run = () => refreshFilmRecord({
+      store: active.libraryStore,
+      index: active.fileIndexEngine.asReader(),
+      scraper: hostScraperEngine,
+      capabilities: driveCapabilities,
+      policy,
+      sourceId: active.sourceId,
+      mediaKey,
+      preferredFileUid,
+      signal: activeSignal,
+    })
+    refreshingFilms.add(key)
+    try {
+      const result = navigator.locks
+        ? await navigator.locks.request(key, { ifAvailable: true }, lock => lock ? run() : busy)
+        : await run()
+      if (result.status === 'updated' && runtime === active)
+        active.queueRecordUpdate?.({ mediaKey }, true)
+      activeSignal.throwIfAborted()
+      return result
+    }
+    finally {
+      stop()
+      refreshingFilms.delete(key)
+    }
+  }
+
   function javArtworkRepair(record: MediaRecordRow, sourceId: string | undefined, signal: AbortSignal) {
     const active = runtime
     const permission = gallerySettings.permission
@@ -1434,6 +1483,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     getFolderInfo,
     getLocalRecordForFile,
     ensureJavDbRating,
+    refreshFilm,
     javArtworkRepair,
     requestForeground,
     queryAudit,

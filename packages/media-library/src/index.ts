@@ -10,9 +10,11 @@ export {
   buildMediaKey,
   buildMediaRecordFromResult,
   extractExternalIds,
+  groupFieldSources,
   isPersistableImageUrl,
   mediaRecordToNfoMovie,
   normalizeDedupeText,
+  recordFieldOwners,
   resolveMediaRecordType,
 } from './recordBuilder.ts'
 export type { MediaRecordBuildInput } from './recordBuilder.ts'
