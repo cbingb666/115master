@@ -114,6 +114,37 @@ describe('direct magnet service', () => {
     expect(submitCalls).toHaveLength(1)
   })
 
+  it('rechecks the panel and account before posting and releases unused reservations', async () => {
+    const service = createMagnetService(makeMockRequest())
+    const beforeSubmit = vi.fn().mockReturnValueOnce(undefined).mockReturnValueOnce('exists')
+    const onDestination = vi.fn()
+    expect(await service.quickDownload(magnetA, '1001', { beforeSubmit, onDestination })).toBe('exists')
+    expect(onDestination).toHaveBeenCalledWith({ cid: '202', name: '云下载' })
+    expect(beforeSubmit).toHaveBeenCalledTimes(2)
+    expect(await service.quickDownload(magnetA, '1001', {
+      beforeSubmit,
+      onDestination() {
+        uid = 1002
+      },
+    })).toBe('account')
+    expect(submitCalls).toHaveLength(0)
+    uid = 1001
+    expect(await service.quickDownload(magnetA)).toBe('accepted')
+    expect(submitCalls).toHaveLength(1)
+  })
+
+  it('deduplicates BTIH across destinations and preserves submitted query parameters', async () => {
+    const service = createMagnetService(makeMockRequest())
+    const variant = `${magnetA}&tr=udp://tracker.example:80`
+    expect(await service.submitBatch('1001', '303', [variant, magnetA])).toBe('duplicate')
+    expect(submitCalls).toHaveLength(0)
+    expect(await service.quickDownload(variant)).toBe('accepted')
+    expect(await service.submitBatch('1001', '303', [magnetA])).toBe('duplicate')
+    expect(submitCalls).toEqual([{ cid: '202', urls: [variant] }])
+    uid = 1002
+    expect(await service.quickDownload(magnetA)).toBe('accepted')
+  })
+
   it('reads custom quick folder from GM_getValue by uid and fails closed when unavailable', async () => {
     const service = createMagnetService(makeMockRequest())
     setQuickFolder('1001', '888')
@@ -269,7 +300,8 @@ describe('direct magnet service', () => {
       result: [{ state: false, url: magnetA, errcode: 10008, errtype: 'war', error_msg: '任务已存在，请勿输入重复的链接地址' }],
     })
     expect(await service.quickDownload(magnetA)).toBe('exists')
-    expect(gmStore.get(GM_VALUE_KEY.MAGNET_SENT_MAP)).toEqual({})
+    expect(await service.quickDownload(`${magnetA}&dn=renamed&tr=https://tracker.example`)).toBe('duplicate')
+    gmStore.clear()
 
     // 小写 errno=10008 与纯文案匹配同样识别为 exists
     expect(classifyOfflineRejection(10008, '')).toBe('exists')
@@ -318,6 +350,7 @@ describe('direct magnet service', () => {
       failureReason: 'invalidLink',
     })
 
+    gmStore.clear()
     /** 批量全部已存在 -> failed 为空，exists 计数准确 */
     submitResponder = async () => Response.json({
       state: true,

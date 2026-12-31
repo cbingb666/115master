@@ -17,10 +17,11 @@ export interface Video {
   directory: string
 }
 export interface Lookup {
-  kind: 'loading' | 'ready' | 'more' | 'empty' | 'busy' | 'saving' | 'folder' | 'missing' | 'none' | 'failed'
+  kind: 'loading' | 'ready' | 'more' | 'empty' | 'waiting' | 'searching' | 'busy' | 'saving' | 'folder' | 'missing' | 'none' | 'failed'
     | 'partial' | 'verify' | 'unknown' | 'login' | 'account' | 'expired' | 'timeout' | 'invalid' | 'unsupported'
   uid?: string
   videos?: Video[]
+  name?: string
   progress?: number
   folder?: string
   cursor?: { count: number, pages: number, seen: string[] }
@@ -77,7 +78,12 @@ function success<T extends { state: boolean, code: number }>(result: T) {
   return result
 }
 
-function reader(request: IRequest, signal: AbortSignal) {
+export interface LookupObserver {
+  account: (uid: string) => void
+  matched: () => void
+}
+
+function reader(request: IRequest, signal: AbortSignal, observer?: LookupObserver) {
   async function account() {
     signal.throwIfAborted()
     const res = await userAccount(request, {}, signal).then(readMagnetResponse<Api.UserApi.Res.UserAq>)
@@ -155,6 +161,8 @@ function reader(request: IRequest, signal: AbortSignal) {
       return { kind: 'failed' }
     if (task.status === 0 || task.status === 1 || task.status === 4) {
       check(task.display_status !== 'finished')
+      if (task.status !== 1)
+        return { kind: task.status === 4 ? 'searching' : 'waiting' }
       const value = task.percentDone
       return { kind: 'busy', progress: typeof value === 'number' && value >= 0 && value <= 100 ? value : undefined }
     }
@@ -242,21 +250,28 @@ function reader(request: IRequest, signal: AbortSignal) {
       }
     }
     check(page === pages ? seen.size === count : seen.size < count)
-    if (target)
-      return resolve(target, uid)
+    if (target) {
+      observer?.matched()
+      const result = await resolve(target, uid)
+      if (typeof target.name === 'string' && target.name.trim())
+        result.name = target.name.trim()
+      return result
+    }
     return page === pages ? { kind: 'empty' } : { kind: 'more', cursor: { count, pages, seen: [...seen] } }
   }
 
   return { account, page, file, metadata }
 }
 
-export async function lookup(btih: string, page: number, signal: AbortSignal, previous?: Lookup, request: IRequest = magnetRequest): Promise<Lookup> {
-  const read = reader(request, signal)
+export async function lookup(btih: string, page: number, signal: AbortSignal, previous?: Lookup, request: IRequest = magnetRequest, observer?: LookupObserver): Promise<Lookup> {
+  const read = reader(request, signal, observer)
   try {
     const uid = await read.account()
     if (previous?.uid && uid !== previous.uid)
       return { kind: 'account' }
+    observer?.account(uid)
     const result = await read.page(btih, page, uid, previous)
+    signal.throwIfAborted()
     return await read.account() === uid ? { ...result, uid } : { kind: 'account' }
   }
   catch (error) {

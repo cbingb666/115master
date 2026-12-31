@@ -17,7 +17,7 @@ import {
 } from '@115master/drive115/offline-web'
 import GM_VALUE_KEY from '@/constants/gm.value.key'
 import { isDownloadLink } from '@/utils/downloadLink'
-import { isSingleLink } from './candidate'
+import { isSingleLink, parseMagnet } from './candidate'
 import { getNatives } from './natives'
 import { magnetRequest } from './request'
 import { getQuickFolder, validCid, validUid } from './settings'
@@ -25,6 +25,11 @@ import { getQuickFolder, validCid, validUid } from './settings'
 export interface Folder {
   cid: string
   name: string
+}
+
+export interface SubmitGuard {
+  beforeSubmit: (uid: string) => 'account' | 'exists' | 'unknown' | undefined
+  onDestination?: (folder: Folder) => void
 }
 
 export interface Listing {
@@ -209,7 +214,9 @@ function sha256Fallback(data: Uint8Array): Uint8Array {
 }
 
 export async function digestKey(uid: string, url: string): Promise<string> {
-  const bytes = encoder.encode(`${uid}:${url}`)
+  /** 同一资源的名称、tracker 和 BTIH 编码形式可以不同，实际提交仍使用原串。 */
+  const hash = parseMagnet(url).btih
+  const bytes = encoder.encode(`${uid}:${hash ? `btih:${hash}` : url}`)
   const subtle = globalThis.crypto?.subtle
   const hashBytes = subtle
     ? new Uint8Array(await subtle.digest('SHA-256', bytes))
@@ -470,10 +477,11 @@ export function createMagnetService(request: IRequest = magnetRequest) {
     return (await recentFolders())[0]
   }
 
-  async function resolveDestination(uid: string, selected: string | null): Promise<string | undefined> {
-    if (selected !== null)
-      return validCid(selected) && await browse(uid, selected, 0, 1) ? selected : undefined
-    return (await defaultFolder())?.cid
+  async function resolveDestination(uid: string, selected: string | null) {
+    if (selected === null)
+      return defaultFolder()
+    if (validCid(selected))
+      return (await browse(uid, selected, 0, 1))?.path.slice(-1)[0]
   }
 
   async function browseFolders(cid = '0', offset = 0, expectedUid?: string): Promise<Listing | Receipt> {
@@ -502,6 +510,7 @@ export function createMagnetService(request: IRequest = magnetRequest) {
     urls: string[],
     targetCid?: string,
     expectedUid?: string,
+    guard?: SubmitGuard,
   ): Promise<SubmitResult | Receipt> {
     try {
       const uid = await account()
@@ -510,7 +519,12 @@ export function createMagnetService(request: IRequest = magnetRequest) {
       if (expectedUid !== undefined && expectedUid !== uid)
         return 'account'
 
+      const blocked = guard?.beforeSubmit(uid)
+      if (blocked)
+        return blocked
       const keys = await Promise.all(urls.map(url => digestKey(uid, url)))
+      if (new Set(keys).size !== keys.length)
+        return 'duplicate'
       return await withSubmitLock<SubmitResult | Receipt>(async () => {
         const now = Date.now()
         const sentMap = readSentMap(now)
@@ -521,9 +535,11 @@ export function createMagnetService(request: IRequest = magnetRequest) {
           return 'duplicate'
 
         const selected = mode === 'quick' ? getQuickFolder(uid) : (targetCid ?? null)
-        const cid = await resolveDestination(uid, selected)
-        if (!cid)
+        const folder = await resolveDestination(uid, selected)
+        if (!folder)
           return 'directory'
+        const { cid } = folder
+        guard?.onDestination?.(folder)
 
         /** 提交前写入有限 TTL 占位，避免崩溃或网络中断造成永久死锁 */
         const pendingPatch: Record<string, SentRecord> = {}
@@ -538,6 +554,11 @@ export function createMagnetService(request: IRequest = magnetRequest) {
           return sameAccount ? 'directory' : 'account'
         }
 
+        const stopped = guard?.beforeSubmit(uid)
+        if (stopped) {
+          deleteSentKeys(keys)
+          return stopped
+        }
         let res: Core.Drive115Response<Api.OfflineApi.Res.OfflineAddUrls>
         try {
           res = await addOfflineUrls(request, offlineFields(urls, cid))
@@ -579,7 +600,7 @@ export function createMagnetService(request: IRequest = magnetRequest) {
         const finishNow = Date.now()
         const finalPatch: Record<string, SentRecord | null> = {}
         for (let i = 0; i < keys.length; i++) {
-          if (states[i] === 'accepted')
+          if (states[i] === 'accepted' || states[i] === 'exists')
             finalPatch[keys[i]!] = { state: 'accepted', expiresAt: finishNow + DEDUPE_LIFETIME_MS }
           else if (states[i] === 'unknown')
             finalPatch[keys[i]!] = { state: 'unknown', expiresAt: finishNow + UNKNOWN_SENTINEL_TTL_MS }
@@ -618,14 +639,14 @@ export function createMagnetService(request: IRequest = magnetRequest) {
     }
   }
 
-  async function quickDownload(raw: string, uid?: string): Promise<Receipt> {
+  async function quickDownload(raw: string, uid?: string, guard?: SubmitGuard): Promise<Receipt> {
     if (!isSingleLink(raw))
       return 'invalidLink'
-    const reply = await submitInternal('quick', [raw], undefined, uid)
+    const reply = await submitInternal('quick', [raw], undefined, uid, guard)
     return typeof reply === 'string' ? reply : 'accepted'
   }
 
-  async function submitBatch(uid: string, cid: string, urls: string[]): Promise<SubmitResult | Receipt> {
+  async function submitBatch(uid: string, cid: string, urls: string[], guard?: SubmitGuard): Promise<SubmitResult | Receipt> {
     if (!validUid(uid))
       return 'account'
     if (!validCid(cid))
@@ -633,7 +654,7 @@ export function createMagnetService(request: IRequest = magnetRequest) {
     const unique = [...new Set(urls)]
     if (!unique.length || unique.length !== urls.length || !unique.every(url => !/[\r\n]/.test(url) && isDownloadLink(url)))
       return 'invalidLink'
-    return submitInternal('batch', unique, cid, uid)
+    return submitInternal('batch', unique, cid, uid, guard)
   }
 
   return {

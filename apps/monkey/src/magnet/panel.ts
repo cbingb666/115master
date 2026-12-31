@@ -147,6 +147,7 @@ export function displayMagnetPanel(
       && location.href === route
       && host.parentNode === document.documentElement
 
+    const content = createPanelContent({ raw, inferred, theme, current, close, hooks })
     observer = new MutationObserver(close)
     observer.observe(node, { attributeFilter: ['href'], characterData: true, childList: true, subtree: true })
     checkTimer = setInterval(() => {
@@ -158,7 +159,7 @@ export function displayMagnetPanel(
       natives.windowAddEventListener(type, close, { signal })
     natives.documentAddEventListener('visibilitychange', close, { signal })
     natives.documentAddEventListener('selectionchange', () => {
-      if (!shadow.activeElement && !host.matches(':focus-within') && !getSelection()?.isCollapsed)
+      if (!content.choosing() && !shadow.activeElement && !host.matches(':focus-within') && !getSelection()?.isCollapsed)
         close()
     }, { signal })
 
@@ -190,7 +191,6 @@ export function displayMagnetPanel(
         e.stopImmediatePropagation()
     }, true)
 
-    const content = createPanelContent({ raw, inferred, theme, current, close, hooks })
     app = createApp(content.component)
     app.config.errorHandler = (error) => {
       close()
@@ -242,7 +242,7 @@ export function displayMagnetPanel(
     }
 
     if (keyboard)
-      box.querySelector<HTMLElement>('.source')?.focus({ preventScroll: true })
+      box.querySelector<HTMLElement>('.actions button')?.focus({ preventScroll: true })
     content.start()
     return {
       host,

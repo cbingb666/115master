@@ -127,8 +127,6 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
       expect([...normal.shadow.querySelectorAll('.actions button')].map(btn => btn.textContent)).toEqual([
         '一键下载',
         '选择位置下载',
-        '复制链接',
-        '用默认应用打开',
       ])
     }
     finally {
@@ -169,8 +167,6 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
         const index = Array.from(element.parentElement?.children ?? []).indexOf(element)
         const rects = [
           createRect(20, 20, 260, 30),
-          createRect(20, 55, 125, 30),
-          createRect(155, 55, 125, 30),
           createRect(20, 118.8, 260, 40),
         ]
         return rects[index] ?? createRect(0, 0, 0, 0)
@@ -223,6 +219,8 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
 
     const { panel, shadow } = mountPanel()
     try {
+      clickShadowButton(shadow, '更多')
+      await Promise.resolve()
       clickShadowButton(shadow, '复制链接')
       await vi.waitFor(() => {
         const field = shadow.querySelector('iframe[title="手动复制链接"]')
@@ -253,7 +251,7 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
       await vi.waitFor(() => expect(shadow.querySelector<HTMLButtonElement>('.actions button')?.disabled).toBe(false))
       clickShadowButton(shadow, '一键下载')
       await vi.waitFor(() => {
-        expect(quickSpy).toHaveBeenCalledWith(magnetHref, undefined)
+        expect(quickSpy).toHaveBeenCalledWith(magnetHref, undefined, expect.anything())
       })
     }
     finally {

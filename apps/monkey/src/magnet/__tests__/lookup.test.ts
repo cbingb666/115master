@@ -94,6 +94,8 @@ describe('magnet result ownership', () => {
   })
 
   it.each([
+    [{ ...task, status: 0, move: 0 }, 'waiting'],
+    [{ ...task, status: 4, move: 0 }, 'searching'],
     [{ ...task, status: 1, move: 0, percentDone: 64 }, 'busy'],
     [{ ...task, move: 0 }, 'saving'],
     [{ ...task, move: 2 }, 'partial'],

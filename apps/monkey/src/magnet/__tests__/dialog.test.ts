@@ -287,7 +287,7 @@ describe('offsite magnet dialog reusing native FileBrowserDialog & CloudDownload
     findButton(capturedShadow!, '开始下载')!.click()
 
     await vi.waitFor(() => {
-      expect(submitSpy).toHaveBeenCalledWith('1001', '301', [magnetA, magnetB, magnetC])
+      expect(submitSpy).toHaveBeenCalledWith('1001', '301', [magnetA, magnetB, magnetC], expect.anything())
       expect(textarea.value).toBe(magnetC)
     })
     expect(capturedShadow!.textContent).toContain('已添加 1 个任务，1 个已存在，仅保留失败链接')

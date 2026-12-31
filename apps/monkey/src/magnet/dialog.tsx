@@ -1,4 +1,4 @@
-import type { SubmitResult } from './service'
+import type { SubmitGuard, SubmitResult } from './service'
 import type { MagnetTheme } from './theme'
 import type { CloudDownloadNotice } from '@/components/CloudDownload/CloudDownload'
 import type { FileBrowserPathSelection } from '@/components/FileBroswer/openFileBrowserDialog'
@@ -30,6 +30,8 @@ import { magnetService } from './service'
 import { applyShadowStyles, isolateHostElement } from './styles'
 
 export interface OpenDialogOptions {
+  guard?: SubmitGuard
+  onClose?: (result?: { uid: string, destination: string, accepted: boolean }) => void
   theme?: MagnetTheme
   uid?: string
   onFault?: (error: unknown, fatal: boolean) => void
@@ -66,7 +68,7 @@ function summarizePartialFailure(reply: SubmitResult, total: number): string {
 
 export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): void {
   if (hasActiveMagnetDialog())
-    return
+    return options.onClose?.()
 
   // 打开选目录弹窗前清理旧的静态警告/重复提示 Toast，保留仍在进行中的加载回执
   dismissStaticMagnetToasts()
@@ -78,6 +80,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
   const { signal } = controller
   let app: ReturnType<typeof createApp> | undefined
   let timer: ReturnType<typeof setInterval> | undefined
+  let completed: Parameters<NonNullable<OpenDialogOptions['onClose']>>[0]
   let unregisterDialog: (() => void) | undefined
 
   const close = () => {
@@ -98,6 +101,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
     catch {}
     unregisterDialog?.()
     unregisterDialog = undefined
+    options.onClose?.(completed)
   }
 
   try {
@@ -359,10 +363,20 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
           }
           busy.value = true
           try {
-            const reply = await magnetService.submitBatch(uid, directory.value.cid, urls)
+            const reply = await magnetService.submitBatch(uid, directory.value.cid, urls, {
+              beforeSubmit: id => live() ? options.guard?.beforeSubmit(id) : 'unknown',
+            })
             if (!live())
               return false
             if (typeof reply === 'string') {
+              if (reply === 'account') {
+                close()
+                return false
+              }
+              if ((reply === 'exists' || reply === 'duplicate') && urls.length === 1 && urls[0] === raw && options.onClose) {
+                completed = { uid, destination: '', accepted: false }
+                return
+              }
               const [type, message] = feedback[reply]
               reportNotice(type === 'error' ? 'error' : 'warning', message)
               return false
@@ -371,6 +385,10 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
               input.value = reply.failed.map(index => urls[index]).join('\n')
               reportNotice(reply.accepted > 0 || reply.exists > 0 ? 'warning' : 'error', summarizePartialFailure(reply, urls.length))
               return false
+            }
+            if (urls.length === 1 && urls[0] === raw && options.onClose) {
+              completed = { uid, destination: directory.value.path.slice(-1)[0]?.name || '所选目录', accepted: reply.accepted === 1 }
+              return
             }
             const summary = summarizeBatchToast(reply)
             try {

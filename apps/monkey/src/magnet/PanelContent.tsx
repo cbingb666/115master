@@ -1,16 +1,16 @@
-import type { ToastHandle } from '@115master/ui'
 import type { Lookup } from './lookup'
 import type { PanelHooks } from './panel'
+import type { SubmitGuard } from './service'
 import type { MagnetTheme } from './theme'
 import type { IconValue } from '@/icons'
 import { GM_openInTab, GM_setClipboard } from '$'
-import { Button } from '@115master/ui'
+import { Button, useReducedMotion } from '@115master/ui'
 import { defineComponent, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue'
 import wordmark from '@/assets/logo-wordmark.svg?raw'
 import { MASTER_BASE_URL } from '@/constants'
 import { I, Icon } from '@/icons'
 import { parseMagnet } from './candidate'
-import { showReceipt, toast, trackStaticToast } from './feedback'
+import { feedback, toast, trackStaticToast } from './feedback'
 import { lookup, recheck } from './lookup'
 import { PrivateField } from './PrivateField'
 import { magnetBudget } from './request'
@@ -25,93 +25,138 @@ interface Options {
   hooks: PanelHooks
 }
 
+type State = Lookup | { kind: 'history', prior: Lookup, uid?: string } | { kind: 'checking' | 'queued' | 'exists' | 'uncertain', uid?: string }
+
 function bytes(size: number) {
   if (size >= 1e9)
-    return `${(size / 1e9).toFixed(2)} GB`
-  if (size >= 1e6)
-    return `${Math.round(size / 1e6)} MB`
-  return `${Math.ceil(size / 1e3)} KB`
+    return `${Number((size / 1e9).toFixed(2))} GB`
+  return size >= 1e6 ? `${Math.round(size / 1e6)} MB` : `${Math.ceil(size / 1e3)} KB`
 }
 
 function icon(name: IconValue, size = 16) {
   return <Icon name={name} aria-hidden="true" size="custom" style={{ width: `${size}px`, height: `${size}px` }} />
 }
 
-function message(result: Lookup, page: number): [IconValue, string, string, string, string?] {
-  switch (result.kind) {
-    case 'loading': return [I.RESTART, '正在查询', '查找云下载记录', `正在查看第 ${page} 页。`]
-    case 'more': return [I.SEARCH, `已查 ${page} 页`, '本页未找到下载记录', '还有记录可以查询。', '继续查询']
-    case 'empty': return [I.SEARCH, '查询完成', '未找到下载记录', '记录可能已清空，仍可发起云下载。']
-    case 'busy': return [I.DOWNLOAD, '下载中', result.progress === undefined ? '任务正在下载' : `已完成 ${result.progress}%`, '', '刷新']
-    case 'saving': return [I.HISTORY, '正在转存', '文件正在保存', '保存完成后即可查找视频。', '刷新']
-    case 'partial': return [I.FILE_INFO, '部分转存', '仅部分文件保存成功', '', result.folder ? '查看目录' : '重新检查']
-    case 'folder': return [I.OPEN_FOLDER, '任务已完成', '未确认对应视频', '请在保存目录中手动查看。', '查看目录']
-    case 'none': return [I.CHECK, '已下载', '无可播放视频', '可以查看已保存的文件。', '查看目录']
-    case 'missing': return [I.STATUS_ERROR, '曾下载', '未找到文件', '文件可能已移动或删除。', '重新检查']
-    case 'expired': return [I.STATUS_ERROR, '无法播放', '请重新检查文件', '所选视频可能已移动或失效。', '重新检查']
-    case 'failed': return [I.STATUS_ERROR, '下载失败', '任务未完成', '可重新发起云下载。']
-    case 'account': return [I.FILE_INFO, '账号已切换', '请重新查询', '将按当前账号重新检查。', '重试']
-    case 'login': return [I.FILE_INFO, '未登录', '请先登录 115', '登录后再查询下载记录。', '已登录，重试']
-    case 'verify': return [I.FILE_INFO, '需要验证', '请在 115 完成验证', '验证后再查询下载记录。', '已验证，重试']
-    case 'invalid': return [I.STATUS_ERROR, '识别有误', '请检查磁力链接', '修正后即可查找对应视频。', '修改']
-    case 'unsupported': return [I.FILE_INFO, '磁力链接', '暂无法查询此类链接', '可以直接发起云下载。']
-    default: return [I.STATUS_ERROR, result.kind === 'timeout' ? '查询超时' : '查询不完整', '暂时无法确认', '请稍后重试。', '重试']
-  }
+function shortName(name: string) {
+  if (name.length <= 30)
+    return name
+  const episode = /(?:第[0-9零一二三四五六七八九十百两]+季[. ]*)?第[0-9零一二三四五六七八九十百两]+集|S\d+E\d+/i.exec(name)?.[0]
+  const extension = /\.[a-z0-9]{1,8}$/i.exec(name)?.[0] ?? ''
+  return (
+    <>
+      {name.split('.')[0]!.slice(0, 10)}
+      <span class="episode">
+        {episode?.replace('季.第', '季 第') ?? name.slice(-11, extension ? -extension.length : undefined)}
+        …
+        {extension}
+      </span>
+    </>
+  )
 }
+
+const downloadable = new Set<State['kind']>(['loading', 'more', 'empty', 'unknown', 'timeout', 'unsupported', 'missing', 'failed'])
 
 export function createPanelContent({ raw, inferred, current, close, theme, hooks }: Options) {
   const magnet = /^magnet:/i.test(raw)
   const link = ref(raw)
   const draft = ref<string>()
-  const field = ref<{ focus: (select?: boolean) => void }>()
-  const result = shallowRef<Lookup>({ kind: magnet ? 'loading' : 'unsupported' })
+  const field = ref<{ focus: () => void }>()
+  const result = shallowRef<State>({ kind: magnet ? 'loading' : 'unsupported' })
+  const root = ref<HTMLElement>()
   const selected = ref(0)
-  const expanded = ref(false)
+  const view = ref<'home' | 'menu' | 'videos'>('home')
   const copying = ref(false)
   const copied = ref(false)
   const playing = ref(false)
   const blocked = ref(false)
   const ready = ref(false)
-  const page = ref(1)
-  const summary = ref<HTMLButtonElement>()
-  const switcher = ref<HTMLButtonElement>()
+  const sending = ref(false)
+  const choosing = ref(false)
+  const destination = ref('')
   let controller: AbortController | undefined
+  let page = 1
   let previous: Lookup | undefined
+  let account: string | undefined
+  let matched = false
+  let releaseTimer: ReturnType<typeof setTimeout> | undefined
 
   function stop() {
+    clearTimeout(releaseTimer)
     controller?.abort()
     playing.value = false
-    expanded.value = false
+  }
+
+  function focus(selector: string) {
+    void nextTick(() => root.value?.querySelector<HTMLElement>(selector)?.focus())
+  }
+
+  function home() {
+    copying.value = false
+    view.value = 'home'
+    focus('.more')
   }
 
   async function query(number = 1, prior?: Lookup) {
     stop()
-    page.value = number
+    page = number
     previous = prior
     selected.value = 0
-    const parsed = parseMagnet(link.value)
-    if (!parsed.btih) {
-      result.value = { kind: parsed.error ? 'invalid' : 'unsupported' }
+    const { btih, error } = parseMagnet(link.value)
+    if (!btih) {
+      result.value = { kind: error ? 'invalid' : 'unsupported' }
       return
     }
-    result.value = { kind: 'loading' }
+    const last = result.value
+    const locked = !downloadable.has(last.kind) && !['invalid', 'account', 'login', 'verify'].includes(last.kind)
+    result.value = { kind: locked ? 'checking' : 'loading', uid: account }
     controller = new AbortController()
     const { signal } = controller
-    const next = await lookup(parsed.btih, number, signal, prior)
-    if (!signal.aborted && current())
-      result.value = next
+    const next = await lookup(btih, page, signal, prior, undefined, {
+      account(uid) {
+        if (signal.aborted)
+          return
+        if (account && account !== uid) {
+          controller?.abort()
+          result.value = { kind: 'account' }
+          return
+        }
+        account = uid
+        // 用户已主动下载时让出队列，不在账号校验后再启动历史查询。
+        if (sending.value || choosing.value)
+          controller?.abort()
+      },
+      matched() {
+        if (!signal.aborted) {
+          matched = true
+          result.value = { kind: 'checking', uid: account }
+        }
+      },
+    })
+    if (signal.aborted || !current())
+      return
+    if (next.uid)
+      account = next.uid
+    if (next.kind === 'account')
+      destination.value = ''
+    if ((matched || locked) && ['unknown', 'timeout', 'empty'].includes(next.kind)) {
+      result.value = { kind: 'uncertain', uid: account }
+      return
+    }
+    matched = false
+    result.value = locked && next.kind === 'more' ? { kind: 'history', prior: next, uid: account } : next
   }
 
   function edit() {
     stop()
+    home()
     blocked.value = false
     ready.value = false
-    copying.value = false
     draft.value = link.value
   }
-  async function verifySelection(state: Lookup, folder?: string) {
+
+  async function verifySelection(state: State, folder?: string) {
     stop()
-    result.value = { kind: 'loading' }
+    result.value = { kind: 'checking' }
     controller = new AbortController()
     const { signal } = controller
     const uid = await magnetService.account()
@@ -124,15 +169,16 @@ export function createPanelContent({ raw, inferred, current, close, theme, hooks
     else
       result.value = state
   }
+
   function cancel() {
     draft.value = undefined
-    copying.value = false
-    if (result.value.kind === 'loading')
-      void query(page.value, previous)
+    home()
+    if (result.value.kind === 'loading' || result.value.kind === 'checking')
+      void query(page, previous)
     else if (result.value.uid)
       void verifySelection(result.value)
-    void nextTick(() => summary.value?.focus({ preventScroll: true }))
   }
+
   function apply() {
     if (!ready.value || blocked.value || draft.value === undefined || !current())
       return
@@ -141,42 +187,48 @@ export function createPanelContent({ raw, inferred, current, close, theme, hooks
       return
     link.value = parsed.value
     copied.value = false
+    matched = false
+    destination.value = ''
     draft.value = undefined
+    result.value = { kind: 'loading' }
     void query()
-    void nextTick(() => summary.value?.focus({ preventScroll: true }))
+    home()
   }
+
   function escape() {
-    if (draft.value !== undefined || copying.value) {
+    if (choosing.value)
+      return true
+    if (draft.value !== undefined)
       cancel()
-    }
-    else if (expanded.value) {
-      expanded.value = false
-      switcher.value?.focus({ preventScroll: true })
-    }
-    else {
+    else if (view.value !== 'home')
+      home()
+    else
       return false
-    }
     return true
   }
+
   function open(url: string) {
     try {
       GM_openInTab(url, { active: true })
       close()
     }
     catch {
-      result.value = { kind: 'unknown' }
+      trackStaticToast(toast(theme).error('无法打开，请重试'))
     }
   }
+
   async function play() {
-    const { videos, uid } = result.value
-    const video = videos?.[selected.value]
-    if (!video || !uid || playing.value || draft.value !== undefined)
+    const state = result.value
+    if (state.kind !== 'ready' || !state.uid || playing.value || draft.value !== undefined)
+      return
+    const video = state.videos?.[selected.value]
+    if (!video)
       return
     stop()
     playing.value = true
     controller = new AbortController()
     const { signal } = controller
-    const verified = await recheck(video, uid, signal)
+    const verified = await recheck(video, state.uid, signal)
     if (!current() || signal.aborted)
       return
     playing.value = false
@@ -184,26 +236,6 @@ export function createPanelContent({ raw, inferred, current, close, theme, hooks
       open(`${MASTER_BASE_URL}/#/video/${video.pick}`)
     else
       result.value = verified
-  }
-
-  function secondary() {
-    const state = result.value
-    if (state.kind === 'more') {
-      void query(page.value + 1, state)
-    }
-    else if (state.kind === 'invalid') {
-      edit()
-    }
-    else if (state.folder) {
-      void verifySelection(state, state.folder)
-    }
-    else if (state.kind === 'login' || state.kind === 'verify') {
-      magnetBudget.resumeAfterConfirmation(state.kind)
-      void query()
-    }
-    else {
-      void query()
-    }
   }
 
   async function copy() {
@@ -215,81 +247,118 @@ export function createPanelContent({ raw, inferred, current, close, theme, hooks
       copied.value = true
     }
     catch {
-      if (current() && draft.value === undefined) {
+      if (current() && draft.value === undefined && view.value === 'menu') {
         copying.value = true
         trackStaticToast(toast(theme).warning('请按 Ctrl+C 或 ⌘C 复制'))
       }
     }
   }
 
-  function downloadDisabled(kind: Lookup['kind']) {
-    return playing.value || ['loading', 'invalid', 'account', 'login', 'verify'].includes(kind)
-  }
-
   async function download(choose: boolean) {
-    const { kind, uid } = result.value
-    if (draft.value !== undefined || downloadDisabled(kind))
+    if (sending.value || choosing.value || !current() || draft.value !== undefined || !downloadable.has(result.value.kind))
       return
-    if (['ready', 'busy', 'saving', 'none', 'folder', 'partial'].includes(kind)) {
-      trackStaticToast(toast(theme).info('已存在该任务，未重复提交'))
-      return
+    if (choose && hooks.onChooseLocation)
+      return hooks.onChooseLocation(link.value)
+    // 已发出的一页有机会拦截重复提交，但慢查询最多占用一个常规请求间隔。
+    if (result.value.kind === 'loading' && account) {
+      const pending = controller
+      releaseTimer = setTimeout(() => {
+        if (!matched && controller === pending && result.value.kind === 'loading')
+          pending?.abort()
+      }, 1000)
     }
     const value = link.value
-    close()
+    const guard: SubmitGuard = {
+      beforeSubmit(uid) {
+        if (!current() || value !== link.value)
+          return 'unknown'
+        if ((account && account !== uid) || result.value.kind === 'account')
+          return 'account'
+        account = uid
+        // 已在途的一页可能先于写请求命中。此时保留核对流程，不再提交。
+        if (matched || !downloadable.has(result.value.kind))
+          return 'exists'
+        stop()
+      },
+      onDestination(folder) {
+        if (current())
+          destination.value = folder.name
+      },
+    }
     if (choose) {
-      if (hooks.onChooseLocation)
-        return hooks.onChooseLocation(value)
+      choosing.value = true
       try {
         const { openMagnetDialog } = await import('./dialog')
-        openMagnetDialog(value, { theme, uid, onFault: hooks.onFault })
+        if (!current())
+          return
+        openMagnetDialog(value, {
+          theme,
+          get uid() { return account },
+          guard,
+          onFault: hooks.onFault,
+          onClose(done) {
+            if (!current())
+              return
+            choosing.value = false
+            if (done && !done.accepted && (matched || !downloadable.has(result.value.kind)))
+              return
+            if (done) {
+              stop()
+              account = done.uid
+              destination.value = done.accepted ? done.destination : ''
+              result.value = { kind: done.accepted ? 'queued' : 'exists', uid: done.uid }
+            }
+            else if (result.value.kind === 'loading' && controller?.signal.aborted) {
+              void query(page, previous)
+            }
+            else if (result.value.uid && result.value.kind !== 'checking') {
+              void verifySelection(result.value)
+            }
+          },
+        })
       }
       catch (error) {
+        choosing.value = false
         hooks.onFault?.(error, false)
-        trackStaticToast(toast(theme).error('无法打开目录，请重试'))
       }
       return
     }
-    let progress: ToastHandle | undefined
-    try {
-      progress = toast(theme).loading('正在提交…', { duration: 0, closable: false })
+    sending.value = true
+    const receipt = await magnetService.quickDownload(value, account, guard).catch(() => 'unknown' as const)
+    if (!current())
+      return
+    sending.value = false
+    if (matched && receipt !== 'account' && receipt !== 'login' && receipt !== 'verify')
+      return
+    if (receipt === 'account' || receipt === 'login' || receipt === 'verify') {
+      stop()
+      result.value = { kind: receipt }
     }
-    catch {}
-    const receipt = await magnetService.quickDownload(value, uid).catch(() => 'unknown' as const)
-    try {
-      showReceipt(receipt, progress)
+    else if (receipt === 'accepted' || receipt === 'duplicate' || receipt === 'exists') {
+      if (receipt !== 'accepted' && !downloadable.has(result.value.kind))
+        return
+      stop()
+      result.value = { kind: receipt === 'accepted' ? 'queued' : 'exists', uid: account }
     }
-    catch {}
+    else {
+      stop()
+      result.value = { kind: receipt === 'unknown' ? 'uncertain' : 'unknown', uid: account }
+      trackStaticToast(toast(theme).warning(feedback[receipt][1]))
+    }
   }
 
   function editor(value: string) {
     const parsed = parseMagnet(value)
-    const changed = value !== link.value
+    const change = (text: string) => {
+      draft.value = text
+      void nextTick(() => field.value?.focus())
+    }
     return (
       <div class="editor">
         <div class="editing">
-          <strong>编辑磁力链接</strong>
-          <Button
-            class={changed ? 'paste changed' : 'paste'}
-            variant="soft"
-            size="sm"
-            onClick={() => {
-              field.value?.focus(true)
-              trackStaticToast(toast(theme).info('已选中原链接，请使用系统粘贴操作'))
-            }}
-          >
-            {icon(I.PASTE)}
-            粘贴链接
-          </Button>
-          {changed && (
-            <Button
-              class="undo"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                draft.value = link.value
-                void nextTick(() => field.value?.focus())
-              }}
-            >
+          <strong>编辑链接</strong>
+          {value !== link.value && (
+            <Button variant="ghost" onClick={() => change(link.value)}>
               {icon(I.KEY_ENTER)}
               撤销修改
             </Button>
@@ -298,6 +367,7 @@ export function createPanelContent({ raw, inferred, current, close, theme, hooks
         <PrivateField
           ref={field}
           label="编辑磁力链接"
+          placeholder="粘贴完整的磁力链接"
           value={value}
           invalid={!!parsed.error}
           onChange={(text: string) => { draft.value = text }}
@@ -307,10 +377,10 @@ export function createPanelContent({ raw, inferred, current, close, theme, hooks
           onBlocked={() => { blocked.value = true }}
         />
         <div class={['helper', parsed.error && 'bad']} role="status">
-          {parsed.error && icon(I.STATUS_ERROR, 14)}
-          {blocked.value ? '本站限制了安全输入，请在 115 内编辑链接。' : parsed.error || (changed ? '应用后将从第一页重新查询。' : '修改仅对本次打开生效。')}
+          <span>{blocked.value ? '本站限制了安全输入，请在 115 内编辑链接。' : parsed.error || (value !== link.value ? '应用后将查询新链接。' : '修改仅对本次打开生效。')}</span>
+          {value.trimEnd().endsWith('。') && <Button variant="ghost" onClick={() => change(value.trimEnd().slice(0, -1))}>去掉句号</Button>}
         </div>
-        <div class="edit-actions">
+        <div class="actions edit-actions">
           <Button variant="ghost" onClick={cancel}>取消</Button>
           <Button color="primary" disabled={!ready.value || blocked.value || !parsed.value || parsed.value === link.value} onClick={apply}>应用并查询</Button>
         </div>
@@ -318,181 +388,307 @@ export function createPanelContent({ raw, inferred, current, close, theme, hooks
     )
   }
 
-  // closed shadow 隔离 DOM，但浏览器的 window.find 仍能搜索普通文本。
-  /** 敏感文字不参与页面查找，交互和无障碍名称留在父控件。 */
-  function hero(state: Lookup) {
-    const videos = state.videos ?? []
-    const video = videos[selected.value]
-    if (!video) {
-      const [glyph, label, title, hint, action] = message(state, page.value)
+  function menu() {
+    return (
+      <div class="menu-list">
+        {magnet && (
+          <Button variant="ghost" onClick={edit}>
+            {icon(I.RENAME, 19)}
+            编辑链接
+          </Button>
+        )}
+        <Button variant="ghost" onClick={copy}>
+          {icon(I.COPY, 19)}
+          {copied.value ? '已复制' : '复制链接'}
+        </Button>
+        {copying.value && <PrivateField readonly label="手动复制链接" value={link.value} onCancel={home} />}
+        <Button
+          variant="ghost"
+          disabled={result.value.kind === 'invalid'}
+          onClick={() => {
+            const value = link.value
+            if (value !== raw) {
+              open(value)
+            }
+            else {
+              close()
+              location.assign(value)
+            }
+          }}
+        >
+          {icon(I.EXTERNAL_LINK, 19)}
+          用其他应用打开
+        </Button>
+      </div>
+    )
+  }
+
+  /** 封闭 shadow 内的普通文本仍可能被 window.find 命中。敏感内容不参与页面查找。 */
+  function action(label: string, run: () => void, glyph?: IconValue) {
+    return (
+      <Button key={label} color="primary" aria-label={label} onClick={run}>
+        {glyph && icon(glyph, 17)}
+        <span inert>{label}</span>
+      </Button>
+    )
+  }
+
+  function videoPanel(state: Lookup) {
+    const videos = state.videos!
+    const video = videos[selected.value]!
+    if (view.value === 'videos') {
       return (
-        <div class="magnet-result" role="status" aria-label={`${label} ${title} ${hint}`}>
-          <div inert>
-            <div class={['magnet-status', `is-${state.kind}`]}>
-              {icon(glyph, 18)}
-              {label}
-            </div>
-            <div class="message">{title}</div>
-            {state.progress === undefined
-              ? <div class="hint">{hint}</div>
-              : <progress aria-label="下载进度" value={state.progress} max="100" />}
-          </div>
-          {action && <Button variant="soft" aria-label={action} onClick={secondary}><span inert>{action}</span></Button>}
+        <div class="videos">
+          <strong inert>选择视频</strong>
+          {videos.map((item, index) => (
+            <button
+              key={item.id}
+              aria-label={`${item.name} ${bytes(item.size)}${index === 0 ? ' 最大' : ''}`}
+              aria-pressed={selected.value === index}
+              onClick={() => {
+                selected.value = index
+                view.value = 'home'
+                focus('.play')
+              }}
+            >
+              <span>{selected.value === index && icon(I.APPLY)}</span>
+              <span inert title={item.name}>{shortName(item.name)}</span>
+              <span inert>
+                {index === 0 && <em>最大</em>}
+                {bytes(item.size)}
+              </span>
+            </button>
+          ))}
         </div>
       )
     }
-    const many = videos.length > 1
-    const extension = /\.[a-z0-9]{1,8}$/i.exec(video.name)?.[0] ?? ''
-    const episode = video.name.length > 30 && /第\d{1,5}集/.exec(video.name)?.[0]
-    const suffix = episode ? `…${episode}${extension}` : extension
-    const title = episode ? video.name.split('.')[0] : video.name.slice(0, video.name.length - suffix.length)
+    const choose = `切换视频 (${videos.length})`
     return (
-      <>
-        <div class="magnet-result" aria-live="polite">
-          <div>
-            <div role="status" aria-label="已下载">
-              <div inert class="magnet-status is-ready">
-                {icon(I.CHECK, 18)}
-                已下载
-              </div>
-            </div>
-            <button
-              aria-label={`${many ? '切换视频，当前为' : ''}${video.name} ${bytes(video.size)}`}
-              ref={switcher}
-              class="magnet-file"
-              disabled={!many || playing.value}
-              aria-expanded={many && expanded.value}
-              onClick={() => {
-                expanded.value = !expanded.value
-                if (expanded.value) {
-                  void nextTick(() => {
-                    const row = switcher.value?.closest('.surface')?.querySelector<HTMLElement>('.videos button[aria-pressed="true"]')
-                    row?.focus({ preventScroll: true })
-                    row?.scrollIntoView?.({ block: 'nearest' })
-                  })
-                }
-              }}
-            >
-              <span inert class="filename" title={video.name}>
-                <span>{title}</span>
-                {suffix}
-              </span>
-              <span inert class="magnet-size">
-                {bytes(video.size)}
-                {many && (
-                  <span>
-                    切换视频 (
-                    {videos.length}
-                    )
-                    {icon(I.EXPAND, 15)}
-                  </span>
-                )}
-              </span>
-            </button>
+      <div key="ready">
+        <div class="core" role="status" aria-label={`已下载 ${bytes(video.size)} ${video.name}`}>
+          <div class="meta" inert>
+            <span>
+              {icon(I.CHECK, 17)}
+              已下载
+            </span>
+            {bytes(video.size)}
           </div>
-          <Button aria-label="播放" class="play" color="primary" onClick={play} loading={playing.value}>
-            {!playing.value && icon(I.PLAY)}
+          {video.name.length <= 30
+            ? <h1 inert class="filename">{video.name}</h1>
+            : (
+                <details key={video.id}>
+                  <summary aria-label={`查看完整文件名，${video.name}`}>
+                    <span inert>{shortName(video.name)}</span>
+                    {icon(I.EXPAND)}
+                  </summary>
+                  <p inert>{video.name}</p>
+                </details>
+              )}
+        </div>
+        <div class="actions">
+          <Button key="play" class="play" color="primary" aria-label="播放" onClick={play} loading={playing.value}>
+            {!playing.value && icon(I.PLAY, 17)}
             <span inert>播放</span>
           </Button>
+          {videos.length > 1 && (
+            <Button
+              variant="soft"
+              disabled={playing.value}
+              aria-label={choose}
+              onClick={() => {
+                view.value = 'videos'
+                focus('.videos button[aria-pressed="true"]')
+              }}
+            >
+              <span inert>{choose}</span>
+            </Button>
+          )}
         </div>
-        {expanded.value && (
-          <div class="videos" role="group" aria-label="选择视频">
-            {videos.map((item, index) => (
-              <button
-                aria-label={`${item.name} ${bytes(item.size)}${index === 0 ? ' 最大' : ''}`}
-                key={item.id}
-                aria-pressed={selected.value === index}
-                onClick={() => {
-                  selected.value = index
-                  expanded.value = false
-                  switcher.value?.focus({ preventScroll: true })
-                }}
-              >
-                <span>{selected.value === index && icon(I.APPLY)}</span>
-                <span inert>
-                  {item.name}
-                  {index === 0 && <small>最大</small>}
-                </span>
-                <span inert>{bytes(item.size)}</span>
-              </button>
-            ))}
+      </div>
+    )
+  }
+
+  function prompt(resource: string) {
+    const state = result.value
+    const kind = state.kind
+    const pending = sending.value
+    const hints: Partial<Record<State['kind'], string>> = {
+      loading: '正在查下载记录…',
+      more: '最近没查到下载记录',
+      empty: '未找到下载记录',
+      timeout: '查询超时',
+      unknown: '暂时查不到下载记录',
+      missing: '曾下载 · 未找到文件',
+      failed: '下载失败',
+      unsupported: '暂无法查询此类链接',
+    }
+    const hint = pending ? destination.value ? `保存到「${destination.value}」` : '正在确认保存位置…' : hints[kind]
+    const retry = kind === 'more' ? '继续查询' : kind === 'missing' ? '重新检查' : ['timeout', 'unknown'].includes(kind) ? '重试' : ''
+    return (
+      <div key="download">
+        <div class="download-core">
+          <h1 aria-label={resource}><span inert>{resource}</span></h1>
+          {inferred && link.value === raw && <p>可能不是磁力链接，请核对</p>}
+          <div class="record" role="status" aria-label={hint}>
+            {!pending && kind === 'loading' && <span class="spinner">{icon(I.RESTART)}</span>}
+            <span inert>{hint}</span>
+            {!pending && retry && <Button variant="ghost" aria-label={retry} onClick={() => state.kind === 'more' ? query(page + 1, state) : query()}><span inert>{retry}</span></Button>}
           </div>
-        )}
-      </>
+        </div>
+        <div class="actions">
+          <Button key="download" color="primary" aria-label={pending ? '提交中' : '一键下载'} disabled={pending} onClick={() => download(false)}>
+            {pending
+              ? (
+                  <>
+                    <span class="spinner">{icon(I.RESTART)}</span>
+                    <span inert>提交中…</span>
+                  </>
+                )
+              : (
+                  <>
+                    {icon(I.DOWNLOAD, 17)}
+                    <span inert>一键下载</span>
+                  </>
+                )}
+          </Button>
+          <Button variant="soft" aria-label="选择位置下载" disabled={pending} onClick={() => download(true)}><span inert>选择位置下载</span></Button>
+        </div>
+      </div>
     )
   }
 
   function main() {
     const state = result.value
-    const disabled = downloadDisabled(state.kind)
-    const primary = ['empty', 'failed', 'unsupported'].includes(state.kind)
-    const digest = parseMagnet(link.value).digest ?? link.value.slice(20)
-    return (
-      <>
-        {magnet && hero(state)}
-        {inferred && link.value === raw && <p>可能不是磁力链接，请核对</p>}
-        {magnet
-          ? (
-              <button ref={summary} class="source" onClick={edit} aria-label="编辑磁力链接">
-                {icon(I.LINK_OUTLINE, 19)}
-                磁力链接
-                <code inert>
-                  {digest.slice(0, 8)}
-                  …
-                  {digest.slice(-8)}
-                </code>
-                {icon(I.RENAME, 17)}
-                编辑
-              </button>
-            )
-          : <code class="ed2k">{raw}</code>}
-        {copying.value && <PrivateField readonly label="手动复制链接" value={link.value} onCancel={cancel} />}
-        <div class="actions">
-          <Button color={primary ? 'primary' : 'default'} variant={primary ? 'solid' : 'soft'} disabled={disabled} onClick={() => download(false)}>一键下载</Button>
-          <Button variant="soft" disabled={disabled} onClick={() => download(true)}>选择位置下载</Button>
-          <Button variant="ghost" onClick={copy}>
-            {icon(I.COPY)}
-            {copied.value ? '已复制' : '复制链接'}
-          </Button>
-          <Button
-            variant="ghost"
-            disabled={state.kind === 'invalid'}
-            onClick={() => {
-              const value = link.value
-              if (value !== raw) {
-                open(value)
-              }
-              else {
-                close()
-                location.assign(value)
-              }
-            }}
-          >
-            {icon(I.EXTERNAL_LINK, 17)}
-            用默认应用打开
-          </Button>
-        </div>
-      </>
-    )
-  }
-  const component = defineComponent({
-    setup() {
-      onBeforeUnmount(stop)
-      return () => (
-        <div class="surface">
-          <header>
-            <span class="brand" innerHTML={wordmark.replace(/<style>[\s\S]*?<\/style>/, '')} />
-            <Button variant="ghost" aria-label="关闭悬浮板" onClick={close}>{icon(I.CLOSE, 22)}</Button>
-          </header>
-          {draft.value === undefined ? main() : editor(draft.value)}
+    const kind = state.kind
+    const resource = magnet ? new URLSearchParams(link.value.slice(8)).get('dn')?.trim() || '磁力链接' : '电驴链接'
+    if (sending.value || downloadable.has(kind))
+      return prompt(resource)
+    if (state.kind === 'ready' && state.videos?.length)
+      return videoPanel(state)
+    const refresh = () => query()
+    const refreshButton = action('刷新进度', refresh, I.RESTART)
+    const folder = 'folder' in state && state.folder
+    const openFolder = folder ? action('打开文件夹', () => verifySelection(state, folder), I.OPEN_FOLDER) : refreshButton
+    function info(title: string, hint: string, button?: ReturnType<typeof action>) {
+      return (
+        <div key={kind}>
+          <div class="core" role="status" aria-label={`${title} ${hint}`}>
+            <h1 inert>{title}</h1>
+            {hint && (
+              <p inert>
+                {kind === 'queued' && icon(I.CHECK, 18)}
+                {hint}
+              </p>
+            )}
+          </div>
+          {button && <div class="actions">{button}</div>}
         </div>
       )
+    }
+    switch (state.kind) {
+      case 'checking': return info('正在核对下载记录…', '')
+      case 'history': return info(resource, '最近没查到这条任务，请继续核对下载记录。', action('继续查询', () => query(page + 1, state.prior)))
+      case 'searching': return info(state.name || resource, '正在寻找资源', refreshButton)
+      case 'waiting':
+      case 'queued': return info(resource, destination.value ? `已加入下载，保存到「${destination.value}」` : '已加入下载', refreshButton)
+      case 'exists': return info(resource, '任务已存在，无需重复提交', refreshButton)
+      case 'uncertain': return info('暂时无法确认', '请检查下载记录，避免重复提交。', action('重新检查', refresh))
+      case 'busy': {
+        const title = state.name || resource
+        const progress = state.progress
+        const status = destination.value ? `下载中 · ${destination.value}` : '下载中'
+        return (
+          <div key="busy">
+            <div class="core" role="status" aria-label={`${title} ${status} ${progress === undefined ? '' : `${progress}%`}`}>
+              <h1 inert>{title}</h1>
+              <div inert class="progress-line">
+                <span>{status}</span>
+                {progress !== undefined && (
+                  <span>
+                    {progress}
+                    %
+                  </span>
+                )}
+              </div>
+              {progress !== undefined && <progress inert max="100" value={progress} />}
+            </div>
+            <div class="actions">{refreshButton}</div>
+          </div>
+        )
+      }
+      case 'folder': return info('下载任务已完成', '请打开保存文件夹查找视频。', openFolder)
+      case 'none': return info('已下载', '无可播放视频', openFolder)
+      case 'partial': return info('部分转存', '仅部分文件保存成功。', openFolder)
+      case 'saving': return info(resource, '正在转存', refreshButton)
+      case 'invalid': return info('链接有误', '请检查磁力链接后再试。', action('编辑链接', edit, I.RENAME))
+      case 'expired': return info('无法播放', '所选视频可能已移动或失效。', action('重新检查', refresh))
+      case 'account':
+      case 'login':
+      case 'verify': {
+        const reason = state.kind
+        const title = reason === 'account' ? '账号已切换' : reason === 'login' ? '登录后查看下载状态' : '请在 115 完成验证'
+        const actions = (
+          <>
+            {reason !== 'account' && action(reason === 'login' ? '登录 115' : '前往 115', () => open('https://115.com/'))}
+            {action(reason === 'account' ? '重新查询' : '已完成，重试', () => {
+              if (reason !== 'account')
+                magnetBudget.resumeAfterConfirmation(reason)
+              account = undefined
+              destination.value = ''
+              matched = false
+              void query()
+            })}
+          </>
+        )
+        return info(title, '', actions)
+      }
+    }
+  }
+
+  const component = defineComponent({
+    setup() {
+      const reducedMotion = useReducedMotion()
+      onBeforeUnmount(stop)
+      return () => {
+        const back = view.value !== 'home'
+        return (
+          <div ref={root} class={['surface', reducedMotion.value && 'reduce-motion']} hidden={choosing.value}>
+            <header>
+              {back
+                ? (
+                    <Button variant="ghost" class="back" onClick={home}>
+                      {icon(I.LEFT, 15)}
+                      返回
+                    </Button>
+                  )
+                : <span class="brand" innerHTML={wordmark.replace(/<style>[\s\S]*?<\/style>/, '')} />}
+              {!back && draft.value === undefined && !sending.value && (
+                <Button
+                  class="more"
+                  variant="ghost"
+                  disabled={playing.value}
+                  onClick={() => {
+                    view.value = 'menu'
+                    focus('.menu-list button')
+                  }}
+                >
+                  更多
+                  {icon(I.EXPAND, 15)}
+                </Button>
+              )}
+              <Button variant="ghost" aria-label="关闭悬浮板" onClick={close}>{icon(I.CLOSE, 22)}</Button>
+            </header>
+            {draft.value !== undefined ? editor(draft.value) : view.value === 'menu' ? menu() : main()}
+          </div>
+        )
+      }
     },
   })
   return {
     component,
     escape,
-    pending: () => result.value.kind === 'loading' && link.value === raw && draft.value === undefined,
+    choosing: () => choosing.value,
+    pending: () => (result.value.kind === 'loading' || result.value.kind === 'checking' || sending.value) && link.value === raw && draft.value === undefined,
     start() {
       if (magnet) {
         void query()

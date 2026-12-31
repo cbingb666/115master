@@ -3,7 +3,7 @@ import type { ActivePanel, MagnetCandidate, PanelHooks } from './panel'
 import type { MagnetSettings, MagnetSettingsReadResult } from './settings'
 import { GM_registerMenuCommand, GM_unregisterMenuCommand } from '$'
 import { anchorLink, candidates } from './candidate'
-import { closeActiveMagnetDialog } from './dialogState'
+import { closeActiveMagnetDialog, hasActiveMagnetDialog } from './dialogState'
 import { unmountMagnetToast } from './feedback'
 import { getNatives, isTrustedEvent } from './natives'
 import { frameAncestorHostnames, readFrameDocumentContext } from './origin'
@@ -300,7 +300,7 @@ export class MagnetRuntime {
             modified: isModified(e),
             ts: Date.now(),
           }
-          if (this.activePanel && e.target !== this.activePanel.host && e.pointerType === 'mouse' && e.button === 0
+          if (this.activePanel && !hasActiveMagnetDialog() && e.target !== this.activePanel.host && e.pointerType === 'mouse' && e.button === 0
             && !this.activePanel.repeating?.(e)) {
             this.closePanel()
           }
@@ -334,7 +334,7 @@ export class MagnetRuntime {
         try {
           const e = event as MouseEvent
           const touchCap = (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities
-          if (!isTrustedEvent(e) || e.target === this.activePanel?.host || !e.cancelable || e.defaultPrevented || e.button !== 0 || isModified(e))
+          if (hasActiveMagnetDialog() || !isTrustedEvent(e) || e.target === this.activePanel?.host || !e.cancelable || e.defaultPrevented || e.button !== 0 || isModified(e))
             return
           if ((e instanceof PointerEvent && e.pointerType === 'touch') || touchCap?.firesTouchEvents)
             return
