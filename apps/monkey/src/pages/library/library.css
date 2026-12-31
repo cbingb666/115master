@@ -326,10 +326,10 @@
   content: none;
 }
 
-/* 有横幅时顶栏需独立遮住横幅，但渐影不能盖到吸顶后的题材。 */
+/* 有横幅时两栏分别绘制，接缝处不渐隐，重叠 1px 抵消缩放取整。 */
 .lib-home-header:has(~ .lib-page__scroll .lib-content--listing .lib-list-filters)::before {
-  bottom: -5px;
-  mask-image: linear-gradient(#000 calc(100% - 10px), transparent);
+  bottom: -1px;
+  mask-image: none;
 }
 
 .lib-content--listing > :first-child .lib-list-filters::before {
