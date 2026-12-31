@@ -60,7 +60,7 @@ describe('library theme styles', () => {
   it('首页与详情保留模糊工具栏，列表只用半透明底色和渐隐遮罩', () => {
     const toolbar = block('.lib-toolbar {', '.lib-toolbar::before')
     expect(toolbar).toContain('position: absolute')
-    const backdrop = block('.lib-toolbar::before,', '.lib-toolbar::before {')
+    const backdrop = block('.lib-toolbar::before {', '.lib-toolbar[data-mode=\'onboarding\']')
     expect(backdrop).not.toContain('.lib-list-filters::before,')
     expect(backdrop).toContain('backdrop-filter: blur(')
     expect(backdrop).toContain('var(--lib-header-progress')

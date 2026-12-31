@@ -356,7 +356,7 @@
   }
 
   .lib-home-header:not([data-searching]) .lib-search,
-  .lib-home-header[data-searching] :is(nav, .lib-pill, .lib-sortwrap) {
+  .lib-home-header[data-searching] :is(nav, .lib-pill) {
     display: none;
   }
 

@@ -2,7 +2,17 @@
 
 .lib-page .lib-content.lib-content--listing {
   container: library-list / inline-size;
-  padding: 0;
+  padding-inline: 0;
+}
+
+.lib-page .lib-content.lib-content--listing:not(.lib-content--shelves) {
+  padding-block: 0;
+}
+
+/* 首页沿用片架和进度提示的缩进，只有筛选区对齐分类页。 */
+.lib-content--shelves .lib-rail-sec,
+.lib-content--shelves > .lib-banner {
+  margin-inline: var(--lib-content-pad);
 }
 
 .lib-content--listing > .lib-filters,
@@ -14,7 +24,7 @@
   --lib-list-trailing: max(var(--lib-list-pad), var(--lib-task-inline-inset, 0px));
 }
 
-.lib-content--listing > .lib-banner {
+.lib-content--listing:not(.lib-content--shelves) > .lib-banner {
   margin: 10px var(--lib-list-pad);
 }
 
@@ -319,6 +329,10 @@
     display: grid;
     grid-template-columns: subgrid;
     grid-area: 1 / 1 / 2 / -1;
+  }
+
+  & .lib-list-tools {
+    grid-column: -2;
   }
 
   & .lib-list-genre-bar {

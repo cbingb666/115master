@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { mobileNavigationKey } from '@/components/Sider/mobileNavigation'
+import LibrarySortMenu from '../components/LibrarySortMenu'
 import LibraryToolbar from '../components/LibraryToolbar'
 import { libraryUi } from '../state'
 
@@ -39,6 +40,7 @@ async function settle() {
 async function mountToolbar(
   props: { mode?: 'home' | 'detail' | 'onboarding', title?: string } = {},
   query: Record<string, string> = {},
+  withListSort = false,
 ) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -51,7 +53,12 @@ async function mountToolbar(
   await router.isReady()
   const root = document.createElement('div')
   document.body.append(root)
-  const app = createApp({ render: () => h(LibraryToolbar, props) })
+  const app = createApp({
+    render: () => [
+      h(LibraryToolbar, props),
+      withListSort && h('div', { 'data-app-library-scroll': '' }, [h(LibrarySortMenu)]),
+    ],
+  })
   const navigation = ref(false)
   app.provide(mobileNavigationKey, navigation)
   app.use(router)
@@ -93,7 +100,7 @@ describe('library toolbar', () => {
     expect(toolbar.querySelector('[data-app-location-capsule] h1')?.textContent).toBe('影库')
     const search = toolbar.querySelector<HTMLInputElement>('#libSearchInput')!
     expect(search.getAttribute('aria-label')).toBe('搜索影库')
-    expect(toolbar.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label')).toBe('排序：最近加入')
+    expect(toolbar.querySelector('[data-action="lib-sort-menu"]')).toBeNull()
     expect(toolbar.querySelectorAll('[data-library-menu]')).toHaveLength(1)
     const menu = toolbar.querySelector<HTMLButtonElement>('[data-library-menu]')!
     expect(toolbar.firstElementChild).toBe(menu)
@@ -127,7 +134,7 @@ describe('library toolbar', () => {
   })
 
   it('restores search and sort from the route query and preserves unrelated keys', async () => {
-    const view = await mountToolbar({}, { q: '星际', sort: 'rating', panel: 'library', panelPage: '2', _modal: 'lib' })
+    const view = await mountToolbar({}, { q: '星际', sort: 'rating', panel: 'library', panelPage: '2', _modal: 'lib' }, true)
     const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
     expect(input.value).toBe('星际')
     expect(view.root.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label')).toBe('排序：评分最高')
@@ -174,7 +181,7 @@ describe('library toolbar', () => {
   })
 
   it('opens the sort listbox, marks the current option, applies a choice and closes on Escape or outside click', async () => {
-    const view = await mountToolbar()
+    const view = await mountToolbar({}, {}, true)
     const sortButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
     sortButton.click()
     await settle()
@@ -356,19 +363,14 @@ describe('library toolbar', () => {
     view.dispose()
   })
 
-  it('hides the sort menu in fixed-order view-all rails', async () => {
-    for (const view of ['cw', 'top'] as const) {
-      const mounted = await mountToolbar({}, { view })
-      expect(mounted.root.querySelector('[data-action="lib-sort-menu"]')).toBeNull()
-      mounted.dispose()
-    }
-    const all = await mountToolbar({}, { view: 'all' })
-    expect(all.root.querySelector('[data-action="lib-sort-menu"]')).toBeTruthy()
-    all.dispose()
+  it.each(['cw', 'top', 'all'])('leaves sorting to the list for %s', async (view) => {
+    const mounted = await mountToolbar({}, { view })
+    expect(mounted.root.querySelector('[data-action="lib-sort-menu"]')).toBeNull()
+    mounted.dispose()
   })
 
   it('moves focus into the sort listbox and returns it on selection and Escape', async () => {
-    const view = await mountToolbar({}, { sort: 'rating' })
+    const view = await mountToolbar({}, { sort: 'rating' }, true)
     const sortButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
     sortButton.focus()
     sortButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))

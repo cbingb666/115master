@@ -1,15 +1,13 @@
 import type { MediaRecordRow } from '@115master/media-library'
 import { useReducedMotion } from '@115master/ui'
-import { onClickOutside, useEventListener, useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent, inject, nextTick, ref, watch } from 'vue'
+import { useEventListener, useMediaQuery } from '@vueuse/core'
+import { computed, defineComponent, inject, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { mobileNavigationKey, SIDER_COLLAPSED_QUERY } from '@/components/Sider/mobileNavigation'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
-import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from '../listboxKeyboard'
-import { LIBRARY_SORT_OPTIONS, librarySortLabel } from '../model'
-import { hasPreviousLibraryDetail, readLibraryRouteState, returnFromLibraryDetail, setLibraryRouteSort } from '../routeState'
+import { hasPreviousLibraryDetail, readLibraryRouteState, returnFromLibraryDetail } from '../routeState'
 import { libraryUi } from '../state'
 import LibraryMore from './LibraryMore'
 import LibrarySearch from './LibrarySearch'
@@ -21,7 +19,7 @@ export default defineComponent({
     record: Object as () => MediaRecordRow,
     pending: Boolean,
     featured: Boolean,
-    hideSort: Boolean,
+    showAllFavorites: Boolean,
     scroll: HTMLElement,
     filters: HTMLElement,
     restoreTop: Number,
@@ -41,7 +39,6 @@ export default defineComponent({
     const homeSearch = ref(false)
     const tightHome = ref(false)
     const reducedMotion = useReducedMotion()
-    const sortOpen = ref(false)
     const scrollTop = ref(0)
     const headerProgress = computed(() => Math.min(1, Math.max(0, (props.restoreTop ?? scrollTop.value) / (props.featured ? 56 : 120))))
     const navigation = inject(mobileNavigationKey, ref(false))
@@ -56,7 +53,6 @@ export default defineComponent({
 
     watch([() => props.scroll, () => props.restoreTop, () => props.featured, reducedMotion], updateScrollTop, { immediate: true })
     useEventListener(() => props.scroll, 'scroll', updateScrollTop, { passive: true })
-    const sortWrapRef = ref<HTMLElement | null>(null)
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
     const onboardingPreview = computed(() => enabled.value && libraryUi.onboardingPreview)
@@ -77,8 +73,6 @@ export default defineComponent({
     watch([() => props.filters, tightHome, searching], ([filters, tight, search]) => {
       filters?.toggleAttribute('data-compact', tight && !search)
     }, { immediate: true, flush: 'post' })
-    const sortLabel = computed(() => librarySortLabel(routeState.value.sort))
-    const showSort = computed(() => routeState.value.view !== 'cw' && routeState.value.view !== 'top')
 
     const detailReturn = ref(false)
     watch(router.currentRoute, (to, from) => {
@@ -89,78 +83,6 @@ export default defineComponent({
 
     function goHome() {
       returnFromLibraryDetail(router, route.query.from)
-    }
-
-    function closeSort() {
-      sortOpen.value = false
-    }
-
-    onClickOutside(sortWrapRef, closeSort)
-    useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented)
-        return
-      closeSort()
-    })
-
-    function renderSort() {
-      return (
-        <div class="lib-flt lib-sortwrap" ref={sortWrapRef} data-listbox-root="">
-          <button
-            type="button"
-            class={['lib-icon-btn lib-sortbtn', sortOpen.value && 'is-open']}
-            data-action="lib-sort-menu"
-            data-listbox-trigger=""
-            data-menu="sort"
-            aria-haspopup="listbox"
-            aria-expanded={sortOpen.value}
-            aria-label={`排序：${sortLabel.value}`}
-            title={`排序：${sortLabel.value}`}
-            onClick={(event) => {
-              const opening = !sortOpen.value
-              sortOpen.value = opening
-              if (opening) {
-                const root = (event.currentTarget as HTMLElement).closest<HTMLElement>('[data-listbox-root]')
-                void nextTick(() => focusOpenListbox(root))
-              }
-            }}
-            onKeydown={handleListboxTriggerKeydown}
-          >
-            <Icon name={I.SORT} size="md" aria-hidden="true" />
-          </button>
-          {sortOpen.value && (
-            <div
-              class="lib-flt-pop lib-flt-pop--right"
-              role="listbox"
-              aria-label="排序"
-              data-listbox-menu=""
-              onKeydown={handleListboxMenuKeydown}
-            >
-              {LIBRARY_SORT_OPTIONS.map(option => (
-                <button
-                  type="button"
-                  key={option.value}
-                  class={['lib-flt-opt', routeState.value.sort === option.value && 'is-on']}
-                  role="option"
-                  aria-selected={routeState.value.sort === option.value}
-                  data-action="lib-sort"
-                  data-val={option.value}
-                  onClick={(event) => {
-                    const trigger = (event.currentTarget as HTMLElement)
-                      .closest<HTMLElement>('[data-listbox-root]')
-                      ?.querySelector<HTMLElement>('[data-listbox-trigger]')
-                    void setLibraryRouteSort(router, option.value)
-                    sortOpen.value = false
-                    restoreListboxTriggerSoon(trigger)
-                  }}
-                >
-                  <Icon name={I.APPLY} size="xs" aria-hidden="true" />
-                  <span class="lib-flt-opt__label">{option.label}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )
     }
 
     return () => (
@@ -220,7 +142,6 @@ export default defineComponent({
           </span>
         )}
         <div class="lib-home-header__tools">
-          {props.mode === 'home' && showSearch.value && !props.featured && !props.hideSort && showSort.value && renderSort()}
           {showSearch.value && (
             <LibrarySearch
               query={routeState.value.query}
@@ -228,7 +149,7 @@ export default defineComponent({
               onSearch={value => homeSearch.value = value}
             />
           )}
-          <LibraryMore record={props.record} onboarding={props.mode === 'onboarding'} />
+          <LibraryMore showAllFavorites={props.showAllFavorites} record={props.record} onboarding={props.mode === 'onboarding'} />
         </div>
       </header>
     )

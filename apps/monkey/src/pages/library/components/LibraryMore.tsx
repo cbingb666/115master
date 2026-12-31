@@ -11,6 +11,7 @@ import { useMediaLibraryStore } from '@/mediaLibrary'
 import { resolveStandaloneTheme } from '@/utils/theme'
 import { userSettings } from '@/utils/userSettings'
 import { detailSources } from '../detailSources'
+import { openLibraryRouteViewAll } from '../routeState'
 import { libraryUi } from '../state'
 import './filmDetailMore.css'
 
@@ -19,6 +20,7 @@ export default defineComponent({
   props: {
     record: Object as PropType<MediaRecordRow>,
     onboarding: Boolean,
+    showAllFavorites: Boolean,
   },
   setup(props) {
     const router = useRouter()
@@ -174,6 +176,7 @@ export default defineComponent({
               <hr />
             </>
           )}
+          {props.showAllFavorites && option('全部收藏', I.BOOKMARK, () => openLibraryRouteViewAll(router, 'favorites'))}
           {!props.onboarding && option('列表偏好', I.SETTINGS, () => preferences(['library']), { 'data-action': 'open-prefs' })}
           {!props.onboarding && data.snapshot.enabled && option('扫描与匹配', I.MEDIA_LIBRARY, () => data.openPanel('home', trigger.value), {
             'data-action': 'open-panel',

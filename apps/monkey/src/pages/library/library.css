@@ -297,17 +297,13 @@
   content: '';
 }
 
-.lib-toolbar::before,
-.lib-filters:not(.lib-list-filters) {
+.lib-toolbar::before {
   background: linear-gradient(
     var(--lib-paper),
     color-mix(in srgb, var(--lib-paper) calc(89% + 8% * var(--lib-header-progress, 0)), transparent) 56%,
     var(--lib-paper)
   );
   backdrop-filter: blur(28px) saturate(86%);
-}
-
-.lib-toolbar::before {
   bottom: -48px;
   mask-image: linear-gradient(
     #000 calc(100% - 54px),
@@ -328,6 +324,12 @@
    扫描、错误横幅排在筛选前时仍需要独立的导航背景。 */
 .lib-home-header:has(~ .lib-page__scroll .lib-content--listing > :first-child .lib-list-filters)::before {
   content: none;
+}
+
+/* 有横幅时顶栏需独立遮住横幅，但渐影不能盖到吸顶后的题材。 */
+.lib-home-header:has(~ .lib-page__scroll .lib-content--listing .lib-list-filters)::before {
+  bottom: -5px;
+  mask-image: linear-gradient(#000 calc(100% - 10px), transparent);
 }
 
 .lib-content--listing > :first-child .lib-list-filters::before {
@@ -723,7 +725,9 @@
 .lib-content {
   position: relative;
   z-index: var(--ui-z-cover);
-  padding: 26px 40px 64px;
+  --lib-content-pad: 40px;
+
+  padding: 26px var(--lib-content-pad) 64px;
 }
 
 .lib-onboarding {
@@ -1078,107 +1082,9 @@
   scrollbar-width: none;
 }
 
-.lib-filters :is(.lib-category-nav, .lib-quick-genres) .lib-flt-btn {
-  flex: none;
-}
-
-.lib-filters .lib-flt-row + .lib-flt-row {
-  margin-block-start: 8px;
-}
-
-.lib-filters[data-compact]:not(.lib-list-filters) {
-  padding-block: 4px;
-}
-
-.lib-filters[data-compact] .lib-flt-row + .lib-flt-row {
-  margin-block-start: 4px;
-}
-
-@media (pointer: fine) {
-  .lib-filters[data-compact] .lib-flt-btn {
-    height: 30px;
-  }
-}
-
-.lib-flt-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 .lib-flt {
   position: relative;
   display: inline-flex;
-}
-
-.lib-flt-btn {
-  display: inline-flex;
-  height: 36px;
-  align-items: center;
-  gap: 7px;
-  padding: 0 12px;
-  border: 1px solid var(--lib-hairline);
-  border-radius: 10px;
-  background: var(--lib-panel);
-  color: var(--color-base-content);
-  font-size: 12.5px;
-  white-space: nowrap;
-  backdrop-filter: blur(10px);
-  transition:
-    border-color 120ms ease,
-    background 120ms ease,
-    box-shadow 120ms ease;
-}
-
-.lib-flt-btn:hover {
-  background: var(--lib-panel-hover);
-}
-
-.lib-flt-btn__label {
-  color: color-mix(in oklab, var(--color-base-content) 48%, transparent);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-.lib-flt-btn__value {
-  font-weight: 600;
-}
-
-.lib-flt-btn__chev {
-  color: color-mix(in oklab, var(--color-base-content) 42%, transparent);
-  transition: transform 160ms ease;
-}
-
-.lib-flt-btn[aria-expanded='true'] {
-  border-color: color-mix(in oklab, var(--color-primary) 55%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 12%, transparent);
-}
-
-.lib-flt-btn[aria-expanded='true'] .lib-flt-btn__chev {
-  color: var(--color-primary);
-  transform: rotate(180deg);
-}
-
-.lib-flt-btn.is-set {
-  border-color: color-mix(in oklab, var(--color-primary) 38%, transparent);
-  background: color-mix(in oklab, var(--color-primary) 13%, transparent);
-}
-
-.lib-flt-btn.is-set .lib-flt-btn__label {
-  color: var(--lib-primary-soft);
-  opacity: 0.76;
-}
-
-.lib-flt-btn.is-set .lib-flt-btn__value {
-  color: var(--lib-primary-soft);
-}
-
-.lib-flt-tail {
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
 }
 
 .lib-flt-clear {
@@ -1261,20 +1167,6 @@
 
 .lib-flt-opt.is-on > svg {
   visibility: visible;
-}
-
-.lib-flt-opt__n {
-  flex: none;
-  margin-left: auto;
-  padding-left: 18px;
-  color: color-mix(in oklab, var(--color-base-content) 42%, transparent);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.lib-flt-opt.is-on .lib-flt-opt__n {
-  color: var(--lib-primary-soft);
-  opacity: 0.72;
 }
 
 .hero-wrap {
@@ -3232,8 +3124,7 @@
 
 @media (max-width: 900px) {
   .lib-content {
-    padding-right: 20px;
-    padding-left: 20px;
+    --lib-content-pad: 20px;
   }
 
   .lib-rail {
@@ -3277,7 +3168,9 @@
   }
 
   .lib-content {
-    padding: 20px 14px 48px;
+    --lib-content-pad: 14px;
+
+    padding-block: 20px 48px;
   }
 
   .lib-rail {
@@ -3286,32 +3179,6 @@
 
   .lib-filters .lib-flt {
     position: static;
-  }
-
-  .lib-filters[data-compact] .lib-filter-actions {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-  }
-
-  .lib-filters[data-compact] .lib-filter-actions .lib-flt-btn {
-    width: 100%;
-    min-width: 0;
-    justify-content: center;
-    gap: 3px;
-    padding-inline: 4px;
-  }
-
-  .lib-filters[data-compact] .lib-filter-actions .lib-flt-btn__value {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .lib-filters[data-compact] .lib-filter-actions .lib-flt-tail {
-    grid-column: 1 / -1;
   }
 
   .lib-filters .lib-flt-pop {
