@@ -239,7 +239,7 @@ describe('library film detail page', () => {
     expect(meta.textContent).toContain('2024')
     expect(meta.textContent).toContain('7.6 分 · 豆瓣')
     expect(meta.querySelector('.lib-dt-rate')?.textContent).toBe('7.6 分 · 豆瓣')
-    expect(info.querySelector('.lib-dt-tags .lib-dt-tag')?.textContent).toBe('4K HDR')
+    expect(info.querySelector('.lib-dt-credits dt:last-of-type + dd [data-disclosure-item]')?.textContent).toBe('4K HDR')
     expect((meta.textContent ?? '').match(/2024/g)).toHaveLength(1)
     expect(info.querySelector('.lib-dt-synopsis > span')?.textContent).toBe('一艘飞船驶向未知星系。')
     expect([...info.querySelectorAll('.lib-dt-credits a')].map(button => button.textContent)).toEqual(['导演甲', '演员甲', '演员乙'])
@@ -262,32 +262,24 @@ describe('library film detail page', () => {
     const view = await mountDetail()
     const info = view.root.querySelector('.lib-dt-info')!
     const labels = [...info.querySelectorAll('.lib-dt-text-link > .lib-dt-text-label')]
-    expect(labels.map(el => el.textContent)).toEqual(mediaType === 'jav'
-      ? ['科幻', '冒险', '演员甲', '演员乙', '远星影业', '宇宙探索', '导演甲']
-      : ['科幻', '冒险', '导演甲', '演员甲', '演员乙'])
+    expect(labels.map(el => el.textContent)).toEqual(['科幻', '冒险', '导演甲', '演员甲', '演员乙', '远星影业', '宇宙探索'])
     expect(labels.every(el => el.matches(':only-child') && !el.childElementCount)).toBe(true)
     expect(view.root.querySelector('[data-action="open-in-drive"] > .lib-dt-text-label:only-child')?.textContent).toBe('在网盘中打开')
-    expect(info.querySelectorAll('.lib-dt-link__separator')).toHaveLength(2)
-    expect(info.querySelector('.lib-dt-text-link .lib-dt-link__separator')).toBeNull()
-    if (mediaType === 'jav') {
-      labels.find(el => el.textContent === '远星影业')!.closest('button')!.click()
-      await settle()
-      expect(view.router.currentRoute.value.query).toEqual({
-        cat: 'jav',
-        profileFrom: '/library/film/douban%3A1',
-        refine: JSON.stringify({ studio: ['远星影业'] }),
-      })
-    }
+    expect(info.querySelector('.lib-dt-link__separator')).toBeNull()
+    labels.find(el => el.textContent === '远星影业')!.closest('button')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query).toEqual({
+      cat: mediaType,
+      profileFrom: '/library/film/douban%3A1',
+      refine: JSON.stringify({ studio: ['远星影业'] }),
+    })
     view.dispose()
   })
 
-  it('opens an individual cast filter beyond the initial eight lead actors', async () => {
+  it('keeps filters for every actor in the detail', async () => {
     mocks.data.films = [{ ...filmA, actors: Array.from({ length: 9 }, (_, index) => ({ name: `主演${index + 1}` })) }]
     const view = await mountDetail()
     const buttons = () => [...view.root.querySelectorAll<HTMLElement>('.lib-dt-credits :is(a, button)')]
-    expect(buttons().some(button => button.textContent === '主演9')).toBe(false)
-    buttons().find(button => button.textContent === '展开全部主演')!.click()
-    await settle()
     buttons().find(button => button.textContent === '主演9')!.click()
     await settle()
     expect(view.router.currentRoute.value.query).toEqual({
@@ -515,7 +507,8 @@ describe('library film detail page', () => {
     series().querySelector<HTMLButtonElement>('.lib-dt-series__toggle')!.click()
     await settle()
     expect(list().hidden).toBe(false)
-    expect(series().querySelector('.lib-dt-series__link .lib-dt-text-label')?.textContent).toBe('星际系列')
+    expect(series().querySelector('h2')?.textContent).toBe('系列影片')
+    expect(view.root.querySelector('.lib-dt-credits [data-library-return-focus="series"]')?.textContent).toBe('星际系列')
     expect([...list().querySelectorAll('.lib-dt-text-label')].map(el => el.textContent)).toEqual([filmB.title])
     expect(list().querySelector('[aria-current]')?.textContent).toBe('星际远航当前影片')
     const missing = [...list().querySelectorAll('li')].find(item => item.textContent?.includes('缺片'))
@@ -577,8 +570,8 @@ describe('library film detail page', () => {
     mocks.data.films = [javFilm]
     const view = await mountDetail('/library/film/jav%3ARBD-827')
     const info = view.root.querySelector<HTMLElement>('.lib-dt-info')!
-    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827')
-    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('别名Original Title')
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827 · Original Title')
+    expect(info.querySelector('.lib-dt-credits')?.textContent).not.toContain('Original Title')
     expect(info.textContent).not.toContain('番号')
     expect(info.querySelector('h1')?.textContent).toBe('奴隷ソープに堕とされた人妻16')
     expect(info.querySelector('.lib-dt-code')?.textContent).toBe('RBD-827')
@@ -600,7 +593,8 @@ describe('library film detail page', () => {
     const info = view.root.querySelector('.lib-dt-info')!
     expect(info.querySelector('h1')?.textContent).toBe('Ａ星际远航')
     expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827')
-    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('别名Ｂ面、ＲＢＤ－８２７０ 星系')
+    const aliases = [...info.querySelectorAll('.lib-dt-credits dt')].find(term => term.textContent === '别名')?.nextElementSibling
+    expect([...aliases!.querySelectorAll('[data-disclosure-item]')].map(item => item.textContent)).toEqual(['Ｂ面', 'ＲＢＤ－８２７０ 星系'])
     expect(info.querySelector('.lib-dt-meta')?.textContent).toContain('2024-03-16')
     view.dispose()
   })
@@ -621,7 +615,7 @@ describe('library film detail page', () => {
     view.dispose()
   })
 
-  it('shows an original title as an alias when the profile has no code', async () => {
+  it('shows the category and available original title when there is no code', async () => {
     const withOriginal: LibraryFilm = {
       ...filmA,
       mediaKey: 'jav:missing-original',
@@ -633,10 +627,9 @@ describe('library film detail page', () => {
     mocks.data.films = [withOriginal]
     let view = await mountDetail('/library/film/jav%3Amissing-original')
     let info = view.root.querySelector<HTMLElement>('.lib-dt-info')!
-    expect(info.querySelector('.lib-dt-kicker')).toBeNull()
-    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('别名未匹配原标题')
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('番号 · 未匹配原标题')
+    expect(info.querySelector('.lib-dt-credits')?.textContent).not.toContain('未匹配原标题')
     expect(info.querySelector('.lib-dt-code')).toBeNull()
-    expect(info.classList.contains('no-kicker')).toBe(true)
     view.dispose()
 
     const withoutOriginal: LibraryFilm = {
@@ -650,8 +643,7 @@ describe('library film detail page', () => {
     mocks.data.films = [withoutOriginal]
     view = await mountDetail('/library/film/jav%3Amissing')
     info = view.root.querySelector<HTMLElement>('.lib-dt-info')!
-    expect(info.querySelector('.lib-dt-kicker')).toBeNull()
-    expect(info.classList.contains('no-kicker')).toBe(true)
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('番号')
     expect(info.querySelector('h1')?.textContent).toBe('温泉宿の記録')
     expect(info.textContent).not.toContain('暂无番号')
     view.dispose()
