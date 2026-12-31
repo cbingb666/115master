@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import { getSubtitleFileFormat, isExtractable, isNfoFile } from '@/utils/filesItem'
+import { getFilesItemParent, getSubtitleFileFormat, isExtractable, isNfoFile } from '@/utils/filesItem'
 import { Utils115 } from '@/utils/utils115'
 
 /** 文件项的可打开链接：路由跳转 / 外链 / 无（图片预览或不支持） */
@@ -31,6 +31,30 @@ export function resolveFileLink(item: Share.Entity.FilesItem): FileLink | undefi
     return { to: `/drive/${item.cid}`, target: '_self' }
 
   return undefined
+}
+
+export function canPreviewInDrive(item: Share.Entity.FilesItem) {
+  return isNfoFile(item) || (!isExtractable(item) && (
+    !!getSubtitleFileFormat(item) || (!resolveFileLink(item) && !!item.u)
+  ))
+}
+
+export function resolveFileTabLink(item: Share.Entity.FilesItem, link: FileLink | undefined): FileLink | undefined {
+  if (item.fc === 0)
+    return item.cid ? link : undefined
+  const { fid, pc } = item
+  if (pc && link && !isNfoFile(item) && !isExtractable(item) && !getSubtitleFileFormat(item))
+    return link
+
+  if (!/^\d+$/.test(fid))
+    return
+  const parent = getFilesItemParent(item)
+  if (!parent)
+    return
+  const query = new URLSearchParams({ locate: fid, focus: '1' })
+  if (canPreviewInDrive(item))
+    query.set('preview', '1')
+  return { to: `/drive/${parent}?${query}` }
 }
 
 /** 打开文件项所需的外部依赖（注入以保持纯度） */

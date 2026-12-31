@@ -208,7 +208,7 @@ it.each(['', '   '])('空文件名 %j 保留表单并提示，改正后可以重
   input.value = 'renamed'
   input.dispatchEvent(new Event('input', { bubbles: true }))
   screen.getByRole('button', { name: '保存' }).click()
-  await vi.waitFor(() => expect(screen.getByRole('link', { name: 'renamed.txt' })).toBeDefined())
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'renamed.txt' })).toBeDefined())
   expect(api.batchRenameFiles).toHaveBeenCalledExactlyOnceWith({ 'files_new_name[file-a]': 'renamed.txt' })
   expect(screen.queryByRole('textbox', { name: '文件名' })).toBeNull()
 })
@@ -297,7 +297,7 @@ it('中文选字不提交，Enter 保存期间防止重复提交并保留弹窗'
   expect(api.batchRenameFiles).toHaveBeenCalledTimes(1)
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '取消' }).disabled).toBe(true)
   finish({ state: true, data: { 'file-a': '旅行（服务端）.txt' } })
-  await vi.waitFor(() => expect(screen.getByRole('link', { name: '旅行（服务端）.txt' })).toBeDefined())
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: '旅行（服务端）.txt' })).toBeDefined())
 })
 
 it('换行原位校验，网络异常保留输入并可重试', async () => {

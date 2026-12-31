@@ -18,7 +18,7 @@ import FileItem from '../FileItem'
 import { galleryFileNames } from '../gallery'
 import '../inAppMediaRuntime'
 
-vi.mock('@/app/router', () => ({ router: { push: vi.fn() } }))
+vi.mock('@/app/router', () => ({ router: { push: vi.fn(), resolve: (to: string) => ({ href: `#${to}` }) } }))
 registerFallbackRouter(router as never)
 vi.mock('@/adapters/movieSource/actress', () => ({ actressFaceDB: { init: vi.fn(), findActress: vi.fn() } }))
 
@@ -36,7 +36,8 @@ vi.hoisted(() => {
   })
 })
 
-vi.mock('@/utils/openFilesItem', () => ({
+vi.mock(import('@/utils/openFilesItem'), async importOriginal => ({
+  ...await importOriginal(),
   openFilesItem: vi.fn(),
   resolveFileLink: () => ({ href: '#file' }),
 }))
@@ -211,13 +212,13 @@ describe('fileItem', () => {
     const activate = vi.fn()
     const root = mountItem({
       viewType,
-      data: { fc: 1, fid: 'nfo', n: '灯塔来信.NFO', pc: 'example' } as Share.Entity.FileItem,
+      data: { fc: 1, cid: '10', fid: '11', n: '灯塔来信.NFO', pc: 'example' } as Share.Entity.FileItem,
       onClick: activate,
       onNfoPreview: vi.fn(),
     })
     const name = root.querySelector<HTMLElement>('[role="button"]')!
 
-    expect(name.getAttribute('href')).toBeNull()
+    expect(name.getAttribute('href')).toBe('#/drive/10?locate=11&focus=1&preview=1')
     expect(name.tabIndex).toBe(0)
     name.focus()
     expect(document.activeElement).toBe(name)

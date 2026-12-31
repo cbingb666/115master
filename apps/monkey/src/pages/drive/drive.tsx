@@ -76,7 +76,7 @@ import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
 import { decodeSubtitleText } from '@/utils/encoding'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
-import { openFilesItem } from '@/utils/openFilesItem'
+import { canPreviewInDrive, openFilesItem } from '@/utils/openFilesItem'
 import { searchFilters, searchIssue } from '@/utils/searchFilters'
 import { NfoPreview } from './NfoPreview'
 import { useDeleteCurrentFolder } from './useDeleteCurrentFolder'
@@ -1521,6 +1521,7 @@ const Drive = defineComponent({
 
     let attempted: string | undefined
     let focusedLocation: string | undefined
+    let previewedLocation: string | undefined
     watch(() => store.active && !store.loading && listRef.value && locatedId.value, async (id, _, cleanup) => {
       if (!id)
         return
@@ -1556,10 +1557,15 @@ const Drive = defineComponent({
       }
       const index = items.value.findIndex(isLocated)
       if (index >= 0 && !request.signal.aborted) {
+        const item = items.value[index]!
         listRef.value?.scrollToItem(index)
         if (store.route.query.focus === '1' && focusedLocation !== location) {
           focusedLocation = location
-          keyboard.focusItem(items.value[index], false)
+          keyboard.focusItem(item, false)
+        }
+        if (store.route.query.preview === '1' && previewedLocation !== location && canPreviewInDrive(item)) {
+          previewedLocation = location
+          void openItem(item)
         }
       }
     }, { immediate: true, flush: 'post' })

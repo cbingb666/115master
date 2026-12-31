@@ -37,7 +37,8 @@ vi.mock('@/hooks/useVideoCover', async importOriginal => ({
   }),
 }))
 
-vi.mock('@/utils/openFilesItem', () => ({
+vi.mock(import('@/utils/openFilesItem'), async importOriginal => ({
+  ...await importOriginal(),
   openFilesItem: vi.fn(),
   resolveFileLink: () => ({ href: '#video' }),
 }))

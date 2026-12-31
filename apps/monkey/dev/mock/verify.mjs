@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { verifyDriveKeyboard } from './verifyDriveKeyboard.mjs'
+import { verifyFileTabs } from './verifyFileTabs.mjs'
 import { verifyFilmCredits } from './verifyFilmCredits.mjs'
 import { verifyFilmSources } from './verifyFilmSources.mjs'
 import { verifyLibrary, verifyLibraryFavorites, verifyLibraryFilters, verifyLibrarySidebar, verifyLibraryStills } from './verifyLibrary.mjs'
@@ -894,7 +895,7 @@ async function main() {
     },
   })
   const scenario = values.case
-  const scenarios = ['all', 'organize-files', 'preview-media', 'preferences', 'shortcut-sort', 'drive-keyboard', 'preview-shortcuts', 'recent-playback', 'library', 'library-hero', 'library-favorites', 'library-filters', 'library-sidebar', 'library-stills', 'film-sources', 'film-credits']
+  const scenarios = ['all', 'organize-files', 'preview-media', 'file-tabs', 'preferences', 'shortcut-sort', 'drive-keyboard', 'preview-shortcuts', 'recent-playback', 'library', 'library-hero', 'library-favorites', 'library-filters', 'library-sidebar', 'library-stills', 'film-sources', 'film-credits']
   if (positionals.length > 1 || !scenarios.includes(scenario))
     throw new Error(`用法：verify:mock [URL] [--case ${scenarios.join('|')}] [--output-dir PATH]`)
 
@@ -940,6 +941,9 @@ async function main() {
         break
       case 'preview-media':
         await verifyPreviewMedia(page, origin, capture)
+        break
+      case 'file-tabs':
+        await verifyFileTabs(page, origin, capture)
         break
       case 'preferences':
         await verifyPreferences(page, origin, capture)

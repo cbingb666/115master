@@ -162,7 +162,7 @@ export default defineComponent({
 
     function click(event: MouseEvent) {
       const target = event.target instanceof Element ? event.target : undefined
-      if (target?.closest('a.file-video-hit-area, a[data-recent-action="prompt"]'))
+      if (target?.closest('a.file-item-hit-area, a[data-recent-action="prompt"]'))
         event.preventDefault()
       if (props.busy || target?.closest('[data-video-cover-error], [data-file-tag]'))
         return
@@ -192,7 +192,7 @@ export default defineComponent({
     const href = computed(() => props.active && !props.selecting ? props.href : undefined)
 
     function hitArea() {
-      return href.value && <a class="file-video-hit-area" href={href.value} tabindex={-1} aria-hidden="true" draggable={false} />
+      return href.value && <a class="file-item-hit-area" href={href.value} tabindex={-1} aria-hidden="true" draggable={false} />
     }
 
     function openWithSpace(event: KeyboardEvent) {
@@ -204,7 +204,7 @@ export default defineComponent({
     }
 
     function poster(content: VNodeChild) {
-      const classes = [props.gallery ? 'gallery-cover' : 'recent-poster relative shrink-0 overflow-hidden', href.value && 'file-video-cover']
+      const classes = [props.gallery ? 'gallery-cover' : 'recent-poster relative shrink-0 overflow-hidden', href.value && 'file-item-linked-cover']
       if (!previewProps.value)
         return <div class={classes}>{content}</div>
       return (
@@ -260,7 +260,7 @@ export default defineComponent({
           class={[
             'recent-name text-base-content not-disabled:hover:text-primary block max-w-full min-w-0 text-left text-sm leading-5 focus-visible:-outline-offset-2',
             list ? 'w-fit' : 'w-full font-medium',
-            href.value && 'file-video-name-link',
+            href.value && 'file-name-link',
           ]}
           title={name}
           data-recent-action="prompt"
@@ -329,7 +329,7 @@ export default defineComponent({
           data-checked={checked || props.menuOpen}
           data-select-mode={selecting}
           data-selection-space={reserveCheckboxSpace || undefined}
-          data-video-linked={href.value ? '' : undefined}
+          data-file-linked={href.value ? '' : undefined}
           aria-label={name}
           data-ui-collection-selection-key={item.eventId}
           class={[
@@ -374,7 +374,7 @@ export default defineComponent({
                       </>,
                     ),
                     name: ({ content }: { content: VNodeChild }) => (
-                      <OpenAction ref={filename} class={['min-w-0 text-left', href.value && 'file-video-name-link']} data-gallery-name="" data-recent-action="prompt" {...openEvents} {...action} onKeydown={openWithSpace}>
+                      <OpenAction ref={filename} class={['min-w-0 text-left', href.value && 'file-name-link']} data-gallery-name="" data-recent-action="prompt" {...openEvents} {...action} onKeydown={openWithSpace}>
                         {content}
                       </OpenAction>
                     ),
