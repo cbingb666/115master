@@ -197,7 +197,7 @@ function makeEntry(
 
 function makeResult(
   binding: MediaBinding,
-  variant: 'movie' | 'tv' | 'jav',
+  variant: MediaRecordRow['mediaType'],
   serial: number,
 ): ScraperMovieResult {
   const origin = typeof location === 'undefined' ? 'http://127.0.0.1:5262' : location.origin
@@ -273,7 +273,7 @@ function buildFixture(options: SeedOptions) {
   const addMatched = (
     name: string,
     path: string,
-    variant: 'movie' | 'tv' | 'jav',
+    variant: MediaRecordRow['mediaType'],
     recordSerial: number,
     scrapedAtMs: number,
   ) => {
@@ -281,8 +281,10 @@ function buildFixture(options: SeedOptions) {
     serial += 1
     const binding = buildMediaBindingFromEntry(entry, { policyVersion: 1, nowMs: timestamp })
     const result = makeResult(binding, variant, recordSerial)
-    if (options.longQuickGenres && variant !== 'movie')
+    if (options.longQuickGenres) {
       result.movie.genres?.push({ name: `Genre ${recordSerial}` })
+      result.movie.ratings = [{ name: 'BenchSource', value: 8.8, max: 10, votes: 12345, default: true }]
+    }
     if (options.longMovieGenres && variant === 'movie') {
       result.movie.genres = [{ name: '4K' }, { name: `演示题材 ${recordSerial}` }]
       const covers = ['orbit', 'planet4', 'tide', 'dawn', 'planet5', 'planet3', 'planet6']
@@ -313,7 +315,11 @@ function buildFixture(options: SeedOptions) {
   for (let i = 0; i < size; i += 1) {
     const mod = i % 10
     const year = 2000 + (i % 20)
-    if (mod <= 4) {
+    if (options.longQuickGenres && mod === 4) {
+      const name = `[SubsPlease] 测试动画${i} - 01 [1080p].mkv`
+      addMatched(name, `/影库/动漫/${name}`, 'anime', i, timestamp - (i % 900) * 1000)
+    }
+    else if (mod <= 4) {
       addMatched(
         `测试影片${i}.${year}.1080p.BluRay.mkv`,
         `/影库/电影/测试影片${i} (${year})/测试影片${i}.${year}.1080p.BluRay.mkv`,

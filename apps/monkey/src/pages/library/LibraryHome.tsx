@@ -646,7 +646,6 @@ export default defineComponent({
               scroll={position.scroll.value ?? undefined}
               options={quickGenres.value}
               selected={selectedGenres ? undefined : genre.value}
-              interactiveScroll={category.value === 'tv' || category.value === 'jav'}
               initialScrollLeft={quickGenreScroll?.value === genre.value ? quickGenreScroll?.left : undefined}
               onSelect={pickQuickGenre}
             />

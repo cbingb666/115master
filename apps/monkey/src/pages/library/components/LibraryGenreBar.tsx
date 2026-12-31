@@ -11,7 +11,6 @@ export default defineComponent({
     scroll: HTMLElement,
     options: { type: Array as PropType<{ value: string, label: string }[]>, required: true },
     selected: String,
-    interactiveScroll: Boolean,
     initialScrollLeft: Number,
   },
   emits: {
@@ -26,10 +25,9 @@ export default defineComponent({
     const wrapped = ref(false)
     const reducedMotion = useReducedMotion()
     let motion: Animation | undefined
-    let restoreLeft = props.initialScrollLeft
     let lastWidth = 0
 
-    const canDrag = () => props.interactiveScroll && overflow.value && !expanded.value && !wrapped.value
+    const canDrag = () => overflow.value && !expanded.value && !wrapped.value
     useDragScroll(row, { enabled: canDrag, ignoreInteractive: false })
 
     /** 收起结束后再切回单行，反向操作从当前可见高度继续。 */
@@ -132,38 +130,44 @@ export default defineComponent({
       overflow.value = required > width
       if (!overflow.value)
         expanded.value = false
-
-      if (restoreLeft !== undefined) {
-        list.scrollLeft = restoreLeft
-        updateFades()
-        return
-      }
-
-      const selected = list.querySelector('[aria-pressed="true"]')
-      if (selected) {
-        const viewport = list.getBoundingClientRect()
-        const choice = selected.getBoundingClientRect()
-        if (wrapped.value) {
-          if (choice.top < viewport.top || choice.bottom > viewport.bottom)
-            list.scrollTop += choice.top - viewport.top
-        }
-        else if (choice.left < viewport.left || choice.right > viewport.right - Number.parseFloat(style.paddingRight)) {
-          list.scrollLeft += choice.left - viewport.left
-        }
-      }
       updateFades()
     }
+
     useResizeObserver(bar, ([entry]) => {
       if (entry && bar.value?.clientWidth !== lastWidth)
         updateLayout()
     })
     useResizeObserver(row, updateFades)
-    watch([row, () => props.options, () => props.selected, wrapped, overflow], updateLayout, { flush: 'post' })
-    watch(row, async () => {
-      /** 等溢出按钮占好宽度，再结束本次位置恢复。 */
-      await nextTick()
-      restoreLeft = undefined
-    }, { flush: 'post', once: true })
+    watch([row, () => props.options, wrapped, overflow], updateLayout, { flush: 'post' })
+
+    /** 吸顶或窗口改变宽度时保留用户滚动位置。只在挂载、切换选中项或展开收起时定位。 */
+    watch([row, () => props.selected, wrapped], async ([list, value, open]) => {
+      const left = props.initialScrollLeft
+      await nextTick() // 等溢出按钮占好宽度。
+      if (!list || list !== row.value || value !== props.selected || open !== wrapped.value)
+        return
+      if (left !== undefined && !open)
+        list.scrollLeft = left
+      else
+        revealSelected(list, open)
+      updateFades()
+    }, { flush: 'post' })
+
+    function revealSelected(list: HTMLElement, open: boolean) {
+      const selected = list.querySelector('[aria-pressed="true"]')
+      if (!selected)
+        return
+      const viewport = list.getBoundingClientRect()
+      const choice = selected.getBoundingClientRect()
+      if (open) {
+        if (choice.top < viewport.top || choice.bottom > viewport.bottom)
+          list.scrollTop += choice.top - viewport.top
+        return
+      }
+      const right = viewport.right - Number.parseFloat(getComputedStyle(list).paddingRight)
+      if (choice.left < viewport.left || choice.right > right)
+        list.scrollLeft += choice.left - viewport.left
+    }
 
     return () => (
       <div class="lib-list-genre-bar" ref={bar} data-expanded={wrapped.value || undefined}>

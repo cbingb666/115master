@@ -2041,6 +2041,45 @@ async function moveGenreBarToEdge(page, row, touchSession, direction) {
   }
 }
 
+async function wheelGenres(page, row, name) {
+  for (const startOn of ['text', 'gap']) {
+    for (const delta of [96, -48]) {
+      const point = await genreDragPoint(row, startOn)
+      assert.ok(point, `${name}: missing ${startOn} wheel target`)
+      const before = await row.evaluate(el => el.scrollLeft)
+      await page.mouse.move(point.x, point.y)
+      await page.mouse.wheel(delta, 0)
+      await page.waitForFunction(({ before, delta }) => {
+        const left = document.querySelector('.lib-quick-genres')?.scrollLeft
+        return (left - before) * Math.sign(delta) > 4
+      }, { before, delta })
+      console.log(`${name} wheel ${startOn} ${delta}: ${before} → ${await row.evaluate(el => el.scrollLeft)} px`)
+    }
+  }
+}
+
+async function verifyGenrePositionOnStickyResize(page, row, capture) {
+  const { x, y, width, left } = await row.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    return { x: box.x + box.width / 2, y: box.bottom + 60, width: el.clientWidth, left: el.scrollLeft }
+  })
+  assert.ok(left > 4)
+  await page.mouse.move(x, y)
+  for (const [delta, compact] of [[140, true], [-140, false]]) {
+    await page.mouse.wheel(0, delta)
+    await page.waitForFunction(({ compact, width }) => {
+      const row = document.querySelector('.lib-quick-genres')
+      return row.closest('.lib-list-filters').hasAttribute('data-compact') === compact
+        && (compact ? row.clientWidth < width : row.clientWidth === width)
+    }, { compact, width })
+    await waitForGenreBar(page)
+    const after = await row.evaluate(el => el.scrollLeft)
+    assert.equal(after, left, '吸顶题材栏宽度改变时应保留横向位置')
+    console.log(`library-movie-genre-sticky ${compact ? 'compact' : 'full'}: ${left} → ${after} px`)
+    await capture?.(`library-movie-genre-sticky-${compact ? 'compact' : 'full'}`, page)
+  }
+}
+
 async function verifyGenreScrolling(browser, origin, capture) {
   for (const touch of [false, true]) {
     const context = await browser.newContext({
@@ -2052,12 +2091,23 @@ async function verifyGenreScrolling(browser, origin, capture) {
       const page = await context.newPage()
       await page.goto(`${origin}/bench.html`)
       await page.evaluate(() => window.__guiBench.seedApp({ size: 240, pending: 0, failed: 0, longQuickGenres: true }))
+      await page.goto(origin)
+      await page.evaluate(async () => {
+        const { world } = await import('/state.ts')
+        for (let index = 0; index < 24; index++) {
+          world.addFile({ id: String(800_000_000 + index), parentId: '0', name: `演示收藏${index}.mp4`, url: '/mock-assets/demo.mp4', size: 18297 }).starred = true
+        }
+      })
       const touchSession = touch ? await context.newCDPSession(page) : undefined
       for (const [kind, query] of [
-        ['tv', 'cat=tv'],
-        ['jav-return', 'cat=jav&profileFrom=%2Flibrary%3Fcat%3Djav'],
-        ['tv-return', 'cat=tv&profileFrom=%2Flibrary%3Fcat%3Dtv'],
-        ['jav', 'cat=jav'],
+        ...['movie', 'tv', 'anime', 'jav'].flatMap(category => [
+          [category, `cat=${category}`],
+          [`${category}-return`, `cat=${category}&profileFrom=%2Flibrary%3Fcat%3D${category}`],
+        ]),
+        ['all', 'view=all'],
+        ['top', 'view=top'],
+        ['search', `q=${encodeURIComponent('测试')}`],
+        ['favorites', 'view=favorites'],
       ]) {
         await page.goto(`${origin}/#/library?${query}`)
         const row = page.getByRole('group', { name: '快捷题材' })
@@ -2068,8 +2118,7 @@ async function verifyGenreScrolling(browser, origin, capture) {
         await waitForGenreBar(page)
         assert.ok(await row.evaluate(el => el.scrollWidth > el.clientWidth))
         assert.equal(await row.evaluate(el => el.scrollLeft), 0)
-        await capture?.(`${name}-before`, page)
-        if (kind === 'tv')
+        if (kind === 'movie')
           await verifyHorizontalGenreFade(page, row, 'left', name, capture)
         for (const startOn of ['text', 'gap']) {
           for (const distance of [88, -54]) {
@@ -2078,6 +2127,11 @@ async function verifyGenreScrolling(browser, origin, capture) {
             assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
             assert.ok(!page.url().includes('genre='))
           }
+        }
+        if (!touch) {
+          await wheelGenres(page, row, name)
+          if (kind === 'movie')
+            await verifyGenrePositionOnStickyResize(page, row, capture)
         }
         const { x, y, label, left: before } = await row.evaluate((el) => {
           const viewport = el.getBoundingClientRect()
@@ -2093,7 +2147,6 @@ async function verifyGenreScrolling(browser, origin, capture) {
           throw new Error('No visible genre to select')
         })
         assert.ok(before > 0)
-        await capture?.(`${name}-after`, page)
         if (touch)
           await page.touchscreen.tap(x, y)
         else
@@ -2104,14 +2157,13 @@ async function verifyGenreScrolling(browser, origin, capture) {
         const after = await row.evaluate(el => el.scrollLeft)
         assert.equal(after, before)
         console.log(`${name} select ${label}: ${before} → ${after} px`)
-        await capture?.(`${name}-selected`, page)
-        if (kind === 'tv') {
+        if (kind === 'movie') {
           await verifyHorizontalGenreFade(page, row, 'middle', name, capture)
           await moveGenreBarToEdge(page, row, touchSession, 1)
           await verifyHorizontalGenreFade(page, row, 'right', name, capture)
           await moveGenreBarToEdge(page, row, touchSession, -1)
           await verifyHorizontalGenreFade(page, row, 'left', name, capture)
-          await page.goto(`${origin}/#/library?cat=movie`)
+          await page.goto(`${origin}/#/library?cat=movie&q=${encodeURIComponent('复用影片0')}`)
           await verifyHorizontalGenreFade(page, row, 'fits', name, capture)
         }
       }
@@ -2356,8 +2408,9 @@ export async function verifyLibraryFilters(page, origin, capture) {
   await page.setViewportSize({ width: 1280, height: 760 })
   await page.locator('.lib-poster-grid .lib-pcard__open').click()
   const detail = page.locator('[data-app-film-detail]')
-  await detail.locator('.lib-dt-genres').waitFor()
-  assert.equal(await detail.locator('.lib-dt-genres .lib-dt-link').count(), 202)
+  const detailGenres = detail.locator('.lib-dt-genres')
+  await detailGenres.getByRole('button', { name: /^展开题材/ }).waitFor()
+  assert.equal(await detailGenres.locator('a.lib-dt-text-link').count(), 202)
   const poster = detail.locator('.lib-dt-poster')
   assert.ok(await poster.evaluate((el) => {
     const rect = el.getBoundingClientRect()
