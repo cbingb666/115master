@@ -37,6 +37,8 @@ const javDBDetailHtml = `
 
 describe('@115master/movie-source/cache', () => {
   it('builds isolated cache keys across all 5 providers, custom origins, strict mode, and query types', () => {
+    expect(getMovieCodeCacheKey('JavDB', 'tst-123')).toBe('JavDB|v2|code=TST-123')
+    expect(getMovieCacheKey('JavDB', { code: 'TST-123' }, undefined, true)).toBe('JavDB|v2|strict|code=TST-123')
     expect(getMovieCodeCacheKey('JavBus', 'tst-123')).toBe('JavBus|code=TST-123')
     expect(getMovieCodeCacheKey('JavBus', 'TST-123', 'https://custom.bus.test')).toBe('JavBus|origin=https://custom.bus.test|code=TST-123')
     expect(getMovieCacheKey('JavBus', { code: 'TST-123' }, undefined, true)).toBe('JavBus|strict|code=TST-123')

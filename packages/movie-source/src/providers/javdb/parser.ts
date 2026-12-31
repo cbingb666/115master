@@ -1,7 +1,8 @@
-import type { Actor, NamedItem, NfoMovie } from '../../model/nfo.ts'
+import type { Actor, NamedItem, NfoMovie, Rating } from '../../model/nfo.ts'
 import type { HtmlDocumentParser, MovieSourceResult } from '../../model/types.ts'
 import { areMovieCodesEquivalent, parseMovieCode } from '@115master/movie-code'
 import { ScraperError } from '../../model/errors.ts'
+import { parseNamedRating } from '../../model/nfo.ts'
 import { DEFAULT_JAV_ORIGINS, JAVDB_AVATAR_ORIGIN } from '../../registry/index.ts'
 import {
   javIds,
@@ -120,6 +121,24 @@ function parseGenres(dom: Document, valueNode: Element | null | undefined, baseU
   return genres.length ? genres : undefined
 }
 
+/** JavDB 详情的评分行使用五星制，星形图标只作装饰，数值和人数均取自明文。 */
+function detailRatings(dom: Document, structured?: Rating[]): Rating[] | undefined {
+  if (structured?.[0]?.votes)
+    return structured
+  const header = Array.from(dom.querySelectorAll('.movie-panel-info .panel-block > strong'))
+    .find(node => /^(?:評分|评分|Rating|Score)\s*[:：]?$/i.test(node.textContent.trim()))
+  const text = header?.parentElement?.querySelector('.value')?.textContent.trim()
+  const match = text?.match(/^(\d+(?:\.\d+)?)(?:\s*分)?(?:[,，]?\s*(?:由|by)\s*(\d+(?:,\d{3})*)\s*(?:人評價|人评价|users?|votes?))?$/i)
+  const visible = parseNamedRating('JavDB', match?.[1], '5')
+  const rating = structured?.[0] ?? visible
+  if (!rating)
+    return
+  const votes = Number(match?.[2]?.replaceAll(',', ''))
+  if (visible && rating.max === visible.max && rating.value === visible.value && Number.isSafeInteger(votes) && votes > 0)
+    return [{ ...rating, votes }]
+  return [rating]
+}
+
 export function parseJavDBHtml(html: string, options: ParseJavDBDetailOptions): MovieSourceResult {
   const dom = parseHtml(html, options.parseHtml)
   const { baseUrl, detailUrl = '', searchUrl = '', expectedCode, includeMicrodata = true } = options
@@ -169,7 +188,7 @@ export function parseJavDBHtml(html: string, options: ParseJavDBDetailOptions): 
     studios: parseNamedItems(getValue('片商', 'Maker'), baseUrl),
     sets: parseNamedItems(getValue('系列', 'Series'), baseUrl),
     genres: parseGenres(dom, getValue('類別', '类别', 'Tags'), baseUrl),
-    ratings: microdata.ratings,
+    ratings: includeMicrodata ? detailRatings(dom, microdata.ratings) : undefined,
     art: {
       landscape: landscape ? { url: landscape, referer: detailUrl } : undefined,
       fanart,

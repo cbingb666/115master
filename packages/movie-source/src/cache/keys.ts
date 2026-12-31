@@ -53,6 +53,9 @@ export function getMovieCodeCacheKey(
   const parts: string[] = [sourceId]
   if (origin)
     parts.push(`origin=${origin}`)
+  // 旧版 JavDB 正缓存可能只有片名，普通与严格查询都需要重新解析评分行。
+  if (sourceId === 'JavDB')
+    parts.push('v2')
   if (options?.strict)
     parts.push('strict')
   parts.push(`code=${code.trim().toUpperCase()}`)
