@@ -35,7 +35,7 @@ import { createCategorySourceEnabledFromIds, createDefaultCategorySourceOrders, 
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { hostScraperEngine } from '@/adapters/movieSource/scraper'
-import { lookupJavArtworkSource } from '@/adapters/movieSource/service'
+import { lookupJavDetailSource } from '@/adapters/movieSource/service'
 import { useGallerySettings } from '@/gallery/preferences'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useUserAqStore } from '@/store/userAq'
@@ -48,6 +48,7 @@ import {
   encodeDrive115DeltaCursor,
   extractDrive115Ext,
 } from './driveAdapter'
+import { createJavDbRatingRepair } from './javDbRating'
 import { normalizeLibraryScope } from './types'
 
 export type MediaLibraryPanelView = 'home' | 'scope' | 'pick' | 'results'
@@ -242,6 +243,7 @@ interface AccountRuntime {
   pendingBroadcastPolicy: boolean
   remoteSyncing: boolean
   remoteTotalKnownInvalidated: boolean
+  ratingRepair: ReturnType<typeof createJavDbRatingRepair>
   activeSyncController?: AbortController
   unsubscribeSnapshot?: () => void
   unsubscribeRecord?: () => void
@@ -381,6 +383,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     prev.unsubscribeRecord?.()
     prev.unsubscribeBroadcast?.()
     prev.unsubscribePageHide?.()
+    prev.ratingRepair.dispose()
     prev.libraryEngine.dispose()
     prev.fileIndexEngine.dispose()
     prev.coordinator.dispose()
@@ -597,6 +600,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const nextRuntime: AccountRuntime = {
       uid,
       sourceId,
+      ratingRepair: createJavDbRatingRepair(libraryStore, sourceId),
       scope: readStoredScope(uid),
       indexPhase: storedHostError ? 'error' : 'idle',
       ...(storedHostError ? { hostError: storedHostError } : {}),
@@ -1256,6 +1260,27 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     return runtime.libraryEngine.getLocalRecordForFile(fileUid)
   }
 
+  async function ensureJavDbRating(record: MediaRecordRow, sourceId: string, signal: AbortSignal) {
+    const active = runtime
+    const permission = gallerySettings.permission
+    if (!active || active.sourceId !== sourceId || !snapshot.value.enabled || permission.uid !== active.uid || !permission.preferences.online)
+      return
+    const policy = buildCurrentPolicy()
+    if (!getEffectiveCategorySources('jav_code', policy.categoryOrders, policy.categoryEnabled ?? new Set(policy.enabledSources)).includes('JavDB'))
+      return
+    /** 分类开关可以停用 JavDB 而保留站点授权，此时 permission.signal 不会取消。 */
+    const controller = new AbortController()
+    const stop = watch([isEnabled, () => gallerySettings.permission], () => controller.abort(), { flush: 'sync' })
+    try {
+      const written = await active.ratingRepair.run(record, AbortSignal.any([signal, permission.signal, controller.signal]))
+      if (written && runtime === active)
+        active.queueRecordUpdate?.({ mediaKey: record.mediaKey })
+    }
+    finally {
+      stop()
+    }
+  }
+
   function javArtworkRepair(record: MediaRecordRow, sourceId: string | undefined, signal: AbortSignal) {
     const active = runtime
     const permission = gallerySettings.permission
@@ -1274,7 +1299,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         if (!source)
           return
         const budget = AbortSignal.any([activeSignal, AbortSignal.timeout(8000)])
-        return lookupJavArtworkSource(source, code, interactive ? 1 : 2, budget)
+        return lookupJavDetailSource(source, code, interactive ? 1 : 2, budget)
       },
       async commit(kind: 'poster' | 'backdrop', artwork: MediaRecordArtwork, origin?: MovieSourceEntry) {
         activeSignal.throwIfAborted()
@@ -1408,6 +1433,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     invalidateFolderLabels,
     getFolderInfo,
     getLocalRecordForFile,
+    ensureJavDbRating,
     javArtworkRepair,
     requestForeground,
     queryAudit,

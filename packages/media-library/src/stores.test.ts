@@ -1183,6 +1183,55 @@ describe('idbMediaLibraryStore specific invariants', () => {
       other.close()
     }
   })
+  it('patches only a live, unchanged JavDB match, once, preserving unrelated concurrent changes', async () => {
+    const env = createFakeIdbEnv()
+    const store = createIdbMediaLibraryStore({ namespace: 'ratings', idbFactory: env.factory, keyRange: env.keyRange })
+    const provider = { id: 'JavDB', name: 'JavDB', detailUrl: 'https://javdb.com/v/demo' } as const
+    const record: MediaRecordRow = {
+      ...makeRecord('jav:DEMO-123', '原名'),
+      mediaType: 'jav',
+      ids: { javCode: 'DEMO-123' },
+      sources: ['JavDB'],
+      detailUrl: provider.detailUrl,
+      ratings: [],
+      primaryRating: undefined,
+    }
+    const item = makeBinding(createSourceId('local', 'idb'), '1', 'DEMO-123.mp4', { status: 'matched', mediaKey: record.mediaKey, matchedSource: 'JavDB' })
+    const signal = new AbortController().signal
+    const movie = { title: '其他标题', uniqueIds: [{ type: 'jav', value: 'DEMO-123' }] }
+    const missing = { provider, sources: ['JavDB'], movie }
+    const result = { ...missing, movie: { ...movie, ratings: [{ name: 'JavDB', value: 4.15, max: 5, votes: 103 }] } }
+    const commit = () => store.completeJavDbRating(record, result, signal)
+    try {
+      await store.commitMatch(record, [item])
+      expect(await store.completeJavDbRating(record, { ...result, provider: { ...provider, detailUrl: 'https://javdb.com/v/other' } }, signal)).toBe(false)
+      expect(await store.completeJavDbRating(record, { ...result, movie: { ...movie, uniqueIds: [] } }, signal)).toBe(false)
+      await store.upsertRecord({ ...record, updatedAtMs: record.updatedAtMs + 1 })
+      expect(await commit()).toBe(false)
+      await store.upsertRecord({ ...record, plot: '并发更新' })
+      expect(await commit()).toBe(true)
+      expect(await commit()).toBe(false)
+      expect(await store.getRecord(record.mediaKey)).toMatchObject({
+        title: '原名',
+        plot: '并发更新',
+        primaryRating: 8.3,
+        ratings: [{ source: 'JavDB', score: 4.15, max: 5, votes: 103 }],
+        fieldSources: [{ id: 'JavDB', detailUrl: provider.detailUrl, fields: ['primaryRating'] }],
+      })
+      await store.upsertRecord(record)
+      expect(await store.completeJavDbRating(record, missing, signal)).toBe(true)
+      expect(await store.getRecord(record.mediaKey)).toMatchObject({ ratings: [], javDbRatingChecked: true })
+      expect(await commit()).toBe(false)
+      await store.commitMatch(record, [{ ...item, matchedSource: 'JavBus' }])
+      expect(await commit()).toBe(false)
+      await store.deleteBindings([item.fileUid])
+      expect(await commit()).toBe(false)
+    }
+    finally {
+      store.close()
+    }
+  })
+
   it('writes decoded artwork once and preserves a newer record or a removed binding', async () => {
     const env = createFakeIdbEnv()
     const store = createIdbMediaLibraryStore({ namespace: 'artwork', idbFactory: env.factory, keyRange: env.keyRange })

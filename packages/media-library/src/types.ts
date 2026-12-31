@@ -201,6 +201,8 @@ export interface MediaRecordRow {
   durationSec?: number
   ratings: MediaRecordRating[]
   primaryRating?: number
+  /** 当前解析器已读取过 JavDB 详情，避免没有评分的作品反复补查。 */
+  javDbRatingChecked?: boolean
   studio?: string
   publisher?: string
   directors: MediaRecordPerson[]

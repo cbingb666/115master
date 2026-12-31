@@ -12,6 +12,21 @@ function identity(overrides: Partial<ParsedMediaIdentity> & Pick<ParsedMediaIden
 }
 
 describe('buildMediaRecordFromResult', () => {
+  it('keeps original JavDB precision and distinguishes a checked but unrated title from a legacy record', () => {
+    const file = { fileUid: 'demo', fileName: 'TST-123.mp4', parsedIdentity: identity({ category: 'jav_code', javCode: 'TST-123' }) }
+    const result = { provider: { id: 'JavDB', name: 'JavDB' } as const, sources: ['JavDB'], movie: { title: '示例' } }
+    const blank = buildMediaRecordFromResult(file, result, 1)
+    expect(blank.javDbRatingChecked).toBe(true)
+    expect(blank.primaryRating).toBeUndefined()
+    const rated = buildMediaRecordFromResult(file, {
+      ...result,
+      movie: { ...result.movie, ratings: [{ name: 'JavDB', value: 4.15, max: 5, votes: 103 }] },
+    }, 2, blank)
+    expect(rated.primaryRating).toBe(8.3)
+    expect(rated.ratings).toEqual([{ source: 'JavDB', score: 4.15, max: 5, votes: 103 }])
+    expect(buildMediaRecordFromResult(file, result, 3, rated).primaryRating).toBe(8.3)
+  })
+
   it('records the provider of selected fields through merging and refresh, independent of rating and image hosts', () => {
     const file = { fileUid: 'demo', fileName: 'demo.mp4', parsedIdentity: identity({ category: 'movie', year: 2020 }) }
     const provider = { id: 'TMDB', name: 'TMDB', detailUrl: 'https://www.themoviedb.org/movie/42' } as const

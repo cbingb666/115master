@@ -690,7 +690,11 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       throw new Error(error.value)
     if (wasInitialized)
       scheduleRecentRefresh()
-    return findFilm(mediaKey)
+    const film = findFilm(mediaKey)
+    const version = film?.versions.find(item => item.presence === 'present' && item.matchedSource === 'JavDB')
+    if (version && film?.record && film.rating === undefined && options?.signal)
+      void mediaLibrary.ensureJavDbRating(film.record, version.sourceId, options.signal)
+    return film
   }
 
   watch(() => mediaLibrary.snapshot.uid, () => {

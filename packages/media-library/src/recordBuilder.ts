@@ -183,7 +183,7 @@ function parseYear(movie: NfoMovie): { value: number, field: 'year' | 'premiered
   }
 }
 
-function normalizeRatings(movie: NfoMovie, primarySource: string): { ratings: MediaRecordRating[], primaryRating?: number } {
+export function normalizeRatings(movie: NfoMovie, primarySource: string): { ratings: MediaRecordRating[], primaryRating?: number } {
   const ratings: MediaRecordRating[] = []
   for (const item of movie.ratings ?? []) {
     if (!Number.isFinite(item.value) || item.value <= 0)
@@ -191,17 +191,13 @@ function normalizeRatings(movie: NfoMovie, primarySource: string): { ratings: Me
     const max = Number.isFinite(item.max) && item.max > 0 ? item.max : 10
     ratings.push({
       source: item.name || primarySource,
-      score: Math.round(item.value * 10) / 10,
+      score: item.value,
       max,
       ...(item.votes && item.votes > 0 ? { votes: item.votes } : {}),
     })
   }
   const primary = getPrimaryRating(movie)
-  let primaryRating: number | undefined
-  if (primary && Number.isFinite(primary.value) && primary.value > 0) {
-    const scale = primary.max > 0 ? 10 / primary.max : 1
-    primaryRating = Math.round(primary.value * scale * 10) / 10
-  }
+  const primaryRating = primary && primary.value > 0 ? Math.round(primary.value * 100 / primary.max) / 10 : undefined
   return { ratings, primaryRating }
 }
 
@@ -430,6 +426,7 @@ export function buildMediaRecordFromResult(
     ...(movie.mpaa?.trim() ? { contentRating: movie.mpaa.trim() } : existing?.contentRating ? { contentRating: existing.contentRating } : {}),
     ...(durationSec !== undefined ? { durationSec } : {}),
     ratings: mergedRatings,
+    ...(result.provider.id === 'JavDB' && mergedPrimaryRating === undefined ? { javDbRatingChecked: true } : {}),
     ...(mergedPrimaryRating !== undefined ? { primaryRating: mergedPrimaryRating } : {}),
     ...(studio ? { studio } : {}),
     ...(publisher ? { publisher } : {}),

@@ -398,7 +398,7 @@ export function isExternalArtworkUrl(url: string): boolean {
     && !/(?:^|\.)(?:115\.com|115cdn\.net|115vod\.com|anxia\.com)\.?$/i.test(target.hostname)
 }
 
-export function lookupJavArtworkSource(
+export function lookupJavDetailSource(
   sourceId: 'JavDB' | 'JavBus',
   code: string,
   priority: ScrapePriority,
@@ -406,16 +406,16 @@ export function lookupJavArtworkSource(
 ) {
   const baseUrl = monkeyMovieConfigPort.getSnapshot().javOrigins[sourceId]
   if (!isExternalArtworkUrl(baseUrl))
-    return Promise.reject(new ScraperError('network', '图片补查来源不可用'))
+    return Promise.reject(new ScraperError('network', '番号详情补查来源不可用'))
   return runWithSharedResilience(sourceId, signal, (active, context) => {
     const flow = hostRateLimiter.getFlowPolicy(sourceId)
     let remainingRequests = sourceId === 'JavDB' ? 2 : 1
     const transport: typeof gmBoundedTransport = (url, init) => {
       const send = async (httpSignal?: AbortSignal) => {
         if (new URL(url).origin !== baseUrl)
-          throw new ScraperError('network', '图片补查地址与来源不一致')
+          throw new ScraperError('network', '番号详情补查地址与来源不一致')
         if (!remainingRequests)
-          throw new ScraperError('network', '图片补查已达到请求上限')
+          throw new ScraperError('network', '番号详情补查已达到请求上限')
         remainingRequests--
         const response = await gmBoundedTransport(url, {
           ...init,
@@ -430,7 +430,7 @@ export function lookupJavArtworkSource(
         if (Number.isFinite(retryAt) && ((!response.ok && retryAfter) || response.status >= 500))
           hostRateLimiter.penalize(sourceId, retryAt)
         if (blocked)
-          throw new ScraperError('challenge', '图片补查触发来源验证', { httpStatus: response.status, retryAt })
+          throw new ScraperError('challenge', '番号详情补查触发来源验证', { httpStatus: response.status, retryAt })
         return response
       }
       return context?.paceHttp(send, active) ?? send(active)

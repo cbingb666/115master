@@ -1,5 +1,5 @@
 import type { FileUid, SourceId } from '@115master/file-index'
-import type { MovieSourceEntry } from '@115master/movie-source'
+import type { MovieSourceEntry, MovieSourceResult } from '@115master/movie-source'
 import type {
   AuditQuery,
   AuditQueryResult,
@@ -17,7 +17,9 @@ import type {
   MediaRecordRow,
   RecentMatchedItem,
 } from './types.ts'
-import { groupFieldSources, isPersistableImageUrl, recordFieldOwners } from './recordBuilder.ts'
+import { normalizeMovieCodeKey } from '@115master/movie-code'
+import { getMovieAvNumber } from '@115master/movie-source'
+import { groupFieldSources, isPersistableImageUrl, normalizeRatings, recordFieldOwners } from './recordBuilder.ts'
 import {
   adjustBindingCounts,
   buildAuditRow,
@@ -30,6 +32,11 @@ import {
   computeCountsFromBindings,
   normalizeLibraryCounts,
 } from './utils.ts'
+
+export function needsJavDbRating(record: MediaRecordRow): boolean {
+  return record.mediaType === 'jav' && Boolean(record.ids.javCode) && record.sources.includes('JavDB')
+    && !record.javDbRatingChecked && record.primaryRating === undefined && !record.ratings.length
+}
 
 export interface IdbKeyRangeFactory {
   only: (value: unknown) => IDBKeyRange
@@ -672,57 +679,43 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     signal: AbortSignal,
     origin?: MovieSourceEntry,
   ): Promise<boolean> {
-    const db = await this.getDb()
-    signal.throwIfAborted()
-    if (previous.mediaType !== 'jav' || !previous.ids.javCode || !isPersistableImageUrl(artwork.url))
+    if (!isPersistableImageUrl(artwork.url))
       return false
-
-    const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_BINDINGS, IDB_STORE_SETTINGS], 'readwrite')
-    const complete = waitTransactionComplete(tx, 'Failed to replace media artwork.')
-    void complete.catch(() => {})
-    const abort = () => {
-      try {
-        tx.abort()
-      }
-      catch {}
-    }
-    signal.addEventListener('abort', abort, { once: true })
-    try {
-      const records = tx.objectStore(IDB_STORE_RECORDS)
-      const current = await requestToPromise(
-        records.get(previous.mediaKey) as IDBRequest<MediaRecordRow | undefined>,
-        'Failed to read current media artwork.',
-      )
+    return this.patchJavRecord(previous, signal, (current) => {
       const expected = previous[kind]
-      const actual = current?.[kind]
-      if (!current || current.mediaType !== 'jav' || current.ids.javCode !== previous.ids.javCode
-        || current.scrapedAtMs !== previous.scrapedAtMs || current.updatedAtMs !== previous.updatedAtMs
-        || current.detailUrl !== previous.detailUrl || current.sources[0] !== previous.sources[0]
-        || expected?.url !== actual?.url || expected?.source !== actual?.source || expected?.referer !== actual?.referer
+      const actual = current[kind]
+      if (expected?.url !== actual?.url || expected?.source !== actual?.source || expected?.referer !== actual?.referer
         || (actual?.url === artwork.url && actual.source === artwork.source && actual.referer === artwork.referer)) {
-        await complete
-        return false
-      }
-      const bindings = await requestToPromise(
-        tx.objectStore(IDB_STORE_BINDINGS).index(INDEX_MEDIA_KEY).getAll(this.requireKeyRange().only(previous.mediaKey)) as IDBRequest<IdbBindingRow[]>,
-        'Failed to check media artwork ownership.',
-      )
-      signal.throwIfAborted()
-      if (!bindings.some(binding => binding.presence === 'present')) {
-        await complete
-        return false
+        return
       }
       const owners = recordFieldOwners(current)
       owners.set(kind, origin?.id === artwork.source ? origin : undefined)
-      const fieldSources = groupFieldSources(owners)
-      records.put({ ...current, [kind]: artwork, fieldSources })
-      markHomeChanged(tx, [current.mediaKey])
-      await complete
-      return true
+      return { ...current, [kind]: artwork, fieldSources: groupFieldSources(owners) }
+    })
+  }
+
+  async completeJavDbRating(previous: MediaRecordRow, result: MovieSourceResult, signal: AbortSignal): Promise<boolean> {
+    const { movie, provider } = result
+    const code = normalizeMovieCodeKey(previous.ids.javCode)
+    if (!needsJavDbRating(previous) || !code || provider.id !== 'JavDB' || !movie.title
+      || normalizeMovieCodeKey(getMovieAvNumber(movie)) !== code) {
+      return false
     }
-    finally {
-      signal.removeEventListener('abort', abort)
+    if (previous.detailUrl && (!provider.detailUrl || !URL.canParse(previous.detailUrl) || !URL.canParse(provider.detailUrl)
+      || new URL(previous.detailUrl).pathname.replace(/\/$/, '') !== new URL(provider.detailUrl).pathname.replace(/\/$/, ''))) {
+      return false
     }
+
+    const { ratings, primaryRating } = normalizeRatings(movie, 'JavDB')
+    return this.patchJavRecord(previous, signal, (current, bindings) => {
+      if (!needsJavDbRating(current) || !bindings.some(row => row.status === 'matched' && row.matchedSource === 'JavDB' && !row.pendingRetry))
+        return
+      if (primaryRating === undefined)
+        return { ...current, javDbRatingChecked: true }
+      const owners = recordFieldOwners(current)
+      owners.set('primaryRating', provider)
+      return { ...current, ratings, primaryRating, fieldSources: groupFieldSources(owners) }
+    })
   }
 
   async commitMatch(record: MediaRecordRow, bindings: readonly MediaBinding[]): Promise<void> {
@@ -1115,6 +1108,60 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       this.openDb = undefined
     }
     this.dbPromise = undefined
+  }
+
+  /** 在同一事务内核对现有匹配，只修改补查字段，不回写网络请求前的快照。 */
+  private async patchJavRecord(
+    previous: MediaRecordRow,
+    signal: AbortSignal,
+    patch: (current: MediaRecordRow, present: MediaBinding[]) => MediaRecordRow | undefined,
+  ): Promise<boolean> {
+    const db = await this.getDb()
+    signal.throwIfAborted()
+    if (previous.mediaType !== 'jav' || !previous.ids.javCode)
+      return false
+
+    const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_BINDINGS, IDB_STORE_SETTINGS], 'readwrite')
+    const complete = waitTransactionComplete(tx, 'Failed to patch media record.')
+    void complete.catch(() => {})
+    const abort = () => {
+      try {
+        tx.abort()
+      }
+      catch {}
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      const records = tx.objectStore(IDB_STORE_RECORDS)
+      const current = await requestToPromise(
+        records.get(previous.mediaKey) as IDBRequest<MediaRecordRow | undefined>,
+        'Failed to read current media record.',
+      )
+      if (!current || current.mediaType !== 'jav' || current.ids.javCode !== previous.ids.javCode
+        || current.scrapedAtMs !== previous.scrapedAtMs || current.updatedAtMs !== previous.updatedAtMs
+        || current.detailUrl !== previous.detailUrl || current.sources[0] !== previous.sources[0]) {
+        await complete
+        return false
+      }
+      const bindings = await requestToPromise(
+        tx.objectStore(IDB_STORE_BINDINGS).index(INDEX_MEDIA_KEY).getAll(this.requireKeyRange().only(previous.mediaKey)) as IDBRequest<IdbBindingRow[]>,
+        'Failed to check media ownership.',
+      )
+      signal.throwIfAborted()
+      const present = bindings.filter(row => row.presence === 'present')
+      const next = present.length && patch(current, present)
+      if (!next) {
+        await complete
+        return false
+      }
+      records.put(next)
+      markHomeChanged(tx, [current.mediaKey])
+      await complete
+      return true
+    }
+    finally {
+      signal.removeEventListener('abort', abort)
+    }
   }
 
   private async readCounts(tx: IDBTransaction, sourceId?: SourceId): Promise<LibraryCounts> {
