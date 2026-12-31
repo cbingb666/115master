@@ -2107,6 +2107,8 @@ async function verifyLibraryTaskTargets(page, origin) {
       await phone.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2)
     }
 
+    assert.equal(await phone.locator('.lib-filters, .lib-sortbtn').count(), 0)
+    await phone.locator('[data-category="movie"]').tap()
     await tap(720, 390, '.lib-list-filter-trigger')
     const dialog = phone.getByRole('dialog', { name: '筛选', exact: true })
     await dialog.getByRole('button', { name: '取消' }).tap()
@@ -2128,6 +2130,9 @@ async function verifyLibraryTaskTargets(page, origin) {
       assert.ok(await label.isVisible())
       assert.equal(await label.textContent(), '年份最新')
     }
+    await phone.locator('[data-category="all"]').tap()
+    await phone.locator('#rail-all').waitFor()
+    assert.equal(await phone.locator('.lib-filters, .lib-sortbtn').count(), 0)
     await tap(320, 540, '[data-action="rail-view-all"][data-rail="all"]')
     await phone.waitForURL(/view=all/)
     const tasks = phone.getByRole('dialog', { name: '任务', exact: true })
@@ -2172,6 +2177,8 @@ async function verifyUploadFailureTargets(phone, tap) {
     location.hash = '#/library'
   })
   await phone.locator('#rail-all').waitFor()
+  assert.equal(await phone.locator('.lib-filters, .lib-sortbtn').count(), 0)
+  await phone.locator('[data-category="movie"]').tap()
   const scroll = phone.locator('[data-app-library-scroll]')
   for (const height of [480, 540]) {
     await scroll.evaluate(el => el.scrollTop = 0)

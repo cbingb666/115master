@@ -2,17 +2,7 @@
 
 .lib-page .lib-content.lib-content--listing {
   container: library-list / inline-size;
-  padding-inline: 0;
-}
-
-.lib-page .lib-content.lib-content--listing:not(.lib-content--shelves) {
-  padding-block: 0;
-}
-
-/* 首页沿用片架和进度提示的缩进，只有筛选区对齐分类页。 */
-.lib-content--shelves .lib-rail-sec,
-.lib-content--shelves > .lib-banner {
-  margin-inline: var(--lib-content-pad);
+  padding: 0;
 }
 
 .lib-content--listing > .lib-filters,
@@ -24,20 +14,17 @@
   --lib-list-trailing: max(var(--lib-list-pad), var(--lib-task-inline-inset, 0px));
 }
 
-.lib-content--listing:not(.lib-content--shelves) > .lib-banner {
+.lib-content--listing > .lib-banner {
   margin: 10px var(--lib-list-pad);
 }
 
+.lib-content--shelves > .lib-banner[data-task-overlap],
 .lib-content--shelves .lib-sec-head {
   margin-inline-end: max(0px, var(--lib-task-inline-inset, 0px) - var(--lib-content-pad));
 }
 
 .lib-content--listing > .lib-banner[data-task-overlap] {
   margin-inline-end: max(var(--lib-list-pad), var(--lib-task-inline-inset, 0px));
-}
-
-.lib-content--shelves > .lib-banner[data-task-overlap] {
-  margin-inline-end: max(var(--lib-content-pad), var(--lib-task-inline-inset, 0px));
 }
 
 .lib-content--listing > .lib-filters,
@@ -74,6 +61,7 @@
   white-space: nowrap;
 }
 
+.lib-content--shelves .lib-sec-cnt,
 .lib-content--listing :is(.lib-result-cnt, .lib-sec-cnt) {
   color: color-mix(in oklab, var(--color-base-content) 68%, transparent);
 }

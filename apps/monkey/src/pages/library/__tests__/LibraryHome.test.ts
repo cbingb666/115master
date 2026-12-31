@@ -717,26 +717,16 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('uses the category filters above home shelves until the featured home is available', async () => {
+  it('keeps home shelves free of filters before and after the featured home is available', async () => {
     const media = reactive(mocks.media)
     media.snapshot.syncing = true
     mocks.data.films = [filmA, filmB]
     const view = await mountHome()
-    const filters = view.root.querySelector('.lib-list-filters')!
     expect(view.root.querySelector('nav [aria-current]')?.textContent).toBe('首页')
-    expect(view.root.querySelector('.lib-filter-actions, .lib-toolbar .lib-sortbtn')).toBeNull()
-    expect(view.root.querySelectorAll('.lib-sortbtn')).toHaveLength(1)
-    expect(filters.querySelector('h2')?.textContent).toBe('全部影片')
-    expect(filters.querySelector('.lib-result-cnt')?.textContent).toBe('2 部')
-    expect(filters.querySelector('.lib-sortbtn')?.textContent).toContain('最近加入')
-    expect(filters.querySelector('.lib-list-filter-trigger')).toBeTruthy()
-    expect(filters.querySelector('.lib-list-genre-bar [data-genre="all"][aria-pressed="true"]')).toBeTruthy()
-    expect(filters.querySelector('[data-genre="剧情"]')).toBeTruthy()
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
+    expect(view.root.querySelector('[data-app-lib-scan-banner]')).toBeTruthy()
+    expect(view.root.querySelector('.lib-filters, .lib-sortbtn, .lib-filter-actions, .lib-results')).toBeNull()
     expect(view.root.querySelector('#rail-all')).toBeTruthy()
-    expect(view.root.textContent).not.toContain('全部收藏')
-    mocks.storeData!.indexPending = true
-    await settle()
-    expect(filters.querySelector('.lib-result-cnt')).toBeNull()
     media.snapshot.syncing = false
     await settle()
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
@@ -744,7 +734,7 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('preserves the home sort when opening all favorites and restores the remembered category separately', async () => {
+  it('keeps the remembered favorites in the main navigation without a duplicate home shortcut', async () => {
     const previousScrollTo = HTMLElement.prototype.scrollTo
     HTMLElement.prototype.scrollTo = vi.fn()
     onTestFinished(() => {
@@ -760,16 +750,9 @@ describe('library home', () => {
     expect(view.router.currentRoute.value.query).toEqual({ view: 'favorites', genre: '科幻' })
     view.router.back()
     await settle()
-    const all = [...view.root.querySelectorAll<HTMLButtonElement>('.lib-film-options button')].find(el => el.textContent === '全部收藏')
-    all!.click()
-    await settle()
-    expect(view.router.currentRoute.value.query).toEqual({ view: 'favorites', sort: 'year' })
-    view.router.back()
-    await settle()
     expect(view.router.currentRoute.value.query).toEqual({ sort: 'year' })
-    view.root.querySelector<HTMLButtonElement>('nav [data-category="favorites"]')!.click()
-    await settle()
-    expect(view.router.currentRoute.value.query).toEqual({ view: 'favorites', sort: 'year' })
+    expect(view.root.textContent).not.toContain('全部收藏')
+    expect(view.root.querySelector('.lib-filters, .lib-sortbtn')).toBeNull()
     view.dispose()
   })
 

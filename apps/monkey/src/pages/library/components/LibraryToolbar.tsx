@@ -19,7 +19,6 @@ export default defineComponent({
     record: Object as () => MediaRecordRow,
     pending: Boolean,
     featured: Boolean,
-    showAllFavorites: Boolean,
     scroll: HTMLElement,
     filters: HTMLElement,
     restoreTop: Number,
@@ -149,7 +148,7 @@ export default defineComponent({
               onSearch={value => homeSearch.value = value}
             />
           )}
-          <LibraryMore showAllFavorites={props.showAllFavorites} record={props.record} onboarding={props.mode === 'onboarding'} />
+          <LibraryMore record={props.record} onboarding={props.mode === 'onboarding'} />
         </div>
       </header>
     )

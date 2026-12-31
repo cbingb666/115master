@@ -56,7 +56,6 @@ import { closeLibraryOnboardingPreview, libraryUi } from './state'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
 import { useLibraryTaskInsets } from './useLibraryTaskInsets'
-import { libraryVisitHistory } from './visitHistory'
 import './components/libraryResults.css'
 
 export const LIBRARY_RAIL_PREVIEW_LIMIT = 16
@@ -303,14 +302,6 @@ export default defineComponent({
       return []
     })
     const listing = computed(() => !!viewAllRail.value || filtersActive.value)
-    const homeFilters = computed(() => homeState.value.kind === 'films' && !showHero.value && !listing.value)
-    /** 顶部收藏会恢复上次的筛选。旧入口按首页排序打开全部收藏，仅在目标不同时保留。 */
-    const showAllFavorites = computed(() => {
-      if (!homeFilters.value)
-        return false
-      const saved = libraryVisitHistory(router)?.categoryQuery('favorites')
-      return Boolean(saved?.genre || saved?.tag || saved?.refine || saved?.cat || (saved?.sort ?? 'added') !== sort.value)
-    })
     const activeGridFilms = computed(() => filtersActive.value ? visibleFilms.value : viewAllFilms.value)
     const waitingForHistory = computed(() => !data.initialized && data.refreshing && !scanning.value
       && !filtersActive.value && (!viewAllRail.value || viewAllRail.value === 'cw'))
@@ -382,9 +373,9 @@ export default defineComponent({
     const { height: filterTop } = useElementSize(toolbar, undefined, { box: 'border-box' })
     const { height: filterHeight } = useElementSize(filtersRef, undefined, { box: 'border-box' })
     // 动画期间只更新滚动容器，避免每帧让整页海报继承新的高度变量。
-    watch([position.scroll, filterTop, filterHeight], ([scroll, top, height]) => {
+    watch([position.scroll, filterTop, filterHeight, listing], ([scroll, top, height, isListing]) => {
       if (scroll)
-        scroll.style.scrollPaddingTop = `${top + height}px`
+        scroll.style.scrollPaddingTop = `${top + (isListing ? height : 0)}px`
       position.realign()
     }, { flush: 'post' })
 
@@ -596,12 +587,8 @@ export default defineComponent({
 
     function renderListFilters() {
       const search = Boolean(query.value.trim())
-      const count = homeFilters.value
-        ? data.indexPending || data.error ? undefined : data.films.length
-        : activeGridFilms.value.length
-      const title = homeFilters.value
-        ? '全部影片'
-        : seriesListing.value?.title ?? (search ? '搜索结果' : viewAllRail.value ? viewAllTitle.value : category.value === 'all' ? '筛选结果' : categoryLabel.value)
+      const count = activeGridFilms.value.length
+      const title = seriesListing.value?.title ?? (search ? '搜索结果' : viewAllRail.value ? viewAllTitle.value : category.value === 'all' ? '筛选结果' : categoryLabel.value)
       const back = profileSource.value || search || (viewAllRail.value && !favoritesView.value)
       const source = resolveLibraryReturnPath(router, profileSource.value || (search && route.query.searchFrom))
       const fields = routeState.value.refinements
@@ -630,11 +617,9 @@ export default defineComponent({
               </button>
             )}
             <h2>{title}</h2>
-            {count !== undefined && (
-              <span class="lib-result-cnt" aria-live="polite">
-                {seriesListing.value ? `${seriesListing.value.inventory} · 筛选出 ${count} 部` : `${count} 部`}
-              </span>
-            )}
+            <span class="lib-result-cnt" aria-live="polite">
+              {seriesListing.value ? `${seriesListing.value.inventory} · 筛选出 ${count} 部` : `${count} 部`}
+            </span>
             {showTools && (
               <div class="lib-list-tools">
                 <LibrarySortMenu />
@@ -1004,7 +989,6 @@ export default defineComponent({
         <div class={['lib-page', listing.value && 'lib-page--listing']} data-app-library-home="">
           <LibraryToolbar
             featured={showHero.value}
-            showAllFavorites={showAllFavorites.value}
             v-slots={{ navigation: () => <LibraryCategoryNav onReselect={scrollToTop} /> }}
             key={toolbarMode.value}
             ref={toolbar}
@@ -1040,11 +1024,10 @@ export default defineComponent({
               : (
                   <div class={['lib-page__body', showHero.value && 'lib-front']}>
                     {loadingHero.value ? renderLoadingHero() : renderHeroArea()}
-                    <div class={['lib-content', (listing.value || homeFilters.value) && 'lib-content--listing', homeFilters.value && 'lib-content--shelves']}>
+                    <div class={['lib-content', listing.value ? 'lib-content--listing' : !showHero.value && 'lib-content--shelves']}>
                       {scanning.value && renderScanBanner()}
                       {renderNotices()}
-                      <div key={position.scrollKey.value} class={[homeFilters.value && 'lib-results', homeState.value.kind === 'films' && revealOnLoad && 'lib-home-reveal']}>
-                        {homeFilters.value && renderListFilters()}
+                      <div key={position.scrollKey.value} class={homeState.value.kind === 'films' && revealOnLoad && 'lib-home-reveal'}>
                         {renderContent()}
                       </div>
                     </div>
