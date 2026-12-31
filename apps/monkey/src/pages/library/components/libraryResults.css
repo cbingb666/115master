@@ -255,7 +255,16 @@
 }
 .lib-list-genre-bar:not([data-expanded]):has(> button) .lib-quick-genres {
   padding-right: 27px;
-  mask-image: linear-gradient(to right, #000 calc(100% - 23px), transparent);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--genre-fade-left, 0px),
+    #000 calc(100% - 23px),
+    transparent
+  );
+}
+.lib-quick-genres[data-fade-left] {
+  --genre-fade-left: 23px;
 }
 .lib-list-genre-bar[data-expanded] {
   align-items: flex-start;

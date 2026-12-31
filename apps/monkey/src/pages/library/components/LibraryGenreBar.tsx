@@ -99,10 +99,14 @@ export default defineComponent({
       }, options)
     })
 
-    function updateVerticalFades() {
+    function updateFades() {
       const list = row.value
-      if (!list || !wrapped.value)
+      if (!list)
         return
+      if (!wrapped.value) {
+        list.toggleAttribute('data-fade-left', list.scrollWidth - list.clientWidth > 1 && list.scrollLeft > 1)
+        return
+      }
       const end = list.scrollHeight - list.clientHeight
       list.toggleAttribute('data-fade-top', end > 1 && list.scrollTop > 1)
       list.toggleAttribute('data-fade-bottom', end > 1 && list.scrollTop < end - 1)
@@ -131,6 +135,7 @@ export default defineComponent({
 
       if (restoreLeft !== undefined) {
         list.scrollLeft = restoreLeft
+        updateFades()
         return
       }
 
@@ -146,13 +151,13 @@ export default defineComponent({
           list.scrollLeft += choice.left - viewport.left
         }
       }
-      updateVerticalFades()
+      updateFades()
     }
     useResizeObserver(bar, ([entry]) => {
       if (entry && bar.value?.clientWidth !== lastWidth)
         updateLayout()
     })
-    useResizeObserver(row, updateVerticalFades)
+    useResizeObserver(row, updateFades)
     watch([row, () => props.options, () => props.selected, wrapped, overflow], updateLayout, { flush: 'post' })
     watch(row, async () => {
       /** 等溢出按钮占好宽度，再结束本次位置恢复。 */
@@ -162,7 +167,7 @@ export default defineComponent({
 
     return () => (
       <div class="lib-list-genre-bar" ref={bar} data-expanded={wrapped.value || undefined}>
-        <div id={id} class="lib-quick-genres" data-ui-scrollbar-hidden={expanded.value ? undefined : ''} ref={row} role="group" aria-label="快捷题材" onScroll={updateVerticalFades}>
+        <div id={id} class="lib-quick-genres" data-ui-scrollbar-hidden={expanded.value ? undefined : ''} ref={row} role="group" aria-label="快捷题材" onScroll={updateFades}>
           {props.options.map(({ value, label }) => (
             <button
               type="button"

@@ -1900,6 +1900,54 @@ async function dragGenres(page, row, touchSession, startOn, distance, name) {
   console.log(`${name} ${startOn} ${distance > 0 ? 'left' : 'right'}: ${[before, ...samples, after].join(' → ')} px`)
 }
 
+async function verifyHorizontalGenreFade(page, row, state, name, capture) {
+  const position = await page.waitForFunction((state) => {
+    const el = document.querySelector('.lib-quick-genres')
+    if (!el)
+      return false
+    const left = el.scrollLeft
+    const end = el.scrollWidth - el.clientWidth
+    const style = getComputedStyle(el)
+    const fade = el.hasAttribute('data-fade-left')
+    if (state === 'fits')
+      return end <= 1 && !fade && style.maskImage === 'none' && { left, end }
+    if (state === 'left')
+      return end > 1 && left <= 1 && !fade && style.maskImage.includes('0px') && { left, end }
+    return (state === 'right' ? left >= end - 1 : left > 1 && left < end - 1)
+      && end > 1 && fade && style.getPropertyValue('--genre-fade-left').trim() === '23px' && { left, end }
+  }, state, { timeout: 5000 })
+  console.log(`${name} fade ${state}: ${JSON.stringify(await position.jsonValue())}`)
+  await row.waitFor()
+  await capture?.(`${name}-fade-${state}`, page)
+}
+
+async function moveGenreBarToEdge(page, row, touchSession, direction) {
+  const box = await row.boundingBox()
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  const distance = direction * await row.evaluate(el => el.scrollWidth - el.clientWidth)
+  if (touchSession) {
+    const travel = box.width - 50
+    const startX = x + direction * travel / 2
+    for (let swipe = 0; swipe < Math.ceil(Math.abs(distance) / (travel - 30)) + 2; swipe++) {
+      const atEdge = await row.evaluate((el, direction) => direction > 0
+        ? el.scrollWidth - el.clientWidth - el.scrollLeft <= 1
+        : el.scrollLeft <= 1, direction)
+      if (atEdge)
+        break
+      await touchSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: startX, y }] })
+      for (const part of [0.25, 0.5, 0.75, 1]) {
+        await touchSession.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: startX - direction * travel * part, y }] })
+      }
+      await touchSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+  }
+  else {
+    await page.mouse.move(x, y)
+    await page.mouse.wheel(distance, 0)
+  }
+}
+
 async function verifyGenreScrolling(browser, origin, capture) {
   for (const touch of [false, true]) {
     const context = await browser.newContext({
@@ -1928,6 +1976,8 @@ async function verifyGenreScrolling(browser, origin, capture) {
         assert.ok(await row.evaluate(el => el.scrollWidth > el.clientWidth))
         assert.equal(await row.evaluate(el => el.scrollLeft), 0)
         await capture?.(`${name}-before`, page)
+        if (kind === 'tv')
+          await verifyHorizontalGenreFade(page, row, 'left', name, capture)
         for (const startOn of ['text', 'gap']) {
           for (const distance of [88, -54]) {
             await dragGenres(page, row, touchSession, startOn, distance, name)
@@ -1962,6 +2012,15 @@ async function verifyGenreScrolling(browser, origin, capture) {
         assert.equal(after, before)
         console.log(`${name} select ${label}: ${before} → ${after} px`)
         await capture?.(`${name}-selected`, page)
+        if (kind === 'tv') {
+          await verifyHorizontalGenreFade(page, row, 'middle', name, capture)
+          await moveGenreBarToEdge(page, row, touchSession, 1)
+          await verifyHorizontalGenreFade(page, row, 'right', name, capture)
+          await moveGenreBarToEdge(page, row, touchSession, -1)
+          await verifyHorizontalGenreFade(page, row, 'left', name, capture)
+          await page.goto(`${origin}/#/library?cat=movie`)
+          await verifyHorizontalGenreFade(page, row, 'fits', name, capture)
+        }
       }
     }
     finally {
