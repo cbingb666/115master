@@ -6,6 +6,7 @@ export async function verifyFilmSources(page, origin, capture) {
   await scanVideoFolder(page, `${origin}/#/library`)
   const movie = 'douban:mock_interstellar'
   const numbered = 'jav:DEMO-001'
+  const untracked = 'douban:mock_orbital_chronicle'
   const openFilm = (target, key) => target.locator(`#rail-all [data-action="open-film"][data-film="${key}"]`).click()
   /** 首页也有更多菜单。等到影片记录就绪，避免提前打开首页或详情骨架的菜单。 */
   const more = target => target.locator('[data-app-library-detail][data-film] .lib-detail-more > button')
@@ -62,12 +63,20 @@ export async function verifyFilmSources(page, origin, capture) {
   site.indexedDB = site.indexedDB.filter(db => db.name !== '115master_cache_v2-dev')
   const records = site.indexedDB.flatMap(db => db.stores).find(store => store.name === 'records').records.map(row => row.value)
   const entry = 'https://movie.douban.com/subject/900000001/'
+  const legacyEntry = 'https://javdb.com/v/mock-demo-001'
   records.find(row => row.mediaKey === movie).fieldSources = [
     { id: 'Douban', detailUrl: entry, fields: ['title', 'plot', 'directors', 'actors', 'originalTitle', 'genres:0', 'genres:1'] },
     { id: 'TMDB', detailUrl: 'https://www.themoviedb.org/movie/900000002', fields: ['primaryRating'] },
     { id: 'NFO', fields: ['poster', 'backdrop', 'stills'] },
   ]
-  delete records.find(row => row.mediaKey === numbered).fieldSources
+  const legacyRecord = records.find(row => row.mediaKey === numbered)
+  assert.deepEqual(legacyRecord.sources, ['JavDB'])
+  delete legacyRecord.fieldSources
+  legacyRecord.detailUrl = legacyEntry
+  const noSourceRecord = records.find(row => row.mediaKey === untracked)
+  delete noSourceRecord.fieldSources
+  delete noSourceRecord.detailUrl
+  noSourceRecord.sources = []
 
   for (const phone of [false, true]) {
     const viewport = phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }
@@ -79,13 +88,27 @@ export async function verifyFilmSources(page, origin, capture) {
       const target = await context.newPage()
       await target.emulateMedia({ colorScheme: 'light' })
       await target.goto(`${origin}/#/library`)
-      await openFilm(target, numbered)
+      await openFilm(target, untracked)
       await more(target).click()
       await checkMenu(target, '深色模式')
+      if (!phone)
+        await capture?.('film-sources-untracked', target)
+      await target.keyboard.press('Escape')
+      await target.locator('[data-action="back-home"]').click()
+      await openFilm(target, numbered)
+      await more(target).click()
+      if (!phone)
+        await capture?.('film-sources-legacy-menu', target)
+      await checkMenu(target, '深色模式', true)
+      await source(target).click()
+      const sheet = panel(target)
+      assert.deepEqual(await sheet.locator('.lib-film-site').allTextContents(), ['JavDB'])
+      assert.equal(await sheet.getByRole('link', { name: 'JavDB，在新标签页打开', exact: true }).getAttribute('href'), legacyEntry)
+      assert.equal(await sheet.locator('.lib-film-fields').count(), 0, '旧记录只展示已保存的站点')
+      await capture?.(`film-sources-legacy-${phone ? 'phone' : 'desktop'}`, target)
       await target.keyboard.press('Escape')
       await target.locator('[data-action="back-home"]').click()
       await openFilm(target, movie)
-      const sheet = panel(target)
       const scroll = target.locator('[data-app-library-scroll]')
       await target.locator('.lib-dt-rate').waitFor()
       assert.match(await target.locator('.lib-dt-rate').textContent(), /9.1 分 · 豆瓣/)

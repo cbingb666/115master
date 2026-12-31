@@ -358,6 +358,19 @@ describe('buildLibraryFilms', () => {
     expect(next[0]?.addedAtMs).toBe(first[0]?.addedAtMs)
   })
 
+  it('旧影片的资料来源变化时更新影片对象', () => {
+    const row = group('douban:123', { ids: { douban: '123' } }, [version('drive::1', '影片.mkv', 100)])
+    const input = { groups: [row], entries: [], recent: [] }
+    const first = buildLibraryFilms(input)
+    row.record = { ...row.record!, sources: ['Douban'] }
+    const second = buildLibraryFilms({ ...input, previous: first })
+    expect(second[0]?.record?.sources).toEqual(['Douban'])
+
+    row.record = { ...row.record, detailUrl: 'https://movie.douban.com/subject/123/' }
+    const third = buildLibraryFilms({ ...input, previous: second })
+    expect(third[0]?.record?.detailUrl).toBe(row.record.detailUrl)
+  })
+
   it('无元数据记录时回退文件名，并跳过空版本组', () => {
     const films = buildLibraryFilms({
       groups: [

@@ -1,6 +1,6 @@
 import type { MediaRecordField, MediaRecordRow } from '@115master/media-library'
 import type { MovieSourceEntry } from '@115master/movie-source'
-import { getMovieSourceMeta, movieSourceEntry } from '@115master/movie-source'
+import { getMovieSourceMeta, MOVIE_SOURCE_REGISTRY, movieSourceEntry } from '@115master/movie-source'
 import { detailTitles } from './detailModel'
 import { filmCode } from './model'
 import { libraryReleaseDate } from './profileFilters'
@@ -12,9 +12,28 @@ export interface DetailSource {
   unknown?: boolean
 }
 
+function sourceName(id: MovieSourceEntry['id']): string {
+  return id === 'NFO' ? '本地 NFO' : getMovieSourceMeta(id).name
+}
+
+/** 旧记录保存的是影片级站点和链接，无法还原逐项归属。 */
+function recordedSources(record: MediaRecordRow): DetailSource[] {
+  const sites = new Map<MovieSourceEntry['id'], DetailSource>()
+  for (const name of record.sources ?? []) {
+    const id = name === 'NFO' ? name : MOVIE_SOURCE_REGISTRY.find(source => source.id === name || source.name === name)?.id
+    if (!id || sites.has(id))
+      continue
+    const url = movieSourceEntry({ id, detailUrl: record.detailUrl })?.detailUrl
+    sites.set(id, { name: sourceName(id), fields: [], ...(url ? { url } : {}) })
+  }
+  return [...sites.values()]
+}
+
 export function detailSources(record?: MediaRecordRow): DetailSource[] {
-  if (!record || !Array.isArray(record.fieldSources))
+  if (!record)
     return []
+  if (!Array.isArray(record.fieldSources) || !record.fieldSources.length)
+    return recordedSources(record)
   const owners = new Map<MediaRecordField, MovieSourceEntry>()
   for (const source of record.fieldSources) {
     const entry = movieSourceEntry(source)
@@ -33,7 +52,7 @@ export function detailSources(record?: MediaRecordRow): DetailSource[] {
     if (entry) {
       const { id, detailUrl } = entry
       row = sites.get(id) ?? {
-        name: id === 'NFO' ? '本地 NFO' : getMovieSourceMeta(id).name,
+        name: sourceName(id),
         fields: [],
         url: detailUrl,
       }
@@ -67,7 +86,7 @@ export function detailSources(record?: MediaRecordRow): DetailSource[] {
   record.genres.forEach((name, index) => add(`genres:${index}`, '题材', name))
   record.tags.forEach((name, index) => add(`tags:${index}`, '标签', name && (!jav || !record.genres.includes(name))))
   if (!sites.size)
-    return []
+    return recordedSources(record)
   const rows = [...sites.values()]
   if (unknown.fields.length)
     rows.push(unknown)

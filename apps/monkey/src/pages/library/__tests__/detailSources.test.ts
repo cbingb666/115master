@@ -26,8 +26,33 @@ describe('detailSources', () => {
       { name: 'Cinemeta', fields: ['片名', '简介', '评分', '封面'] },
       { name: '来源未记录', fields: ['年份'], unknown: true },
     ])
-    expect(detailSources({ ...record, fieldSources: undefined })).toEqual([])
-    expect(detailSources({ ...record, fieldSources: [] })).toEqual([])
+  })
+
+  it('shows saved sites and a matching saved link for records without visible field attribution', () => {
+    const detailUrl = 'https://movie.douban.com/subject/123/'
+    const record = { ...film(), sources: ['豆瓣', 'Douban', 'NFO', 'IMDb', 'Unknown'], detailUrl }
+    const rows = [
+      { name: '豆瓣', fields: [], url: detailUrl },
+      { name: '本地 NFO', fields: [] },
+      { name: 'IMDb', fields: [] },
+    ]
+    expect(detailSources({ ...record, fieldSources: undefined })).toEqual(rows)
+    expect(detailSources({ ...record, fieldSources: [] })).toEqual(rows)
+    expect(detailSources({ ...record, fieldSources: [{ id: 'Douban', fields: ['directors'] }] })).toEqual(rows)
+    expect(detailSources({ ...record, fieldSources: [], detailUrl: 'https://mirror.example/subject/123/' })[0])
+      .toEqual({ name: '豆瓣', fields: [] })
+  })
+
+  it('does not infer a site from a URL, artwork, an external ID, a rating label or a local match marker', () => {
+    const record = {
+      ...film(),
+      ids: { imdb: 'tt1234567' },
+      fieldSources: undefined,
+      detailUrl: 'https://www.imdb.com/title/tt1234567/',
+    }
+    expect(detailSources()).toEqual([])
+    expect(detailSources({ ...record, sources: [] })).toEqual([])
+    expect(detailSources({ ...record, sources: ['Manual', 'LocalCache', 'Unknown'] })).toEqual([])
   })
 
   it('groups by site, drops stale fields and revalidates links on read', () => {
