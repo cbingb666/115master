@@ -223,7 +223,7 @@ describe('影库封面', () => {
     await worker.onmessage!({ data: 7 })
     await nextTick()
     expect(first.img()?.style.objectPosition).toBe('7% center')
-    expect(cached.get(key)?.meta?.crop).toEqual({ version: 3, position: 7 })
+    expect(cached.get(key)?.meta?.crop).toEqual({ version: 5, position: 7 })
     const reopened = mount(film)
     await nextTick()
     reopened.visible()

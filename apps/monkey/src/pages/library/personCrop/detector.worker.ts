@@ -1,6 +1,6 @@
 import { EXTERNAL_CDN_ASSETS, githubCdnUrl } from '@115master/shared/cdn'
 import { fastestDetWasm } from './fastestDetWasm'
-import { faceBoxes, facePosition, faceProjection, personBoxes, posterPosition } from './position'
+import { faceBoxes, faceCrop, faceProjection, personBoxes, posterPosition, scanCoverFaces } from './position'
 import { yuNetWasm } from './yuNetWasm'
 
 const size = 224
@@ -56,54 +56,49 @@ async function initialize() {
     6 * (28 ** 2 + 14 ** 2 + 7 ** 2),
   )
   let personDetector: ReturnType<typeof loadDetector> | undefined
-  const scanFaces = (image: ImageBitmap, angle: number) => {
-    const { cos, sin, scale, toSource } = faceProjection(image.width, image.height, size, angle)
-    context.resetTransform()
-    context.clearRect(0, 0, size, size)
-    context.setTransform(scale * cos, scale * sin, -scale * sin, scale * cos, size / 2, size / 2)
-    context.drawImage(image, -image.width / 2, -image.height / 2)
-    const grid = detectFaces(context.getImageData(0, 0, size, size).data)
-    return faceBoxes(grid, size).flatMap(toSource)
-  }
-
+  let personReady = false
   return async (blob: Blob, aspect: number) => {
     const faceImage = await createImageBitmap(blob, {
-      resizeWidth: size,
-      resizeHeight: Math.max(1, Math.round(size / aspect)),
+      // 给局部取景保留细节，检测画布和模型输入仍为 224 × 224。
+      resizeWidth: size * 2,
+      resizeHeight: Math.max(1, Math.round(size * 2 / aspect)),
       resizeQuality: 'high',
     })
     try {
-      const upright = scanFaces(faceImage, 0)
-      /** 正向只找到小人脸时也检查倾斜画面，避免漏掉更大的主体。 */
-      const faces = upright.some(face => face.width * face.height >= 0.025)
-        ? upright
-        : [...upright, ...scanFaces(faceImage, Math.PI / 4), ...scanFaces(faceImage, -Math.PI / 4)]
-      const position = facePosition(faces, aspect)
-      if (position !== undefined)
-        return position
+      const { width, height } = faceImage
+      const faces = scanCoverFaces(aspect, (view) => {
+        const { cos, sin, scale, centerX, centerY, toSource } = faceProjection(width, height, size, view)
+        context.resetTransform()
+        context.clearRect(0, 0, size, size)
+        context.setTransform(scale * cos, scale * sin, -scale * sin, scale * cos, size / 2, size / 2)
+        context.drawImage(faceImage, -width * centerX, -height * centerY)
+        const grid = detectFaces(context.getImageData(0, 0, size, size).data)
+        return faceBoxes(grid, size).flatMap(toSource)
+      })
+      const crop = faceCrop(faces, aspect)
+      if (crop && !crop.balance)
+        return crop.position
+
+      /** 首次加载人体权重可能较慢或失败，先显示人脸位置，不把临时结果写入缓存。 */
+      if (crop && !personReady)
+        globalThis.postMessage({ preview: crop.position })
+      personDetector ??= loadDetector(
+        fastestDetWasm,
+        personModel,
+        489260,
+        'sha256-ug1dpx2fAXn0XHhft8BGUfZR8qnq/U4KvldXG/safgw=',
+        14 * 14 * 85,
+      )
+      const detectPeople = await personDetector
+      personReady = true
+      context.resetTransform()
+      context.clearRect(0, 0, size, size)
+      context.drawImage(faceImage, 0, 0, size, size)
+      const people = personBoxes(detectPeople(context.getImageData(0, 0, size, size).data))
+      return crop?.balance?.(people) ?? posterPosition(people, aspect)
     }
     finally {
       faceImage.close()
-    }
-
-    // 找不到可信的人脸时，沿用人物框和右裁回退。
-    personDetector ??= loadDetector(
-      fastestDetWasm,
-      personModel,
-      489260,
-      'sha256-ug1dpx2fAXn0XHhft8BGUfZR8qnq/U4KvldXG/safgw=',
-      14 * 14 * 85,
-    )
-    const detectPeople = await personDetector
-    const image = await createImageBitmap(blob, { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' })
-    try {
-      context.resetTransform()
-      context.clearRect(0, 0, size, size)
-      context.drawImage(image, 0, 0)
-      return posterPosition(personBoxes(detectPeople(context.getImageData(0, 0, size, size).data)), aspect)
-    }
-    finally {
-      image.close()
     }
   }
 }
