@@ -101,16 +101,22 @@ const Menu = defineComponent({
     function renderLink(menu: MenuItem) {
       const active = isActive(menu)
       const badge = menu.id === 'library' ? libraryBadge.value : undefined
-      const showResults = badge?.tone === 'pending'
+      const pending = badge?.tone === 'pending' ? badge : undefined
       const target = menu.id === 'library'
-        ? (libraryHistory?.sidebarTarget(showResults) ?? (showResults ? { path: '/library', query: { panel: 'results' } } : menu.to))
+        ? (libraryHistory?.sidebarTarget(false) ?? menu.to)
         : menu.to
       return (
-        <li key={menu.id}>
+        <li
+          key={menu.id}
+          class={[
+            'relative flex items-center rounded-lg',
+            active ? 'bg-primary/10 hover:bg-primary/15 text-primary font-medium' : 'hover:bg-base-content/5',
+          ]}
+        >
           <RouterLink
             class={[
               'flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm sm:h-9 [@media(pointer:coarse)]:h-11',
-              active ? 'bg-primary/10 hover:bg-primary/15 text-primary font-medium' : 'hover:bg-base-content/5',
+              pending && 'min-w-0 flex-1 after:absolute after:inset-0',
             ]}
             activeClass=""
             exactActiveClass=""
@@ -125,14 +131,9 @@ const Menu = defineComponent({
               aria-hidden="true"
             />
             {menu.name}
-            {badge && (
+            {badge?.tone === 'scanning' && (
               <span
-                class={[
-                  'ml-auto rounded-full px-1.5 py-0.5 text-xs leading-none font-semibold tabular-nums',
-                  badge.tone === 'pending'
-                    ? 'bg-warning/15 text-warning ring-warning/30 ring-1'
-                    : 'bg-primary/10 text-primary',
-                ]}
+                class="bg-primary/10 text-primary ml-auto rounded-full px-1.5 py-0.5 text-xs leading-none font-semibold tabular-nums"
                 data-app-menu-library-badge=""
                 data-badge-tone={badge.tone}
                 aria-label={badge.ariaLabel}
@@ -142,6 +143,25 @@ const Menu = defineComponent({
               </span>
             )}
           </RouterLink>
+          {pending && (
+            <RouterLink
+              class="relative mr-1 inline-flex min-h-8 shrink-0 items-center rounded-lg px-2 [@media(pointer:coarse)]:min-h-11"
+              activeClass=""
+              exactActiveClass=""
+              ariaCurrentValue="false"
+              aria-label={`${pending.ariaLabel}，查看匹配记录`}
+              title={pending.title}
+              to={libraryHistory?.sidebarTarget(true) ?? { path: '/library', query: { panel: 'results' } }}
+            >
+              <span
+                class="bg-warning/15 text-warning ring-warning/30 rounded-full px-1.5 py-0.5 text-xs leading-none font-semibold tabular-nums ring-1"
+                data-app-menu-library-badge=""
+                data-badge-tone={pending.tone}
+              >
+                {pending.text}
+              </span>
+            </RouterLink>
+          )}
         </li>
       )
     }
