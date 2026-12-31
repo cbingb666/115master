@@ -306,11 +306,12 @@ export function useLibraryArtwork(
   const src = shallowRef<string>()
   let poster: CoverImage | undefined
   let release: (() => void) | undefined
-  function landscapePosition(aspect: number) {
+  function landscapePosition(aspect: number, onPosition: (position: number) => void) {
     if (!poster)
       return 100
     release?.()
-    return getPersonCrop(poster, aspect, (cleanup) => {
+    release = undefined
+    return getPersonCrop(poster, aspect, onPosition, (cleanup) => {
       release = cleanup
     })
   }

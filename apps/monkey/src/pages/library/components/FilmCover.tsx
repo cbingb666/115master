@@ -97,7 +97,11 @@ export default defineComponent({
                 /** 回退的拼版横图也可能已存入 poster，按原图尺寸识别。 */
                 const { naturalWidth, naturalHeight } = event.currentTarget as HTMLImageElement
                 const position = film.mediaType === 'jav' && current.kind === 'poster' && naturalWidth > naturalHeight && naturalHeight > 0
-                  ? landscapePosition(naturalWidth / naturalHeight)
+                  ? landscapePosition(naturalWidth / naturalHeight, (position) => {
+                      const active = state.value
+                      if (active.kind === 'poster' && active.key === current.key && active.position !== position)
+                        state.value = { ...active, position }
+                    })
                   : undefined
                 state.value = { ...current, loaded: true, position }
               }}

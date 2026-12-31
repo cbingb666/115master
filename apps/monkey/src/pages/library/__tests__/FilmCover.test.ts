@@ -6,17 +6,30 @@ import { createMediaKey, MEDIA_LIBRARY_SCHEMA_VERSION } from '@115master/media-l
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, shallowRef } from 'vue'
 import FilmCover from '../components/FilmCover'
+import { resetPersonCrops } from '../personCrop/queue'
 
-const { capture, session, request, cached, lookup, commit } = vi.hoisted(() => ({
+const { capture, session, request, cached, lookup, commit, worker } = vi.hoisted(() => ({
   capture: vi.fn<(version: LibraryVersion, signal: AbortSignal) => Promise<Blob | undefined>>(),
   session: { value: new AbortController().signal },
   request: vi.fn(),
   cached: new Map<string, { blob: Blob, meta?: CoverMeta }>(),
   lookup: vi.fn(),
   commit: vi.fn(async () => true),
+  worker: {
+    postMessage: vi.fn(),
+    terminate: vi.fn(),
+    onmessage: undefined as undefined | ((event: { data: number }) => Promise<void>),
+  },
 }))
 
 vi.mock('../coverFrames', () => ({ captureLibraryCover: capture }))
+vi.mock('../personCrop/detector.worker?worker&inline', () => ({
+  default: class {
+    constructor() {
+      return worker
+    }
+  },
+}))
 vi.mock('@/adapters/movieSource/service', () => ({
   isExternalArtworkUrl: () => true,
   getEffectiveHostMovieConfigSnapshot: () => ({
@@ -31,6 +44,15 @@ vi.mock('@/utils/cache', () => ({
   imageCache: {
     get: (_namespace: string, key: string) => cached.get(key),
     set: (_namespace: string, key: string, blob: Blob, { meta }: { meta?: CoverMeta }) => cached.set(key, { blob, meta }),
+    async updateMeta(_namespace: string, key: string, update: (meta?: CoverMeta) => CoverMeta | undefined) {
+      const entry = cached.get(key)
+      if (!entry)
+        return
+      const meta = update(entry.meta)
+      if (meta)
+        cached.set(key, { ...entry, meta })
+    },
+    onClear: vi.fn(),
   },
 }))
 vi.mock('@/utils/request/gmRequest', () => ({ GMRequestInstance: { get: request } }))
@@ -175,13 +197,16 @@ beforeEach(() => {
 afterEach(() => {
   for (const dispose of cleanups)
     dispose()
+  resetPersonCrops()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
 describe('影库封面', () => {
-  it('番号横封面仅在下次挂载采用后台写入的选侧，原卡片保持右裁', async () => {
+  it('番号横封面的裁切位置在当前卡片更新，重新挂载时从缓存读取', async () => {
     vi.useFakeTimers()
+    vi.stubGlobal('Worker', class {})
+    vi.stubGlobal('OffscreenCanvas', class {})
     vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close() {} })))
     const url = 'https://c0.jdbstatic.com/covers/reopen.jpg'
     const film = javFilm('DEMO-518', { poster: { url, source: 'JavDB' } })
@@ -193,13 +218,19 @@ describe('影库封面', () => {
     expect(await loadImage(first.img()!, 900, 500)).toBe('right center')
     const [key, entry] = [...cached][0]
     expect(entry.meta?.revision).toBeTruthy()
-    cached.set(key, { ...entry, meta: { ...entry.meta, crop: { version: 1, position: 7 } } })
+    await vi.advanceTimersByTimeAsync(300)
+    expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({ blob: entry.blob, aspect: 1.8 })
+    await worker.onmessage!({ data: 7 })
+    await nextTick()
+    expect(first.img()?.style.objectPosition).toBe('7% center')
+    expect(cached.get(key)?.meta?.crop).toEqual({ version: 2, position: 7 })
     const reopened = mount(film)
     await nextTick()
     reopened.visible()
     await vi.waitFor(() => expect(reopened.img()).toBeTruthy())
     expect(await loadImage(reopened.img()!, 900, 500)).toBe('7% center')
-    expect(first.img()?.style.objectPosition).toBe('right center')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(worker.postMessage).toHaveBeenCalledOnce()
     expect(request).toHaveBeenCalledOnce()
   })
 
