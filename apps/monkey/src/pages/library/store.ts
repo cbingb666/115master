@@ -42,6 +42,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
 
   const index = shallowRef<LibraryIndexRead>()
   let previewOnly = false
+  let retainedKeys: HomePreview['keys'] | undefined
   const preview = computed(() => index.value?.preview)
   const personal = shallowRef<LibraryRows & { favorites: number }>()
   const groups = computed(() => personal.value?.groups.length
@@ -181,6 +182,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   })
 
   function clearData() {
+    retainedKeys = undefined
     refreshSeq += 1
     indexRefresh = undefined
     refreshQueued = false
@@ -278,7 +280,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   async function readIndex(isCurrent: () => boolean) {
     const source = previewOnly && mediaLibrary.getHomeSource()
     if (source)
-      return readHome(source)
+      return readHome(source, retainedKeys)
     const groups = await mediaLibrary.listVersionGroups()
     if (!isCurrent())
       return
@@ -367,6 +369,14 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       refreshQueued = true
       return
     }
+    // 首部匹配完成就读，后续连续入库不反复推迟同一个定时器。
+    if (!index.value?.groups.length && mediaLibrary.snapshot.counts.matched > 0) {
+      cancelScheduled()
+      void refresh()
+      return
+    }
+    if (refreshTimer !== undefined && isScanning() && delay === undefined)
+      return
     cancelScheduled()
     const wait = delay ?? (isScanning() ? SCANNING_REFRESH_DEBOUNCE_MS : REFRESH_DEBOUNCE_MS)
     refreshTimer = setTimeout(() => {
@@ -391,6 +401,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   }
 
   function openHome(previewRoute = false) {
+    retainedKeys = undefined
     const changed = previewOnly !== previewRoute
     previewOnly = previewRoute
     if (mediaLibrary.localCatalog.kind !== 'ready' || !mediaLibrary.snapshot.enabled || (!changed && (refreshing.value || error.value)))
@@ -679,6 +690,8 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
         initialized.value = true
         return
       }
+      if (previewOnly && isScanning() && preview.value?.keys.length)
+        retainedKeys ??= preview.value.keys
       if (!initialized.value)
         void (indexRefresh ?? refresh())
       else

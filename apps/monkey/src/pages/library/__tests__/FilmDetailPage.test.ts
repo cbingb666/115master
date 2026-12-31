@@ -657,8 +657,8 @@ describe('library film detail page', () => {
 
     const loading = view.root.querySelector('[role="status"][aria-label="正在载入影片资料"]')!
     expect(loading.querySelector('.lib-dt-hero .lib-dt-poster[data-ui-skeleton]')).toBeTruthy()
-    expect(loading.querySelector('.lib-detail-skeleton__title[data-ui-skeleton]')).toBeTruthy()
-    expect(loading.querySelector('.lib-dt-meta')).toBeNull()
+    expect(loading.querySelector('.lib-dt-info h1 [data-ui-skeleton]')).toBeTruthy()
+    expect(loading.querySelector('.lib-dt-meta [data-ui-skeleton]')).toBeTruthy()
     expect(loading.querySelector('.lib-dt-files .ver-row [data-ui-skeleton]')).toBeTruthy()
     expect(view.root.querySelector('[data-ui-empty]')).toBeNull()
     expect(view.root.querySelector('[data-action="detail-play"]')).toBeNull()
@@ -666,7 +666,7 @@ describe('library film detail page', () => {
     Object.assign(mocks.storeData!, { films: [filmA] })
     request.resolve()
     await settle()
-    expect(view.root.querySelector('[data-ui-skeleton]')).toBeNull()
+    expect(view.root.querySelector('.lib-detail-skeleton')).toBeNull()
     expect(view.root.querySelector('.lib-dt-meta')?.textContent).toContain('2024')
     expect(view.root.querySelector('.lib-dt-info h1')?.textContent).toBe('星际远航')
     expect(view.root.querySelector('[data-ui-empty]')).toBeNull()

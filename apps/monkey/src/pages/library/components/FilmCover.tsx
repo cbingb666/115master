@@ -1,5 +1,6 @@
 import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
+import { Skeleton } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
@@ -30,7 +31,7 @@ export default defineComponent({
     const version = computed(() => coverVersion(props.film))
     const frameKey = computed(() => version.value && coverFrameKey(props.film.mediaKey, version.value))
     const state = shallowRef<CoverState>({ kind: 'design' })
-    const { src: posterUrl, canFallback, landscapePosition } = useLibraryArtwork(() => props.film, 'poster', () => visible.value, props.eager)
+    const { src: posterUrl, pending, canFallback, landscapePosition } = useLibraryArtwork(() => props.film, 'poster', () => visible.value, props.eager)
 
     watch([() => props.film.mediaKey, posterUrl, frameKey, historySessionSignal], () => {
       const url = posterUrl.value
@@ -76,10 +77,14 @@ export default defineComponent({
       const current = state.value
       return (
         <span ref={element} class="lib-cover" aria-hidden="true">
-          <span class="lib-cover__design" data-palette={paletteFor(film.mediaKey)}>
-            <span class={['lib-cover__title', film.code && 'lib-cover__title--code']}>{title}</span>
-            {subtitle && <span class="lib-cover__episode">{subtitle}</span>}
-          </span>
+          {pending.value || ('loaded' in current && !current.loaded)
+            ? <Skeleton class="absolute inset-0" />
+            : !('loaded' in current) && (
+                <span class="lib-cover__design" data-palette={paletteFor(film.mediaKey)}>
+                  <span class={['lib-cover__title', film.code && 'lib-cover__title--code']}>{title}</span>
+                  {subtitle && <span class="lib-cover__episode">{subtitle}</span>}
+                </span>
+              )}
           {(current.kind === 'poster' || current.kind === 'frame') && (
             <img
               key={current.key}

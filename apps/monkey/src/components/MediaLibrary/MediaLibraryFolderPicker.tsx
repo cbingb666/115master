@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import type { DriveDirectoryEntry, LibraryScopeFolder } from '@/mediaLibrary'
-import { Button, FileName, Loading } from '@115master/ui'
+import { Button, FileName, Skeleton } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
@@ -204,8 +204,14 @@ export const MediaLibraryFolderPicker = defineComponent({
         <div ref={directoryList} class="ml-group min-h-24">
           {loading.value
             ? (
-                <div class="flex items-center justify-center py-8" role="status" aria-label="正在加载目录">
-                  <Loading size="sm" />
+                <div role="status" aria-label="正在加载目录">
+                  {[0, 1, 2].map(key => (
+                    <div key={key} class="border-base-content/10 flex min-h-12 items-center gap-2.5 border-t first:border-t-0">
+                      <Skeleton class="size-4" />
+                      <Skeleton class="size-5" />
+                      <Skeleton class="h-3 w-1/2" />
+                    </div>
+                  ))}
                 </div>
               )
             : loadError.value

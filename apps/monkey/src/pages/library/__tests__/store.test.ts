@@ -338,7 +338,20 @@ describe('library data store refresh and folder metadata', () => {
     expect(mediaLibrary.getFolderFileLabels).not.toHaveBeenCalled()
   })
 
-  it('coalesces rapid scanning updates and ignores processed-only progress for refresh scheduling', async () => {
+  it('只要第一部已入库就立即显示，不等待整轮匹配', async () => {
+    vi.useFakeTimers()
+    const store = useLibraryDataStore()
+    mediaLibrary.listVersionGroups = vi.fn().mockResolvedValueOnce([]).mockResolvedValue(makeGroups())
+    mediaLibrary.snapshot = makeSnapshot({ syncing: true, counts: makeCounts({ matched: 0, pending: 3 }) })
+    await store.ensureLoaded()
+    expect(store.films).toHaveLength(0)
+    mediaLibrary.snapshot = makeSnapshot({ syncing: true, counts: makeCounts({ matched: 2, pending: 1 }) })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(store.films).toHaveLength(2)
+  })
+
+  it('扫描连续入库不会反复推迟刷新，纯进度变化不重读', async () => {
+    vi.useFakeTimers()
     const store = useLibraryDataStore()
     await store.ensureLoaded()
     const listVersionGroups = vi.fn(async () => makeGroups(false))
@@ -346,22 +359,22 @@ describe('library data store refresh and folder metadata', () => {
 
     mediaLibrary.snapshot = makeSnapshot({ syncing: true, indexPhase: 'scanning_full', counts: makeCounts({ matched: 2, pending: 1, processed: 2 }) })
     await nextTick()
-    await wait(200)
+    await vi.advanceTimersByTimeAsync(200)
     mediaLibrary.snapshot = makeSnapshot({ syncing: true, indexPhase: 'scanning_full', counts: makeCounts({ matched: 3, pending: 1, processed: 3 }) })
     await nextTick()
-    await wait(550)
+    await vi.advanceTimersByTimeAsync(499)
     expect(listVersionGroups).not.toHaveBeenCalled()
-    await wait(320)
-    await vi.waitFor(() => expect(listVersionGroups).toHaveBeenCalledTimes(1))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(listVersionGroups).toHaveBeenCalledTimes(1)
 
     mediaLibrary.snapshot = makeSnapshot({ syncing: true, indexPhase: 'scanning_full', counts: makeCounts({ matched: 3, pending: 1, processed: 4 }) })
     await nextTick()
-    await wait(820)
+    await vi.advanceTimersByTimeAsync(820)
     expect(listVersionGroups).toHaveBeenCalledTimes(1)
 
     mediaLibrary.snapshot = makeSnapshot({ syncing: false, indexPhase: 'idle', counts: makeCounts({ matched: 3, pending: 1, processed: 4 }) })
     await nextTick()
-    await wait(260)
+    await vi.advanceTimersByTimeAsync(260)
     expect(listVersionGroups).toHaveBeenCalledTimes(2)
   })
 

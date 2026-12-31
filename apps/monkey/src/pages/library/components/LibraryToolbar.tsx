@@ -18,6 +18,7 @@ export default defineComponent({
   props: {
     record: Object as () => MediaRecordRow,
     pending: Boolean,
+    progressRequest: Number,
     featured: Boolean,
     scroll: HTMLElement,
     filters: HTMLElement,
@@ -148,7 +149,7 @@ export default defineComponent({
               onSearch={value => homeSearch.value = value}
             />
           )}
-          <LibraryMore record={props.record} onboarding={props.mode === 'onboarding'} />
+          <LibraryMore progressRequest={props.progressRequest} record={props.record} onboarding={props.mode === 'onboarding'} />
         </div>
       </header>
     )

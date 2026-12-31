@@ -15,6 +15,15 @@ function libraryNav(page) {
   return page.getByRole('navigation', { name: '影库', exact: true })
 }
 
+async function openScanPanel(page) {
+  await page.getByRole('button', { name: '更多选项', exact: true }).click()
+  await page.getByRole('button', { name: '扫描与匹配', exact: true }).click()
+  const manage = page.getByRole('button', { name: '扫描管理', exact: true })
+  await manage.or(page.locator('[data-media-library-panel]')).first().waitFor()
+  if (await manage.isVisible())
+    await manage.click()
+}
+
 async function activeNavText(page) {
   return await page.evaluate(() => {
     const links = [...document.querySelectorAll('nav[aria-label="文件与播放"] a[aria-current="page"], nav[aria-label="影库"] a[aria-current="page"]')]
@@ -59,7 +68,6 @@ async function verifyOnboardingAndScan(page, origin, capture) {
   assert.deepEqual((await fileNav(page).getByRole('link').allTextContents()).map(text => text.replace(/\s+/g, ' ').trim()), ['全部文件', '收藏', '最近播放', '回收站'], '文件组顺序应固定')
   assert.deepEqual((await libraryNav(page).getByRole('link').allTextContents()).map(text => text.replace(/\s+/g, ' ').trim()), ['影库'], '影库应单独成组')
   assert.equal(await page.locator('[data-app-library-toolbar] [data-app-location-capsule] h1').textContent(), '影库')
-  assert.equal(await page.locator('[data-app-library-toolbar]').textContent().then(text => text?.trim()), '影库')
   assert.equal(await page.locator('#libSearchInput').count(), 0, '未开启影库时不显示搜索框')
   assert.equal(await page.locator('[data-app-library-toolbar] [data-action="lib-sort-menu"]').count(), 0)
   assert.equal(await page.locator('[data-app-library-toolbar] [data-action="open-panel"]').count(), 0)
@@ -85,6 +93,9 @@ async function verifyOnboardingAndScan(page, origin, capture) {
   }, undefined, { timeout: 3_000 })
 
   const panel = page.locator('[data-media-library-panel]')
+  await page.locator('[data-app-lib-first-match] button').click()
+  await page.locator('.lib-match-progress').getByText('收起').click()
+  await openScanPanel(page)
   await panel.waitFor()
   await panel.getByRole('heading', { name: '扫描与匹配', exact: true }).waitFor()
   await panel.locator('[data-ml-view="building"]').waitFor()
@@ -102,23 +113,11 @@ async function verifyOnboardingAndScan(page, origin, capture) {
 
   await panel.locator('[data-ml-close-btn]').click()
   await panel.waitFor({ state: 'hidden' })
-  const scanBanner = page.locator('[data-app-lib-scan-banner]')
-  await scanBanner.waitFor()
-  assert.match(await scanBanner.textContent() ?? '', /正在(?:扫描网盘视频目录|匹配海报与简介)/, '扫描中应显示扫描横幅')
-  assert.equal(await page.locator('[data-app-lib-hero]').count(), 0, '扫描中应隐藏 hero')
-  const scanButton = page.locator('[data-app-library-toolbar] [data-action="open-panel"]')
-  const scanLabel = await scanButton.getAttribute('aria-label') ?? ''
-  assert.match(scanLabel, /^扫描管理 · 匹配中(?: \d+%)?$/, `扫描图标应说明扫描状态，实际：${scanLabel}`)
-  assert.match(await scanButton.getAttribute('title') ?? '', /匹配中/)
-  assert.match(await scanButton.locator('.lib-tb-dot').getAttribute('class') ?? '', /is-busy/, '扫描中应显示脉冲状态点')
-  await page.waitForFunction(() => document.querySelectorAll('#rail-all .lib-pcard').length > 0, undefined, { timeout: 15_000 })
-  assert.equal(await scanBanner.count(), 1, '关闭面板后扫描继续，横幅保留')
+  assert.equal(await page.locator('[data-app-lib-scan-banner]').count(), 0)
+  await page.locator('#rail-all [data-film]').first().waitFor({ timeout: 15000 })
+  await page.locator('[data-app-lib-hero]').waitFor()
   await capture?.('library-scanning')
-
-  await scanBanner.getByRole('button', { name: '查看进度', exact: true }).click()
-  await panel.waitFor()
-  await panel.locator('[data-ml-view="building"], [data-ml-view="retrying"], [data-ml-view="ready"]').waitFor()
-  await scanBanner.waitFor({ state: 'detached', timeout: HOME_READY_TIMEOUT })
+  await openScanPanel(page)
   await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
   const syncNow = panel.locator('[data-ml-sync-now-btn]')
   const done = panel.locator('[data-ml-done-btn]')
@@ -139,12 +138,7 @@ async function verifyOnboardingAndScan(page, origin, capture) {
   await page.waitForFunction(() => document.querySelectorAll('#rail-all .lib-pcard').length === 7, undefined, { timeout: HOME_READY_TIMEOUT })
   assert.equal(await page.locator('[data-app-lib-pending-banner]').count(), 0, '通栏待匹配警告条应已移除')
   assert.equal(await libraryBadgeText(page), '2 项待处理', '侧栏待处理数量应为 2 项待处理')
-  const pendingScan = page.locator('[data-app-library-toolbar] [data-action="open-panel"]')
-  assert.equal(await pendingScan.getAttribute('aria-label'), '扫描管理 · 2 个视频待处理')
-  assert.equal(await pendingScan.getAttribute('title'), '打开扫描与匹配面板 · 2 个视频待处理')
-  assert.match(await pendingScan.locator('.lib-tb-dot').getAttribute('class') ?? '', /is-warn/, '待处理应显示琥珀点')
-  assert.equal(await page.locator('[data-app-library-toolbar] [data-action="open-prefs"]').count(), 0, '普通工具栏不显示偏好齿轮')
-  assert.equal(await page.locator('.lib-filters').textContent().then(text => /待处理|待匹配|未匹配/.test(text ?? '')), false, '筛选区不应展示待处理提示')
+  await page.locator('.lib-detail-more > .lib-match-dot').waitFor()
 }
 
 async function verifyHomeContent(page, origin, capture) {
@@ -821,6 +815,8 @@ async function verifyResponsivePolish(page, origin, capture) {
     await onboarding.waitFor({ timeout: HOME_READY_TIMEOUT })
     await onboarding.locator('[data-action="onb-enable"]').click()
     const panel = touchPage.locator('[data-media-library-panel]')
+    await touchPage.locator('[data-app-lib-hero]').waitFor({ timeout: HOME_READY_TIMEOUT })
+    await openScanPanel(touchPage)
     await panel.waitFor()
     await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
     const close = panel.locator('[data-ml-close-btn]')
@@ -833,7 +829,7 @@ async function verifyResponsivePolish(page, origin, capture) {
     assert.equal(searchFont, '16px', `触屏搜索框字号应为 16px，实际 ${searchFont}`)
     await verifyPinnedFilters(touchPage, capture)
     await verifyNumberPrefix(touchPage, capture)
-    await touchPage.locator('[data-app-library-toolbar] [data-action="open-panel"]').click()
+    await openScanPanel(touchPage)
     await touchPage.locator('[data-media-library-panel]').waitFor()
     await touchPage.locator('[data-ml-results-btn]').click()
     const auditInput = touchPage.locator('input[data-ml-audit-search]')
@@ -1314,7 +1310,7 @@ async function verifyDetailAndLocate(page, origin, capture) {
 }
 
 async function verifyRecordsAndRetry(page, capture) {
-  await page.locator('[data-app-library-toolbar] [data-action="open-panel"]').click()
+  await openScanPanel(page)
   const panel = page.locator('[data-media-library-panel]')
   await panel.waitFor()
   await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
@@ -1357,11 +1353,10 @@ async function verifyRecordsAndRetry(page, capture) {
 
   await page.waitForFunction(() => document.querySelectorAll('#rail-all .lib-pcard').length === 8, undefined, { timeout: 15_000 })
   assert.equal(await libraryBadgeText(page), '1 项待处理', '失败重试成功后侧栏只应剩 1 项未匹配')
-  const scanButton = page.locator('[data-app-library-toolbar] [data-action="open-panel"]')
-  assert.equal(await scanButton.getAttribute('aria-label'), '扫描管理 · 1 个视频待处理')
-  assert.match(await scanButton.locator('.lib-tb-dot').getAttribute('class') ?? '', /is-warn/)
+  await page.locator('.lib-detail-more > .lib-match-dot').waitFor()
+  assert.equal(await page.locator('.lib-detail-more > .lib-icon-btn').getAttribute('aria-description'), '有 1 部未匹配')
 
-  await scanButton.click()
+  await openScanPanel(page)
   await panel.waitFor()
   await panel.locator('[data-ml-view="ready"]').waitFor({ timeout: HOME_READY_TIMEOUT })
   await panel.getByRole('heading', { name: '影库已更新', exact: true }).waitFor()
@@ -1403,7 +1398,6 @@ async function verifyRecordsAndRetry(page, capture) {
 async function verifyPanelOverlayAndOutsideClick(page, capture) {
   await page.setViewportSize({ width: 1440, height: 900 })
   const panel = page.locator('[data-media-library-panel]')
-  const scanButton = page.locator('[data-app-library-toolbar] [data-action="open-panel"]')
   const measurePage = selector => page.evaluate((target) => {
     const pageElement = document.querySelector(target)
     const main = document.querySelector('main')
@@ -1418,7 +1412,7 @@ async function verifyPanelOverlayAndOutsideClick(page, capture) {
 
   await page.locator('[data-app-library-home]').waitFor()
   const homeBefore = await measurePage('[data-app-library-home]')
-  await scanButton.click()
+  await openScanPanel(page)
   await panel.waitFor()
   await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
   assert.equal(await panel.getAttribute('role'), 'region', '宽屏面板应为非模态区域')
@@ -1443,7 +1437,7 @@ async function verifyPanelOverlayAndOutsideClick(page, capture) {
   await page.waitForURL(/#\/library\/film\//)
   await page.locator('[data-app-library-detail]').waitFor()
   const detailBefore = await measurePage('[data-app-library-detail]')
-  await scanButton.click()
+  await openScanPanel(page)
   await panel.waitFor()
   await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
   const detailDuring = await measurePage('[data-app-library-detail]')
@@ -1540,7 +1534,7 @@ async function verifyPreferencesAndLifecycle(page, capture) {
     assert.equal(await scopePage.locator('[data-ml-selected-count]').textContent(), '已选 1 个目录')
   }
   const waitScanSettled = () => page.waitForFunction(
-    () => Boolean(document.querySelector('[data-app-lib-hero]')) && !document.querySelector('[data-app-lib-scan-banner]'),
+    () => Boolean(document.querySelector('[data-app-lib-hero]')) && !document.querySelector('.lib-match-ring'),
     undefined,
     { timeout: HOME_READY_TIMEOUT },
   )
@@ -1781,9 +1775,10 @@ export async function scanVideoFolder(page, url) {
   await onboarding.locator('[data-app-lib-onb-scope-choice] input[value="folders"]').click()
   await onboarding.locator('[data-ml-folder-checkbox="100"]').click()
   await onboarding.locator('[data-action="onb-enable"]').click()
-  const panel = page.locator('[data-media-library-panel]')
-  await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
-  await panel.locator('[data-ml-close-btn]').click()
+  await page.locator('[data-app-library-onboarding]').waitFor({ state: 'detached' })
+  assert.equal(await page.locator('[data-media-library-panel]:visible').count(), 0)
+  await page.locator('[data-app-lib-hero]').waitFor({ timeout: HOME_READY_TIMEOUT })
+  await page.locator('.lib-match-ring').waitFor({ state: 'detached', timeout: HOME_READY_TIMEOUT })
   await page.locator('#rail-all .lib-pcard[data-film="douban:mock_multi_format"]').waitFor()
 }
 
@@ -1851,8 +1846,7 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   await expectAudit()
   await panel.getByRole('button', { name: '关闭面板' }).click()
   await expectPlainLibrary()
-  await page.getByRole('button', { name: '更多选项', exact: true }).click()
-  await page.getByRole('button', { name: '扫描与匹配', exact: true }).click()
+  await openScanPanel(page)
   await panel.getByRole('button', { name: '匹配记录', exact: true }).click()
   await expectAudit()
   await panel.getByRole('button', { name: '关闭面板' }).click()
@@ -2271,7 +2265,7 @@ async function verifyQuickGenres(page, capture) {
 
 async function verifyCrossSourceActors(page, origin, capture) {
   await page.goto(`${origin}/#/library?cat=jav`)
-  await page.locator('.lib-poster-grid .lib-pcard').first().waitFor()
+  await page.locator('.lib-poster-grid .lib-pcard[data-film]').first().waitFor()
   await page.locator('.lib-list-filter-trigger').click()
   const dialog = page.getByRole('dialog', { name: '筛选', exact: true })
   await dialog.getByRole('button', { name: /^演员/ }).click()
@@ -2433,11 +2427,11 @@ export async function verifyLibraryFilters(page, origin, capture) {
   for (const [width, query] of [[1280, 'cat=tv'], [375, 'cat=jav&sort=rating']]) {
     await page.setViewportSize({ width, height: 760 })
     await page.goto(`${origin}/#/library?${query}`)
-    await page.locator('.lib-poster-grid .lib-pcard').first().waitFor()
+    await page.locator('.lib-poster-grid .lib-pcard[data-film]').first().waitFor()
     const scroll = page.locator('[data-app-library-scroll]')
     const filters = page.locator('.lib-list-filters')
     await filters.locator('.lib-genre-chip').first().waitFor()
-    await page.locator('[data-app-lib-scan-banner]').waitFor({ state: 'hidden' })
+    await page.locator('.lib-match-ring').waitFor({ state: 'hidden' })
     await page.locator('.lib-home-header').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
     const measure = () => filters.evaluate((el) => {
       const header = document.querySelector('.lib-home-header')
@@ -2521,10 +2515,17 @@ async function verifyLibraryTaskTargets(page, origin) {
     await tap(896, 414, '[data-menu="genre"]')
     await phone.locator('[data-menu="genre"][aria-expanded="true"]').waitFor()
     await phone.locator('[data-menu="genre"]').tap()
-    await tap(568, 320, '.lib-banner__btn')
-    await phone.locator('[data-media-library-panel]').waitFor()
+    await tap(568, 320, '.lib-detail-more > .lib-icon-btn')
+    await phone.getByRole('button', { name: '扫描与匹配', exact: true }).tap()
+    await phone.getByRole('button', { name: '查看进度', exact: true }).tap()
+    const progress = phone.getByRole('dialog', { name: '匹配进度', exact: true })
+    await progress.waitFor()
+    assert.ok(await progress.evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      return rect.width === 300 && rect.left >= 16 && rect.right <= innerWidth - 16
+    }))
     await phone.keyboard.press('Escape')
-    await phone.locator('[data-media-library-panel]').waitFor({ state: 'hidden' })
+    await progress.waitFor({ state: 'hidden' })
 
     await tap(365, 640, '.lib-sortbtn')
     await phone.getByRole('option', { name: '年份最新' }).tap()
@@ -2641,7 +2642,7 @@ async function verifyExpandedGenreBackdrop(page, origin, capture) {
     await page.emulateMedia({ colorScheme: width === 1440 ? 'dark' : 'light' })
     await page.goto(`${origin}/#/library?cat=movie&genre=4K`)
     await row.locator('[data-genre="4K"][aria-pressed="true"]').waitFor()
-    await page.locator('[data-app-lib-scan-banner]').waitFor({ state: 'hidden' })
+    await page.locator('.lib-match-ring').waitFor({ state: 'hidden' })
     if (width === 1440)
       await toggle()
     await scroll.evaluate(el => el.scrollTop = 550)

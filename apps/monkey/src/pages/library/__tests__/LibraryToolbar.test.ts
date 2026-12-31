@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, ref } from 'vue'
+import { createApp, h, nextTick, reactive, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { mobileNavigationKey } from '@/components/Sider/mobileNavigation'
 import LibrarySortMenu from '../components/LibrarySortMenu'
@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     displayState: 'ready',
     openPanel: vi.fn(),
     panelOpen: false,
+    matchingRun: undefined as { startedAt: number, offered: boolean } | undefined,
   },
   openPreferences: vi.fn(),
 }))
@@ -88,6 +89,7 @@ describe('library toolbar', () => {
       indexPhase: 'idle',
       counts: { presentFiles: 10, processed: 10, unmatched: 0, failed: 0 },
     }
+    mocks.mediaStore.matchingRun = undefined
     mocks.mediaStore.percent = undefined
     mocks.mediaStore.displayState = 'ready'
     document.body.replaceChildren()
@@ -226,6 +228,11 @@ describe('library toolbar', () => {
     expect(scan.textContent).toBe('扫描与匹配')
     expect(scan.getAttribute('aria-description')).toBe('3 个视频待处理')
     scan.click()
+    await nextTick()
+    const actions = view.root.querySelectorAll<HTMLButtonElement>('.lib-film-menu button')
+    expect(actions[0]?.textContent).toBe('查看进度')
+    expect(actions[1]?.textContent).toBe('扫描管理')
+    actions[1]!.click()
     expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home', view.root.querySelector('.lib-detail-more > button'))
     view.dispose()
   })
@@ -239,6 +246,39 @@ describe('library toolbar', () => {
     expect(scan.getAttribute('aria-description')).toBe('匹配中 42%')
     expect(scan.getAttribute('title')).toBe('匹配中 42%')
     view.dispose()
+  })
+
+  it('匹配超过半秒只自动提示一次，三秒收为环，手动展开保持至成功后两秒', async ({ onTestFinished }) => {
+    const view = await mountToolbar()
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      view.dispose()
+      vi.useRealTimers()
+    })
+    const media = reactive(mocks.mediaStore)
+    media.displayState = 'building'
+    media.matchingRun = { startedAt: Date.now(), offered: false }
+    await nextTick()
+    const popup = () => view.root.querySelector<HTMLButtonElement>('.lib-match-popup')
+    await vi.advanceTimersByTimeAsync(499)
+    expect(popup()).toBeNull()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(popup()?.textContent).toBe('正在匹配10')
+    expect(media.matchingRun.offered).toBe(true)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(popup()).toBeNull()
+    expect(view.root.querySelector('.lib-detail-more > .lib-match-ring')).toBeTruthy()
+    view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!.click()
+    await nextTick()
+    view.root.querySelector<HTMLButtonElement>('.lib-film-menu button')!.click()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(popup()?.textContent).toContain('已处理 10')
+    media.displayState = 'ready'
+    media.matchingRun = undefined
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(popup()?.textContent).toContain('匹配完成')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(view.root.querySelector('.lib-match-popup, .lib-match-ring, .lib-match-dot')).toBeNull()
   })
 
   it('hides search, sort and scan before the library is enabled', async () => {

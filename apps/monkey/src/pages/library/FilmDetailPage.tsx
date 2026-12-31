@@ -612,7 +612,7 @@ export default defineComponent({
               {state.status === 'ready'
                 ? renderFilm(state.film)
                 : state.status === 'loading'
-                  ? <FilmDetailSkeleton />
+                  ? <FilmDetailSkeleton episodic={mediaKey.value.startsWith('tmdb:tv:')} />
                   : renderUnavailable(state)}
             </div>
           </div>

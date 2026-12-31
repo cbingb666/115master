@@ -91,18 +91,15 @@ export default defineComponent({
         : { mode: 'folders', folders: toScopeFolders(folders.value) }
     }
 
-    async function startLibrary(event?: MouseEvent) {
+    async function startLibrary() {
       if (starting.value || scopeInvalid.value)
         return
       starting.value = true
       startError.value = ''
-      const trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
-      mediaLibrary.openPanel('home', trigger)
       try {
         await mediaLibrary.enable(buildScope())
       }
       catch (error) {
-        mediaLibrary.closePanel()
         startError.value = formatScopeError(error)
       }
       finally {
@@ -298,7 +295,7 @@ export default defineComponent({
                       data-action="onb-enable"
                       disabled={scopeInvalid.value}
                       loading={starting.value}
-                      onClick={(event: MouseEvent) => void startLibrary(event)}
+                      onClick={() => void startLibrary()}
                     >
                       开启影库
                     </Button>

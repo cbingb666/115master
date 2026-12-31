@@ -398,6 +398,10 @@ describe('library home', () => {
     const activeBackground = () => hero.querySelector<HTMLElement>('.lib-hero__slide.is-active .lib-hero__bg')!
     expect(hero.getAttribute('data-hero-film')).toBe('douban:1')
     expect(activeBackground().style.backgroundImage).toContain('backdrop-a.jpg')
+    const selectedArt = () => hero.querySelector<HTMLImageElement>('.lib-hero-pick.is-on img')!
+    expect(selectedArt().classList.contains('is-loaded')).toBe(false)
+    selectedArt().dispatchEvent(new Event('load'))
+    expect(selectedArt().classList.contains('is-loaded')).toBe(true)
     expect(hero.querySelector('.lib-hero__syn')?.textContent).toBe(filmA.plot)
 
     hero.querySelector<HTMLButtonElement>('[data-action="hero-pick"][data-film="douban:2"]')!.click()
@@ -405,6 +409,7 @@ describe('library home', () => {
     expect(view.router.currentRoute.value.fullPath).toBe('/library')
     expect(wrap.querySelector('[data-app-lib-hero]')?.getAttribute('data-hero-film')).toBe('douban:2')
     expect(activeBackground().style.backgroundImage).toContain('backdrop-b.jpg')
+    expect(selectedArt().classList.contains('is-loaded')).toBe(false)
     expect(hero.querySelector('.lib-hero__copy:not([aria-hidden]) .lib-hero__syn')?.textContent).toBe(filmB.plot)
     expect(hero.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1)
     expect(hero.querySelector('[aria-pressed="true"]')?.getAttribute('data-film')).toBe(filmB.mediaKey)
@@ -713,38 +718,28 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('shows the scan banner with progress and opens the scan panel from 查看进度', async () => {
-    mocks.media.snapshot.syncing = true
-    mocks.media.snapshot.progressTotal = 100
-    mocks.media.snapshot.counts = { presentFiles: 100, processed: 25, unmatched: 0, failed: 0 }
-    mocks.media.percent = 25
-    const view = await mountHome()
-    const banner = view.root.querySelector<HTMLElement>('[data-app-lib-scan-banner]')!
-    expect(banner).toBeTruthy()
-    expect(banner.textContent).toContain('正在匹配海报与简介')
-    expect(banner.textContent).toContain('已处理 25 / 100 个视频')
-    expect(banner.querySelector('.lib-banner__bar i')?.getAttribute('style')).toContain('width: 25%')
-    expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
-    const bannerBtn = banner.querySelector<HTMLButtonElement>('.lib-banner__btn')!
-    bannerBtn.click()
-    expect(mocks.media.openPanel).toHaveBeenCalledWith('home', bannerBtn)
-    view.dispose()
-  })
-
-  it('keeps home shelves free of filters before and after the featured home is available', async () => {
+  it('keeps the selected hero, existing cards and scroll position through matching and its last update', async () => {
     const media = reactive(mocks.media)
-    media.snapshot.syncing = true
     mocks.data.films = [filmA, filmB]
     const view = await mountHome()
-    expect(view.root.querySelector('nav [aria-current]')?.textContent).toBe('首页')
-    expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
-    expect(view.root.querySelector('[data-app-lib-scan-banner]')).toBeTruthy()
-    expect(view.root.querySelector('.lib-filters, .lib-sortbtn, .lib-filter-actions, .lib-results')).toBeNull()
-    expect(view.root.querySelector('#rail-all')).toBeTruthy()
+    const hero = view.root.querySelector('[data-app-lib-hero]')!
+    const card = view.root.querySelector('#rail-all .lib-pcard')!
+    const scroll = view.root.querySelector<HTMLElement>('[data-app-library-scroll]')!
+    scroll.scrollTop = 150
+    media.snapshot.syncing = true
+    await settle()
+    const first = makeFilm({ mediaKey: 'new', title: '新片', rating: 10, addedAtMs: 900 })
+    mocks.storeData!.films = [first, filmB, filmA]
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-scan-banner], .lib-filters')).toBeNull()
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBe(hero)
+    expect(hero.getAttribute('data-hero-film')).toBe(filmA.mediaKey)
+    expect(view.root.querySelector('#rail-all .lib-pcard')).toBe(card)
+    expect(view.root.querySelector('#rail-all [data-film="new"]')).toBeTruthy()
     media.snapshot.syncing = false
     await settle()
-    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
-    expect(view.root.querySelector('.lib-filters, .lib-sortbtn')).toBeNull()
+    expect(view.root.querySelector('#rail-all .lib-pcard')).toBe(card)
+    expect(scroll.scrollTop).toBe(150)
     view.dispose()
   })
 
@@ -773,7 +768,7 @@ describe('library home', () => {
   it('paginates filtered results, returns to the top and persists size changes', async () => {
     mocks.data.films = makeManyFilms(65)
     const view = await mountHome({ q: '影片' })
-    const cards = () => view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard')
+    const cards = () => view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard[data-film]')
     expect(cards()).toHaveLength(30)
     expect(cards()[0].dataset.film).toBe('douban:many-64')
     const scroll = view.root.querySelector<HTMLElement>('[data-app-library-scroll]')!
@@ -825,7 +820,7 @@ describe('library home', () => {
     mocks.data.films = makeManyFilms(37)
     mocks.data.indexReading = true
     const view = await mountHome({ q: '影片' })
-    const cards = () => view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard')
+    const cards = () => view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard[data-film]')
     const firstCard = cards()[0]
     expect(cards()).toHaveLength(30)
     expect(view.root.querySelector('[data-app-lib-pagination]')).toBeNull()
@@ -1284,9 +1279,9 @@ describe('library home', () => {
       const view = await mountHome({ tag: '7' })
       await settle()
       expect(mocks.data.ensureFolderLabels).toHaveBeenCalledWith(['10', '11', '12', '13', '14', '15', '16', '17'])
-      expect(view.root.querySelector('[data-app-lib-labels-loading]')).toBeTruthy()
+      expect(view.root.querySelector('.lib-results[inert]')).toBeTruthy()
       expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
-      expect(view.root.querySelector('[data-app-lib-labels-loading]')?.textContent).toContain('正在加载网盘标签')
+      expect(view.root.querySelector('.lib-results[inert] [data-ui-skeleton]')).toBeTruthy()
 
       const ready: Record<string, 'ready'> = {}
       for (const cid of ['10', '11', '12', '13', '14', '15', '16', '17'])
@@ -1297,7 +1292,7 @@ describe('library home', () => {
       }
       mocks.data.ensureFolderLabels.mockImplementation(original)
       await settle()
-      expect(view.root.querySelector('[data-app-lib-labels-loading]')).toBeNull()
+      expect(view.root.querySelector('.lib-results[inert]')).toBeNull()
       expect(view.root.querySelectorAll('.lib-poster-grid .lib-pcard')).toHaveLength(1)
       expect(view.root.querySelector('.lib-pcard__title')?.textContent).toBe('影片7')
       view.dispose()
@@ -1309,7 +1304,7 @@ describe('library home', () => {
     mocks.data.films = makeManyFilms(2)
     mocks.data.labelFolderStates = { 10: 'ready', 11: 'ready' }
     const invalid = await mountHome({ tag: 'missing-tag' })
-    expect(invalid.root.querySelector('[data-app-lib-labels-loading]')).toBeNull()
+    expect(invalid.root.querySelector('.lib-results[inert]')).toBeNull()
     expect(invalid.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
     expect(invalid.root.querySelector('[data-menu="tag"].is-set')).toBeNull()
     invalid.dispose()
@@ -1417,8 +1412,17 @@ describe('library home', () => {
     mocks.data.films = []
     mocks.media.snapshot.counts.presentFiles = 0
     const view = await mountHome()
-    expect(view.root.querySelector('[data-empty-kind="empty"] button')?.textContent).toBe('打开扫描管理')
+    expect(view.root.querySelector('[data-empty-kind="empty"] button')?.textContent).toBe('检查扫描范围')
     expect(view.root.querySelector('.lib-filters, [data-action="lib-sort-menu"]')).toBeNull()
+    view.dispose()
+  })
+
+  it('does not mark any hero placeholder as selected while reading the index', async () => {
+    mocks.data.films = []
+    mocks.data.indexPending = true
+    const view = await mountHome()
+    expect(view.root.querySelectorAll('.lib-loading-hero .lib-hero-pick')).toHaveLength(3)
+    expect(view.root.querySelector('.lib-loading-hero .is-on')).toBeNull()
     view.dispose()
   })
 
@@ -1440,12 +1444,13 @@ describe('library home', () => {
     media.localCatalog = { kind: 'ready' }
     await settle()
     expect(view.root.querySelector('#libSearchInput')).toBe(search)
-    expect(view.root.textContent).toContain('正在加载影库…')
+    expect(view.root.querySelector('[data-ui-skeleton]')).toBeTruthy()
+    expect(view.root.textContent).not.toContain('正在加载影库')
     expect(view.root.querySelector('[data-app-lib-empty], .lib-results:not([inert])')).toBeNull()
 
     mocks.storeData!.indexPending = false
     await settle()
-    expect(view.root.querySelector('[data-empty-kind="empty"]')?.textContent).toContain('影库里还没有视频')
+    expect(view.root.querySelector('[data-empty-kind="empty"]')?.textContent).toContain('未找到可展示的影片')
     expect(view.root.querySelector('[data-empty-kind="unmatched"]')).toBeNull()
     view.dispose()
   })
@@ -1456,18 +1461,23 @@ describe('library home', () => {
     mocks.data.films = []
     mocks.data.indexPending = true
     const view = await mountHome()
-    expect(view.root.textContent).toContain('正在后台匹配影片')
+    expect(view.root.textContent).toContain('正在匹配第一部影片…')
+    expect(view.root.querySelector('[data-ui-skeleton], .lib-match-brief')).toBeNull()
+    view.root.querySelector<HTMLButtonElement>('.lib-first-match button')!.click()
+    await settle()
+    expect(view.root.querySelector('.lib-match-progress')).toBeTruthy()
     expect(view.root.querySelector('[data-empty-kind="unmatched"]')).toBeNull()
 
     media.displayState = 'ready'
     media.snapshot.counts.unmatched = 2
     await settle()
-    expect(view.root.textContent).toContain('正在加载影库…')
+    expect(view.root.querySelector('[data-ui-skeleton]')).toBeTruthy()
+    expect(view.root.textContent).not.toContain('正在加载影库')
     expect(view.root.querySelector('[data-empty-kind="unmatched"]')).toBeNull()
 
     mocks.storeData!.indexPending = false
     await settle()
-    expect(view.root.querySelector('[data-empty-kind="unmatched"]')?.textContent).toContain('已读取 2 个视频')
+    expect(view.root.querySelector('[data-empty-kind="empty"]')?.textContent).toContain('未找到可展示的影片')
     view.dispose()
   })
 
@@ -1480,7 +1490,7 @@ describe('library home', () => {
     mocks.storeData!.indexPending = true
     await settle()
 
-    expect(view.root.querySelector('[data-app-lib-refresh]')?.textContent).toContain('正在刷新影库…')
+    expect(view.root.querySelector('[data-app-lib-refresh], .lib-loading-card')).toBeNull()
     expect(view.root.querySelector('.lib-poster-grid .lib-pcard')).toBe(card)
     expect(view.router.currentRoute.value.query.genre).toBe('科幻')
     expect(scroll.scrollTop).toBe(240)

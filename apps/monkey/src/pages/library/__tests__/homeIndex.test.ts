@@ -116,6 +116,19 @@ describe('首页影片索引', () => {
     expect(await readHome(source)).toEqual(changed)
   })
 
+  it('本次浏览只补读之前展示的有效版本，不把临时顺序写回索引', async () => {
+    const { source, key, groups } = fixture()
+    const { preview } = await readHome(source)
+    const pinned = key(40)
+    const removed = key(41)
+    groups.delete(removed)
+    const more = await readHome(source, [pinned, removed, preview.keys[0]!])
+    expect(more.groups.map(group => group.mediaKey)).toEqual([...preview.keys, pinned])
+    expect(source.listGroups).toHaveBeenCalledOnce()
+    expect(source.libraryStore.saveHomeIndex).toHaveBeenCalledOnce()
+    expect((await readHome(source)).preview).toEqual(preview)
+  })
+
   it('继续观看和收藏只补充片架以外的影片，收藏数按组去重', async () => {
     const { source, key, uid } = fixture()
     const { preview } = await readHome(source)

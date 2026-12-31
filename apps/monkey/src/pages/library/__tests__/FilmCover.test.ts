@@ -298,9 +298,10 @@ describe('影库封面', () => {
     expect(await loadImage(frame.img()!, 1280, 720)).toBe('')
   })
 
-  it('首帧显示设计封面，海报请求成功时淡入且从不取帧', async () => {
+  it('等待海报时只显示骨架，成功后只显示海报且从不取帧', async () => {
     const view = mount(film({ posterUrl: '/mock-poster.jpg' }))
-    expect(view.root.textContent).toBe('冬日漫游第 03 集')
+    expect(view.root.querySelector('[data-ui-skeleton]')).toBeTruthy()
+    expect(view.root.querySelector('.lib-cover__design')).toBeNull()
     const img = view.img()!
     expect(img.getAttribute('src')).toBe('/mock-poster.jpg')
     expect(img.classList.contains('is-loaded')).toBe(false)
@@ -312,7 +313,7 @@ describe('影库封面', () => {
     await nextTick()
     expect(view.img()).toBe(img)
     expect(img.classList.contains('is-loaded')).toBe(true)
-    expect(view.root.textContent).toBe('冬日漫游第 03 集')
+    expect(view.root.querySelector('[data-ui-skeleton], .lib-cover__design')).toBeNull()
     expect(capture).not.toHaveBeenCalled()
   })
 
@@ -341,9 +342,10 @@ describe('影库封面', () => {
     const first = mount(current)
     const duplicate = mount({ ...current, posterUrl: undefined })
     await nextTick()
-    expect(first.root.textContent).toBe('DEMO-123')
+    expect(first.root.querySelector('[data-ui-skeleton]')).toBeTruthy()
     first.img()!.dispatchEvent(new Event('error'))
     await nextTick()
+    expect(first.root.textContent).toBe('DEMO-123')
     expect(capture).not.toHaveBeenCalled()
     first.visible()
     duplicate.visible()
@@ -378,7 +380,7 @@ describe('影库封面', () => {
     resolveFrame(new Blob(['old']))
     await nextTick()
     expect(view.img()?.getAttribute('src')).toBe('/next.jpg')
-    expect(view.root.textContent).toBe('另一部电影')
+    expect(view.root.querySelector('[data-ui-skeleton]')).toBeTruthy()
     expect(URL.createObjectURL).not.toHaveBeenCalled()
   })
 

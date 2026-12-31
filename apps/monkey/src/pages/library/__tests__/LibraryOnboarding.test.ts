@@ -108,7 +108,7 @@ describe('library onboarding', () => {
     const enabling = createDeferred<void>()
     state.enable.mockImplementationOnce(() => enabling.promise)
     enableBtn.click()
-    expect(state.openPanel).toHaveBeenCalledWith('home', enableBtn)
+    expect(state.openPanel).not.toHaveBeenCalled()
     expect(state.enable).toHaveBeenCalledWith({
       mode: 'folders',
       folders: [{ cid: '100', name: '视频与字幕', path: '视频与字幕', ancestorIds: [], pathSegments: ['视频与字幕'] }],
@@ -157,13 +157,13 @@ describe('library onboarding', () => {
     }
   })
 
-  it('enables the whole drive by default and shows an inline error while closing the panel on failure', async () => {
+  it('enables the whole drive by default and shows an inline error without opening a panel on failure', async () => {
     state.enable.mockRejectedValueOnce(new Error('Failed to open IndexedDB'))
     const root = mountOnboarding()
     root.querySelector<HTMLButtonElement>('[data-action="onb-enable"]')!.click()
     await vi.waitFor(() => expect(root.querySelector('[data-app-lib-onb-error]')?.textContent).toBe('开启影库失败，请稍后重试'))
     expect(state.enable).toHaveBeenCalledWith({ mode: 'all', folders: [] })
-    expect(state.closePanel).toHaveBeenCalledTimes(1)
+    expect(state.closePanel).not.toHaveBeenCalled()
     expect(root.querySelector('[data-app-lib-onb-error]')?.getAttribute('role')).toBe('alert')
   })
 

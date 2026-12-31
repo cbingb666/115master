@@ -240,6 +240,8 @@ async function verifyRotation(page, capture, keys) {
 
 export async function verifyLibraryHero(page, context, origin, capture) {
   await scanVideoFolder(page, `${origin}/#/library`)
+  // 同步期间已显示的三部会保序。以完成后的新访问为基准，才能与下方刷新后的排序比较。
+  await page.reload()
   const hero = page.locator(HERO)
   await hero.waitFor()
   const keys = await hero.locator('[data-action="hero-pick"]').evaluateAll(buttons => buttons.map(button => button.dataset.film))

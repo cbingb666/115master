@@ -1,0 +1,78 @@
+.lib-detail-more {
+  position: relative;
+}
+
+.lib-match-popup {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: var(--ui-z-elevated);
+  display: flex;
+  box-sizing: border-box;
+  gap: 10px;
+  border: 1px solid var(--lib-hairline-strong);
+  border-radius: 12px;
+  background: var(--lib-popover-bg);
+  box-shadow: var(--lib-popover-shadow);
+  color: var(--lib-ink);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.lib-match-brief {
+  align-items: center;
+  width: 216px;
+  height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.lib-match-progress {
+  width: min(300px, 100vw - 32px);
+  flex-direction: column;
+  align-items: stretch;
+  padding: 10px 16px 16px;
+}
+
+.lib-match-progress button {
+  align-self: flex-end;
+  min-height: 32px;
+  color: var(--color-primary);
+}
+
+.lib-match-ring,
+.lib-match-dot {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.lib-match-ring {
+  background: conic-gradient(var(--color-primary) var(--progress), var(--lib-hairline-strong) 0);
+  mask-image: radial-gradient(closest-side, transparent 62%, #000 68%);
+}
+
+.lib-detail-more > :is(.lib-match-dot, .lib-match-ring) {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  width: 13px;
+  height: 13px;
+}
+
+.lib-detail-more > .lib-match-dot {
+  top: 8px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  background: var(--color-warning);
+}
+
+@media (width < 600px) {
+  .lib-match-progress {
+    right: 8px;
+  }
+}
