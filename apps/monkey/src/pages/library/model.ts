@@ -1,5 +1,5 @@
 import type { IndexedEntry } from '@115master/file-index'
-import type { MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
+import type { MediaRecordRating, MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
 import type { GfriendsAliasIndex } from '@115master/movie-source/actress'
 import type { LibraryRefinements } from './profileFilters'
 import type { RecentItem } from '@/pages/recent/model'
@@ -264,13 +264,27 @@ export function progressPercent(seconds: number | undefined, duration: number | 
   return percent
 }
 
+function matchesStoredRating({ score, max }: MediaRecordRating, primaryRating: number): boolean {
+  if (!Number.isFinite(score) || !Number.isFinite(max) || max <= 0 || score < 0 || score > max)
+    return false
+  const primaryTenths = Math.round(primaryRating * 10)
+  if (Math.round(score * 100 / max) === primaryTenths)
+    return true
+
+  /** 旧库分别舍入原始评分和十分制结果。只有两者的舍入区间重叠，才可能来自同一评分。 */
+  const scoreTenths = Math.round(score * 10)
+  return scoreTenths / 10 === score
+    && Math.abs(scoreTenths * 10 - primaryTenths * max) < (10 + max) / 2
+}
+
 export function ratingSourceLabel(record: MediaRecordRow | undefined, primaryRating: number | undefined): string | undefined {
   if (!record || primaryRating === undefined)
     return undefined
-  const sources = new Set(record.ratings.filter(rating =>
-    rating.max > 0 && Math.round(rating.score * 100 / rating.max) / 10 === primaryRating,
-  ).map(rating => rating.source.trim()).filter(Boolean))
-  return sources.size === 1 ? sources.values().next().value : undefined
+  if (record.primaryRatingSource)
+    return record.primaryRatingSource
+  const sources = new Set(record.ratings.filter(rating => matchesStoredRating(rating, primaryRating)).map(rating => rating.source.trim()))
+  const source = sources.size === 1 ? sources.values().next().value : undefined
+  return source && !/^(?:nfo|unknown)$/i.test(source) ? source : undefined
 }
 
 export function toLibraryVersion(version: MediaVersionItem, entry?: IndexedEntry): LibraryVersion {

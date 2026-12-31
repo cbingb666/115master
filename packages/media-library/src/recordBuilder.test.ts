@@ -24,7 +24,19 @@ describe('buildMediaRecordFromResult', () => {
     }, 2, blank)
     expect(rated.primaryRating).toBe(8.3)
     expect(rated.ratings).toEqual([{ source: 'JavDB', score: 4.15, max: 5, votes: 103 }])
-    expect(buildMediaRecordFromResult(file, result, 3, rated).primaryRating).toBe(8.3)
+    expect(buildMediaRecordFromResult(file, result, 3, rated)).toMatchObject({ primaryRating: 8.3, primaryRatingSource: 'JavDB' })
+  })
+
+  it('pairs the selected rating with its own source even when another score equals it', () => {
+    const file = { fileUid: 'demo', fileName: 'demo.mp4', parsedIdentity: identity({ category: 'movie' }) }
+    const ratings = [{ name: 'TMDB', value: 8.9, max: 10 }, { name: 'IMDb', value: 8.9, max: 10, default: true }]
+    const result = { provider: { id: 'JustWatch', name: 'JustWatch' } as const, sources: ['JustWatch'], movie: { title: '示例', ratings } }
+    const record = buildMediaRecordFromResult(file, result, 1)
+    expect(record).toMatchObject({ primaryRating: 8.9, primaryRatingSource: 'IMDb' })
+    expect(record.fieldSources).toContainEqual({ id: 'JustWatch', fields: ['title', 'primaryRating'] })
+
+    const updated = buildMediaRecordFromResult(file, { ...result, movie: { ...result.movie, ratings: ratings.slice(0, 1) } }, 2, record)
+    expect(updated).toMatchObject({ primaryRating: 8.9, primaryRatingSource: 'TMDB' })
   })
 
   it('records the provider of selected fields through merging and refresh, independent of rating and image hosts', () => {

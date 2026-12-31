@@ -340,6 +340,9 @@ export function createMockScraperEngine(): ScraperEngine {
 
       if (fixed?.kind === 'matched') {
         const film = fixed.film
+        const sameScore = film.key === 'orbital_chronicle' && typeof location !== 'undefined'
+          && new URLSearchParams(location.search).has('filmRatings')
+        const provider = sameScore ? 'JustWatch' : firstSource
         const genres = film.code && typeof location !== 'undefined' && new URLSearchParams(location.search).get('mlGenres') === 'long'
           ? [...film.genres, ...Array.from({ length: 200 }, (_, index) => `演示题材 ${index + 1}`)]
           : film.genres
@@ -348,15 +351,15 @@ export function createMockScraperEngine(): ScraperEngine {
           : [{ type: 'douban', value: `mock_${film.key}`, default: true }]
         return {
           status: 'matched',
-          matchedSource: firstSource,
+          matchedSource: provider,
           elapsedMs: Math.max(0, Date.now() - startedAt),
           result: {
             provider: {
-              id: firstSource,
-              name: sourceName,
+              id: provider,
+              name: sameScore ? provider : sourceName,
               baseUrl: typeof location === 'undefined' ? 'http://localhost' : location.origin,
             },
-            sources: [sourceName],
+            sources: [sameScore ? provider : sourceName],
             movie: {
               title: film.title,
               originalTitle: film.originalTitle,
@@ -372,7 +375,9 @@ export function createMockScraperEngine(): ScraperEngine {
                 order,
                 thumb: localUrl('/mock-assets/avatar.svg'),
               })),
-              ratings: [{ name: sourceName, value: film.rating, max: 10, votes: 18420, default: true }],
+              ratings: sameScore
+                ? [{ name: 'IMDb', value: film.rating, max: 10, default: true }, { name: 'TMDB', value: film.rating, max: 10 }]
+                : [{ name: sourceName, value: film.rating, max: 10, votes: 18420, default: true }],
               uniqueIds,
               art: {
                 poster: { url: localUrl(film.poster) },

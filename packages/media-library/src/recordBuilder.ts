@@ -183,7 +183,7 @@ function parseYear(movie: NfoMovie): { value: number, field: 'year' | 'premiered
   }
 }
 
-export function normalizeRatings(movie: NfoMovie, primarySource: string): { ratings: MediaRecordRating[], primaryRating?: number } {
+export function normalizeRatings(movie: NfoMovie, primarySource: string): Pick<MediaRecordRow, 'ratings' | 'primaryRating' | 'primaryRatingSource'> {
   const ratings: MediaRecordRating[] = []
   for (const item of movie.ratings ?? []) {
     if (!Number.isFinite(item.value) || item.value <= 0)
@@ -197,8 +197,13 @@ export function normalizeRatings(movie: NfoMovie, primarySource: string): { rati
     })
   }
   const primary = getPrimaryRating(movie)
-  const primaryRating = primary && primary.value > 0 ? Math.round(primary.value * 100 / primary.max) / 10 : undefined
-  return { ratings, primaryRating }
+  if (!primary || primary.value <= 0)
+    return { ratings }
+  return {
+    ratings,
+    primaryRating: Math.round(primary.value * 100 / primary.max) / 10,
+    primaryRatingSource: primary.name.trim(),
+  }
 }
 
 function uniqueStrings(values: Array<string | undefined>): string[] {
@@ -291,9 +296,10 @@ export function buildMediaRecordFromResult(
   const scrapedYear = parseYear(movie)
   const year = scrapedYear?.value ?? existing?.year ?? file.parsedIdentity.year
   const releaseDate = movie.premiered?.trim() || existing?.releaseDate
-  const { ratings, primaryRating } = normalizeRatings(movie, primarySource)
+  const { ratings, primaryRating, primaryRatingSource } = normalizeRatings(movie, primarySource)
   const mergedRatings = ratings.length ? ratings : (existing?.ratings ?? [])
   const mergedPrimaryRating = primaryRating ?? existing?.primaryRating
+  const mergedPrimaryRatingSource = primaryRating === undefined ? existing?.primaryRatingSource : primaryRatingSource
 
   const genres = uniqueStrings([
     ...(movie.genres ?? []).map(item => item.name),
@@ -428,6 +434,7 @@ export function buildMediaRecordFromResult(
     ratings: mergedRatings,
     ...(result.provider.id === 'JavDB' && mergedPrimaryRating === undefined ? { javDbRatingChecked: true } : {}),
     ...(mergedPrimaryRating !== undefined ? { primaryRating: mergedPrimaryRating } : {}),
+    ...(mergedPrimaryRating !== undefined && mergedPrimaryRatingSource ? { primaryRatingSource: mergedPrimaryRatingSource } : {}),
     ...(studio ? { studio } : {}),
     ...(publisher ? { publisher } : {}),
     directors,

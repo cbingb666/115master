@@ -10,6 +10,7 @@ import { verifyActorAliases } from './verifyActorAliases.mjs'
 import { verifyDriveKeyboard } from './verifyDriveKeyboard.mjs'
 import { verifyFileTabs } from './verifyFileTabs.mjs'
 import { verifyFilmCredits } from './verifyFilmCredits.mjs'
+import { verifyFilmRatingSources } from './verifyFilmRatingSources.mjs'
 import { verifyFilmSources } from './verifyFilmSources.mjs'
 import { verifyLibrary, verifyLibraryFavorites, verifyLibraryFilters, verifyLibrarySidebar, verifyLibraryStills } from './verifyLibrary.mjs'
 import { verifyLibraryHero } from './verifyLibraryHero.mjs'
@@ -896,7 +897,7 @@ async function main() {
     },
   })
   const scenario = values.case
-  const scenarios = ['all', 'organize-files', 'preview-media', 'file-tabs', 'preferences', 'shortcut-sort', 'drive-keyboard', 'preview-shortcuts', 'recent-playback', 'library', 'library-hero', 'library-favorites', 'library-filters', 'library-sidebar', 'library-stills', 'film-sources', 'film-credits', 'actor-aliases']
+  const scenarios = ['all', 'organize-files', 'preview-media', 'file-tabs', 'preferences', 'shortcut-sort', 'drive-keyboard', 'preview-shortcuts', 'recent-playback', 'library', 'library-hero', 'library-favorites', 'library-filters', 'library-sidebar', 'library-stills', 'film-sources', 'film-rating-sources', 'film-credits', 'actor-aliases']
   if (positionals.length > 1 || !scenarios.includes(scenario))
     throw new Error(`用法：verify:mock [URL] [--case ${scenarios.join('|')}] [--output-dir PATH]`)
 
@@ -968,6 +969,9 @@ async function main() {
         break
       case 'film-sources':
         await verifyFilmSources(page, origin, capture)
+        break
+      case 'film-rating-sources':
+        await verifyFilmRatingSources(page, origin, capture)
         break
       case 'film-credits':
         await verifyFilmCredits(page, origin, capture)

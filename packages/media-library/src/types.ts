@@ -201,6 +201,8 @@ export interface MediaRecordRow {
   durationSec?: number
   ratings: MediaRecordRating[]
   primaryRating?: number
+  /** 主评分的具名评分站点，可能与提供影片资料的站点不同。 */
+  primaryRatingSource?: string
   /** 当前解析器已读取过 JavDB 详情，避免没有评分的作品反复补查。 */
   javDbRatingChecked?: boolean
   studio?: string

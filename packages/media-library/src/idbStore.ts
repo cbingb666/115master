@@ -706,15 +706,15 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       return false
     }
 
-    const { ratings, primaryRating } = normalizeRatings(movie, 'JavDB')
+    const rating = normalizeRatings(movie, 'JavDB')
     return this.patchJavRecord(previous, signal, (current, bindings) => {
       if (!needsJavDbRating(current) || !bindings.some(row => row.status === 'matched' && row.matchedSource === 'JavDB' && !row.pendingRetry))
         return
-      if (primaryRating === undefined)
+      if (rating.primaryRating === undefined)
         return { ...current, javDbRatingChecked: true }
       const owners = recordFieldOwners(current)
       owners.set('primaryRating', provider)
-      return { ...current, ratings, primaryRating, fieldSources: groupFieldSources(owners) }
+      return { ...current, ...rating, fieldSources: groupFieldSources(owners) }
     })
   }
 

@@ -1215,6 +1215,7 @@ describe('idbMediaLibraryStore specific invariants', () => {
         title: '原名',
         plot: '并发更新',
         primaryRating: 8.3,
+        primaryRatingSource: 'JavDB',
         ratings: [{ source: 'JavDB', score: 4.15, max: 5, votes: 103 }],
         fieldSources: [{ id: 'JavDB', detailUrl: provider.detailUrl, fields: ['primaryRating'] }],
       })

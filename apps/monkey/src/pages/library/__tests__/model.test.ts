@@ -227,6 +227,20 @@ describe('buildLibraryFilms', () => {
     expect(ratingSourceLabel(record, 8)).toBeUndefined()
   })
 
+  it('uses the saved selection or a unique legacy source after separate rounding', () => {
+    const record = group('movie:score', {
+      ratings: [{ source: 'JavDB', score: 4.2, max: 5 }],
+    }, []).record!
+    expect(ratingSourceLabel(record, 8.3)).toBe('JavDB')
+    expect(ratingSourceLabel(record, 8.2)).toBeUndefined()
+
+    record.ratings.push({ source: 'IMDb', score: 8.3, max: 10 })
+    expect(ratingSourceLabel(record, 8.3)).toBeUndefined()
+    record.primaryRatingSource = 'IMDb'
+    expect(ratingSourceLabel(record, 8.3)).toBe('IMDb')
+    expect(ratingSourceLabel(record, undefined)).toBeUndefined()
+  })
+
   it('聚合影片元数据、默认可用版本、进度与 115 标签', () => {
     const films = sampleFilms()
     expect(films.map(film => film.title)).toEqual(['星际远航', '多格式演示', '潮汐来信', '本地演示'])
