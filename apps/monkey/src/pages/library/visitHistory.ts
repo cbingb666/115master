@@ -103,7 +103,7 @@ export function createLibraryVisitHistory(router: Router) {
             : previous?.source?.path === to.query.from && from?.name === 'library-film' ? previous?.source : undefined
         }
         else if (to.query.searchFrom && to.query.q) {
-          record.source = from?.name === 'library' && leaving?.path === to.query.searchFrom
+          record.source = leaving?.path === to.query.searchFrom
             ? leaving
             : previous?.source?.path === to.query.searchFrom ? previous.source : sidebar?.source
         }

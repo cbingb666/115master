@@ -3,27 +3,25 @@ import type { PropType } from 'vue'
 import type { IconValue } from '@/icons'
 import { useReducedMotion } from '@115master/ui'
 import { useEventListener, useMediaQuery, useResizeObserver } from '@vueuse/core'
-import { computed, defineComponent, inject, nextTick, ref, watch } from 'vue'
+import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePreferencesDialog } from '@/components/Preferences/dialog'
-import { mobileNavigationKey } from '@/components/Sider/mobileNavigation'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { resolveStandaloneTheme } from '@/utils/theme'
 import { userSettings } from '@/utils/userSettings'
 import { detailSources } from '../detailSources'
-import { libraryUi, toggleLibraryImmersive } from '../state'
+import { libraryUi } from '../state'
 import './filmDetailMore.css'
 
 export default defineComponent({
-  name: 'FilmDetailMore',
+  name: 'LibraryMore',
   props: {
     record: Object as PropType<MediaRecordRow>,
-    showNavigation: Boolean,
+    onboarding: Boolean,
   },
   setup(props) {
     const router = useRouter()
-    const navigation = inject(mobileNavigationKey, undefined)
     const preferences = usePreferencesDialog()
     const data = useMediaLibraryStore()
     const mobile = useMediaQuery('(max-width: 740px)')
@@ -59,8 +57,7 @@ export default defineComponent({
     }
     watch([
       mobile,
-      () => props.showNavigation,
-      () => libraryUi.immersive,
+      () => libraryUi.sidebarCollapsed,
       () => router.currentRoute.value.path,
       () => props.record?.mediaKey,
     ], close)
@@ -140,10 +137,19 @@ export default defineComponent({
         sheet.animate([{ transform: `translateY(${distance}px)` }, { transform: 'none' }], { duration: 140, easing: 'ease-out' })
     }
 
-    function option(label: string, icon: IconValue, action: () => void) {
+    const scanStatus = computed(() => {
+      const { counts, syncing, indexPhase } = data.snapshot
+      if (syncing || indexPhase === 'scanning_full' || indexPhase === 'syncing_incremental' || data.displayState === 'building')
+        return data.percent !== undefined ? `匹配中 ${data.percent}%` : '匹配中'
+      const pending = counts.unmatched + counts.failed
+      return pending > 0 ? `${pending} 个视频待处理` : undefined
+    })
+
+    function option(label: string, icon: IconValue, action: () => void, attrs = {}) {
       return (
         <button
           type="button"
+          {...attrs}
           onClick={() => {
             close()
             action()
@@ -168,11 +174,13 @@ export default defineComponent({
               <hr />
             </>
           )}
-          {props.showNavigation && navigation && option('导航菜单', I.MENU, () => navigation.value = true)}
-          {option('列表偏好', I.SETTINGS, () => preferences(['library']))}
-          {data.snapshot.enabled && option('匹配记录', I.MEDIA_LIBRARY, () => data.openPanel('home', trigger.value))}
+          {!props.onboarding && option('列表偏好', I.SETTINGS, () => preferences(['library']), { 'data-action': 'open-prefs' })}
+          {!props.onboarding && data.snapshot.enabled && option('扫描与匹配', I.MEDIA_LIBRARY, () => data.openPanel('home', trigger.value), {
+            'data-action': 'open-panel',
+            'aria-description': scanStatus.value,
+            'title': scanStatus.value,
+          })}
           {option(dark.value ? '浅色模式' : '深色模式', I.THEME_LIGHT, () => userSettings.value.theme = dark.value ? 'light' : 'dark')}
-          {option(libraryUi.immersive ? '退出沉浸模式' : '进入沉浸模式', I.LIBRARY_IMMERSIVE, toggleLibraryImmersive)}
           {option('全部文件', I.LIBRARY_FOLDER, () => router.push({ name: 'drive' }))}
         </>
       )

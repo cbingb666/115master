@@ -7,7 +7,7 @@ import { galleryHeader } from '@/app/galleryHeader'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { I, Icon } from '@/icons'
 import { siderDrawerCloseKey } from './drawerClose'
-import { mobileNavigationKey } from './mobileNavigation'
+import { mobileNavigationKey, SIDER_COLLAPSED_QUERY } from './mobileNavigation'
 import SiderFooter from './SiderFooter'
 
 const MobileSider = defineComponent({
@@ -40,11 +40,9 @@ const MobileSider = defineComponent({
 
     const route = useRoute()
     const library = computed(() => route.name === 'library' || route.name === 'library-film')
-    const hideTrigger = computed(() => route.name === 'library-film'
-      || (route.name === 'library' && (typeof route.query.q === 'string' && route.query.q.trim() !== '')))
     watch(() => route.fullPath, close)
     const compact = useAppCompact()
-    const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
+    const collapsed = useMediaQuery(SIDER_COLLAPSED_QUERY)
     watch(collapsed, (value) => {
       if (!value)
         close()
@@ -52,29 +50,29 @@ const MobileSider = defineComponent({
 
     return () => (
       <>
-        <Teleport to={galleryHeader.value?.sider ?? 'body'} disabled={!galleryHeader.value?.sider}>
-          <Pill
-            v-show={!hideTrigger.value}
-            data-app-library-mobile-nav={library.value ? '' : undefined}
-            as="div"
-            data-app-mobile-sider-trigger=""
-            variant="floating"
-            size="lg"
-            class={galleryHeader.value?.sider ? 'contents!' : 'ui-z-fab app-sider-collapsed:inline-flex app-compact:top-auto app-compact:right-[max(1rem,env(safe-area-inset-right))] app-compact:bottom-[calc(5rem+env(safe-area-inset-bottom))] app-compact:left-auto fixed top-2 left-2 hidden p-0'}
-          >
-            <Button
-              variant="ghost"
+        {!library.value && (
+          <Teleport to={galleryHeader.value?.sider ?? 'body'} disabled={!galleryHeader.value?.sider}>
+            <Pill
+              as="div"
+              data-app-mobile-sider-trigger=""
+              variant="floating"
               size="lg"
-              shape="circle"
-              class={(library.value || galleryHeader.value?.sider) && 'size-11'}
-              aria-label="打开菜单"
-              data-ui-mobile-sider-trigger
-              onClick={open}
+              class={galleryHeader.value?.sider ? 'contents!' : 'ui-z-fab app-sider-collapsed:inline-flex app-compact:top-auto app-compact:right-[max(1rem,env(safe-area-inset-right))] app-compact:bottom-[calc(5rem+env(safe-area-inset-bottom))] app-compact:left-auto fixed top-2 left-2 hidden p-0'}
             >
-              <Icon name={I.MENU} class="text-xl" />
-            </Button>
-          </Pill>
-        </Teleport>
+              <Button
+                variant="ghost"
+                size="lg"
+                shape="circle"
+                class={galleryHeader.value?.sider && 'size-11'}
+                aria-label="打开菜单"
+                data-ui-mobile-sider-trigger
+                onClick={open}
+              >
+                <Icon name={I.MENU} class="text-xl" />
+              </Button>
+            </Pill>
+          </Teleport>
+        )}
 
         <Drawer
           open={isOpen.value}

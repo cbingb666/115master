@@ -7,7 +7,8 @@ export async function verifyFilmSources(page, origin, capture) {
   const movie = 'douban:mock_interstellar'
   const numbered = 'jav:DEMO-001'
   const openFilm = (target, key) => target.locator(`#rail-all [data-action="open-film"][data-film="${key}"]`).click()
-  const more = target => target.locator('.lib-detail-more > button')
+  /** 首页也有更多菜单。等到影片记录就绪，避免提前打开首页或详情骨架的菜单。 */
+  const more = target => target.locator('[data-app-library-detail][data-film] .lib-detail-more > button')
   const source = target => target.getByRole('button', { name: '资料来源' })
   const panel = target => target.getByRole('dialog', { name: '资料来源' })
   const focused = locator => locator.evaluate(el => document.activeElement === el)

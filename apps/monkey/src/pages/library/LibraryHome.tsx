@@ -1,6 +1,6 @@
 import type { LibraryFilm } from './model'
 import { FloatingDock, Loading, Pagination, Skeleton, StatusFeedback } from '@115master/ui'
-import { onClickOutside, useElementSize, useEventListener, useResizeObserver } from '@vueuse/core'
+import { useElementSize, useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppModal } from '@/app/modalContext'
@@ -27,13 +27,11 @@ import LibrarySortMenu from './components/LibrarySortMenu'
 import LibraryToolbar from './components/LibraryToolbar'
 import { useGridTaskOverlap } from './components/useGridTaskOverlap'
 import { detailSeries } from './detailModel'
-import { focusOpenListbox, handleListboxMenuKeydown, handleListboxTriggerKeydown, restoreListboxTriggerSoon } from './listboxKeyboard'
 import {
   availableGenres,
   continueWatchingFilms,
   filterLibraryFilms,
   categoryOptions as getCategoryOptions,
-  genreOptions as getGenreOptions,
   tagOptions as getTagOptions,
   hasActiveLibraryFilter,
   heroCandidates,
@@ -49,6 +47,7 @@ import {
   libraryFilmTarget,
   openLibraryRouteViewAll,
   readLibraryRouteState,
+  resolveLibraryReturnPath,
   returnFromLibraryProfile,
   setLibraryRouteFilter,
   setLibraryRouteSearch,
@@ -57,10 +56,7 @@ import { closeLibraryOnboardingPreview, libraryUi } from './state'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
 import { useLibraryTaskInsets } from './useLibraryTaskInsets'
-import './libraryFront.css'
 import './components/libraryResults.css'
-
-type FilterMenu = 'genre' | 'tag'
 
 export const LIBRARY_RAIL_PREVIEW_LIMIT = 16
 
@@ -82,7 +78,7 @@ export default defineComponent({
     const data = useLibraryDataStore()
     const compact = useAppCompact()
     const modal = useAppModal()
-    const filterMenu = ref<FilterMenu | null>(null)
+    const scanBannerRef = ref<HTMLElement | null>(null)
     const filtersRef = ref<HTMLElement | null>(null)
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
     const scanning = computed(() => {
@@ -237,7 +233,6 @@ export default defineComponent({
           tag: 'all',
         }, 'added', data.tagsById)
       : listSource.value)
-    const genres = computed(() => getGenreOptions(searchFilms.value))
     const genre = computed(() => {
       const value = routeState.value.genre
       return value !== 'all' && searchFilms.value.some(film => film.genres.includes(value)) ? value : 'all'
@@ -320,7 +315,7 @@ export default defineComponent({
         reloadUid: () => homeState.value.kind === 'films' ? mediaLibrary.snapshot.uid : undefined,
       },
     )
-    useLibraryTaskInsets(position.scroll)
+    useLibraryTaskInsets(position.scroll, filtersRef, scanBannerRef)
     useNestedScroll(() => Number(onboardingPreview.value), () => position.scroll.value)
     const windowedFilms = computed(() => activeGridFilms.value.slice(position.start.value, position.end.value))
     const infinite = computed(() => position.mode.value === 'infinite')
@@ -378,17 +373,13 @@ export default defineComponent({
     const { height: filterTop } = useElementSize(toolbar, undefined, { box: 'border-box' })
     const { height: filterHeight } = useElementSize(filtersRef, undefined, { box: 'border-box' })
     // 动画期间只更新滚动容器，避免每帧让整页海报继承新的高度变量。
-    watch([position.scroll, filterTop, filterHeight], ([scroll, top, height]) => {
+    watch([position.scroll, filterTop, filterHeight, listing], ([scroll, top, height, isListing]) => {
       if (scroll)
-        scroll.style.scrollPaddingTop = `${top + height}px`
+        scroll.style.scrollPaddingTop = `${top + (isListing ? height : 0)}px`
       position.realign()
     }, { flush: 'post' })
-    const immersiveFlow = computed(() => libraryUi.immersive && !showHero.value && !loadingHero.value)
 
     const categoryLabel = computed(() => category.value === 'tv' ? '电视剧' : category.value === 'anime' ? '动漫' : categories.value.find(option => option.value === category.value)?.label ?? '全部')
-    const genreLabel = computed(() => routeState.value.refinements?.genres?.length
-      ? `已组合 ${routeState.value.refinements.genres.length} 项`
-      : genre.value === 'all' ? '全部' : genre.value)
     const tagLabel = computed(() => {
       if (tag.value === 'all')
         return '全部'
@@ -398,24 +389,9 @@ export default defineComponent({
       return labelsPending.value ? '加载中…' : data.tagsById[tag.value]?.name ?? '所选标签'
     })
 
-    onClickOutside(filtersRef, () => {
-      filterMenu.value = null
-    })
-    useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !filterMenu.value)
-        return
-      const menu = filterMenu.value
-      filterMenu.value = null
-      void nextTick(() => {
-        filtersRef.value?.querySelector<HTMLElement>(`[data-menu="${menu}"]`)?.focus()
-      })
-    })
-
     watch(enabled, (value) => {
-      if (!value) {
+      if (!value)
         closeLibraryOnboardingPreview()
-        filterMenu.value = null
-      }
     })
 
     onBeforeUnmount(() => {
@@ -458,7 +434,6 @@ export default defineComponent({
 
     function openViewAll(railId: string) {
       if (railId === 'cw' || railId === 'all' || railId === 'top' || railId === 'favorites') {
-        filterMenu.value = null
         void openLibraryRouteViewAll(router, railId)
       }
     }
@@ -467,91 +442,11 @@ export default defineComponent({
       void closeLibraryRouteViewAll(router)
     }
 
-    function toggleFilterMenu(menu: FilterMenu) {
-      filterMenu.value = filterMenu.value === menu ? null : menu
-    }
-
-    function pickFilter(menu: FilterMenu, value: string) {
-      filterMenu.value = null
-      const patch = menu === 'genre' ? { genre: value } : { tag: value }
-      return setLibraryRouteFilter(router, patch, { keepView: true })
-    }
-
     async function pickQuickGenre(value: string) {
-      await pickFilter('genre', value)
+      await setLibraryRouteFilter(router, { genre: value }, { keepView: true })
       await nextTick()
       if (document.activeElement === document.body)
         filtersRef.value?.querySelector<HTMLButtonElement>('[data-genre][aria-pressed="true"]')?.focus({ preventScroll: true })
-    }
-
-    function renderFilterMenu(
-      key: FilterMenu,
-      label: string,
-      currentText: string,
-      isSet: boolean,
-      value: string,
-      options: Array<{ value: string, label: string, count: number }>,
-      listLabel: string,
-    ) {
-      const open = filterMenu.value === key
-      return (
-        <div class="lib-flt" key={key} data-listbox-root="">
-          <button
-            type="button"
-            class={['lib-flt-btn', isSet && 'is-set']}
-            data-action="lib-filter-menu"
-            data-listbox-trigger=""
-            data-menu={key}
-            aria-haspopup="listbox"
-            aria-expanded={open}
-            onClick={(event) => {
-              const opening = filterMenu.value !== key
-              toggleFilterMenu(key)
-              if (opening) {
-                const root = (event.currentTarget as HTMLElement).closest<HTMLElement>('[data-listbox-root]')
-                void nextTick(() => focusOpenListbox(root))
-              }
-            }}
-            onKeydown={handleListboxTriggerKeydown}
-          >
-            <span class="lib-flt-btn__label">{label}</span>
-            <span class="lib-flt-btn__value">{currentText}</span>
-            <Icon name={I.EXPAND} size="xs" class="lib-flt-btn__chev" aria-hidden="true" />
-          </button>
-          {open && (
-            <div
-              class="lib-flt-pop"
-              role="listbox"
-              aria-label={listLabel}
-              data-listbox-menu=""
-              onKeydown={handleListboxMenuKeydown}
-            >
-              {options.map(option => (
-                <button
-                  type="button"
-                  key={option.value}
-                  class={['lib-flt-opt', option.value === value && 'is-on']}
-                  role="option"
-                  aria-selected={option.value === value}
-                  data-action={`lib-${key}`}
-                  data-val={option.value}
-                  onClick={(event) => {
-                    const trigger = (event.currentTarget as HTMLElement)
-                      .closest<HTMLElement>('[data-listbox-root]')
-                      ?.querySelector<HTMLElement>('[data-listbox-trigger]')
-                    pickFilter(key, option.value)
-                    restoreListboxTriggerSoon(trigger)
-                  }}
-                >
-                  <Icon name={I.APPLY} size="xs" aria-hidden="true" />
-                  <span class="lib-flt-opt__label">{option.label}</span>
-                  <span class="lib-flt-opt__n">{option.count}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )
     }
 
     const appliedChips = computed(() => {
@@ -690,57 +585,12 @@ export default defineComponent({
       }).catch(() => {})
     }
 
-    function renderHomeFilters() {
-      return (
-        <section class="lib-filters" aria-label="影库筛选" ref={filtersRef}>
-          <div class="lib-flt-row lib-quick-genres" role="group" aria-label="快捷题材">
-            {quickGenres.value.map((option) => {
-              const active = option.value === genre.value && !routeState.value.refinements?.genres?.length
-              return (
-                <button
-                  type="button"
-                  key={option.value}
-                  class={['lib-flt-btn', active && 'is-set']}
-                  aria-pressed={active}
-                  onClick={() => pickFilter('genre', option.value)}
-                >
-                  {option.value === 'all' ? '全部题材' : option.label}
-                </button>
-              )
-            })}
-          </div>
-          <div class="lib-flt-row lib-filter-actions">
-            {renderFilterMenu('genre', '更多题材', genreLabel.value, genre.value !== 'all', genre.value, genres.value, '按类型筛选')}
-            {renderFilterMenu('tag', '115 标签', tagLabel.value, tag.value !== 'all', tag.value, tags.value, '按 115 标签筛选')}
-            <button type="button" class="lib-flt-btn" aria-haspopup="dialog" onClick={openAdvancedFilters}>
-              <Icon name={I.FILTER} size="xs" aria-hidden="true" />
-              高级筛选
-            </button>
-            <button
-              type="button"
-              class="lib-flt-btn"
-              aria-pressed={favoritesView.value}
-              onClick={() => favoritesView.value ? closeViewAll() : void openLibraryRouteViewAll(router, 'favorites')}
-            >
-              <Icon name={I.BOOKMARK} size="xs" aria-hidden="true" />
-              收藏
-            </button>
-            {filtersActive.value && (
-              <span class="lib-flt-tail">
-                <button type="button" class="lib-flt-clear" data-action="clear-filters" onClick={() => void clearLibraryRouteFilters(router)}>
-                  清除筛选
-                </button>
-              </span>
-            )}
-          </div>
-        </section>
-      )
-    }
-
     function renderListFilters() {
       const search = Boolean(query.value.trim())
+      const count = activeGridFilms.value.length
       const title = seriesListing.value?.title ?? (search ? '搜索结果' : viewAllRail.value ? viewAllTitle.value : category.value === 'all' ? '筛选结果' : categoryLabel.value)
       const back = profileSource.value || search || (viewAllRail.value && !favoritesView.value)
+      const source = resolveLibraryReturnPath(router, profileSource.value || (search && route.query.searchFrom))
       const fields = routeState.value.refinements
       const selectedGenres = fields?.genres?.length ?? 0
       const badge = LIBRARY_PROFILE_FIELDS.filter(field => fields?.[field]?.length).length + Number(tag.value !== 'all') + (selectedGenres > 1 ? selectedGenres : 0)
@@ -753,7 +603,7 @@ export default defineComponent({
                 type="button"
                 data-action="back-home"
                 class="lib-list-back"
-                aria-label={profileSource.value && router.resolve(profileSource.value).name === 'library-film' ? '返回影片详情' : '返回影库'}
+                aria-label={source && router.resolve(source).name === 'library-film' ? '返回影片详情' : '返回影库'}
                 onClick={() => {
                   if (profileSource.value)
                     returnFromLibraryProfile(router, profileSource.value)
@@ -768,9 +618,7 @@ export default defineComponent({
             )}
             <h2>{title}</h2>
             <span class="lib-result-cnt" aria-live="polite">
-              {seriesListing.value
-                ? `${seriesListing.value.inventory} · 筛选出 ${activeGridFilms.value.length} 部`
-                : `${activeGridFilms.value.length} 部`}
+              {seriesListing.value ? `${seriesListing.value.inventory} · 筛选出 ${count} 部` : `${count} 部`}
             </span>
             {showTools && (
               <div class="lib-list-tools">
@@ -807,7 +655,7 @@ export default defineComponent({
         : total > 0 ? `已处理 ${processed} / ${total} 个视频` : '正在统计视频总数'
       const percent = scanPercent.value
       return (
-        <div class="lib-banner lib-banner--scan" data-app-lib-scan-banner="">
+        <div class="lib-banner lib-banner--scan" data-app-lib-scan-banner="" ref={scanBannerRef}>
           <div class="lib-banner__main">
             <Icon name={I.RESTART} size="sm" aria-hidden="true" />
             <span class="lib-banner__title">{scanningFull ? '正在扫描网盘视频目录' : '正在匹配海报与简介'}</span>
@@ -1137,11 +985,10 @@ export default defineComponent({
     }
 
     return () => (
-      <Main class="relative h-dvh min-h-0 overflow-hidden">
-        <div class={['lib-page', listing.value && 'lib-page--listing', immersiveFlow.value && 'lib-page--immersive-flow']} data-app-library-home="">
+      <Main data-library-main="" class="relative h-dvh min-h-0 overflow-hidden">
+        <div class={['lib-page', listing.value && 'lib-page--listing']} data-app-library-home="">
           <LibraryToolbar
             featured={showHero.value}
-            hideSort={homeState.value.kind !== 'films' || listing.value}
             v-slots={{ navigation: () => <LibraryCategoryNav onReselect={scrollToTop} /> }}
             key={toolbarMode.value}
             ref={toolbar}
@@ -1177,11 +1024,12 @@ export default defineComponent({
               : (
                   <div class={['lib-page__body', showHero.value && 'lib-front']}>
                     {loadingHero.value ? renderLoadingHero() : renderHeroArea()}
-                    <div class={['lib-content', listing.value && 'lib-content--listing']}>
+                    <div class={['lib-content', listing.value ? 'lib-content--listing' : !showHero.value && 'lib-content--shelves']}>
                       {scanning.value && renderScanBanner()}
                       {renderNotices()}
-                      {homeState.value.kind === 'films' && !showHero.value && !listing.value && renderHomeFilters()}
-                      <div key={position.scrollKey.value} class={homeState.value.kind === 'films' && revealOnLoad && 'lib-home-reveal'}>{renderContent()}</div>
+                      <div key={position.scrollKey.value} class={homeState.value.kind === 'films' && revealOnLoad && 'lib-home-reveal'}>
+                        {renderContent()}
+                      </div>
                     </div>
                   </div>
                 )}

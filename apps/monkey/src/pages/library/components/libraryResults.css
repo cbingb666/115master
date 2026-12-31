@@ -18,6 +18,15 @@
   margin: 10px var(--lib-list-pad);
 }
 
+.lib-content--shelves > .lib-banner[data-task-overlap],
+.lib-content--shelves .lib-sec-head {
+  margin-inline-end: max(0px, var(--lib-task-inline-inset, 0px) - var(--lib-content-pad));
+}
+
+.lib-content--listing > .lib-banner[data-task-overlap] {
+  margin-inline-end: max(var(--lib-list-pad), var(--lib-task-inline-inset, 0px));
+}
+
 .lib-content--listing > .lib-filters,
 .lib-content--listing .lib-results > .lib-applied-filters {
   padding-inline: var(--lib-list-pad);
@@ -50,6 +59,11 @@
   font-size: 13px;
   font-weight: 400;
   white-space: nowrap;
+}
+
+.lib-content--shelves .lib-sec-cnt,
+.lib-content--listing :is(.lib-result-cnt, .lib-sec-cnt) {
+  color: color-mix(in oklab, var(--color-base-content) 68%, transparent);
 }
 
 .lib-page--listing .lib-page__body {
@@ -145,6 +159,9 @@
   margin: 0 0 var(--list-gap);
   padding: var(--list-top) var(--lib-list-pad) var(--list-bottom);
   border: 0;
+}
+.lib-content--listing .lib-results .lib-list-filters[data-task-overlap] {
+  padding-inline-end: max(var(--lib-list-pad), var(--lib-task-inline-inset, 0px));
 }
 [data-theme='dark'] .lib-content--listing .lib-results .lib-list-filters {
   --list-muted: #c4c6d2;
@@ -308,6 +325,7 @@
 }
 /* 标题和题材共享工具列。收起时把上移的距离补到下方，保证海报只跟随滚动。 */
 .lib-content--listing .lib-list-filters--collapsible {
+  container: list-controls / inline-size;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   column-gap: 12px;
@@ -321,10 +339,14 @@
     grid-area: 1 / 1 / 2 / -1;
   }
 
+  & .lib-list-tools {
+    grid-column: -2;
+  }
+
   & .lib-list-genre-bar {
-    grid-area: 1 / 1 / 2 / -1;
+    grid-area: 2 / 1 / 3 / -1;
     min-width: 0;
-    margin-block: calc(var(--list-lift) + var(--list-chip-inset)) var(--list-chip-inset);
+    margin-block: var(--list-chip-inset);
   }
 
   & .lib-applied-filters {
@@ -357,6 +379,7 @@
   }
 
   & .lib-list-genre-bar {
+    grid-row: 1;
     grid-column-end: 3;
     margin-top: var(--list-chip-inset);
     @variant motion-safe {
@@ -365,8 +388,15 @@
   }
 
   @container library-list (width <= 740px) {
-    & :is(.lib-sortbtn, .lib-list-filter-trigger) > span {
+    & .lib-sortbtn > svg,
+    & .lib-list-filter-trigger > span {
       display: none;
+    }
+    & .lib-sortwrap {
+      position: static;
+    }
+    & .lib-flt-pop--right {
+      right: max(var(--lib-list-pad), var(--lib-task-inline-inset, 0px));
     }
   }
 }
@@ -382,6 +412,9 @@
   .lib-content--listing .lib-list-filters .lib-result-head {
     gap: 5px;
     min-height: 38px;
+  }
+  .lib-list-filters--collapsible:not([data-compact]) .lib-list-genre-bar {
+    margin-top: 4px;
   }
   .lib-list-tools {
     gap: 5px;
@@ -404,9 +437,55 @@
     height: 33px;
   }
 }
-@container library-list (width <= 365px) {
-  .lib-list-tools .lib-sortbtn > span {
+/* 以任务入口留位后的实际宽度排版，数量移到标题下，题材始终接在标题行之后。 */
+@container list-controls (width < 294px) {
+  .lib-list-filters--collapsible[data-compact] .lib-result-head :is(h2, .lib-result-cnt) {
     display: none;
+  }
+  .lib-content--listing .lib-list-filters--collapsible:not([data-compact]) .lib-result-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .lib-list-filters--collapsible .lib-result-head h2 {
+    font-size: 18px;
+    line-height: 1.2;
+  }
+  .lib-list-filters--collapsible .lib-result-cnt {
+    grid-row: 2;
+    line-height: 1.3;
+  }
+  .lib-list-filters--collapsible:not([data-compact]) .lib-list-tools {
+    grid-row: 1 / 3;
+  }
+  .lib-list-filters--collapsible .lib-sortbtn > svg {
+    display: none;
+  }
+}
+@container library-list (width <= 365px) {
+  .lib-list-tools .lib-sortbtn > svg {
+    display: none;
+  }
+  .lib-list-tools .lib-sortbtn,
+  .lib-list-filter-trigger {
+    padding-inline: 5px;
+  }
+}
+@container library-list (width <= 420px) {
+  .lib-list-back {
+    padding-inline: 4px;
+  }
+  .lib-content--listing .lib-list-filters:has(.lib-list-back) .lib-result-head {
+    flex-wrap: wrap;
+  }
+  .lib-list-filters[data-task-overlap]:not([data-compact]) .lib-list-filter-trigger > svg {
+    display: none;
+  }
+  .lib-list-filters[data-task-overlap] .lib-list-tools {
+    gap: 3px;
+  }
+  .lib-list-filters[data-task-overlap] .lib-sortbtn,
+  .lib-list-filters[data-task-overlap] .lib-list-filter-trigger {
+    padding-inline: 4px;
   }
 }
 .lib-page--listing .lib-results-dock {

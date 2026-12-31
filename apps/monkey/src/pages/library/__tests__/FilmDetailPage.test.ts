@@ -203,7 +203,7 @@ async function mountDetail(path = '/library/film/douban%3A1', useBrowserHistory 
 describe('library film detail page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    libraryUi.immersive = false
+    libraryUi.sidebarCollapsed = false
     libraryUi.onboardingPreview = false
     mocks.data.films = [filmA, filmB]
     mocks.data.recent = [{

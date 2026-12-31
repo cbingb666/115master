@@ -167,7 +167,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   libraryUi.onboardingPreview = false
-  libraryUi.immersive = false
+  libraryUi.sidebarCollapsed = false
   state.autoMatch = true
   if (state.scopeSubpage)
     state.scopeSubpage.value = false
@@ -204,7 +204,7 @@ afterEach(() => {
   disposePinia(pinia)
   document.body.replaceChildren()
   libraryUi.onboardingPreview = false
-  libraryUi.immersive = false
+  libraryUi.sidebarCollapsed = false
   for (const { name, descriptor } of dialogMethods) {
     if (descriptor)
       Object.defineProperty(HTMLDialogElement.prototype, name, descriptor)

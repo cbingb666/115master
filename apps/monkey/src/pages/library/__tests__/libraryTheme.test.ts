@@ -13,13 +13,9 @@ function block(start: string, end: string): string {
 }
 
 describe('library theme styles', () => {
-  it('沉浸模式跟随全局主题，仅深色主题保留深蓝黑 token', () => {
-    const darkImmersiveTokens = block('[data-theme=\'dark\'] .app-library-immersive {', '.app-library-immersive .app-sider-space')
-    expect(darkImmersiveTokens).toContain('--color-base-100: #0b0d14')
-    expect(darkImmersiveTokens).toContain('color-scheme: dark')
-    expect(darkImmersiveTokens).not.toContain('.lib-page')
-    expect(css).not.toMatch(/^\.app-library-immersive\s*\{/m)
-
+  it('影库跟随全局主题，收起侧栏不会改变配色或隐藏任务入口', () => {
+    expect(css).not.toContain('app-immersive')
+    expect(css).not.toContain('app-library-immersive')
     const page = block('.lib-page {', '[data-theme=\'dark\'] .lib-page {')
     expect(page).not.toMatch(/color-scheme\s*:\s*dark/)
     expect(page).not.toContain('#0b0d14')
@@ -30,8 +26,8 @@ describe('library theme styles', () => {
     expect(css).not.toMatch(/^(?:\[data-theme='(?:dark|light)'\] )?\.app-library-immersive \.lib-page\s*\{/m)
   })
 
-  it('普通与沉浸模式都从同一主题语义变量取色', () => {
-    const themed = block('[data-theme=\'dark\'] [data-app-library-shell],', '[data-app-library-shell]:not(.app-library-immersive) .lib-page--detail')
+  it('明暗主题各自定义大图渐影和文字颜色', () => {
+    const themed = block('[data-theme=\'dark\'] [data-app-library-shell],', '[data-app-library-shell] .lib-page--detail')
     const light = block('.lib-page {', '[data-theme=\'dark\'] .lib-page {')
 
     expect(light).toContain('--lib-primary-soft: var(--color-primary)')
@@ -54,31 +50,20 @@ describe('library theme styles', () => {
     expect(css).toContain('background: var(--lib-glass-bg)')
   })
 
-  it('沉浸模式的深浅色表面与控件按 data-theme 区分且不禁用过渡', () => {
-    expect(css).toContain('[data-theme=\'dark\'] .app-library-immersive .lib-toolbar')
-    expect(css).toContain('[data-theme=\'dark\'] .app-library-immersive .lib-pill')
-    expect(css).toContain('[data-theme=\'dark\'] .app-library-immersive .lib-search')
-    expect(css).toContain('[data-theme=\'dark\'] .app-library-immersive .lib-icon-btn')
-    expect(css).toContain('[data-theme=\'dark\'] .app-library-immersive .ver-play')
-    expect(css).toContain('[data-theme=\'dark\'] .app-library-immersive .lib-dt-hero__shade')
-
-    const immersiveRules = css.match(/(?:^|\n)(?:\[data-theme='[a-z]+'\]\s+)?\.app-library-immersive[^{]*\{[^}]*\}/g) ?? []
-    for (const rule of immersiveRules) {
-      const selector = rule.slice(0, rule.indexOf('{'))
-      if (selector.includes('.lib-toolbar') || selector.includes('.lib-pill') || selector.includes('.lib-search') || selector.includes('.lib-icon-btn') || selector.includes('.lib-immersive'))
-        continue
-      expect(rule, `沉浸规则不应禁用过渡：${selector.trim()}`).not.toMatch(/transition:\s*none/)
-    }
-    expect(css).not.toContain('@variant motion-safe {\n  .app-library-immersive')
+  it('桌面主区和侧栏共用网格，减少动态效果时不播放开合动画', () => {
+    const shell = readFileSync(new URL('../libraryShell.css', import.meta.url), 'utf8')
+    expect(shell).toContain('grid-template-columns: var(--sider-width) minmax(0, 1fr)')
+    expect(shell).toContain('grid-template-columns: 0px minmax(0, 1fr)')
+    expect(shell).toMatch(/@variant motion-safe[\s\S]*transition: grid-template-columns/)
   })
 
   it('首页与详情保留模糊工具栏，列表只用半透明底色和渐隐遮罩', () => {
     const toolbar = block('.lib-toolbar {', '.lib-toolbar::before')
     expect(toolbar).toContain('position: absolute')
-    const backdrop = block('.lib-toolbar::before,', '.lib-toolbar:is(.lib-home-header')
+    const backdrop = block('.lib-toolbar::before {', '.lib-toolbar[data-mode=\'onboarding\']')
     expect(backdrop).not.toContain('.lib-list-filters::before,')
     expect(backdrop).toContain('backdrop-filter: blur(')
-    expect(backdrop).toContain('var(--lib-header-strength')
+    expect(backdrop).toContain('var(--lib-header-progress')
     const listing = block('.lib-content--listing > :first-child .lib-list-filters::before', '@keyframes lib-list-backdrop')
     expect(listing).toContain('background: color-mix(in srgb, var(--lib-paper)')
     expect(listing).toContain('mask-image: linear-gradient(')
@@ -86,11 +71,7 @@ describe('library theme styles', () => {
     expect(css).toContain('padding-top: var(--lib-filters-top)')
   })
 
-  it('沉浸模式保留窄屏换行、卡片覆盖按钮与轨道禁用样式', () => {
-    expect(css).toContain('.app-library-immersive .lib-page--immersive-flow .lib-toolbar .ui-header__content')
-    expect(css).toContain('@media (max-width: 680px)')
-    expect(css).toMatch(/\.app-library-immersive \.lib-page--immersive-flow \.lib-toolbar \.ui-header__content \{[^}]*flex-wrap: wrap/)
-
+  it('保留卡片覆盖按钮与轨道禁用样式', () => {
     const openButton = block('.lib-pcard__open,\n.lib-cwcard__open {\n  position: absolute', '\n.lib-pcard__art {')
     expect(openButton).toContain('position: absolute')
     expect(openButton).toContain('inset: 0')

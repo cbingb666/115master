@@ -153,7 +153,7 @@ export default defineComponent({
         return
       closePreferencesDialog()
       mediaLibrary.closePanel()
-      libraryUi.immersive = false
+      libraryUi.sidebarCollapsed = false
       openLibraryOnboardingPreview()
       void router.push({ name: 'library' }).catch(() => {})
     }
@@ -181,7 +181,7 @@ export default defineComponent({
         await mediaLibrary.disable()
         closeLibraryOnboardingPreview()
         mediaLibrary.closePanel()
-        libraryUi.immersive = false
+        libraryUi.sidebarCollapsed = false
         confirm.value = null
         closePreferencesDialog()
         toast.success('影库已关闭，数据保留')
@@ -204,7 +204,7 @@ export default defineComponent({
         await mediaLibrary.clearLibraryData()
         closeLibraryOnboardingPreview()
         mediaLibrary.closePanel()
-        libraryUi.immersive = false
+        libraryUi.sidebarCollapsed = false
         confirm.value = null
         closePreferencesDialog()
         toast.success('影库数据已清空，网盘文件未受影响')

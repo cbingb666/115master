@@ -2079,25 +2079,151 @@ export async function verifyLibraryFilters(page, origin, capture) {
     await dialog.getByRole('button', { name: '取消' }).click()
   }
   await verifyExpandedGenreBackdrop(page, origin, capture)
+  await verifyLibraryTaskTargets(page, origin)
+}
+
+async function verifyLibraryTaskTargets(page, origin) {
+  const context = await page.context().browser().newContext({ hasTouch: true, isMobile: true })
+  try {
+    const phone = await context.newPage()
+    await phone.goto(`${origin}/bench.html`)
+    await phone.waitForFunction(() => window.__guiBench)
+    await phone.evaluate(() => window.__guiBench.seedApp({ size: 100, pending: 150, failed: 0, longMovieGenres: true }))
+    await phone.goto(`${origin}/?recent=library&mlDelay=5000#/library`)
+    await phone.locator('#rail-all').waitFor()
+
+    /** 直接点当前视口里的中心，避免自动滚动掩盖悬浮任务遮挡。 */
+    async function tap(width, height, selector) {
+      await phone.setViewportSize({ width, height })
+      await phone.waitForFunction((selector) => {
+        const el = document.querySelector(selector)
+        const dock = document.querySelector('[data-app-task-entry]')
+        if (!el || !dock?.offsetWidth)
+          return false
+        const rect = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+      }, selector)
+      const rect = await phone.locator(selector).boundingBox()
+      await phone.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    }
+
+    assert.equal(await phone.locator('.lib-filters, .lib-sortbtn').count(), 0)
+    await phone.locator('[data-category="movie"]').tap()
+    await tap(720, 390, '.lib-list-filter-trigger')
+    const dialog = phone.getByRole('dialog', { name: '筛选', exact: true })
+    await dialog.getByRole('button', { name: '取消' }).tap()
+    await dialog.waitFor({ state: 'hidden' })
+    await tap(896, 414, '[data-menu="genre"]')
+    await phone.locator('[data-menu="genre"][aria-expanded="true"]').waitFor()
+    await phone.locator('[data-menu="genre"]').tap()
+    await tap(568, 320, '.lib-banner__btn')
+    await phone.locator('[data-media-library-panel]').waitFor()
+    await phone.keyboard.press('Escape')
+    await phone.locator('[data-media-library-panel]').waitFor({ state: 'hidden' })
+
+    await tap(365, 640, '.lib-sortbtn')
+    await phone.getByRole('option', { name: '年份最新' }).tap()
+    await phone.waitForURL(/sort=year/)
+    for (const width of [365, 320]) {
+      await phone.setViewportSize({ width, height: 540 })
+      const label = phone.locator('.lib-sortbtn > span')
+      assert.ok(await label.isVisible())
+      assert.equal(await label.textContent(), '年份最新')
+    }
+    await phone.locator('[data-category="all"]').tap()
+    await phone.locator('#rail-all').waitFor()
+    assert.equal(await phone.locator('.lib-filters, .lib-sortbtn').count(), 0)
+    await tap(320, 540, '[data-action="rail-view-all"][data-rail="all"]')
+    await phone.waitForURL(/view=all/)
+    const tasks = phone.getByRole('dialog', { name: '任务', exact: true })
+    for (const name of ['离线任务', '上传任务']) {
+      await phone.getByRole('button', { name: '打开任务' }).tap()
+      await tasks.getByRole('button', { name }).tap()
+      const panel = phone.getByRole('dialog', { name, exact: true })
+      await panel.getByRole('button', { name: `收起${name}` }).tap()
+      await panel.waitFor({ state: 'hidden' })
+    }
+
+    await verifyUploadFailureTargets(phone, tap)
+  }
+  finally {
+    await context.close()
+  }
+}
+
+/** 保持同一页面，从模拟中断到重试成功，覆盖任务入口宽度和窗口高度变化。 */
+async function verifyUploadFailureTargets(phone, tap) {
+  const button = name => phone.getByRole('button', { name, exact: true })
+  const dock = phone.locator('[data-app-task-entry]')
+  const badge = dock.locator('[data-task-failure-label]')
+  const filter = phone.getByRole('dialog', { name: '筛选', exact: true })
+  const file = '[fail]sample.txt'
+  await phone.evaluate(() => {
+    location.hash = '#/drive/0'
+  })
+  await button('打开任务').tap()
+  await button('上传任务').tap()
+  await button('上传').tap()
+  const drop = phone.getByRole('dialog', { name: '上传', exact: true }).getByLabel('文件上传拖放区域')
+  await drop.evaluate((el, name) => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File(['mock'], name, { type: 'text/plain' }))
+    el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }))
+  }, file)
+  await button('上传（1）').tap()
+  await button('收起上传任务').tap()
+  await badge.waitFor()
+  await phone.evaluate(() => {
+    location.hash = '#/library'
+  })
+  await phone.locator('#rail-all').waitFor()
+  assert.equal(await phone.locator('.lib-filters, .lib-sortbtn').count(), 0)
+  await phone.locator('[data-category="movie"]').tap()
+  const scroll = phone.locator('[data-app-library-scroll]')
+  for (const height of [480, 540]) {
+    await scroll.evaluate(el => el.scrollTop = 0)
+    await tap(320, height, '.lib-list-filter-trigger')
+    await filter.getByRole('button', { name: '取消' }).tap()
+    await filter.waitFor({ state: 'hidden' })
+    const title = await phone.locator('.lib-result-head h2').boundingBox()
+    const genres = await phone.locator('.lib-list-genre-bar').boundingBox()
+    assert.ok(title.height <= 30 && title.y + title.height <= genres.y, '失败提示不应让标题换行或遮挡题材')
+    await tap(320, height, '.lib-sortbtn')
+    await phone.getByRole('option', { name: '年份最新' }).waitFor()
+    await phone.keyboard.press('Escape')
+  }
+  await dock.getByRole('button', { name: /打开任务.*上传失败/ }).tap()
+  await phone.getByRole('button', { name: /上传任务/ }).tap()
+  await phone.getByRole('tab', { name: /已失败/ }).tap()
+  await button(`重试 ${file}`).tap()
+  await phone.getByRole('tab', { name: /已完成\s*1/ }).waitFor()
+  await button('收起上传任务').tap()
+  await button('打开任务').waitFor()
+  await tap(320, 480, '[data-menu="genre"]')
+  await phone.locator('[data-menu="genre"][aria-expanded="true"]').waitFor()
 }
 
 async function verifyExpandedGenreBackdrop(page, origin, capture) {
   const filters = page.locator('.lib-list-filters')
   const row = filters.locator('.lib-quick-genres')
   const scroll = page.locator('[data-app-library-scroll]')
-  const backdrop = () => filters.evaluate((el) => {
-    const style = getComputedStyle(el, '::before')
-    return {
-      color: style.backgroundColor,
-      mask: style.maskImage,
-      shadow: style.boxShadow,
-      filter: style.backdropFilter,
-      animation: style.animationName,
-      opacity: style.opacity,
-      top: el.getBoundingClientRect().top + Number.parseFloat(style.top),
-      bottom: Number.parseFloat(style.bottom),
-    }
-  })
+  /** 题材高度动画结束后，浏览器还需按新的滚动范围更新伪元素的滚动时间线。 */
+  const backdrop = async () => {
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-list-filters'), '::before').opacity === '1')
+    return filters.evaluate((el) => {
+      const style = getComputedStyle(el, '::before')
+      return {
+        color: style.backgroundColor,
+        mask: style.maskImage,
+        shadow: style.boxShadow,
+        filter: style.backdropFilter,
+        animation: style.animationName,
+        opacity: style.opacity,
+        top: el.getBoundingClientRect().top + Number.parseFloat(style.top),
+        bottom: Number.parseFloat(style.bottom),
+      }
+    })
+  }
   /** 直接点可见按钮，避免 Playwright 自动将吸顶按钮滚到页面中间。 */
   const toggle = async () => {
     const box = await filters.locator('[data-menu="genre"]').boundingBox()

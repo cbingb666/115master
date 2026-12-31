@@ -294,7 +294,7 @@ function resetState() {
   mocks.data.error = ''
   mocks.data.recentError = ''
   Object.assign(libraryUi, {
-    immersive: false,
+    sidebarCollapsed: false,
     heroId: undefined,
     onboardingPreview: false,
   })
@@ -635,6 +635,17 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it('names the search back button after the source film and returns to it', async () => {
+    const searchFrom = '/library/film/test?from=/library'
+    const view = await mountHome({ q: '星', searchFrom }, true)
+    const back = view.root.querySelector<HTMLButtonElement>('.lib-list-back')!
+    expect(back.getAttribute('aria-label')).toBe('返回影片详情')
+    back.click()
+    await settle()
+    expect(view.router.currentRoute.value.fullPath).toBe(searchFrom)
+    view.dispose()
+  })
+
   it('keeps the current shelf when cancelling an empty search', async () => {
     const view = await mountHome({ view: 'all', sort: 'title' })
     view.root.querySelector<HTMLInputElement>('#libSearchInput')!.focus()
@@ -703,6 +714,45 @@ describe('library home', () => {
     const bannerBtn = banner.querySelector<HTMLButtonElement>('.lib-banner__btn')!
     bannerBtn.click()
     expect(mocks.media.openPanel).toHaveBeenCalledWith('home', bannerBtn)
+    view.dispose()
+  })
+
+  it('keeps home shelves free of filters before and after the featured home is available', async () => {
+    const media = reactive(mocks.media)
+    media.snapshot.syncing = true
+    mocks.data.films = [filmA, filmB]
+    const view = await mountHome()
+    expect(view.root.querySelector('nav [aria-current]')?.textContent).toBe('首页')
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
+    expect(view.root.querySelector('[data-app-lib-scan-banner]')).toBeTruthy()
+    expect(view.root.querySelector('.lib-filters, .lib-sortbtn, .lib-filter-actions, .lib-results')).toBeNull()
+    expect(view.root.querySelector('#rail-all')).toBeTruthy()
+    media.snapshot.syncing = false
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
+    expect(view.root.querySelector('.lib-filters, .lib-sortbtn')).toBeNull()
+    view.dispose()
+  })
+
+  it('keeps the remembered favorites in the main navigation without a duplicate home shortcut', async () => {
+    const previousScrollTo = HTMLElement.prototype.scrollTo
+    HTMLElement.prototype.scrollTo = vi.fn()
+    onTestFinished(() => {
+      HTMLElement.prototype.scrollTo = previousScrollTo
+    })
+    mocks.media.snapshot.syncing = true
+    const view = await mountHome({ view: 'favorites', genre: '科幻' }, true)
+    await view.router.push('/library?sort=year')
+    await settle()
+    const category = view.root.querySelector<HTMLButtonElement>('nav [data-category="favorites"]')!
+    category.click()
+    await settle()
+    expect(view.router.currentRoute.value.query).toEqual({ view: 'favorites', genre: '科幻' })
+    view.router.back()
+    await settle()
+    expect(view.router.currentRoute.value.query).toEqual({ sort: 'year' })
+    expect(view.root.textContent).not.toContain('全部收藏')
+    expect(view.root.querySelector('.lib-filters, .lib-sortbtn')).toBeNull()
     view.dispose()
   })
 
@@ -1191,25 +1241,15 @@ describe('library home', () => {
     view.dispose()
   })
 
-  it('puts the immersive toolbar in document flow whenever the hero is not shown', async () => {
-    libraryUi.immersive = true
-    const withHero = await mountHome()
-    expect(withHero.root.querySelector('.lib-page')?.classList.contains('lib-page--immersive-flow')).toBe(false)
-    withHero.dispose()
-
-    mocks.data.films = []
-    const emptyView = await mountHome()
-    expect(emptyView.root.querySelector('.lib-page')?.classList.contains('lib-page--immersive-flow')).toBe(true)
-    emptyView.dispose()
-
-    mocks.data.films = [filmA, filmB]
-    const filteredView = await mountHome({ cat: 'tv' })
-    expect(filteredView.root.querySelector('.lib-page')?.classList.contains('lib-page--immersive-flow')).toBe(true)
-    filteredView.dispose()
-
-    const viewAll = await mountHome({ view: 'all' })
-    expect(viewAll.root.querySelector('.lib-page')?.classList.contains('lib-page--immersive-flow')).toBe(true)
-    viewAll.dispose()
+  it.each<Record<string, string>>([{}, { cat: 'movie' }, { view: 'all' }])('keeps navigation, search and more when collapsed in %o', async (query) => {
+    libraryUi.sidebarCollapsed = true
+    const view = await mountHome(query)
+    const toolbar = view.root.querySelector('[data-app-library-toolbar]')!
+    expect(toolbar.querySelector('[data-library-menu] + .lib-category-nav')).toBeTruthy()
+    expect(toolbar.querySelector('#libSearchInput')).toBeTruthy()
+    expect(toolbar.querySelector('[aria-label="更多选项"]')).toBeTruthy()
+    expect(toolbar.textContent).not.toContain('沉浸')
+    view.dispose()
   })
 
   it('loads labels for every film folder, keeps a route tag while loading and filters by the hidden folder tag', async () => {

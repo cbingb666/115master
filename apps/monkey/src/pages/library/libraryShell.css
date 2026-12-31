@@ -1,15 +1,47 @@
-html [data-app-library-mobile-nav].fixed {
-  inset: max(8px, env(safe-area-inset-top)) auto auto max(10px, env(safe-area-inset-left));
-  border: none;
-  background: none;
-  box-shadow: none;
-  backdrop-filter: none;
+@reference '../../styles/main.css';
+
+/* 侧栏与主区共用一条网格边界，动画中也不会互相遮挡。 */
+[data-app-library-shell] > .app-sider-space {
+  display: grid;
+  grid-template-columns: var(--sider-width) minmax(0, 1fr);
+  grid-template-rows: 100dvh;
+  overflow: clip;
 }
 
-/* 输入第一个字前路由还没有 q，但“取消”已占用菜单的位置。 */
-@media (max-width: 740px) {
-  [data-app-library-shell]:has(.lib-home-header[data-searching]) [data-app-library-mobile-nav].fixed {
-    display: none;
+[data-app-library-shell] [data-app-sider] {
+  position: static;
+  grid-area: 1 / 1;
+  justify-self: end;
+  margin-block: calc(var(--spacing) * 2);
+}
+
+[data-app-library-shell] [data-library-main] {
+  grid-area: 1 / 2;
+  margin-left: 0;
+}
+
+[data-library-collapsed] > .app-sider-space {
+  grid-template-columns: 0px minmax(0, 1fr);
+}
+
+[data-library-collapsed] [data-app-sider] {
+  visibility: hidden;
+}
+
+@media (width < 56rem), ((pointer: coarse) and (height <= 30rem)) {
+  [data-app-library-shell] > .app-sider-space {
+    display: block;
+    grid-template-columns: none;
+  }
+}
+
+@variant motion-safe {
+  [data-app-library-shell] > .app-sider-space {
+    transition: grid-template-columns 220ms var(--ui-ease-settle);
+  }
+
+  [data-library-collapsed] [data-app-sider] {
+    transition: visibility 0s 220ms;
   }
 }
 
@@ -30,17 +62,13 @@ html[data-theme='dark'][data-app-library-route] [data-app-task-entry].fixed > .u
     0 3px 14px #0004;
 }
 
-[data-app-library-shell] .lib-toolbar[data-library-nav-gutter] .ui-header__content {
-  padding-inline-start: calc(3.75rem + env(safe-area-inset-left));
-}
-
-[data-app-library-shell] .lib-toolbar[data-scrolled]:not([data-featured]) .ui-header__content {
-  min-height: 48px;
-  padding-block: 4px;
-}
-
-[data-app-library-shell] .lib-toolbar[data-scrolled]:not([data-featured]) {
-  min-height: 48px;
+/* 竖排保留完整的失败提示和活动任务角标，给窄屏的题材与操作留出空间。 */
+@media (width <= 420px) {
+  html[data-app-library-route] [data-app-task-entry].fixed button:has(> [data-task-failure-label]) {
+    flex-direction: column;
+    gap: 1px;
+    padding-inline: 5px;
+  }
 }
 
 [data-app-library-shell] .lib-hero {
@@ -51,6 +79,10 @@ html[data-theme='dark'][data-app-library-route] [data-app-task-entry].fixed > .u
   --lib-scroll-end: max(64px, var(--lib-pagination-inset, 0px), var(--lib-task-scroll-inset, 0px));
 
   scroll-padding-bottom: var(--lib-scroll-end);
+}
+
+[data-app-library-shell] .lib-onboarding {
+  padding-bottom: max(40px, var(--lib-task-scroll-inset, 0px));
 }
 
 [data-app-library-shell] .lib-page__scroll--with-dock {
@@ -103,12 +135,6 @@ html[data-theme='dark'][data-app-library-route] [data-app-task-entry].fixed > .u
 }
 
 @media (max-width: 680px) {
-  [data-app-library-shell] .lib-toolbar[data-scrolled]:not([data-featured]) .ui-header__content {
-    min-height: 0;
-    row-gap: 2px;
-    padding-block: 2px;
-  }
-
   [data-app-library-shell] .lib-hero[data-app-lib-hero] .lib-hero__body {
     padding-top: 104px;
   }
