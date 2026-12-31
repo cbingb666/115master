@@ -337,6 +337,7 @@
 }
 /* 标题和题材共享工具列。收起时把上移的距离补到下方，保证海报只跟随滚动。 */
 .lib-content--listing .lib-list-filters--collapsible {
+  container: list-controls / inline-size;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   column-gap: 12px;
@@ -355,9 +356,9 @@
   }
 
   & .lib-list-genre-bar {
-    grid-area: 1 / 1 / 2 / -1;
+    grid-area: 2 / 1 / 3 / -1;
     min-width: 0;
-    margin-block: calc(var(--list-lift) + var(--list-chip-inset)) var(--list-chip-inset);
+    margin-block: var(--list-chip-inset);
   }
 
   & .lib-applied-filters {
@@ -390,6 +391,7 @@
   }
 
   & .lib-list-genre-bar {
+    grid-row: 1;
     grid-column-end: 3;
     margin-top: var(--list-chip-inset);
     @variant motion-safe {
@@ -423,6 +425,9 @@
     gap: 5px;
     min-height: 38px;
   }
+  .lib-list-filters--collapsible:not([data-compact]) .lib-list-genre-bar {
+    margin-top: 4px;
+  }
   .lib-list-tools {
     gap: 5px;
   }
@@ -442,6 +447,30 @@
   }
   .lib-genre-chip {
     height: 33px;
+  }
+}
+/* 以任务入口留位后的实际宽度排版，数量移到标题下，题材始终接在标题行之后。 */
+@container list-controls (width < 294px) {
+  .lib-list-filters--collapsible[data-compact] .lib-result-head :is(h2, .lib-result-cnt) {
+    display: none;
+  }
+  .lib-content--listing .lib-list-filters--collapsible:not([data-compact]) .lib-result-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .lib-list-filters--collapsible .lib-result-head h2 {
+    font-size: 18px;
+    line-height: 1.2;
+  }
+  .lib-list-filters--collapsible .lib-result-cnt {
+    grid-row: 2;
+    line-height: 1.3;
+  }
+  .lib-list-filters--collapsible:not([data-compact]) .lib-list-tools {
+    grid-row: 1 / 3;
+  }
+  .lib-list-filters--collapsible .lib-sortbtn > svg {
+    display: none;
   }
 }
 @container library-list (width <= 365px) {

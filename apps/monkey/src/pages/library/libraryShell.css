@@ -62,6 +62,15 @@ html[data-theme='dark'][data-app-library-route] [data-app-task-entry].fixed > .u
     0 3px 14px #0004;
 }
 
+/* 竖排保留完整的失败提示和活动任务角标，给窄屏的题材与操作留出空间。 */
+@media (width <= 420px) {
+  html[data-app-library-route] [data-app-task-entry].fixed button:has(> [data-task-failure-label]) {
+    flex-direction: column;
+    gap: 1px;
+    padding-inline: 5px;
+  }
+}
+
 [data-app-library-shell] .lib-hero {
   touch-action: pan-y pinch-zoom;
 }

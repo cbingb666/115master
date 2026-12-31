@@ -2138,10 +2138,62 @@ async function verifyLibraryTaskTargets(page, origin) {
       await panel.getByRole('button', { name: `收起${name}` }).tap()
       await panel.waitFor({ state: 'hidden' })
     }
+
+    await verifyUploadFailureTargets(phone, tap)
   }
   finally {
     await context.close()
   }
+}
+
+/** 保持同一页面，从模拟中断到重试成功，覆盖任务入口宽度和窗口高度变化。 */
+async function verifyUploadFailureTargets(phone, tap) {
+  const button = name => phone.getByRole('button', { name, exact: true })
+  const dock = phone.locator('[data-app-task-entry]')
+  const badge = dock.locator('[data-task-failure-label]')
+  const filter = phone.getByRole('dialog', { name: '筛选', exact: true })
+  const file = '[fail]sample.txt'
+  await phone.evaluate(() => {
+    location.hash = '#/drive/0'
+  })
+  await button('打开任务').tap()
+  await button('上传任务').tap()
+  await button('上传').tap()
+  const drop = phone.getByRole('dialog', { name: '上传', exact: true }).getByLabel('文件上传拖放区域')
+  await drop.evaluate((el, name) => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File(['mock'], name, { type: 'text/plain' }))
+    el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }))
+  }, file)
+  await button('上传（1）').tap()
+  await button('收起上传任务').tap()
+  await badge.waitFor()
+  await phone.evaluate(() => {
+    location.hash = '#/library'
+  })
+  await phone.locator('#rail-all').waitFor()
+  const scroll = phone.locator('[data-app-library-scroll]')
+  for (const height of [480, 540]) {
+    await scroll.evaluate(el => el.scrollTop = 0)
+    await tap(320, height, '.lib-list-filter-trigger')
+    await filter.getByRole('button', { name: '取消' }).tap()
+    await filter.waitFor({ state: 'hidden' })
+    const title = await phone.locator('.lib-result-head h2').boundingBox()
+    const genres = await phone.locator('.lib-list-genre-bar').boundingBox()
+    assert.ok(title.height <= 30 && title.y + title.height <= genres.y, '失败提示不应让标题换行或遮挡题材')
+    await tap(320, height, '.lib-sortbtn')
+    await phone.getByRole('option', { name: '年份最新' }).waitFor()
+    await phone.keyboard.press('Escape')
+  }
+  await dock.getByRole('button', { name: /打开任务.*上传失败/ }).tap()
+  await phone.getByRole('button', { name: /上传任务/ }).tap()
+  await phone.getByRole('tab', { name: /已失败/ }).tap()
+  await button(`重试 ${file}`).tap()
+  await phone.getByRole('tab', { name: /已完成\s*1/ }).waitFor()
+  await button('收起上传任务').tap()
+  await button('打开任务').waitFor()
+  await tap(320, 480, '[data-menu="genre"]')
+  await phone.locator('[data-menu="genre"][aria-expanded="true"]').waitFor()
 }
 
 async function verifyExpandedGenreBackdrop(page, origin, capture) {
