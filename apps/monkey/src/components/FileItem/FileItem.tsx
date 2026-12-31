@@ -313,7 +313,11 @@ const FileItem = defineComponent({
 
     function more() {
       return props.onMore && (
-        <div class={props.viewType === 'card' ? 'ui-z-cover absolute top-2 right-2' : props.search ? 'file-search-controls flex shrink-0 items-center justify-end' : 'flex w-11 shrink-0 items-center justify-end'}>
+        <div class={[
+          props.viewType === 'card' ? 'ui-z-cover absolute top-2 right-2' : props.search ? 'file-search-controls flex shrink-0 items-center justify-end' : 'flex w-11 shrink-0 items-center justify-end',
+          videoHref.value && 'pointer-events-none',
+        ]}
+        >
           <Button
             data-gallery-control={props.viewType === 'gallery' ? 'more' : undefined}
             variant={props.viewType === 'card' ? 'solid' : 'ghost'}
@@ -321,6 +325,7 @@ const FileItem = defineComponent({
             shape="circle"
             class={[
               'pointer-coarse:size-11',
+              videoHref.value && 'pointer-events-auto',
               props.viewType === 'card' && cardMoreButtonHover,
               props.viewType !== 'gallery' && !props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100',
             ]}

@@ -315,7 +315,41 @@ async function verifyImageToolbar(page, gallery, capture) {
   await page.waitForFunction(() => !document.fullscreenElement)
 }
 
+async function verifyVideoControlCorners(page, origin) {
+  await page.goto(`${origin}/#/drive/103`)
+  const view = page.getByRole('button', { name: /切换视图，当前/ })
+  const initial = (await view.getAttribute('aria-label')).replace('切换视图，当前', '')
+  const selectView = async (label) => {
+    const name = `切换视图，当前${label}`
+    if (await view.getAttribute('aria-label') !== name) {
+      await view.click()
+      await page.getByRole('menuitem', { name: label, exact: true }).click()
+      await page.getByRole('button', { name, exact: true }).waitFor()
+    }
+  }
+  const row = page.locator('[data-app-drive-active=true]').getByRole('listitem').filter({ has: page.getByRole('link', { name: '潮汐来信.mp4', exact: true }) })
+
+  for (const [label, control] of [
+    ['卡片', row.getByRole('button', { name: '更多操作：潮汐来信.mp4', exact: true })],
+    ['长廊', row.getByRole('button', { name: /查看错误详情/ })],
+  ]) {
+    await selectView(label)
+    await control.scrollIntoViewIfNeeded()
+    await row.hover()
+    const hit = await control.evaluate((button) => {
+      const { left, top, width, height } = button.getBoundingClientRect()
+      const corner = document.elementFromPoint(left + 1, top + 1)
+      const center = document.elementFromPoint(left + width / 2, top + height / 2)
+      return { href: corner?.closest('a')?.href, button: button.contains(center) }
+    })
+    assert.deepEqual(hit, { href: `${origin}/#/video/mock-tide`, button: true }, `${label}按钮圆角外应命中视频链接，中心应命中按钮`)
+  }
+
+  await selectView(initial)
+}
+
 async function verifyPreviewMedia(page, origin, capture) {
+  await verifyVideoControlCorners(page, origin)
   await page.goto(`${origin}/#/drive/101`)
   await page.getByText('演示图片.svg', { exact: true }).click()
   const picture = page.getByRole('dialog').getByRole('img', { name: '演示图片.svg', exact: true })
