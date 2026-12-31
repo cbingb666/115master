@@ -2778,8 +2778,7 @@
   display: inline-flex;
   height: 30px;
   align-items: center;
-  gap: 2px;
-  padding: 0 10px 0 12px;
+  padding: 0 10px;
   border: 1px solid var(--lib-hairline);
   border-radius: 999px;
   background: var(--lib-panel);

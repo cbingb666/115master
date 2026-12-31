@@ -222,7 +222,6 @@ export default defineComponent({
           onClick={() => void router.push(libraryProfileTarget(route, category, field, value)).catch(() => {})}
         >
           <span class="lib-dt-text-label">{label}</span>
-          <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
         </button>
       )
     }
@@ -534,7 +533,6 @@ export default defineComponent({
                     onClick={() => openFolder(folderTarget)}
                   >
                     <span class="lib-dt-text-label">在网盘中打开</span>
-                    <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
                   </button>
                 </div>
               </div>

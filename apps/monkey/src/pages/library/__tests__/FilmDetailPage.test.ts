@@ -253,7 +253,7 @@ describe('library film detail page', () => {
     view.dispose()
   })
 
-  it.each(['movie', 'tv', 'anime', 'jav'] as const)('keeps %s detail links separate from separators, icons and static metadata', async (mediaType) => {
+  it.each(['movie', 'tv', 'anime', 'jav'] as const)('keeps %s detail links free of trailing icons and separators', async (mediaType) => {
     mocks.data.films = [{
       ...filmA,
       mediaType,
@@ -265,7 +265,8 @@ describe('library film detail page', () => {
     expect(labels.map(el => el.textContent)).toEqual(mediaType === 'jav'
       ? ['科幻', '冒险', '演员甲', '演员乙', '远星影业', '宇宙探索', '导演甲']
       : ['科幻', '冒险', '导演甲', '演员甲', '演员乙'])
-    expect(labels.every(el => !el.childElementCount)).toBe(true)
+    expect(labels.every(el => el.matches(':only-child') && !el.childElementCount)).toBe(true)
+    expect(view.root.querySelector('[data-action="open-in-drive"] > .lib-dt-text-label:only-child')?.textContent).toBe('在网盘中打开')
     expect(info.querySelectorAll('.lib-dt-link__separator')).toHaveLength(2)
     expect(info.querySelector('.lib-dt-text-link .lib-dt-link__separator')).toBeNull()
     if (mediaType === 'jav') {

@@ -258,7 +258,6 @@
   min-height: 32px;
   max-width: 100%;
   align-items: center;
-  gap: 3px;
   padding-inline: 5px;
   border-radius: 5px;
   color: var(--lib-art-body);
@@ -266,10 +265,6 @@
   font-weight: 400;
   line-height: 1.6;
   text-align: start;
-}
-
-.lib-dt-links .lib-dt-text-link > svg {
-  flex: none;
 }
 
 .lib-dt-links .lib-dt-text-link:focus-visible {
@@ -771,8 +766,6 @@
 
 .lib-page--detail .lib-dt-files-link {
   min-height: 36px;
-  gap: 5px;
-  padding: 0 10px 0 13px;
   border: 0;
   background: transparent;
   color: var(--color-primary);
