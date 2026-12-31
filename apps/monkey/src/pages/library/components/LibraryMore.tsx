@@ -19,6 +19,8 @@ export default defineComponent({
   name: 'LibraryMore',
   props: {
     record: Object as PropType<MediaRecordRow>,
+    refreshFilm: Function as PropType<() => void>,
+    refreshingFilm: Boolean,
     onboarding: Boolean,
     progressRequest: Number,
   },
@@ -89,7 +91,7 @@ export default defineComponent({
       }
       list.value.scrollTop = 0
       const selector = returningFromSources ? '[data-show-sources]' : 'button'
-      const focus = detail ? heading.value : list.value.querySelector<HTMLButtonElement>(selector)
+      const focus = detail ? heading.value : list.value.querySelector<HTMLButtonElement>(`${selector}:not(:disabled)`)
       focus?.focus({ preventScroll: !returningFromSources })
     }
 
@@ -107,7 +109,7 @@ export default defineComponent({
         void show(true)
       }
       else if (['Tab', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) {
-        const items = [...panel.value!.querySelectorAll<HTMLElement>('button, a[href]')]
+        const items = [...panel.value!.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]')]
         const index = items.findIndex(el => el === document.activeElement)
         const backwards = key === 'ArrowUp' || (key === 'Tab' && event.shiftKey)
         const last = items.length - 1
@@ -197,14 +199,20 @@ export default defineComponent({
             'title': scanStatus.value,
           }, progress.available.value)}
           {option(dark.value ? '浅色模式' : '深色模式', I.THEME_LIGHT, () => userSettings.value.theme = dark.value ? 'light' : 'dark')}
-          {rows.value.length > 0 && (
+          {(props.refreshFilm || rows.value.length > 0) && (
             <>
               <hr />
-              <button type="button" data-show-sources="" onClick={() => show(true)}>
-                <Icon name={I.FILE_INFO} size="sm" aria-hidden="true" />
-                资料来源
-                <Icon name={I.CHEVRON_RIGHT} size="xs" class="ui-text-muted ml-auto" aria-hidden="true" />
-              </button>
+              {props.refreshFilm && option(props.refreshingFilm ? '正在重新获取数据…' : '重新获取数据', I.RESET, props.refreshFilm, {
+                'data-action': 'refresh-film',
+                'disabled': props.refreshingFilm,
+              })}
+              {rows.value.length > 0 && (
+                <button type="button" data-show-sources="" onClick={() => show(true)}>
+                  <Icon name={I.FILE_INFO} size="sm" aria-hidden="true" />
+                  资料来源
+                  <Icon name={I.CHEVRON_RIGHT} size="xs" class="ui-text-muted ml-auto" aria-hidden="true" />
+                </button>
+              )}
             </>
           )}
         </>

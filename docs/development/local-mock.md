@@ -50,6 +50,8 @@
 
 运行 `.agents/skills/verify-115master/scripts/verify.sh film-sources http://127.0.0.1:5262`，从影库扫描进入普通影片和番号影片的「更多 → 资料来源」。场景在扫描索引副本中模拟旧记录与跨站重刮，检查桌面和手机的深浅色布局、窄屏滚动、回焦和下滑关闭，并在本地拦截外链，确认打开新标签页后原页位置不变。
 
+运行 `.agents/skills/verify-115master/scripts/verify.sh film-refresh http://127.0.0.1:5262`，验证桌面和手机上的「影片详情 → 更多 → 重新获取数据」。场景通过实际刮削器读取本地模拟站点，检查重复提交、切片、失败重试、来源回显和 IndexedDB 读回。
+
 运行 `.agents/skills/verify-115master/scripts/verify.sh film-credits http://127.0.0.1:5262`，从影库打开影片详情，在桌面点击和手机点按导演、主演与题材，核对列表中的影片以及返回后的焦点。
 
 运行 `.agents/skills/verify-115master/scripts/verify.sh library-filters http://127.0.0.1:5262` 检查影库筛选弹窗的滚动、多选和重置。手动复现时，在新浏览器上下文打开 `/?mlGenres=long#/library`，扫描「视频与字幕」，再进入「番号」打开「筛选」，即可看到额外的 200 个演示题材。

@@ -1,4 +1,5 @@
 import type { MediaRecordRow } from '@115master/media-library'
+import type { PropType } from 'vue'
 import { useReducedMotion } from '@115master/ui'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, ref, watch } from 'vue'
@@ -17,6 +18,8 @@ export default defineComponent({
   name: 'LibraryToolbar',
   props: {
     record: Object as () => MediaRecordRow,
+    refreshFilm: Function as PropType<() => void>,
+    refreshingFilm: Boolean,
     pending: Boolean,
     progressRequest: Number,
     featured: Boolean,
@@ -149,7 +152,13 @@ export default defineComponent({
               onSearch={value => homeSearch.value = value}
             />
           )}
-          <LibraryMore progressRequest={props.progressRequest} record={props.record} onboarding={props.mode === 'onboarding'} />
+          <LibraryMore
+            progressRequest={props.progressRequest}
+            record={props.record}
+            refreshFilm={props.refreshFilm}
+            refreshingFilm={props.refreshingFilm}
+            onboarding={props.mode === 'onboarding'}
+          />
         </div>
       </header>
     )

@@ -1183,6 +1183,38 @@ describe('idbMediaLibraryStore specific invariants', () => {
       other.close()
     }
   })
+  it('commits a refresh without changing bindings and prevents older matching results from replacing it', async () => {
+    const env = createFakeIdbEnv()
+    const store = createIdbMediaLibraryStore({ idbFactory: env.factory, keyRange: env.keyRange })
+    const sourceId = createSourceId('115', 'refresh')
+    const old = makeRecord('movie:refresh', '旧资料')
+    const next = { ...old, title: '新资料', updatedAtMs: 20, refreshedAtMs: 20 }
+    const binding = makeBinding(sourceId, '1', '片名.mkv', { mediaKey: old.mediaKey, status: 'matched' })
+    const signal = new AbortController().signal
+    try {
+      await store.commitMatch(old, [binding])
+      const before = await store.getHomeIndex()
+      await store.upsertOverride(binding.fileUid, sourceId, { mode: 'pinned_media', mediaKey: old.mediaKey, lockedAtMs: 1 })
+      expect(await store.commitRecordRefresh(old, binding, undefined, next, true, signal)).toBe(false)
+      expect(await store.getRecord(old.mediaKey)).toEqual(old)
+      const override = await store.getOverride(binding.fileUid)
+      expect(await store.commitRecordRefresh(old, binding, override, next, true, signal)).toBe(true)
+      expect(await store.getBinding(binding.fileUid)).toEqual(binding)
+      expect(await store.getOverride(binding.fileUid)).toEqual(override)
+      expect((await store.getHomeIndex()).revision).toBeGreaterThan(before.revision)
+      expect((await store.getVersionGroups(sourceId, [old.mediaKey]))[0]?.record).toEqual(next)
+      expect(await store.commitRecordRefresh(old, binding, override, old, true, signal)).toBe(false)
+      expect(await store.commitMatch(old, [binding], 10)).toEqual(next)
+      expect(await store.getRecord(old.mediaKey)).toEqual(next)
+      const abort = AbortSignal.abort(new DOMException('切换影片', 'AbortError'))
+      await expect(store.commitRecordRefresh(next, binding, override, old, true, abort)).rejects.toThrow('切换影片')
+      expect(await store.getRecord(old.mediaKey)).toEqual(next)
+    }
+    finally {
+      store.close()
+    }
+  })
+
   it('patches only a live, unchanged JavDB match, once, preserving unrelated concurrent changes', async () => {
     const env = createFakeIdbEnv()
     const store = createIdbMediaLibraryStore({ namespace: 'ratings', idbFactory: env.factory, keyRange: env.keyRange })

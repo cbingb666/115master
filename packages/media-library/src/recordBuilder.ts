@@ -432,7 +432,7 @@ export function buildMediaRecordFromResult(
     ...(movie.mpaa?.trim() ? { contentRating: movie.mpaa.trim() } : existing?.contentRating ? { contentRating: existing.contentRating } : {}),
     ...(durationSec !== undefined ? { durationSec } : {}),
     ratings: mergedRatings,
-    ...(result.provider.id === 'JavDB' && mergedPrimaryRating === undefined ? { javDbRatingChecked: true } : {}),
+    ...(existing?.javDbRatingChecked || (result.provider.id === 'JavDB' && mergedPrimaryRating === undefined) ? { javDbRatingChecked: true } : {}),
     ...(mergedPrimaryRating !== undefined ? { primaryRating: mergedPrimaryRating } : {}),
     ...(mergedPrimaryRating !== undefined && mergedPrimaryRatingSource ? { primaryRatingSource: mergedPrimaryRatingSource } : {}),
     ...(studio ? { studio } : {}),
@@ -449,6 +449,7 @@ export function buildMediaRecordFromResult(
     ...(result.provider.detailUrl ? { detailUrl: result.provider.detailUrl } : existing?.detailUrl ? { detailUrl: existing.detailUrl } : {}),
     schemaVersion: MEDIA_LIBRARY_SCHEMA_VERSION,
     scrapedAtMs: existing?.scrapedAtMs ?? nowMs,
+    ...(existing?.refreshedAtMs !== undefined ? { refreshedAtMs: existing.refreshedAtMs } : {}),
     updatedAtMs: nowMs,
     ...(dedupeQueryKey ? { dedupeQueryKey } : {}),
   }

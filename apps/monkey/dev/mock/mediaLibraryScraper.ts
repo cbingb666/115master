@@ -1,17 +1,21 @@
 import type {
   MovieSourceId,
+  MovieTransport,
   ScrapableMediaCategory,
   ScrapeOneRequest,
   ScrapeOutcome,
   ScraperEngine,
 } from '@115master/movie-source'
 import {
+  createScraperEngine,
   decodeNfoDocument,
+  DEFAULT_JAV_ORIGINS,
   DEFAULT_MOVIE_SOURCE_ORDER,
   getEffectiveCategorySources,
   getMovieSourceMeta,
   parseNfo,
 } from '@115master/movie-source'
+import { DEFAULT_STASHDB_CONFIG, DEFAULT_THEPORNDB_CONFIG } from '@115master/movie-source/service'
 import { hostCircuitBreaker } from '@/adapters/movieSource/service'
 import { mockActorAliasCredits } from './actorAliases'
 
@@ -228,6 +232,17 @@ export function createMockScraperEngine(): ScraperEngine {
     decodeNfoDocument: (bytes: Uint8Array, contentType?: string) => decodeNfoDocument(bytes, contentType),
   }
 
+  const transport: MovieTransport = (url, init) => {
+    const source = new URL(url)
+    return fetch(`/mock-film-refresh/${source.host}${source.pathname}${source.search}`, {
+      method: init?.method,
+      body: init?.body,
+      signal: init?.signal,
+      cache: 'no-store',
+    })
+  }
+  let refreshScraper: ScraperEngine | undefined
+
   return {
     getSourceHealth() {
       return hostCircuitBreaker.getAllHealth(DEFAULT_MOVIE_SOURCE_ORDER)
@@ -235,9 +250,18 @@ export function createMockScraperEngine(): ScraperEngine {
 
     parseNfo: (raw: string) => parseNfo(raw),
 
-    dispose() {},
+    dispose() { refreshScraper?.dispose() },
 
     async scrapeOne(req: ScrapeOneRequest): Promise<ScrapeOutcome> {
+      if (req.refresh && new URLSearchParams(location.search).has('filmRefetch')) {
+        refreshScraper ??= createScraperEngine({
+          config: {
+            getSnapshot: () => ({ javOrigins: DEFAULT_JAV_ORIGINS, stashDB: DEFAULT_STASHDB_CONFIG, thePornDB: DEFAULT_THEPORNDB_CONFIG }),
+          },
+          transports: { anonymous: transport, credential: transport, bounded: transport },
+        })
+        return refreshScraper.scrapeOne(req)
+      }
       const startedAt = Date.now()
       const { input, policy, priority, signal } = req
       signal.throwIfAborted()

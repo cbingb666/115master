@@ -718,14 +718,70 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     })
   }
 
-  async commitMatch(record: MediaRecordRow, bindings: readonly MediaBinding[]): Promise<void> {
+  async commitRecordRefresh(
+    previous: MediaRecordRow,
+    binding: MediaBinding,
+    override: ManualOverride | undefined,
+    record: MediaRecordRow,
+    changed: boolean,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const db = await this.getDb()
+    signal.throwIfAborted()
+    const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_BINDINGS, IDB_STORE_MANUAL_OVERRIDES, IDB_STORE_SETTINGS], 'readwrite')
+    const complete = waitTransactionComplete(tx, 'Failed to save refreshed media record.')
+    void complete.catch(() => {})
+    const abort = () => {
+      try {
+        tx.abort()
+      }
+      catch {}
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      const records = tx.objectStore(IDB_STORE_RECORDS)
+      const [current, linked, manual] = await Promise.all([
+        requestToPromise(records.get(previous.mediaKey) as IDBRequest<MediaRecordRow | undefined>, 'Failed to read current media record.'),
+        requestToPromise(tx.objectStore(IDB_STORE_BINDINGS).get(binding.fileUid) as IDBRequest<IdbBindingRow | undefined>, 'Failed to read current film binding.'),
+        requestToPromise(tx.objectStore(IDB_STORE_MANUAL_OVERRIDES).get(binding.fileUid) as IDBRequest<IdbOverrideRow | undefined>, 'Failed to read current manual correction.'),
+      ])
+      signal.throwIfAborted()
+      if (!current || JSON.stringify(current) !== JSON.stringify(previous)
+        || !linked || linked.presence !== 'present' || linked.status !== 'matched'
+        || linked.mediaKey !== previous.mediaKey || linked.sourceId !== binding.sourceId
+        || JSON.stringify(linked.fileSnapshot) !== JSON.stringify(binding.fileSnapshot)
+        || JSON.stringify(manual?.override) !== JSON.stringify(override)) {
+        await complete
+        return false
+      }
+      records.put(cloneRecord(record))
+      if (changed)
+        markHomeChanged(tx, [record.mediaKey])
+      await complete
+      return true
+    }
+    finally {
+      signal.removeEventListener('abort', abort)
+    }
+  }
+
+  async commitMatch(record: MediaRecordRow, bindings: readonly MediaBinding[], scrapeStartedAtMs?: number): Promise<MediaRecordRow | void> {
     const db = await this.getDb()
     const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_BINDINGS, IDB_STORE_SETTINGS], 'readwrite')
-    const nextRecord = cloneRecord(record)
+    const records = tx.objectStore(IDB_STORE_RECORDS)
+    const complete = waitTransactionComplete(tx, `Failed to atomically commit match "${record.mediaKey}" in IndexedDB.`)
+    void complete.catch(() => {})
+    const current = scrapeStartedAtMs === undefined
+      ? undefined
+      : await requestToPromise(records.get(record.mediaKey) as IDBRequest<MediaRecordRow | undefined>, 'Failed to check the current media record.')
+    const keepRefreshed = scrapeStartedAtMs !== undefined && current?.refreshedAtMs !== undefined && current.refreshedAtMs >= scrapeStartedAtMs
+    const nextRecord = cloneRecord(keepRefreshed ? current : record)
     delete nextRecord.unreferencedSinceMs
-    tx.objectStore(IDB_STORE_RECORDS).put(nextRecord)
+    records.put(nextRecord)
     writeBindings(tx, bindings, record.mediaKey)
-    await waitTransactionComplete(tx, `Failed to atomically commit match "${record.mediaKey}" in IndexedDB.`)
+    await complete
+    if (keepRefreshed)
+      return nextRecord
   }
 
   async listAllRecords(): Promise<MediaRecordRow[]> {
@@ -1139,6 +1195,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       )
       if (!current || current.mediaType !== 'jav' || current.ids.javCode !== previous.ids.javCode
         || current.scrapedAtMs !== previous.scrapedAtMs || current.updatedAtMs !== previous.updatedAtMs
+        || current.refreshedAtMs !== previous.refreshedAtMs
         || current.detailUrl !== previous.detailUrl || current.sources[0] !== previous.sources[0]) {
         await complete
         return false

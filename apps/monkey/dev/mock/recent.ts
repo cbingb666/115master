@@ -6,6 +6,7 @@ const films = ['逐光', '星轨', '潮汐来信', '远方的冰原', '山间散
 
 export function createMockRecent(world: MockWorld) {
   const scenario = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('recent')
+  const linkedVideo = scenario === 'filmRefresh' ? 'mock-video' : scenario === 'library' ? 'mock-tide' : undefined
   const stamps = new Map<string, number>()
   const codes: string[] = []
   const removed = new Set<string>()
@@ -15,8 +16,8 @@ export function createMockRecent(world: MockWorld) {
     if (codes.length || world.scenario === 'empty' || scenario === 'empty')
       return
     const now = new Date()
-    if (scenario === 'library')
-      world.history.set('mock-tide', 1)
+    if (linkedVideo)
+      world.history.set(linkedVideo, 1)
     for (let i = 0; i < 65; i++) {
       const folder = String(600 + Math.floor(i / 10))
       if (i % 10 === 0)
@@ -60,7 +61,7 @@ export function createMockRecent(world: MockWorld) {
     seed()
     const rows = codes.map((code, index) => {
       /** Exercise real file identity in the library without altering the standalone recent fixture. */
-      const pickCode = scenario === 'library' && index === 16 ? 'mock-tide' : code
+      const pickCode = index === 16 ? linkedVideo ?? code : code
       const node = pickCode === code ? world.get(String(700 + index)) : world.byPickcode(pickCode)
       const position = world.history.get(pickCode)
       const blocked = index === 7 ? 1 : index === 8 ? 2 : index === 9 ? 3 : 0

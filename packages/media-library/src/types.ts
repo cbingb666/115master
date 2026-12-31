@@ -219,6 +219,8 @@ export interface MediaRecordRow {
   detailUrl?: string
   schemaVersion: number
   scrapedAtMs: number
+  /** 最新一次主动取数完成的时间，用于拦住此前启动的自动刮削。 */
+  refreshedAtMs?: number
   updatedAtMs: number
   dedupeQueryKey?: string
   /** 两阶段孤儿 GC 打标时间；重新被引用时清零，超过孤儿宽限期后物理删除 */
@@ -448,7 +450,7 @@ export interface MediaLibraryStore {
   findRecordByDedupeKey: (dedupeQueryKey: string) => Promise<MediaRecordRow | undefined>
   upsertRecord: (record: MediaRecordRow) => Promise<void>
   /** 单事务原子提交影片实体与关联绑定 */
-  commitMatch: (record: MediaRecordRow, bindings: readonly MediaBinding[]) => Promise<void>
+  commitMatch: (record: MediaRecordRow, bindings: readonly MediaBinding[], scrapeStartedAtMs?: number) => Promise<MediaRecordRow | void>
   listAllRecords: () => Promise<MediaRecordRow[]>
   /** 按 dedupeQueryKey 前缀范围查找记录，替代缺年份兜底时扫全表 records。 */
   listRecordsByDedupeKeyPrefix?: (prefix: string) => Promise<MediaRecordRow[]>
