@@ -385,7 +385,18 @@
   transform: none;
 }
 
-.lib-front .lib-hero-pick.is-on {
+.lib-front .lib-hero-pick__art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lib-front .lib-hero-pick__art img:not(.is-loaded) {
+  visibility: hidden;
+}
+
+.lib-front .lib-hero-pick.is-on:where(:has(img.is-loaded)) {
   outline: 2px solid var(--lib-ink);
   box-shadow: 0 0 0 2px var(--lib-paper);
   outline-offset: 2px;

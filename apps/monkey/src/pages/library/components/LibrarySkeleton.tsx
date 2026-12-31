@@ -18,7 +18,7 @@ export function HeroSkeleton() {
           <div class="lib-hero__actions"><Skeleton class="lib-btn" /></div>
         </div>
         <div class="lib-hero__picks">
-          {[0, 1, 2].map(slot => <span class={['lib-hero-pick', slot === 0 && 'is-on']} key={slot}><Skeleton class="lib-hero-pick__art" /></span>)}
+          {[0, 1, 2].map(slot => <span class="lib-hero-pick" key={slot}><Skeleton class="lib-hero-pick__art" /></span>)}
         </div>
       </section>
     </div>

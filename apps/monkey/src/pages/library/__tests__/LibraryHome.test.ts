@@ -398,6 +398,10 @@ describe('library home', () => {
     const activeBackground = () => hero.querySelector<HTMLElement>('.lib-hero__slide.is-active .lib-hero__bg')!
     expect(hero.getAttribute('data-hero-film')).toBe('douban:1')
     expect(activeBackground().style.backgroundImage).toContain('backdrop-a.jpg')
+    const selectedArt = () => hero.querySelector<HTMLImageElement>('.lib-hero-pick.is-on img')!
+    expect(selectedArt().classList.contains('is-loaded')).toBe(false)
+    selectedArt().dispatchEvent(new Event('load'))
+    expect(selectedArt().classList.contains('is-loaded')).toBe(true)
     expect(hero.querySelector('.lib-hero__syn')?.textContent).toBe(filmA.plot)
 
     hero.querySelector<HTMLButtonElement>('[data-action="hero-pick"][data-film="douban:2"]')!.click()
@@ -405,6 +409,7 @@ describe('library home', () => {
     expect(view.router.currentRoute.value.fullPath).toBe('/library')
     expect(wrap.querySelector('[data-app-lib-hero]')?.getAttribute('data-hero-film')).toBe('douban:2')
     expect(activeBackground().style.backgroundImage).toContain('backdrop-b.jpg')
+    expect(selectedArt().classList.contains('is-loaded')).toBe(false)
     expect(hero.querySelector('.lib-hero__copy:not([aria-hidden]) .lib-hero__syn')?.textContent).toBe(filmB.plot)
     expect(hero.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1)
     expect(hero.querySelector('[aria-pressed="true"]')?.getAttribute('data-film')).toBe(filmB.mediaKey)
@@ -1409,6 +1414,15 @@ describe('library home', () => {
     const view = await mountHome()
     expect(view.root.querySelector('[data-empty-kind="empty"] button')?.textContent).toBe('检查扫描范围')
     expect(view.root.querySelector('.lib-filters, [data-action="lib-sort-menu"]')).toBeNull()
+    view.dispose()
+  })
+
+  it('does not mark any hero placeholder as selected while reading the index', async () => {
+    mocks.data.films = []
+    mocks.data.indexPending = true
+    const view = await mountHome()
+    expect(view.root.querySelectorAll('.lib-loading-hero .lib-hero-pick')).toHaveLength(3)
+    expect(view.root.querySelector('.lib-loading-hero .is-on')).toBeNull()
     view.dispose()
   })
 

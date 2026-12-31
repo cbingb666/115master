@@ -357,7 +357,7 @@ export default defineComponent({
                     select(pick.mediaKey)
                   }}
                 >
-                  <FilmArtwork class="lib-hero-pick__art" film={pick} background />
+                  <FilmArtwork class="lib-hero-pick__art" film={pick} />
                 </button>
               ))}
             </div>
