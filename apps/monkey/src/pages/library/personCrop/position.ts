@@ -26,24 +26,17 @@ export function posterPosition(boxes: PersonBox[], aspect: number): number {
     return 100
   const center = main.x + main.width / 2
   // 比较单人，防止封底的多个小格累加超过封面主角。
-  if (Math.abs(center - 0.5) < 0.1 || people.some(other =>
+  if (people.some(other =>
     (other.x + other.width / 2 - 0.5) * (center - 0.5) < 0
     && other.width * other.height >= main.width * main.height * 0.8)) {
     return 100
   }
 
   const crop = 2 / 3 / aspect
-  const retained = (start: number) => Math.max(0, Math.min(start + crop, main.x + main.width) - Math.max(start, main.x)) / main.width
-  const left = retained(0)
-  const right = retained(1 - crop)
-  if (Math.max(left, right) < 0.55 || Math.abs(left - right) < 0.2)
+  if (crop < 0.55 * main.width)
     return 100
 
-  /** 在选中的半幅内靠近人物中心，避免紧贴外沿裁掉头部。较窄横图取对应边缘。 */
-  const target = center - crop / 2
-  const start = left > right
-    ? Math.max(0, Math.min(0.5 - crop, target))
-    : Math.min(1 - crop, Math.max(0.5, target))
+  const start = Math.max(0, Math.min(1 - crop, center - crop / 2))
   return Math.round(100 * start / (1 - crop))
 }
 

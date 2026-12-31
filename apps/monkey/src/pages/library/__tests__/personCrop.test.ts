@@ -46,11 +46,26 @@ describe('按人物框选取 2:3 海报', () => {
     expect(posterPosition([left], 1.8)).toBeGreaterThan(0)
   })
 
-  it('无人、两侧难分、居中、过小、低置信和画幅保留不足时右裁', () => {
+  it('居中的单一主体可以取居中裁切', () => {
+    expect(posterPosition([{ ...left, x: 0.31 }], 1.8)).toBe(50)
+  })
+
+  it('主角跨过中线时，左右构图都可跨过中线保留完整人物框', () => {
+    const aspect = 16 / 9
+    const crop = 2 / 3 / aspect
+    const subjectOnLeft = { x: 0.195, y: 0.19, width: 0.328, height: 0.73, score: 0.83 }
+    const subjectOnRight = { ...subjectOnLeft, x: 1 - subjectOnLeft.x - subjectOnLeft.width }
+    for (const subject of [subjectOnLeft, subjectOnRight]) {
+      const start = posterPosition([subject], aspect) / 100 * (1 - crop)
+      expect(start).toBeLessThan(subject.x)
+      expect(start + crop).toBeGreaterThan(subject.x + subject.width)
+    }
+  })
+
+  it('无人、两侧难分、过小、低置信和画幅保留不足时右裁', () => {
     for (const boxes of [
       [],
       [left, right],
-      [{ ...left, x: 0.3 }],
       [{ ...left, height: 0.1 }],
       [{ ...left, score: 0.59 }],
       [{ ...left, width: 0.7 }],
@@ -81,8 +96,9 @@ describe('按人物框选取 2:3 海报', () => {
 
 describe('封面后台检测', () => {
   const image = { key: 'a', blob: new Blob(['image']), meta: { revision: 'first' } }
+  const onPosition = vi.fn<(position: number) => void>()
   const cleanup = vi.fn<(release: () => void) => void>()
-  const schedule = (key: string) => getPersonCrop({ ...image, key }, 1.8, cleanup)
+  const schedule = (key: string) => getPersonCrop({ ...image, key }, 1.8, onPosition, cleanup)
   beforeEach(() => {
     vi.useFakeTimers()
     vi.stubGlobal('Worker', class {})
@@ -96,7 +112,7 @@ describe('封面后台检测', () => {
     vi.useRealTimers()
   })
 
-  it('当前展示右裁，去重、串行、离屏取消并在空闲后释放', async () => {
+  it('展示期间更新裁切，并去重、串行、离屏取消和空闲释放', async () => {
     expect(schedule('a')).toBe(100)
     schedule('a')
     schedule('b')
@@ -107,7 +123,13 @@ describe('封面后台检测', () => {
     expect(worker.postMessage).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(100)
     expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({ blob: image.blob, aspect: 1.8 })
-    await worker.onmessage!({ data: 12 })
+    const joined = vi.fn<(position: number) => void>()
+    expect(getPersonCrop(image, 1.8, joined, cleanup)).toBe(100)
+    const saved = worker.onmessage!({ data: 12 })
+    expect(schedule('a')).toBe(12)
+    expect(onPosition).toHaveBeenCalledExactlyOnceWith(12)
+    expect(joined).toHaveBeenCalledExactlyOnceWith(12)
+    await saved
     const write = updateMeta.mock.calls[0][2]
     expect(write({ revision: 'replaced' })).toBeUndefined()
     expect(write(image.meta)).toBeUndefined()
@@ -120,15 +142,16 @@ describe('封面后台检测', () => {
   })
 
   it('缓存版本命中时不检测，过期版本重算，清理后拒绝迟到的结果', async () => {
-    const crop = { position: 11, version: 1 }
-    expect(getPersonCrop({ ...image, meta: { crop } }, 1.8, cleanup)).toBe(11)
+    const crop = { position: 11, version: 2 }
+    expect(getPersonCrop({ ...image, meta: { crop } }, 1.8, onPosition, cleanup)).toBe(11)
     expect(cleanup).not.toHaveBeenCalled()
-    expect(getPersonCrop({ ...image, meta: { crop: { ...crop, version: 0 } } }, 1.8, cleanup)).toBe(100)
+    expect(getPersonCrop({ ...image, meta: { crop: { ...crop, version: 1 } } }, 1.8, onPosition, cleanup)).toBe(100)
     await vi.advanceTimersByTimeAsync(300)
     const reply = worker.onmessage!
     resetPersonCrops()
     await reply({ data: 20 })
     expect(updateMeta).not.toHaveBeenCalled()
+    expect(onPosition).not.toHaveBeenCalled()
   })
 
   it('仅更新当前版本，缓存右裁结果，写入失败也不阻塞下一张', async () => {
@@ -141,7 +164,7 @@ describe('封面后台检测', () => {
     schedule('b')
     await vi.advanceTimersByTimeAsync(300)
     await worker.onmessage!({ data: 100 })
-    expect(writes).toEqual([{ revision: 'first', crop: { version: 1, position: 100 } }, undefined])
+    expect(writes).toEqual([{ revision: 'first', crop: { version: 2, position: 100 } }, undefined])
     await vi.advanceTimersByTimeAsync(161)
     expect(worker.postMessage).toHaveBeenCalledTimes(2)
   })

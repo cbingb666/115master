@@ -14,10 +14,11 @@ export interface CoverImage {
 
 interface Job extends CoverImage {
   aspect: number
-  users: number
+  listeners: Set<(position: number) => void>
+  position?: number
 }
 
-const version = 1
+const version = 2
 const pending = new Map<string, Job>()
 let worker: Worker | undefined
 let running: Job | undefined
@@ -85,7 +86,11 @@ function start() {
         return
       if (data === 'unavailable')
         return unavailable()
-      if (typeof data === 'number' && data >= 0 && data <= 100) {
+      if (typeof data === 'number' && Number.isInteger(data) && data >= 0 && data <= 100) {
+        job.position = data
+        for (const listener of job.listeners)
+          listener(data)
+        job.listeners.clear()
         await imageCache.updateMeta<CoverMeta>(IMAGE_CACHE_NAMESPACES.remote, job.key, (meta) => {
           if (running !== job || meta?.revision !== job.meta?.revision)
             return
@@ -111,8 +116,13 @@ function start() {
   }
 }
 
-/** 仅在可见横封面加载后调用。结果只写回图片缓存，当前挂载不换边。 */
-export function getPersonCrop(image: CoverImage, aspect: number, onCleanup: (release: () => void) => void) {
+/** 返回已有裁切位置，后台检测完成后通知仍可见的封面。 */
+export function getPersonCrop(
+  image: CoverImage,
+  aspect: number,
+  onPosition: (position: number) => void,
+  onCleanup: (release: () => void) => void,
+) {
   const crop = image.meta?.crop
   if (crop?.version === version && Number.isInteger(crop.position) && crop.position >= 0 && crop.position <= 100)
     return crop.position
@@ -130,19 +140,21 @@ export function getPersonCrop(image: CoverImage, aspect: number, onCleanup: (rel
     })
   }
   const { key } = image
-  if (running?.key === key && running.meta?.revision === image.meta?.revision)
-    return 100
-  let job = pending.get(key)
+  let job = running?.key === key && running.meta?.revision === image.meta?.revision ? running : pending.get(key)
   if (!job || job.meta?.revision !== image.meta?.revision) {
     const bytes = [...pending.values()].reduce((total, entry) => total + entry.blob.size, image.blob.size)
     if (pending.size >= 24 || bytes > 12 * 1024 * 1024)
       return 100
-    job = { ...image, users: 0, aspect }
+    job = { ...image, listeners: new Set(), aspect }
     pending.set(key, job)
   }
-  job.users++
+  if (job.position !== undefined)
+    return job.position
+  const listener = (position: number) => onPosition(position)
+  job.listeners.add(listener)
   onCleanup(() => {
-    if (!--job.users && pending.get(key) === job) {
+    job.listeners.delete(listener)
+    if (!job.listeners.size && pending.get(key) === job) {
       pending.delete(key)
       if (!pending.size)
         cancelStart()
