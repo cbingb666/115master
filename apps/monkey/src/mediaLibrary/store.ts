@@ -903,6 +903,12 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   })
 
   const displayState = computed<MediaLibraryDisplayState>(() => deriveMediaLibraryDisplayState(snapshot.value))
+  /** 任务跨首页、详情及网盘标签导航存续，进度提示只在同一次任务中自动出现一次。 */
+  const matchingRun = shallowRef<{ startedAt: number, offered: boolean, firstMatch: boolean }>()
+  watch([() => snapshot.value.uid, () => displayState.value === 'building'], ([, running]) => {
+    const firstMatch = !snapshot.value.counts.matched
+    matchingRun.value = running ? { startedAt: Date.now(), offered: firstMatch, firstMatch } : undefined
+  }, { immediate: true })
   const percent = computed<number | undefined>(() =>
     snapshot.value.indexPhase === 'scanning_full'
       ? undefined
@@ -1375,6 +1381,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     localCatalog,
     retryLocalCatalog,
     displayState,
+    matchingRun,
     percent,
     isEnabled,
     isAccountReady,

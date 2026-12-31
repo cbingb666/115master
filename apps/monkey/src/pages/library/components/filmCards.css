@@ -1,10 +1,10 @@
-.lib-pcard[data-film] {
+.lib-pcard:is([data-film], .lib-loading-card) {
   container: film-poster / inline-size;
   --play-size: 35px;
   --play-gap: 10px;
 }
 
-.lib-pcard[data-film] .lib-pcard__art,
+.lib-pcard:is([data-film], .lib-loading-card) .lib-pcard__art,
 .lib-cwcard[data-film] .lib-cwcard__art {
   border-radius: 10px;
   outline: 1px solid #ffffff0d;
@@ -12,23 +12,23 @@
   box-shadow: none;
 }
 
-.lib-pcard[data-film] .lib-pcard__art::after {
+.lib-pcard:is([data-film], .lib-loading-card) .lib-pcard__art::after {
   content: none;
 }
 .lib-pcard[data-film]:hover .lib-pcard__art {
   transform: none;
 }
-.lib-pcard[data-film] .lib-pcard__info {
+.lib-pcard:is([data-film], .lib-loading-card) .lib-pcard__info {
   gap: 3px;
   padding: 10px 0 0;
 }
-.lib-pcard[data-film] .lib-pcard__title {
+.lib-pcard:is([data-film], .lib-loading-card) .lib-pcard__title {
   color: var(--lib-ink);
   font-size: 15px;
   font-weight: 600;
   line-height: 22px;
 }
-.lib-pcard[data-film] .lib-pcard__details {
+.lib-pcard:is([data-film], .lib-loading-card) .lib-pcard__details {
   align-items: center;
   gap: 6px;
   height: 19px;
@@ -168,7 +168,7 @@
 }
 
 @media (hover: none), (pointer: coarse) {
-  .lib-pcard[data-film] {
+  .lib-pcard:is([data-film], .lib-loading-card) {
     --play-size: 38px;
   }
   .lib-pcard[data-film] .lib-card-play:not(:disabled) {
@@ -202,19 +202,19 @@
     left: var(--play-gap);
     right: auto;
   }
-  .lib-pcard[data-film] {
+  .lib-pcard:is([data-film], .lib-loading-card) {
     --play-gap: 7px;
     --play-size: 32px;
   }
-  .lib-pcard[data-film] .lib-pcard__info {
+  .lib-pcard:is([data-film], .lib-loading-card) .lib-pcard__info {
     padding-top: 8px;
     gap: 2px;
   }
-  .lib-pcard[data-film] .lib-pcard__title {
+  .lib-pcard:is([data-film], .lib-loading-card) .lib-pcard__title {
     font-size: 13.75px;
     line-height: 20px;
   }
-  .lib-pcard[data-film] .lib-pcard__details {
+  .lib-pcard:is([data-film], .lib-loading-card) .lib-pcard__details {
     height: 18px;
     line-height: 18px;
   }

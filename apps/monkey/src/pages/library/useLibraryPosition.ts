@@ -252,8 +252,16 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
   })
 
   history?.attach(() => {
-    if (scroll.value && !pending.value && renderedKey === scrollKey.value)
-      return capturePosition(scroll.value, clicked, !!grid, currentWindow())
+    const el = scroll.value
+    if (!el || pending.value || renderedKey !== scrollKey.value)
+      return
+    const position = capturePosition(el, clicked, !!grid, currentWindow())
+    const uid = grid?.reloadUid()
+    if (uid && el.querySelector('[data-app-lib-hero]')) {
+      const keys = (selector: string) => [...el.querySelectorAll<HTMLElement>(selector)].map(node => node.dataset.film!)
+      position.home = { uid, picks: keys('[data-action="hero-pick"][data-film]'), recent: keys('#rail-all [data-film]') }
+    }
+    return position
   })
 
   useEventListener(scroll, 'click', (event) => {

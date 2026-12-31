@@ -2,7 +2,7 @@ import type { AuditQueryResult, AuditRow, LibraryCounts } from '@115master/media
 import type { MediaLibraryAuditTab } from './panelRoute'
 import { parseFileUid } from '@115master/file-index'
 import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
-import { Button, Input, Loading, Pagination, SegmentedControl, useToast } from '@115master/ui'
+import { Button, Input, Pagination, SegmentedControl, Skeleton, useToast } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
@@ -634,8 +634,19 @@ export const MediaLibraryAuditView = defineComponent({
             )
           : loading.value && result.value.rows.length === 0
             ? (
-                <div class="flex items-center justify-center py-10" role="status">
-                  <Loading size="sm" />
+                <div role="status" aria-label="正在加载匹配记录">
+                  {[0, 1, 2].map(key => (
+                    <div class="ml-log-row-item" key={key} inert>
+                      <div class="ml-log-row">
+                        <Skeleton class="my-1 h-3 w-3/4" />
+                        <Skeleton class="my-1 h-3 w-1/2" />
+                        <div class="flex justify-between">
+                          <Skeleton class="my-0.5 h-3 w-20" />
+                          <Skeleton class="my-0.5 h-3 w-12" />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )
             : result.value.rows.length === 0

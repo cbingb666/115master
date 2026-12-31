@@ -83,8 +83,10 @@ async function preparePreview(source: HomeSource, retry = true): Promise<HomePre
   return next
 }
 
-export async function readHome(source: HomeSource) {
-  const preview = await preparePreview(source)
+export async function readHome(source: HomeSource, retained?: MediaKey[]) {
+  const latest = await preparePreview(source)
+  /** 仅本次浏览补读扫描开始时的卡片，重新校验有效版本。持久索引仍保存最新排序。 */
+  const preview = retained?.length ? { ...latest, keys: [...new Set([...latest.keys, ...retained])] } : latest
   const rows = await readRows(source, preview.keys)
   return { ...rows, preview }
 }

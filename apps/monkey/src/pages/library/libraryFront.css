@@ -162,7 +162,7 @@
 .lib-front .hero-wrap {
   --hero-h: clamp(400px, 32cqw, 580px);
 }
-[data-app-library-shell] .lib-front .lib-hero[data-app-lib-hero] {
+[data-app-library-shell] .lib-front .lib-hero:is([data-app-lib-hero], .lib-loading-hero) {
   --hero-controls-bottom: calc(var(--hero-h) * 0.09);
 
   isolation: isolate;
@@ -277,7 +277,7 @@
   pointer-events: auto;
 }
 
-[data-app-library-shell] .lib-front .lib-hero[data-app-lib-hero] .lib-hero__body {
+[data-app-library-shell] .lib-front .lib-hero:is([data-app-lib-hero], .lib-loading-hero) .lib-hero__body {
   width: 38%;
   margin: 0 0 var(--hero-controls-bottom) var(--front-pad);
   padding: 0;
@@ -516,7 +516,7 @@
   .lib-front .hero-wrap {
     --hero-h: clamp(300px, 40.4dvh, 382px);
   }
-  [data-app-library-shell] .lib-front .lib-hero[data-app-lib-hero] {
+  [data-app-library-shell] .lib-front .lib-hero:is([data-app-lib-hero], .lib-loading-hero) {
     --hero-controls-bottom: 19px;
   }
   .lib-front .lib-hero__bg {
@@ -528,7 +528,7 @@
     background: linear-gradient(0deg, var(--lib-paper), var(--lib-art-shade) 18%, transparent 76%);
   }
 
-  [data-app-library-shell] .lib-front .lib-hero[data-app-lib-hero] .lib-hero__body {
+  [data-app-library-shell] .lib-front .lib-hero:is([data-app-lib-hero], .lib-loading-hero) .lib-hero__body {
     position: relative;
     isolation: isolate;
     width: calc(100% - 2 * var(--front-pad));
@@ -633,7 +633,7 @@
   .lib-front .lib-hero h1 {
     font-size: 34px;
   }
-  [data-app-library-shell] .lib-front .lib-hero[data-app-lib-hero] {
+  [data-app-library-shell] .lib-front .lib-hero:is([data-app-lib-hero], .lib-loading-hero) {
     --hero-controls-bottom: 16px;
   }
   [data-app-library-shell] .lib-front .lib-hero .lib-hero__picks {
