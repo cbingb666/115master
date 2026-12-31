@@ -1,6 +1,6 @@
 import type { LibraryFilm, LibraryVersion } from './model'
 import type { RecentItem } from '@/pages/recent/model'
-import { filmDisplayTitle, isPlayableVersion } from './model'
+import { filmCode, filmDisplayTitle, isPlayableVersion } from './model'
 import { libraryReleaseDate, profileValues } from './profileFilters'
 
 export type DetailPlayback
@@ -124,8 +124,23 @@ export function detailSeries(film: LibraryFilm, films: readonly LibraryFilm[], i
   return { title, members: entries, localFilms, inventory }
 }
 
+function detailTextKey(value: string) {
+  return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+function uniqueDetailValues(values: readonly string[], exclude: readonly string[] = []) {
+  const seen = new Set(exclude.map(detailTextKey))
+  return values.filter((value) => {
+    const key = detailTextKey(value)
+    if (!key || seen.has(key))
+      return false
+    seen.add(key)
+    return true
+  })
+}
+
 export function detailTitles(film: Pick<LibraryFilm, 'title' | 'code' | 'originalTitle' | 'aliases' | 'mediaType'>) {
-  const key = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+  const key = detailTextKey
   const title = filmDisplayTitle(film).trim()
   const code = film.code && key(title) !== key(film.code) ? film.code : undefined
   const seenTitles = new Set([key(title), key(film.code ?? '')])
@@ -147,7 +162,26 @@ export function detailProfile(film: LibraryFilm) {
       actors.set(value, label)
   }
   const directors = [...new Set(profileValues(film, 'director').map(({ value }) => value))]
-  return { ...detailTitles(film), date, actors: [...actors], directors, studio: film.record?.studio?.trim(), series: film.record?.seriesName?.trim() }
+  const validCode = filmCode(film.code)
+  const { title, code, titles: [originalTitle] } = detailTitles({ ...film, code: validCode, aliases: [] })
+  const aliases = uniqueDetailValues(
+    film.aliases.map(value => filmDisplayTitle({ title: value, code: validCode }).trim()),
+    [title, originalTitle ?? '', validCode ?? ''],
+  )
+  const genres = uniqueDetailValues(film.genres)
+  return {
+    title,
+    code,
+    originalTitle,
+    date,
+    actors: [...actors],
+    directors: uniqueDetailValues(directors),
+    studio: film.record?.studio?.trim(),
+    series: film.record?.seriesName?.trim(),
+    genres,
+    aliases,
+    tags: uniqueDetailValues(film.recordTags.map(tag => tag.trim()), genres),
+  }
 }
 
 export function detailEpisode(version: LibraryVersion | undefined): string {

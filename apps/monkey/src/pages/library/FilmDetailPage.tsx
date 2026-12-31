@@ -1,4 +1,5 @@
 import type { RouteLocationRaw } from 'vue-router'
+import type { DisclosureItem } from './components/FilmDetailDisclosure'
 import type { LibraryFilm, LibraryVersion } from './model'
 import type { DetailCredit } from './profileFilters'
 import { useResizeObserver } from '@vueuse/core'
@@ -8,9 +9,9 @@ import { Link, Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
 import FilmArtwork from './components/FilmArtwork'
 import FilmCover from './components/FilmCover'
+import FilmDetailDisclosure from './components/FilmDetailDisclosure'
 import FilmDetailSkeleton from './components/FilmDetailSkeleton'
 import FilmStills from './components/FilmStills'
-import FilmSynopsis from './components/FilmSynopsis'
 import FilmTitle from './components/FilmTitle'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
@@ -36,12 +37,14 @@ type FilmDetailState
     | { status: 'missing' }
     | { status: 'error', message: string }
 
+type DetailField = 'genre' | 'plot' | 'director' | 'actor' | 'studio' | 'series' | 'alias' | 'tag'
+
 interface FilmDetailVisit {
   mediaKey: string
   accountUid: string | null
   fileUid?: string
   seriesOpen?: boolean
-  castOpen?: boolean
+  expanded?: Partial<Record<DetailField, boolean>>
 }
 
 const PLAY_LABEL = {
@@ -78,6 +81,26 @@ export default defineComponent({
     const position = useLibraryPosition(() => detail.value.status !== 'loading')
     useLibraryTaskInsets(position.scroll)
     const body = shallowRef<HTMLElement>()
+    const heroInfo = shallowRef<HTMLElement>()
+    const heroContent = shallowRef<HTMLElement>()
+    const poster = shallowRef<HTMLElement>()
+    const art = shallowRef<HTMLElement>()
+    useResizeObserver([heroInfo, heroContent, poster], () => {
+      if (!heroInfo.value || !heroContent.value || !poster.value || !art.value)
+        return
+      const info = heroInfo.value
+      const style = getComputedStyle(heroContent.value)
+      let collapsedHeight = info.getBoundingClientRect().height
+      for (const disclosure of info.querySelectorAll<HTMLElement>('.lib-dt-disclosure--full')) {
+        const preview = disclosure.dataset.previewHeight
+        if (preview)
+          collapsedHeight += Number(preview) - disclosure.getBoundingClientRect().height
+      }
+      const frame = (property: string) => Number.parseFloat(style.getPropertyValue(property)) || 0
+      const spacing = frame('padding-top') + frame('padding-bottom') + frame('border-top-width')
+      const height = Math.max(frame('min-height'), spacing + Math.max(collapsedHeight, poster.value.getBoundingClientRect().height))
+      art.value.style.setProperty('--detail-art-height', `${height}px`)
+    })
     useResizeObserver(body, position.realign)
 
     watch([mediaKey, () => data.accountUid, retry], ([key, , attempt], [, , previousAttempt], onCleanup) => {
@@ -211,45 +234,71 @@ export default defineComponent({
       }).catch(() => {})
     }
 
-    function creditButton(category: LibraryFilm['mediaType'], field: DetailCredit, value: string, label = value) {
-      const credit = JSON.stringify([field, value])
+    function creditButton(current: LibraryFilm, field: DetailCredit, value: string, label: string, collection: boolean) {
+      const key = collection ? 'series' : JSON.stringify([field, value])
+      const navigate = () => collection
+        ? openLibrarySeries(router, current)
+        : router.push(libraryProfileTarget(route, current.mediaType, field, value)).catch(() => {})
       return (
         <button
-          key={credit}
           class="lib-dt-text-link"
           type="button"
-          data-library-return-focus={credit}
-          onClick={() => void router.push(libraryProfileTarget(route, category, field, value)).catch(() => {})}
+          data-library-return-focus={key}
+          onClick={() => void navigate()}
         >
           <span class="lib-dt-text-label">{label}</span>
         </button>
       )
     }
 
-    function detailLink(key: string, label: string, index: number, target: RouteLocationRaw) {
+    function detailLink(key: string, label: string, target: RouteLocationRaw) {
       return (
-        <span key={key} class="lib-dt-link">
-          {index > 0 && <span class="lib-dt-link__separator" aria-hidden="true">/</span>}
-          <Link class="lib-dt-text-link" data-library-return-focus={key} to={target}>
-            <span class="lib-dt-text-label">{label}</span>
-          </Link>
-        </span>
+        <Link class="lib-dt-text-link" data-library-return-focus={key} to={target}>
+          <span class="lib-dt-text-label">{label}</span>
+        </Link>
       )
     }
 
-    function creditLink(category: LibraryFilm['mediaType'], field: DetailCredit, value: string, index: number, label = value) {
-      return detailLink(JSON.stringify([field, value]), label, index, libraryProfileTarget(route, category, field, value))
+    function disclosureState(field: DetailField) {
+      const focus = position.restoring.value ? visits?.active.value?.position?.focus : undefined
+      return {
+        returnFocus: focus && 'control' in focus ? focus.control : undefined,
+        expanded: visit.value?.expanded?.[field] ?? false,
+        onToggle: (open: boolean) => updateVisit({ expanded: { ...visit.value?.expanded, [field]: open } }),
+      }
     }
 
-    function renderDirectors(current: LibraryFilm, directors: string[]) {
-      if (!directors.length)
+    function entries(values: readonly string[]) {
+      return values.map(label => ({ key: label, label }))
+    }
+
+    function creditList(current: LibraryFilm, field: DetailCredit, label: string, items: DisclosureItem[], collection = false) {
+      if (!items.length)
         return null
       return (
         <>
-          <dt>导演</dt>
-          <dd class="lib-dt-links">
-            {directors.map((name, index) => creditLink(current.mediaType, 'director', name, index))}
+          <dt>{label}</dt>
+          <dd>
+            <FilmDetailDisclosure
+              label={label}
+              items={items}
+              {...disclosureState(field)}
+              renderItem={({ key, label }) => field === 'studio' || field === 'series'
+                ? creditButton(current, field, key, label, collection)
+                : detailLink(JSON.stringify([field, key]), label, libraryProfileTarget(route, current.mediaType, field, key))}
+            />
           </dd>
+        </>
+      )
+    }
+
+    function valueList(field: 'alias' | 'tag', label: string, values: string[]) {
+      if (!values.length)
+        return null
+      return (
+        <>
+          <dt>{label}</dt>
+          <dd><FilmDetailDisclosure label={label} items={entries(values)} {...disclosureState(field)} /></dd>
         </>
       )
     }
@@ -304,31 +353,30 @@ export default defineComponent({
       const folderTarget = version?.presence === 'present' ? version : undefined
       const runtime = formatRuntime(current.durationSec)
       const metadata = profile.value!
-      const jav = current.mediaType === 'jav'
-      const profileSeries = jav ? metadata.series : undefined
       const filmSeries = series.value
-      const castLimit = jav ? 3 : 8
-      const castLabel = jav ? '演员' : '主演'
-      const topics = jav ? current.recordTags.filter(tag => !current.genres.includes(tag)) : []
-      const hasProfile = jav && Boolean(metadata.studio || metadata.series || metadata.titles.length || topics.length || current.plot)
-      const showKicker = jav ? Boolean(metadata.code) : Boolean(current.categoryLabel || metadata.titles.length)
+      const profileSeries = metadata.series ?? filmSeries?.title.trim()
+      const repeatsSeries = filmSeries?.title.trim() === profileSeries
+      const hasCredits = metadata.directors.length || metadata.actors.length || metadata.studio || profileSeries
+        || metadata.aliases.length || metadata.tags.length
+      const category = metadata.code ?? current.categoryLabel
+      const showKicker = Boolean(category || metadata.originalTitle)
       const selection = detailEpisode(version) || (current.versions.length > 1 ? version?.fileName : undefined)
       return (
         <div key={current.mediaKey} class={reveal.value ? 'lib-detail-reveal' : undefined}>
           <section class="lib-dt-hero" data-app-film-detail="">
-            <FilmArtwork class="lib-dt-hero__bg" film={current} background interactive />
-            <div class="lib-dt-hero__shade" aria-hidden="true" />
-            <div class="lib-dt-hero__content">
-              <div class="lib-dt-poster">
+            <div ref={art} class="lib-dt-hero__art">
+              <FilmArtwork class="lib-dt-hero__bg" film={current} background interactive />
+              <div class="lib-dt-hero__shade" aria-hidden="true" />
+            </div>
+            <div ref={heroContent} class="lib-dt-hero__content">
+              <div ref={poster} class="lib-dt-poster">
                 <FilmCover film={current} eager />
               </div>
-              <div class={['lib-dt-info', jav && 'lib-dt-info--profile', !showKicker && 'no-kicker']}>
+              <div ref={heroInfo} class={['lib-dt-info', !showKicker && 'no-kicker']}>
                 {showKicker && (
                   <div class="lib-dt-kicker">
-                    <span>
-                      {metadata.code ? <span class="lib-dt-code">{metadata.code}</span> : current.categoryLabel}
-                      {!jav && metadata.titles.length > 0 && ` · ${metadata.titles.join(' / ')}`}
-                    </span>
+                    {metadata.code ? <span class="lib-dt-code">{metadata.code}</span> : current.categoryLabel}
+                    {metadata.originalTitle && (category ? ` · ${metadata.originalTitle}` : metadata.originalTitle)}
                   </div>
                 )}
                 <FilmTitle title={metadata.title} />
@@ -343,75 +391,25 @@ export default defineComponent({
                     )}
                   </div>
                 )}
-                {current.genres.length > 0 && (
-                  <div class="lib-dt-genres lib-dt-links" aria-label="题材">
-                    {current.genres.map((genre, index) => detailLink(
-                      `genre:${genre}`,
-                      genre,
-                      index,
-                      libraryGenreTarget(route, current.mediaType, genre),
-                    ))}
+                {metadata.genres.length > 0 && (
+                  <div class="lib-dt-genres" aria-label="题材">
+                    <FilmDetailDisclosure
+                      label="题材"
+                      items={entries(metadata.genres)}
+                      {...disclosureState('genre')}
+                      renderItem={({ label }) => detailLink(`genre:${label}`, label, libraryGenreTarget(route, current.mediaType, label))}
+                    />
                   </div>
                 )}
-                {!jav && current.recordTags.length > 0 && (
-                  <div class="lib-dt-tags">{current.recordTags.map(tag => <span class="lib-dt-tag" key={tag}>{tag}</span>)}</div>
-                )}
-                {!jav && current.plot && <FilmSynopsis key={current.mediaKey} text={current.plot} />}
-                {(metadata.directors.length > 0 || metadata.actors.length > 0 || hasProfile) && (
+                {current.plot?.trim() && <FilmDetailDisclosure label="简介" text={current.plot.trim()} {...disclosureState('plot')} />}
+                {!!hasCredits && (
                   <dl class="lib-dt-credits">
-                    {!jav && renderDirectors(current, metadata.directors)}
-                    {metadata.actors.length > 0 && (
-                      <>
-                        <dt>{castLabel}</dt>
-                        <dd class="lib-dt-links">
-                          {metadata.actors.slice(0, visit.value?.castOpen ? undefined : castLimit)
-                            .map(([key, name], index) => creditLink(current.mediaType, 'actor', key, index, name))}
-                          {metadata.actors.length > castLimit && (
-                            <button
-                              type="button"
-                              class="lib-dt-more"
-                              aria-expanded={visit.value?.castOpen ?? false}
-                              onClick={() => updateVisit({ castOpen: !visit.value?.castOpen })}
-                            >
-                              {visit.value?.castOpen ? `收起${castLabel}` : `展开全部${castLabel}`}
-                            </button>
-                          )}
-                        </dd>
-                      </>
-                    )}
-                    {jav && metadata.studio && (
-                      <>
-                        <dt>片商</dt>
-                        <dd class="lib-dt-links">{creditButton(current.mediaType, 'studio', metadata.studio)}</dd>
-                      </>
-                    )}
-                    {profileSeries && (
-                      <>
-                        <dt>系列</dt>
-                        <dd class="lib-dt-links">{creditButton(current.mediaType, 'series', profileSeries)}</dd>
-                      </>
-                    )}
-                    {jav && renderDirectors(current, metadata.directors)}
-                    {jav && metadata.titles.length > 0 && (
-                      <>
-                        <dt>别名</dt>
-                        <dd>{metadata.titles.join('、')}</dd>
-                      </>
-                    )}
-                    {topics.length > 0 && (
-                      <>
-                        <dt>标签</dt>
-                        <dd>{topics.join(' / ')}</dd>
-                      </>
-                    )}
-                    {jav && current.plot && (
-                      <>
-                        <dt>简介</dt>
-                        <dd>
-                          <FilmSynopsis key={current.mediaKey} profile text={current.plot} />
-                        </dd>
-                      </>
-                    )}
+                    {creditList(current, 'director', '导演', entries(metadata.directors))}
+                    {creditList(current, 'actor', '主演', metadata.actors.map(([key, label]) => ({ key, label })))}
+                    {creditList(current, 'studio', '片商', entries(metadata.studio ? [metadata.studio] : []))}
+                    {creditList(current, 'series', '系列', entries(profileSeries ? [profileSeries] : []), !metadata.series)}
+                    {valueList('alias', '别名', metadata.aliases)}
+                    {valueList('tag', '标签', metadata.tags)}
                   </dl>
                 )}
                 {(selection || play.status === 'finished' || play.status === 'resume') && (
@@ -464,14 +462,24 @@ export default defineComponent({
                 <button type="button" class="lib-banner__btn" onClick={() => void data.refreshRecentNow()}>重试</button>
               </div>
             )}
-            {filmSeries && filmSeries.title.trim() !== profileSeries && (
+            {filmSeries && !(current.mediaType === 'jav' && metadata.series && repeatsSeries) && (
               <section class="lib-dt-series" aria-label="影片系列">
                 <div class="lib-dt-series__head">
                   <h2>
-                    <button type="button" class="lib-dt-series__link lib-dt-text-link" data-library-return-focus="series" onClick={() => void openLibrarySeries(router, current)}>
-                      {'系列 · '}
-                      <span class="lib-dt-text-label">{filmSeries.title}</span>
-                    </button>
+                    {repeatsSeries && !metadata.series
+                      ? '系列影片'
+                      : (
+                          <button type="button" class="lib-dt-series__link lib-dt-text-link" data-library-return-focus="series" onClick={() => void openLibrarySeries(router, current)}>
+                            {repeatsSeries
+                              ? '系列影片'
+                              : (
+                                  <>
+                                    {'系列 · '}
+                                    <span class="lib-dt-text-label">{filmSeries.title}</span>
+                                  </>
+                                )}
+                          </button>
+                        )}
                   </h2>
                   <span class="lib-dt-series__inventory">{filmSeries.inventory}</span>
                   {filmSeries.members.length > 1 && (
