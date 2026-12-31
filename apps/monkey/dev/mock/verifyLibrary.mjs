@@ -1830,7 +1830,77 @@ async function waitForGenreBar(page) {
   await page.waitForFunction(() => document.querySelector('.lib-list-genre-bar')?.getAnimations().length === 0)
 }
 
-async function verifyTvGenreScrolling(browser, origin, capture) {
+async function genreDragPoint(row, startOn) {
+  return row.evaluate((el, startOn) => {
+    const viewport = el.getBoundingClientRect()
+    const y = viewport.top + viewport.height / 2
+    const chips = [...el.querySelectorAll('button')]
+    const points = chips.flatMap((chip, index) => {
+      const box = chip.getBoundingClientRect()
+      if (startOn === 'gap') {
+        const next = chips[index + 1]?.getBoundingClientRect()
+        return next ? [(box.right + next.left) / 2] : []
+      }
+      const text = document.createRange()
+      text.selectNodeContents(chip)
+      const rect = text.getBoundingClientRect()
+      return [rect.left + rect.width / 2]
+    })
+    const x = points.find((x) => {
+      if (x < viewport.left + 100 || x > viewport.right - 85)
+        return false
+      const hit = document.elementFromPoint(x, y)
+      return startOn === 'gap' ? hit === el : hit?.parentElement === el && hit.matches('button')
+    })
+    return x === undefined ? null : { x, y }
+  }, startOn)
+}
+
+async function dragGenres(page, row, touchSession, startOn, distance, name) {
+  const point = await genreDragPoint(row, startOn)
+  assert.ok(point, `${name}: missing ${startOn} hit target`)
+  const { x, y } = point
+  const readLeft = () => row.evaluate(el => el.scrollLeft)
+  const before = await readLeft()
+  if (touchSession) {
+    await touchSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  }
+  else {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+  }
+  const samples = []
+  for (const fraction of [0.5, 1]) {
+    const nextX = x - distance * fraction
+    if (touchSession)
+      await touchSession.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: nextX, y }] })
+    else
+      await page.mouse.move(nextX, y, { steps: 4 })
+    const previous = samples.at(-1) ?? before
+    const direction = Math.sign(distance)
+    await page.waitForFunction(({ previous, direction }) => {
+      const left = document.querySelector('.lib-quick-genres')?.scrollLeft
+      return (left - previous) * direction > 4
+    }, { previous, direction }, { timeout: 3000 }).catch(async (error) => {
+      throw new Error(`${name}: ${startOn} distance=${distance}, scrollLeft ${previous} → ${await readLeft()} with pointer held`, { cause: error })
+    })
+    samples.push(await readLeft())
+  }
+  if (touchSession) {
+    /** 手指停住后再松开，检查松手本身是否改变位置。 */
+    await page.waitForTimeout(180)
+    await touchSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  else {
+    await page.mouse.up()
+  }
+  await page.waitForTimeout(180)
+  const after = await readLeft()
+  assert.ok(Math.abs(after - samples.at(-1)) <= 1, `${name}: scrollLeft changed on release: ${samples.at(-1)} → ${after}`)
+  console.log(`${name} ${startOn} ${distance > 0 ? 'left' : 'right'}: ${[before, ...samples, after].join(' → ')} px`)
+}
+
+async function verifyGenreScrolling(browser, origin, capture) {
   for (const touch of [false, true]) {
     const context = await browser.newContext({
       viewport: { width: touch ? 390 : 1000, height: 844 },
@@ -1840,60 +1910,59 @@ async function verifyTvGenreScrolling(browser, origin, capture) {
     try {
       const page = await context.newPage()
       await page.goto(`${origin}/bench.html`)
-      await page.evaluate(() => window.__guiBench.seedApp({ size: 120, pending: 0, failed: 0, longTvGenres: true }))
-      await page.goto(`${origin}/#/library?cat=tv`)
-      const row = page.getByRole('group', { name: '快捷题材' })
-      const toggle = page.getByRole('button', { name: '展开全部题材' })
-      const selected = row.locator('[aria-pressed="true"]')
-      const scrollLeft = () => row.evaluate(el => el.scrollLeft)
-      await toggle.waitFor()
-      const box = await row.boundingBox()
-      const x = box.x + box.width - 42
-      const y = box.y + box.height / 2
-      const travel = Math.min(box.width / 2, 220)
-      if (touch) {
-        await row.evaluate(el => el.addEventListener('scrollend', () => el.setAttribute('data-verify-swipe-ended', ''), { once: true }))
-        const session = await context.newCDPSession(page)
-        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-        for (const part of [0.25, 0.5, 0.75, 1]) {
-          await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - travel * part, y }] })
+      await page.evaluate(() => window.__guiBench.seedApp({ size: 240, pending: 0, failed: 0, longQuickGenres: true }))
+      const touchSession = touch ? await context.newCDPSession(page) : undefined
+      for (const [kind, query] of [
+        ['tv', 'cat=tv'],
+        ['jav-return', 'cat=jav&profileFrom=%2Flibrary%3Fcat%3Djav'],
+        ['tv-return', 'cat=tv&profileFrom=%2Flibrary%3Fcat%3Dtv'],
+        ['jav', 'cat=jav'],
+      ]) {
+        await page.goto(`${origin}/#/library?${query}`)
+        const row = page.getByRole('group', { name: '快捷题材' })
+        const toggle = page.getByRole('button', { name: '展开全部题材' })
+        const selected = row.locator('[aria-pressed="true"]')
+        const name = `library-${kind}-genre-scroll-${touch ? 'touch' : 'mouse'}`
+        await toggle.waitFor()
+        await waitForGenreBar(page)
+        assert.ok(await row.evaluate(el => el.scrollWidth > el.clientWidth))
+        assert.equal(await row.evaluate(el => el.scrollLeft), 0)
+        await capture?.(`${name}-before`, page)
+        for (const startOn of ['text', 'gap']) {
+          for (const distance of [88, -54]) {
+            await dragGenres(page, row, touchSession, startOn, distance, name)
+            assert.equal(await selected.textContent(), '全部')
+            assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+            assert.ok(!page.url().includes('genre='))
+          }
         }
-        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-        await session.detach()
-        await page.locator('[data-verify-swipe-ended]').waitFor()
+        const { x, y, label, left: before } = await row.evaluate((el) => {
+          const viewport = el.getBoundingClientRect()
+          for (const chip of [...el.querySelectorAll('button[data-genre^="Genre "]')].reverse()) {
+            const text = document.createRange()
+            text.selectNodeContents(chip)
+            const bounds = text.getBoundingClientRect()
+            const x = bounds.left + bounds.width / 2
+            const y = bounds.top + bounds.height / 2
+            if (x < viewport.right - 8 && x > viewport.left + 8 && document.elementFromPoint(x, y) === chip)
+              return { x, y, label: chip.textContent, left: el.scrollLeft }
+          }
+          throw new Error('No visible genre to select')
+        })
+        assert.ok(before > 0)
+        await capture?.(`${name}-after`, page)
+        if (touch)
+          await page.touchscreen.tap(x, y)
+        else
+          await page.mouse.click(x, y)
+        await page.waitForURL(/genre=/)
+        assert.equal(await selected.textContent(), label)
+        assert.equal(await page.locator('.lib-poster-grid .lib-pcard').count(), 1)
+        const after = await row.evaluate(el => el.scrollLeft)
+        assert.equal(after, before)
+        console.log(`${name} select ${label}: ${before} → ${after} px`)
+        await capture?.(`${name}-selected`, page)
       }
-      else {
-        await page.mouse.move(x, y)
-        await page.mouse.down()
-        await page.mouse.move(x - travel, y, { steps: 8 })
-        await page.mouse.up()
-      }
-      await page.waitForFunction(() => document.querySelector('.lib-quick-genres')?.scrollLeft > 0)
-      assert.equal(await selected.textContent(), '全部')
-      assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-      assert.ok(!page.url().includes('genre='))
-
-      /** 靠近右侧渐隐区的题材能点到，且能触发旧版的自动定位逻辑。 */
-      const choice = row.getByRole('button', { name: /^TV Genre / }).nth(15)
-      const label = await choice.textContent()
-      const { x: tapX, y: tapY, left: before } = await choice.evaluate(async (el) => {
-        const list = el.parentElement
-        const viewport = list.getBoundingClientRect()
-        list.scrollTo({ left: list.scrollLeft + el.getBoundingClientRect().right - viewport.right + 6, behavior: 'instant' })
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-        const rect = el.getBoundingClientRect()
-        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, left: list.scrollLeft }
-      })
-      assert.ok(before > 0)
-      if (touch)
-        await page.touchscreen.tap(tapX, tapY)
-      else
-        await page.mouse.click(tapX, tapY)
-      await page.waitForURL(/genre=/)
-      assert.equal(await selected.textContent(), label)
-      assert.equal(await page.locator('.lib-poster-grid .lib-pcard').count(), 1)
-      assert.equal(await scrollLeft(), before)
-      await capture?.(`library-tv-genre-scroll-${touch ? 'touch' : 'mouse'}`, page)
     }
     finally {
       await context.close()
@@ -1902,10 +1971,14 @@ async function verifyTvGenreScrolling(browser, origin, capture) {
 }
 
 async function verifyGenreFades(page, row, overflow, capture) {
-  const states = overflow ? [['top', 0, false, true], ['middle', 0.5, true, true], ['bottom', 1, true, false]] : [['fits', 0, false, false]]
-  assert.equal(await row.evaluate(el => el.scrollHeight > el.clientHeight + 1), overflow)
-  for (const [name, fraction, top, bottom] of states) {
-    await row.evaluate((el, fraction) => el.scrollTop = fraction * (el.scrollHeight - el.clientHeight), fraction)
+  const end = await row.evaluate(el => el.scrollHeight - el.clientHeight)
+  assert.equal(end > 1, overflow)
+  const states = overflow ? [['top', 0, false, true], ['middle', end / 2, true, true], ['bottom', end, true, false]] : [['fits', 0, false, false]]
+  const box = await row.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  for (const [name, delta, top, bottom] of states) {
+    if (delta)
+      await page.mouse.wheel(0, delta)
     await page.waitForFunction(({ top, bottom }) => {
       const el = document.querySelector('.lib-list-genre-bar[data-expanded] .lib-quick-genres')
       return el && el.hasAttribute('data-fade-top') === top && el.hasAttribute('data-fade-bottom') === bottom
@@ -2025,7 +2098,7 @@ async function verifyCrossSourceActors(page, origin, capture) {
 }
 
 export async function verifyLibraryFilters(page, origin, capture) {
-  await verifyTvGenreScrolling(page.context().browser(), origin, capture)
+  await verifyGenreScrolling(page.context().browser(), origin, capture)
   await scanVideoFolder(page, `${origin}/?mlGenres=long#/library`)
   await verifyQuickGenres(page, capture)
   await page.setViewportSize({ width: 1280, height: 760 })
