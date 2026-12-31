@@ -67,6 +67,7 @@ export default defineComponent({
     })
 
     async function show(detail: boolean) {
+      const returningFromSources = open.value && sources.value && !detail
       sources.value = detail
       dark.value = resolveStandaloneTheme() === 'dark'
       await nextTick()
@@ -81,8 +82,9 @@ export default defineComponent({
         list.value.animate?.([{ opacity: 0.45 }, { opacity: 1 }], { duration: 135, easing: 'ease-out' })
       }
       list.value.scrollTop = 0
-      const focus = detail ? heading.value : list.value.querySelector('button')
-      focus?.focus({ preventScroll: true })
+      const selector = returningFromSources ? '[data-show-sources]' : 'button'
+      const focus = detail ? heading.value : list.value.querySelector<HTMLButtonElement>(selector)
+      focus?.focus({ preventScroll: !returningFromSources })
     }
 
     function keydown(event: KeyboardEvent) {
@@ -164,24 +166,23 @@ export default defineComponent({
     function menu() {
       return (
         <>
-          {rows.value.length > 0 && (
-            <>
-              <button type="button" data-show-sources="" onClick={() => show(true)}>
-                <Icon name={I.FILE_INFO} size="sm" aria-hidden="true" />
-                资料来源
-                <Icon name={I.CHEVRON_RIGHT} size="xs" class="ui-text-muted ml-auto" aria-hidden="true" />
-              </button>
-              <hr />
-            </>
-          )}
-          {!props.onboarding && option('列表偏好', I.SETTINGS, () => preferences(['library']), { 'data-action': 'open-prefs' })}
+          {!props.onboarding && option('影库设置', I.SETTINGS, () => preferences(['library']), { 'data-action': 'open-prefs' })}
           {!props.onboarding && data.snapshot.enabled && option('扫描与匹配', I.MEDIA_LIBRARY, () => data.openPanel('home', trigger.value), {
             'data-action': 'open-panel',
             'aria-description': scanStatus.value,
             'title': scanStatus.value,
           })}
           {option(dark.value ? '浅色模式' : '深色模式', I.THEME_LIGHT, () => userSettings.value.theme = dark.value ? 'light' : 'dark')}
-          {option('全部文件', I.LIBRARY_FOLDER, () => router.push({ name: 'drive' }))}
+          {rows.value.length > 0 && (
+            <>
+              <hr />
+              <button type="button" data-show-sources="" onClick={() => show(true)}>
+                <Icon name={I.FILE_INFO} size="sm" aria-hidden="true" />
+                资料来源
+                <Icon name={I.CHEVRON_RIGHT} size="xs" class="ui-text-muted ml-auto" aria-hidden="true" />
+              </button>
+            </>
+          )}
         </>
       )
     }

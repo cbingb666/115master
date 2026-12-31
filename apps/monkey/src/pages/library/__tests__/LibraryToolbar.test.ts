@@ -255,7 +255,7 @@ describe('library toolbar', () => {
     libraryUi.sidebarCollapsed = collapsed
     const view = await mountToolbar()
     const gear = view.root.querySelector<HTMLButtonElement>('[data-action="open-prefs"]')!
-    expect(gear.textContent).toBe('列表偏好')
+    expect(gear.textContent).toBe('影库设置')
     gear.click()
     expect(mocks.openPreferences).toHaveBeenCalledWith(['library'])
     expect(view.root.querySelector('[data-action="toggle-immersive"]')).toBeNull()
@@ -305,8 +305,8 @@ describe('library toolbar', () => {
 
     trigger.click()
     await nextTick()
-    option('列表偏好').focus()
-    option('列表偏好').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    option('影库设置').focus()
+    option('影库设置').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await nextTick()
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(trigger)
