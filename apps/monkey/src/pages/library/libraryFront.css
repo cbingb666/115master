@@ -391,19 +391,6 @@
   outline-offset: 2px;
 }
 
-.lib-front .lib-hero__rotation {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  align-self: center;
-  place-items: center;
-  padding: 0;
-  border: 1px solid var(--lib-art-body);
-  border-radius: 50%;
-  background: var(--lib-paper);
-  color: var(--lib-ink);
-}
-
 .lib-front .lib-rail-sec {
   padding-top: 32px;
   margin: 0;
@@ -615,11 +602,6 @@
     background: var(--lib-ink);
     opacity: 1;
   }
-  .lib-front .lib-hero__rotation {
-    width: 36px;
-    height: 36px;
-    margin-inline-start: 6px;
-  }
   .lib-front .lib-rail-sec {
     padding-top: 19px;
   }
@@ -662,7 +644,7 @@
   }
 }
 
-[data-app-library-shell] .lib-front :is(.lib-hero-pick, .lib-hero__rotation):focus-visible {
+[data-app-library-shell] .lib-front .lib-hero-pick:focus-visible {
   outline: 2px solid var(--front-accent);
   outline-offset: 2px;
 }

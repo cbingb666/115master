@@ -2,8 +2,8 @@ import type { CSSProperties, PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import type { HeroPress } from './heroSwipe'
 import { useReducedMotion } from '@115master/ui'
-import { useDocumentVisibility, useEventListener, useStorage } from '@vueuse/core'
-import { computed, defineComponent, nextTick, onBeforeUnmount, shallowRef, Transition, watch } from 'vue'
+import { useDocumentVisibility, useEventListener } from '@vueuse/core'
+import { defineComponent, nextTick, onBeforeUnmount, shallowRef, Transition, watch } from 'vue'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
 import { useLibraryArtwork } from '../artwork'
@@ -92,8 +92,6 @@ export default defineComponent({
     const reduced = useReducedMotion()
     const visible = useViewportVisibility(element, true)
     const documentVisibility = useDocumentVisibility()
-    const rotationPreference = useStorage<'system' | 'paused' | 'playing'>('115Master_library_hero_rotation', 'system')
-    const rotation = computed(() => rotationPreference.value === 'system' ? !reduced.value : rotationPreference.value === 'playing')
     let press: HeroPress | undefined
     let preventClickFor: number | undefined
     let motionTimer: ReturnType<typeof setTimeout> | undefined
@@ -118,8 +116,8 @@ export default defineComponent({
       props.onPick(key)
     }
 
-    watch([rotation, visible, documentVisibility, hovered, focused, pressed, motion, () => props.picks.length, () => props.film.mediaKey], (_, __, onCleanup) => {
-      if (!rotation.value || !visible.value || documentVisibility.value !== 'visible' || hovered.value || focused.value || pressed.value || motion.value || props.picks.length < 2)
+    watch([reduced, visible, documentVisibility, hovered, focused, pressed, motion, () => props.picks.length, () => props.film.mediaKey], (_, __, onCleanup) => {
+      if (reduced.value || !visible.value || documentVisibility.value !== 'visible' || hovered.value || focused.value || pressed.value || motion.value || props.picks.length < 2)
         return
       const timer = setTimeout(() => {
         const next = adjacent(1)
@@ -130,7 +128,7 @@ export default defineComponent({
     })
 
     function onKeydown(event: KeyboardEvent) {
-      if (event.target === element.value?.querySelector('[data-action="hero-rotation"]') || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft'))
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')
         return
       const next = adjacent(event.key === 'ArrowRight' ? 1 : -1)
       if (!next)
@@ -268,7 +266,6 @@ export default defineComponent({
       const title = filmDisplayTitle(film)
       const playback = resolveLibraryPlayback(film)
       const progress = playback?.progress
-      const rotationLabel = rotation.value ? '暂停轮播' : '开启轮播'
       return (
         <section
           ref={element}
@@ -363,16 +360,6 @@ export default defineComponent({
                   <FilmArtwork class="lib-hero-pick__art" film={pick} background />
                 </button>
               ))}
-              <button
-                type="button"
-                class="lib-hero__rotation"
-                data-action="hero-rotation"
-                aria-label={rotationLabel}
-                title={rotationLabel}
-                onClick={() => rotationPreference.value = rotation.value ? 'paused' : 'playing'}
-              >
-                <Icon name={rotation.value ? I.PAUSE : I.PLAY} size="sm" aria-hidden="true" />
-              </button>
             </div>
           )}
         </section>

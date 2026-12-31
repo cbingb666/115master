@@ -65,6 +65,11 @@ async function verifyTouch(page, client, capture, width, keys) {
   await expectActive(hero, first)
   const layout = await readLayout(hero)
   const { x, y, width: heroWidth } = await heroPoint(hero)
+  const [, [playX, playY, , playHeight], ...picks] = layout
+  assert.equal(picks.length, keys.length, '切换区只有影片缩略图')
+  const [lastX, lastY, lastWidth, lastHeight] = picks.at(-1)
+  assert.ok(Math.abs(heroWidth - lastX - lastWidth - playX) <= 1, '最后一张缩略图贴齐 Hero 的右侧页边距')
+  assert.ok(Math.abs(lastY + lastHeight - playY - playHeight) <= 1, '缩略图和播放入口底部对齐')
   const distance = Math.ceil(heroWidth * 0.25)
   const measure = key => hero.locator(`[data-hero-slide="${key}"]`).evaluate(el => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41)
 
@@ -88,7 +93,10 @@ async function verifyTouch(page, client, capture, width, keys) {
   assert.match(new URL(page.url()).hash, /^#\/library$/, '滑动松手后不能打开详情')
   await page.waitForFunction(selector => !document.querySelector(selector).hasAttribute('data-hero-motion'), HERO)
   assert.deepEqual(await readLayout(hero), layout, '换片后 Hero 和各按钮位置固定')
-  await capture?.(`hero-${width}-selected`, page)
+  if (capture) {
+    await hero.locator('.lib-hero__copy[aria-hidden="true"]').waitFor({ state: 'detached' })
+    await capture(`hero-${width}-selected`, page)
+  }
 
   await touch(client, 'touchStart', x, y)
   await touch(client, 'touchMove', x - 18, y)
@@ -141,21 +149,17 @@ async function verifyTouch(page, client, capture, width, keys) {
 async function verifyRotation(page, capture, keys) {
   const hero = page.locator(HERO)
   const scroll = page.locator(SCROLL).first()
-  const control = hero.locator('[data-action="hero-rotation"]')
+  const detail = hero.locator('[data-action="hero-detail"]')
   const [first, second, last] = keys
   await scroll.evaluate(el => el.scrollTo(0, 0))
   await page.clock.install()
   await page.clock.pauseAt(new Date(Date.now() + 100))
   const advance = ms => page.clock.runFor(ms)
   const activate = button => button.evaluate(el => el.click())
-  await activate(control)
+  await detail.focus()
   await activate(hero.locator('[data-action="hero-pick"]').last())
   await advance(700)
   await page.evaluate(() => document.activeElement?.blur())
-  await advance(16000)
-  await expectActive(hero, last)
-  assert.equal(await control.getAttribute('aria-label'), '开启轮播')
-  await activate(control)
   await advance(6999)
   await expectActive(hero, last)
   await advance(1)
@@ -167,7 +171,6 @@ async function verifyRotation(page, capture, keys) {
   await expectActive(hero, second)
   await advance(600)
 
-  const detail = hero.locator('[data-action="hero-detail"]')
   const press = { pointerType: 'touch', pointerId: 50, isPrimary: true }
   await detail.dispatchEvent('pointerdown', { ...press, button: 0 })
   await advance(10000)
@@ -232,7 +235,7 @@ async function verifyRotation(page, capture, keys) {
   await expectActive(hero, last)
   await advance(600)
   await capture?.('hero-rotation-resumed', page)
-  console.log('轮播通过。7 秒停留、500ms 淡换、主动暂停、按下、焦点、悬停、视口与页面可见性均已检查。')
+  console.log('轮播通过。7 秒停留、500ms 淡换、按下、焦点、悬停、视口与页面可见性均已检查。')
 }
 
 export async function verifyLibraryHero(page, context, origin, capture) {
@@ -241,21 +244,18 @@ export async function verifyLibraryHero(page, context, origin, capture) {
   await hero.waitFor()
   const keys = await hero.locator('[data-action="hero-pick"]').evaluateAll(buttons => buttons.map(button => button.dataset.film))
   assert.equal(keys.length, 3)
+  assert.equal(await hero.locator('.lib-hero__picks > :not([data-action="hero-pick"])').count(), 0)
   const client = await context.newCDPSession(page)
-  await hero.locator('[data-action="hero-rotation"]').evaluate(el => el.click())
   for (const width of [1440, 390, 320])
     await verifyTouch(page, client, capture, width, keys)
 
-  await hero.locator('[data-action="hero-rotation"]').evaluate(el => el.click())
   await verifyRotation(page, capture, keys)
 
-  await page.evaluate(() => localStorage.removeItem('115Master_library_hero_rotation'))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.reload()
   await hero.waitFor()
   await page.clock.runFor(15000)
   await expectActive(hero, keys[0])
-  assert.equal(await hero.locator('[data-action="hero-rotation"]').getAttribute('aria-label'), '开启轮播')
   const { x, y, width } = await heroPoint(hero)
   await touch(client, 'touchStart', x, y)
   await touch(client, 'touchMove', x - Math.ceil(width * 0.25), y)
