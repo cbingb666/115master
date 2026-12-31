@@ -111,31 +111,26 @@ export function useLibraryStills(record: () => MediaRecordRow | undefined) {
     location.origin,
     import.meta.env.DEV && location.hostname === '127.0.0.1',
   ))
-  const settled = shallowRef(false)
+  const pending = shallowRef(0)
   const ready = shallowReactive(new Map<string, GalleryPicture>())
   /** 详情的进度、文件版本等更新不会重读剧照。 */
   watch([() => JSON.stringify(candidates.value), historySessionSignal], (_, __, onCleanup) => {
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, historySessionSignal.value])
     onCleanup(() => controller.abort())
-    settled.value = false
+    const batch = candidates.value
+    pending.value = batch.length
     ready.clear()
     void (async () => {
-      for (const candidate of candidates.value) {
-        try {
-          const src = await loadStill(candidate, signal)
-          signal.throwIfAborted()
-          if (src)
-            ready.set(candidate.id, { id: candidate.id, src })
-        }
-        catch {
-          if (signal.aborted)
-            return
-        }
+      for (const candidate of batch) {
+        const src = await loadStill(candidate, signal).catch(() => undefined)
+        if (signal.aborted)
+          return
+        if (src)
+          ready.set(candidate.id, { id: candidate.id, src })
+        pending.value -= 1
       }
-      if (!signal.aborted)
-        settled.value = true
     })()
   }, { immediate: true })
-  return { pictures: computed(() => [...ready.values()]), signal: historySessionSignal, settled }
+  return { pictures: computed(() => [...ready.values()]), signal: historySessionSignal, pending }
 }

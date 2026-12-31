@@ -2784,9 +2784,15 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   }
 
   const multi = `${origin}/#/library/film/douban:mock_multi_format`
+  const firstStill = '**/mock-assets/films/dawn.jpg'
   const corrupt = '**/mock-assets/films/tide.jpg'
   const banner = '**/mock-assets/sample.webp'
   const failImage = route => route.fulfill({ contentType: 'image/jpeg', body: 'broken image' })
+  const { promise: firstStillReady, resolve: releaseFirstStill } = Promise.withResolvers()
+  await page.route(firstStill, async (route) => {
+    await firstStillReady
+    await route.continue()
+  })
   await page.route(corrupt, failImage)
   await page.route(banner, route =>
     route.fulfill({
@@ -2795,13 +2801,29 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
     }))
 
   const bannerResponse = page.waitForResponse(response => response.url().endsWith('/mock-assets/sample.webp'))
-  await page.goto(multi)
+  const firstStillRequest = page.waitForRequest(request => request.url().endsWith('/mock-assets/films/dawn.jpg'))
+  await home.locator('.lib-pcard[data-film="douban:mock_multi_format"]').click()
   await page.locator('.lib-dt-files').waitFor()
   const section = page.getByRole('region', { name: '剧照', exact: true })
   const track = section.locator('[data-rail-id="stills"]')
   const buttons = track.getByRole('button')
+  await firstStillRequest
+  const placeholder = track.locator('[data-ui-skeleton]').first()
+  await placeholder.waitFor()
+  assert.equal(await section.getAttribute('aria-busy'), 'true')
+  assert.equal(await buttons.count(), 0)
+  const bounds = await placeholder.boundingBox()
+  assert.ok(bounds)
+  releaseFirstStill()
+  await buttons.first().locator('img').waitFor()
+  const picture = await buttons.first().boundingBox()
+  assert.ok(picture)
+  for (const edge of ['x', 'y', 'width', 'height'])
+    assert.ok(Math.abs(bounds[edge] - picture[edge]) <= 1, `首张剧照应原位替换骨架：${edge}`)
+  await page.unroute(firstStill)
   await section.getByText('4 张', { exact: true }).waitFor()
   await (await bannerResponse).finished()
+  await placeholder.waitFor({ state: 'detached' })
   assert.equal(await section.evaluate(el => el.nextElementSibling?.classList.contains('lib-dt-files')), true)
   const dockSelector = '[data-app-task-entry] button'
   const dock = page.locator(dockSelector).filter({ visible: true })
@@ -3041,6 +3063,6 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   await page.goto(multi)
   await page.locator('.lib-dt-files').waitFor()
   await (await finished).finished()
-  assert.equal(await section.count(), 0)
+  await section.waitFor({ state: 'detached' })
   console.log(`剧照与相关影片 ${device} 通过，首张 ${JSON.stringify(first)} 与末张 ${JSON.stringify(last)} 在关闭画廊后均保持位置。`)
 }

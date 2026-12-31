@@ -1,6 +1,7 @@
 import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
-import { defineComponent } from 'vue'
+import { Skeleton } from '@115master/ui'
+import { computed, defineComponent } from 'vue'
 import { pictureLabel, useFilmGallery } from '@/components/ImagePreviewer/useFilmGallery'
 import { useLibraryStills } from '../stills'
 import LibraryRail from './LibraryRail'
@@ -14,22 +15,24 @@ export default defineComponent({
   },
   emits: ['ready'],
   setup(props, { emit }) {
-    const { pictures: ready, signal, settled } = useLibraryStills(() => props.film.record)
+    const { pictures: ready, signal, pending } = useLibraryStills(() => props.film.record)
     const { pictures, openById, fail } = useFilmGallery(
       () => ({ pictures: ready.value, signal: signal.value }),
       () => props.film.title,
     )
+    const count = computed(() => pictures.value.length + pending.value)
 
-    return () => pictures.value.length > 0 && (
+    return () => count.value > 0 && (
       <LibraryRail
         class="lib-stills"
         railId="stills"
         title="剧照"
         kind="landscape"
-        itemCount={pictures.value.length}
-        subtitle={`${pictures.value.length} 张`}
+        itemCount={count.value}
+        subtitle={pictures.value.length ? `${pictures.value.length} 张` : undefined}
         restoreLeft={props.restoreLeft}
-        loading={!settled.value}
+        loading={pending.value > 0}
+        aria-busy={pending.value > 0 || undefined}
         onReady={() => emit('ready')}
       >
         {pictures.value.map((picture, index) => (
@@ -42,6 +45,7 @@ export default defineComponent({
             <img src={picture.src} alt="" draggable={false} onError={() => fail(picture)} />
           </button>
         ))}
+        {Array.from({ length: pending.value }, (_, index) => <Skeleton key={index} class="lib-stills__placeholder" />)}
       </LibraryRail>
     )
   },

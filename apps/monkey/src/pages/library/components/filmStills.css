@@ -14,12 +14,15 @@
   display: flex;
 }
 
-.lib-stills .lib-rail > button {
+.lib-stills .lib-rail > :is(button, .lib-stills__placeholder) {
   position: relative;
   width: 100%;
   aspect-ratio: 2.42;
   overflow: hidden;
   border-radius: 9px;
+}
+
+.lib-stills .lib-rail > button {
   background: var(--lib-panel);
   cursor: pointer;
 }
