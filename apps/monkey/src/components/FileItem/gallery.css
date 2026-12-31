@@ -48,6 +48,14 @@
   align-self: start;
 }
 
+[data-video-linked] .gallery-warning {
+  pointer-events: none;
+}
+
+[data-video-linked] .gallery-warning > button {
+  pointer-events: auto;
+}
+
 .gallery-row > :has(> [data-gallery-control='more']) {
   grid-area: 1 / 6;
   align-self: start;
@@ -69,6 +77,10 @@
 @media (hover: hover) and (pointer: fine) {
   .gallery-row:not(:hover, :has(:focus-visible)) > :is(.gallery-check, :has(> [data-gallery-control='more'])) {
     opacity: 0;
+    pointer-events: none;
+  }
+
+  .gallery-row[data-video-linked]:not(:hover, :has(:focus-visible)) [data-gallery-control='more'] {
     pointer-events: none;
   }
 }
