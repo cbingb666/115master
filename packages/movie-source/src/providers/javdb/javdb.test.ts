@@ -56,6 +56,34 @@ describe('javDB provider', () => {
     })
   })
 
+  it.each([
+    ['評分', '<span class="score-stars"><i></i></span>&nbsp;4.15分, 由103人評價', 4.15, 103],
+    ['评分', '4.2 分，由 1,234 人评价', 4.2, 1234],
+    ['Rating', '3.8 by 52 users', 3.8, 52],
+    ['评分', '4.25分', 4.25, undefined],
+  ] as const)('reads the explicit %s row and optional vote count', (label, text, value, votes) => {
+    const client = createJavDBClient({ transport: vi.fn() })
+    const html = detailPage([label], [text])
+    expect(client.parseInfo(html).movie.ratings).toEqual([{ name: 'JavDB', value, max: 5, votes }])
+    expect(createJavDBClient({ transport: vi.fn(), includeMicrodata: false }).parseInfo(html).movie.ratings).toBeUndefined()
+  })
+
+  it('prefers valid structured ratings and ignores votes for a conflicting score', () => {
+    const client = createJavDBClient({ transport: vi.fn() })
+    const html = detailPage(['評分'], ['4.15分, 由103人評價'])
+    const data = '<div itemprop="aggregateRating"><meta itemprop="ratingValue" content="9"><meta itemprop="bestRating" content="10"></div>'
+    expect(client.parseInfo(html + data).movie.ratings).toEqual([{ name: 'JavDB', value: 9, max: 10 }])
+    const counted = data.replace('</div>', '<meta itemprop="ratingCount" content="28"></div>')
+    expect(client.parseInfo(html + counted).movie.ratings).toEqual([{ name: 'JavDB', value: 9, max: 10, votes: 28 }])
+    expect(client.parseInfo(html + data.replace('10', '5')).movie.ratings).toEqual([{ name: 'JavDB', value: 4.15, max: 5, votes: 103 }])
+  })
+
+  it.each(['', '暫無評分', '由103人評價', '5.2分', '-1分', '4.1/10', '<i class="icon-star"></i>'])('leaves missing or invalid score %s blank', (text) => {
+    const info = detailPage(['時長', '評分', '我的評分'], ['120 分', text, '4.9分'])
+    const html = `${info}<div class="panel-block"><strong>評分:</strong><span class="value">4.9分</span></div>`
+    expect(createJavDBClient({ transport: vi.fn() }).parseInfo(html).movie.ratings).toBeUndefined()
+  })
+
   it('supports strict single-page unique search matching and rejects paginated/ambiguous results', () => {
     const db = createJavDBClient({ baseUrl: 'https://db.example.test', transport: vi.fn() })
     const hit = '<div class="item"><a href="/v/demo"><span class="uid">ABC-123</span></a></div>'

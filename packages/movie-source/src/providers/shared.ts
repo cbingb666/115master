@@ -70,6 +70,9 @@ export function parseMicrodata(dom: ParentNode, sourceName: string): { plot?: st
     return node?.getAttribute('content') ?? node?.textContent
   }
   const rating = parseNamedRating(sourceName, field('ratingValue'), field('bestRating'))
+  const count = field('ratingCount')?.trim()
+  if (rating && count && /^\d+$/.test(count) && Number.isSafeInteger(Number(count)) && Number(count) > 0)
+    rating.votes = Number(count)
   return {
     plot,
     ratings: rating ? [rating] : undefined,
