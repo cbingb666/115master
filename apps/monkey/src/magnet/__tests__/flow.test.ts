@@ -254,9 +254,13 @@ it('prevents a stuck history request from holding the submission queue', async (
     vi.mocked(lookup).mockReturnValueOnce(new Promise(() => {}))
     vi.mocked(magnetService.quickDownload).mockReturnValueOnce(new Promise(() => {}))
     mount()
+    expect(root.querySelector('.record [data-ui-loading] .ui-loading-ring')).toBeTruthy()
+    expect(root.querySelector('.record [inert]')?.textContent).toBe('正在查下载记录…')
     const [, , signal, , , observer] = vi.mocked(lookup).mock.calls[0]!
     observer!.account('1001')
     await click('一键下载')
+    expect(root.querySelector('.record [data-ui-loading]')).toBeNull()
+    expect(root.querySelector('.actions button:disabled[aria-busy="true"] .loading-spinner')).toBeTruthy()
     expect(magnetService.quickDownload).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(1000)
     expect(signal.aborted).toBe(true)

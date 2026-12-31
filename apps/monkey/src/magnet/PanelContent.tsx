@@ -4,7 +4,7 @@ import type { SubmitGuard } from './service'
 import type { MagnetTheme } from './theme'
 import type { IconValue } from '@/icons'
 import { GM_openInTab, GM_setClipboard } from '$'
-import { Button, useReducedMotion } from '@115master/ui'
+import { Button, Loading } from '@115master/ui'
 import { defineComponent, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue'
 import wordmark from '@/assets/logo-wordmark.svg?raw'
 import { MASTER_BASE_URL } from '@/constants'
@@ -530,26 +530,15 @@ export function createPanelContent({ raw, inferred, current, close, theme, hooks
           <h1 aria-label={resource}><span inert>{resource}</span></h1>
           {inferred && link.value === raw && <p>可能不是磁力链接，请核对</p>}
           <div class="record" role="status" aria-label={hint}>
-            {!pending && kind === 'loading' && <span class="spinner">{icon(I.RESTART)}</span>}
+            {!pending && kind === 'loading' && <Loading size="sm" announce={false} class="-mr-1" />}
             <span inert>{hint}</span>
             {!pending && retry && <Button variant="ghost" aria-label={retry} onClick={() => state.kind === 'more' ? query(page + 1, state) : query()}><span inert>{retry}</span></Button>}
           </div>
         </div>
         <div class="actions">
-          <Button key="download" color="primary" aria-label={pending ? '提交中' : '一键下载'} disabled={pending} onClick={() => download(false)}>
-            {pending
-              ? (
-                  <>
-                    <span class="spinner">{icon(I.RESTART)}</span>
-                    <span inert>提交中…</span>
-                  </>
-                )
-              : (
-                  <>
-                    {icon(I.DOWNLOAD, 17)}
-                    <span inert>一键下载</span>
-                  </>
-                )}
+          <Button key="download" class="magnet-submit" color="primary" aria-label={pending ? '提交中' : '一键下载'} loading={pending} onClick={() => download(false)}>
+            {!pending && icon(I.DOWNLOAD, 17)}
+            <span inert>{pending ? '提交中…' : '一键下载'}</span>
           </Button>
           <Button variant="soft" aria-label="选择位置下载" disabled={pending} onClick={() => download(true)}><span inert>选择位置下载</span></Button>
         </div>
@@ -647,12 +636,11 @@ export function createPanelContent({ raw, inferred, current, close, theme, hooks
 
   const component = defineComponent({
     setup() {
-      const reducedMotion = useReducedMotion()
       onBeforeUnmount(stop)
       return () => {
         const back = view.value !== 'home'
         return (
-          <div ref={root} class={['surface', reducedMotion.value && 'reduce-motion']} hidden={choosing.value}>
+          <div ref={root} class="surface" hidden={choosing.value}>
             <header>
               {back
                 ? (

@@ -174,22 +174,6 @@
 .record .ui-button {
   margin-left: -4px;
 }
-.spinner {
-  display: inline-flex;
-  animation: magnet-spin 1.2s linear infinite;
-}
-.record .spinner {
-  margin-right: -5px;
-  color: var(--link);
-}
-@keyframes magnet-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.reduce-motion .spinner {
-  animation: none;
-}
 .actions {
   gap: 10px;
 }

@@ -52,6 +52,11 @@
   -webkit-mask-image: none;
 }
 
+/* 站外禁用 data: 遮罩后，按钮原有的 SVG 动效也会消失。 */
+.magnet-submit > .loading-spinner {
+  @apply motion-safe:animate-spin motion-reduce:ui-loading-feedback;
+}
+
 .magnet-private-field {
   display: block;
   width: 100%;
