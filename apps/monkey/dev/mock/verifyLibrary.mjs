@@ -2945,6 +2945,9 @@ async function verifyStillsOnDevice(page, origin, touch, capture) {
   await page.locator('.lib-dt-plot.lib-dt-disclosure--moving').waitFor({ state: 'hidden' })
   assert.deepEqual(await synopsis.boundingBox(), preview, '收起后简介应恢复原位')
   assert.deepEqual(await poster.boundingBox(), initialPoster, '收起简介时海报位置和尺寸应保持不变')
+  const hero = page.locator('[data-app-film-detail]')
+  await hero.locator('[data-action="detail-play"]').click({ trial: true })
+  await hero.locator('[data-action="locate"]').click({ trial: true })
 
   assert.equal(await section.locator('.lib-rail-nav').count(), 0)
   await expectFades(track, false, false)
