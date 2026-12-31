@@ -326,9 +326,10 @@
   content: none;
 }
 
-/* 有横幅时两栏分别绘制，接缝处不渐隐，重叠 1px 抵消缩放取整。 */
+/* 有横幅时两栏分别绘制。裁掉模糊层在小数缩放下的暗边，保留 1px 重叠。 */
 .lib-home-header:has(~ .lib-page__scroll .lib-content--listing .lib-list-filters)::before {
-  bottom: -1px;
+  bottom: -5px;
+  clip-path: inset(0 0 4px);
   mask-image: none;
 }
 
