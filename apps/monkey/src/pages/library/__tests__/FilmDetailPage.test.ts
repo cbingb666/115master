@@ -242,8 +242,7 @@ describe('library film detail page', () => {
     expect(info.querySelector('.lib-dt-tags .lib-dt-tag')?.textContent).toBe('4K HDR')
     expect((meta.textContent ?? '').match(/2024/g)).toHaveLength(1)
     expect(info.querySelector('.lib-dt-synopsis > span')?.textContent).toBe('一艘飞船驶向未知星系。')
-    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('导演甲')
-    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('演员甲 / 演员乙')
+    expect([...info.querySelectorAll('.lib-dt-credits button')].map(button => button.textContent)).toEqual(['导演甲', '演员甲', '演员乙'])
     expect(view.root.querySelector('.lib-dt-hero__bg')?.getAttribute('style')).toContain('backdrop-a.jpg')
     expect(view.root.querySelector('.lib-dt-hero__shade')).toBeTruthy()
     expect(view.root.querySelector('[data-action="detail-play"]')?.textContent).toBe('继续播放')
@@ -251,6 +250,23 @@ describe('library film detail page', () => {
     expect(progress.textContent).toBe('剩余 38 分钟')
     expect(progress.querySelector('progress')?.value).toBeCloseTo(68.33, 2)
     expect(view.root.querySelector('.lib-cinema')).toBeNull()
+    view.dispose()
+  })
+
+  it('opens an individual cast filter beyond the initial eight lead actors', async () => {
+    mocks.data.films = [{ ...filmA, actors: Array.from({ length: 9 }, (_, index) => ({ name: `主演${index + 1}` })) }]
+    const view = await mountDetail()
+    const buttons = () => [...view.root.querySelectorAll<HTMLButtonElement>('.lib-dt-credits button')]
+    expect(buttons().some(button => button.textContent === '主演9')).toBe(false)
+    buttons().find(button => button.textContent === '展开全部主演')!.click()
+    await settle()
+    buttons().find(button => button.textContent === '主演9')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query).toEqual({
+      cat: 'movie',
+      profileFrom: '/library/film/douban%3A1',
+      refine: JSON.stringify({ actor: ['name:主演9'] }),
+    })
     view.dispose()
   })
 

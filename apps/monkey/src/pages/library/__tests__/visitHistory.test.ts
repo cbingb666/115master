@@ -105,7 +105,7 @@ describe('library visit history', () => {
       const detail = router.currentRoute.value.fullPath
       const visit = visits.active.value
       expect(router.currentRoute.value.query.file).toBe('42')
-      await openLibraryProfile(router, 'actor', 'name:夏川')
+      await openLibraryProfile(router, 'jav', 'actor', 'name:夏川')
       await setLibraryRouteSort(router, 'title')
       await setLibraryRouteFilter(router, { refinements: { actor: ['name:夏川'], genres: ['剧情', '自然'], genreMatch: 'all' } })
       await setLibraryRouteFilter(router, { genre: '旅行' })

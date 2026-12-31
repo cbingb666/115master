@@ -1,7 +1,7 @@
-import type { DetailCredit } from './detailModel'
 import type { LibraryFilm, LibraryVersion } from './model'
+import type { DetailCredit } from './profileFilters'
 import { useResizeObserver } from '@vueuse/core'
-import { computed, defineComponent, ref, shallowRef, useId, watch, watchPostEffect } from 'vue'
+import { computed, defineComponent, ref, shallowRef, useId, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
@@ -41,7 +41,6 @@ interface FilmDetailVisit {
   fileUid?: string
   seriesOpen?: boolean
   castOpen?: boolean
-  credit?: string
 }
 
 const PLAY_LABEL = {
@@ -143,7 +142,6 @@ export default defineComponent({
         ?? current.defaultVersion
       return latest ?? fileStates.value.find(file => file.version.fileUid === defaultVersion?.fileUid) ?? fileStates.value[0]
     })
-    const filterableGenres = computed(() => new Set(data.films.filter(item => item.mediaType === film.value?.mediaType).flatMap(item => item.genres)))
     const series = computed(() => film.value ? detailSeries(film.value, data.films, !data.indexPending && !data.error) : undefined)
 
     watch([position.scrollKey, () => data.accountUid], () => {
@@ -161,24 +159,6 @@ export default defineComponent({
     const visibleVersions = computed(() => (film.value?.versions ?? [])
       .filter(version => !seasons.value.length || version.season === selected.value?.version.season))
     const profile = computed(() => film.value && detailProfile(film.value))
-    let restoredCredit: string | undefined
-    watch(position.scrollKey, () => {
-      restoredCredit = undefined
-    })
-    watchPostEffect(() => {
-      const credit = visit.value?.credit
-      const forward = router.options.history.state.forward
-      if (!credit || position.restoring.value || credit === restoredCredit || typeof forward !== 'string'
-        || router.resolve(forward).query.profileFrom !== route.fullPath) {
-        return
-      }
-      const control = [...(position.scroll.value?.querySelectorAll<HTMLButtonElement>('[data-detail-credit]') ?? [])]
-        .find(button => button.dataset.detailCredit === credit)
-      if (control) {
-        control.focus({ preventScroll: true })
-        restoredCredit = credit
-      }
-    })
 
     function updateVisit(patch: Omit<FilmDetailVisit, 'mediaKey' | 'accountUid'>) {
       visit.value = { mediaKey: mediaKey.value, accountUid: data.accountUid ?? null, ...visit.value, ...patch }
@@ -230,22 +210,31 @@ export default defineComponent({
       }).catch(() => {})
     }
 
-    function creditButton(field: DetailCredit, value: string, label: string) {
+    function creditButton(category: LibraryFilm['mediaType'], field: DetailCredit, value: string, label = value) {
       const credit = JSON.stringify([field, value])
       return (
         <button
           key={credit}
           type="button"
-          data-detail-credit={credit}
-          onClick={() => {
-            restoredCredit = credit
-            updateVisit({ credit })
-            void openLibraryProfile(router, field, value)
-          }}
+          data-library-return-focus={credit}
+          onClick={() => void openLibraryProfile(router, category, field, value)}
         >
           {label}
           <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
         </button>
+      )
+    }
+
+    function renderDirectors(current: LibraryFilm, directors: string[]) {
+      if (!directors.length)
+        return null
+      return (
+        <>
+          <dt>导演</dt>
+          <dd class="lib-dt-credit-links">
+            {directors.map(name => creditButton(current.mediaType, 'director', name))}
+          </dd>
+        </>
       )
     }
 
@@ -300,6 +289,8 @@ export default defineComponent({
       const runtime = formatRuntime(current.durationSec)
       const metadata = profile.value!
       const jav = current.mediaType === 'jav'
+      const castLimit = jav ? 3 : 8
+      const castLabel = jav ? '演员' : '主演'
       const topics = jav ? current.recordTags.filter(tag => !current.genres.includes(tag)) : []
       const hasProfile = jav && Boolean(metadata.studio || metadata.series || metadata.titles.length || topics.length || current.plot)
       const showKicker = jav ? Boolean(metadata.code) : Boolean(current.categoryLabel || metadata.titles.length)
@@ -339,13 +330,9 @@ export default defineComponent({
                     {current.genres.map((genre, index) => (
                       <span key={genre} class="lib-dt-genre">
                         {index > 0 && <span class="lib-dt-genre__separator" aria-hidden="true">/</span>}
-                        {filterableGenres.value.has(genre)
-                          ? (
-                              <RouterLink data-library-return-focus={`genre:${genre}`} to={libraryGenreTarget(route, current.mediaType, genre)}>
-                                {genre}
-                              </RouterLink>
-                            )
-                          : <span>{genre}</span>}
+                        <RouterLink data-library-return-focus={`genre:${genre}`} to={libraryGenreTarget(route, current.mediaType, genre)}>
+                          {genre}
+                        </RouterLink>
                       </span>
                     ))}
                   </div>
@@ -354,57 +341,41 @@ export default defineComponent({
                   <div class="lib-dt-tags">{current.recordTags.map(tag => <span class="lib-dt-tag" key={tag}>{tag}</span>)}</div>
                 )}
                 {!jav && current.plot && <FilmSynopsis key={current.mediaKey} text={current.plot} />}
-                {(current.directors.length > 0 || metadata.actors.length > 0 || hasProfile) && (
+                {(metadata.directors.length > 0 || metadata.actors.length > 0 || hasProfile) && (
                   <dl class="lib-dt-credits">
-                    {!jav && current.directors.length > 0 && (
-                      <>
-                        <dt>导演</dt>
-                        <dd>{current.directors.join(' / ')}</dd>
-                      </>
-                    )}
+                    {!jav && renderDirectors(current, metadata.directors)}
                     {metadata.actors.length > 0 && (
                       <>
-                        <dt>{jav ? '演员' : '主演'}</dt>
-                        <dd>
-                          {jav
-                            ? (
-                                <div class="lib-dt-credit-links">
-                                  {metadata.actors.slice(0, visit.value?.castOpen ? undefined : 3)
-                                    .map(([key, name]) => creditButton('actor', key, name))}
-                                  {metadata.actors.length > 3 && (
-                                    <button
-                                      type="button"
-                                      class="lib-dt-more"
-                                      aria-expanded={visit.value?.castOpen ?? false}
-                                      onClick={() => updateVisit({ castOpen: !visit.value?.castOpen })}
-                                    >
-                                      {visit.value?.castOpen ? '收起演员' : '展开全部演员'}
-                                    </button>
-                                  )}
-                                </div>
-                              )
-                            : metadata.actors.slice(0, 8).map(([, name]) => name).join(' / ')}
+                        <dt>{castLabel}</dt>
+                        <dd class="lib-dt-credit-links">
+                          {metadata.actors.slice(0, visit.value?.castOpen ? undefined : castLimit)
+                            .map(([key, name]) => creditButton(current.mediaType, 'actor', key, name))}
+                          {metadata.actors.length > castLimit && (
+                            <button
+                              type="button"
+                              class="lib-dt-more"
+                              aria-expanded={visit.value?.castOpen ?? false}
+                              onClick={() => updateVisit({ castOpen: !visit.value?.castOpen })}
+                            >
+                              {visit.value?.castOpen ? `收起${castLabel}` : `展开全部${castLabel}`}
+                            </button>
+                          )}
                         </dd>
                       </>
                     )}
                     {jav && metadata.studio && (
                       <>
                         <dt>片商</dt>
-                        <dd class="lib-dt-credit-links">{creditButton('studio', metadata.studio, metadata.studio)}</dd>
+                        <dd class="lib-dt-credit-links">{creditButton(current.mediaType, 'studio', metadata.studio)}</dd>
                       </>
                     )}
                     {jav && metadata.series && (
                       <>
                         <dt>系列</dt>
-                        <dd class="lib-dt-credit-links">{creditButton('series', metadata.series, metadata.series)}</dd>
+                        <dd class="lib-dt-credit-links">{creditButton(current.mediaType, 'series', metadata.series)}</dd>
                       </>
                     )}
-                    {jav && current.directors.length > 0 && (
-                      <>
-                        <dt>导演</dt>
-                        <dd>{current.directors.join(' / ')}</dd>
-                      </>
-                    )}
+                    {jav && renderDirectors(current, metadata.directors)}
                     {jav && metadata.titles.length > 0 && (
                       <>
                         <dt>别名</dt>

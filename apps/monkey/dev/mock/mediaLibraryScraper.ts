@@ -109,7 +109,7 @@ const FIXED_FILMS: Record<string, MockFixedFilm> = {
     runtimeMin: 102,
     genres: ['剧情', '实验'],
     plot: '同一部影片保存为 MKV、MOV 与 WEBM 三种格式，用于验证影库的版本聚合与切换能力。',
-    directors: ['陈知远'],
+    directors: ['陈知远', '许澄'],
     actors: [
       { name: '周野', role: '档案员' },
       { name: '林栖', role: '放映员' },

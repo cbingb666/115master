@@ -11,7 +11,12 @@
 }
 
 .lib-dt-credit-links button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 3px;
   color: var(--lib-overlay-strong);
+  text-align: start;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -296,10 +301,6 @@
 
 .lib-dt-info--profile .lib-dt-credit-links button,
 .lib-dt-info--profile .lib-dt-more {
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  gap: 3px;
   margin: 0;
   color: var(--lib-ink);
   text-decoration: none;
@@ -646,9 +647,9 @@
 }
 
 @media (pointer: coarse) {
-  .lib-dt-info--profile .lib-dt-credit-links button,
-  .lib-dt-info--profile .lib-dt-more {
-    min-height: 40px;
+  .lib-dt-credit-links button {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
@@ -666,8 +667,7 @@
   padding-block: 5px;
 }
 
-.lib-dt-info--profile .lib-dt-credits dd.lib-dt-credit-links,
-.lib-dt-info--profile .lib-dt-credits dd:has(> .lib-dt-credit-links) {
+.lib-dt-info--profile .lib-dt-credits dd.lib-dt-credit-links {
   padding-block: 0;
 }
 
