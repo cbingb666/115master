@@ -253,6 +253,33 @@ describe('library film detail page', () => {
     view.dispose()
   })
 
+  it.each(['movie', 'tv', 'anime', 'jav'] as const)('keeps %s detail links separate from separators, icons and static metadata', async (mediaType) => {
+    mocks.data.films = [{
+      ...filmA,
+      mediaType,
+      record: { ids: {}, sources: [], studio: '远星影业', seriesName: '宇宙探索' } as unknown as MediaRecordRow,
+    }]
+    const view = await mountDetail()
+    const info = view.root.querySelector('.lib-dt-info')!
+    const labels = [...info.querySelectorAll('.lib-dt-text-link > .lib-dt-text-label')]
+    expect(labels.map(el => el.textContent)).toEqual(mediaType === 'jav'
+      ? ['科幻', '冒险', '演员甲', '演员乙', '远星影业', '宇宙探索', '导演甲']
+      : ['科幻', '冒险', '导演甲', '演员甲', '演员乙'])
+    expect(labels.every(el => !el.childElementCount)).toBe(true)
+    expect(info.querySelectorAll('.lib-dt-link__separator')).toHaveLength(2)
+    expect(info.querySelector('.lib-dt-text-link .lib-dt-link__separator')).toBeNull()
+    if (mediaType === 'jav') {
+      labels.find(el => el.textContent === '远星影业')!.closest('button')!.click()
+      await settle()
+      expect(view.router.currentRoute.value.query).toEqual({
+        cat: 'jav',
+        profileFrom: '/library/film/douban%3A1',
+        refine: JSON.stringify({ studio: ['远星影业'] }),
+      })
+    }
+    view.dispose()
+  })
+
   it('opens an individual cast filter beyond the initial eight lead actors', async () => {
     mocks.data.films = [{ ...filmA, actors: Array.from({ length: 9 }, (_, index) => ({ name: `主演${index + 1}` })) }]
     const view = await mountDetail()
@@ -460,6 +487,8 @@ describe('library film detail page', () => {
     series().querySelector<HTMLButtonElement>('.lib-dt-series__toggle')!.click()
     await settle()
     expect(list().hidden).toBe(false)
+    expect(series().querySelector('.lib-dt-series__link .lib-dt-text-label')?.textContent).toBe('星际系列')
+    expect([...list().querySelectorAll('.lib-dt-text-label')].map(el => el.textContent)).toEqual([filmB.title])
     expect(list().querySelector('[aria-current]')?.textContent).toBe('星际远航当前影片')
     const missing = [...list().querySelectorAll('li')].find(item => item.textContent?.includes('缺片'))
     if (complete) {

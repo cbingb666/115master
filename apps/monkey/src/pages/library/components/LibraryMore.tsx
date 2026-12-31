@@ -232,13 +232,13 @@ export default defineComponent({
               ? rows.value.map(({ name, fields, url, unknown }) => {
                   const text = (
                     <span>
-                      <span class={['lib-film-site', unknown && 'is-unknown']}>{name}</span>
+                      <span class={['lib-film-site', url && 'lib-dt-text-label', unknown && 'is-unknown']}>{name}</span>
                       <span class="lib-film-fields">{fields.join('、')}</span>
                     </span>
                   )
                   return url
                     ? (
-                        <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={`${name}，${fields.join('、')}，在新标签页打开`}>
+                        <a key={name} class="lib-dt-text-link" href={url} target="_blank" rel="noopener noreferrer" aria-label={`${name}，${fields.join('、')}，在新标签页打开`}>
                           {text}
                           <Icon name={I.EXTERNAL_LINK} class="shrink-0 text-base" aria-hidden="true" />
                         </a>

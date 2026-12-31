@@ -216,11 +216,12 @@ export default defineComponent({
       return (
         <button
           key={credit}
+          class="lib-dt-text-link"
           type="button"
           data-library-return-focus={credit}
           onClick={() => void router.push(libraryProfileTarget(route, category, field, value)).catch(() => {})}
         >
-          {label}
+          <span class="lib-dt-text-label">{label}</span>
           <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
         </button>
       )
@@ -230,7 +231,9 @@ export default defineComponent({
       return (
         <span key={key} class="lib-dt-link">
           {index > 0 && <span class="lib-dt-link__separator" aria-hidden="true">/</span>}
-          <Link data-library-return-focus={key} to={target}>{label}</Link>
+          <Link class="lib-dt-text-link" data-library-return-focus={key} to={target}>
+            <span class="lib-dt-text-label">{label}</span>
+          </Link>
         </span>
       )
     }
@@ -378,13 +381,13 @@ export default defineComponent({
                     {jav && metadata.studio && (
                       <>
                         <dt>片商</dt>
-                        <dd class="lib-dt-credit-links">{creditButton(current.mediaType, 'studio', metadata.studio)}</dd>
+                        <dd class="lib-dt-links">{creditButton(current.mediaType, 'studio', metadata.studio)}</dd>
                       </>
                     )}
                     {jav && metadata.series && (
                       <>
                         <dt>系列</dt>
-                        <dd class="lib-dt-credit-links">{creditButton(current.mediaType, 'series', metadata.series)}</dd>
+                        <dd class="lib-dt-links">{creditButton(current.mediaType, 'series', metadata.series)}</dd>
                       </>
                     )}
                     {jav && renderDirectors(current, metadata.directors)}
@@ -464,8 +467,9 @@ export default defineComponent({
               <section class="lib-dt-series" aria-label="影片系列">
                 <div class="lib-dt-series__head">
                   <h2>
-                    <button type="button" class="lib-dt-series__link" data-library-return-focus="series" onClick={() => void openLibrarySeries(router, current)}>
-                      {`系列 · ${series.value.title}`}
+                    <button type="button" class="lib-dt-series__link lib-dt-text-link" data-library-return-focus="series" onClick={() => void openLibrarySeries(router, current)}>
+                      {'系列 · '}
+                      <span class="lib-dt-text-label">{series.value.title}</span>
                     </button>
                   </h2>
                   <span class="lib-dt-series__inventory">{series.value.inventory}</span>
@@ -488,8 +492,8 @@ export default defineComponent({
                       <li key={member.key} aria-current={member.status === 'current' ? 'true' : undefined}>
                         {member.status === 'in-library'
                           ? (
-                              <button type="button" data-library-return-focus={`series:${member.key}`} onClick={() => openFilm(member.film)}>
-                                <span class="lib-dt-series__title" title={member.title}>{member.title}</span>
+                              <button type="button" class="lib-dt-text-link" data-library-return-focus={`series:${member.key}`} onClick={() => openFilm(member.film)}>
+                                <span class="lib-dt-series__title lib-dt-text-label" title={member.title}>{member.title}</span>
                                 <span class="lib-dt-series__status">已入库</span>
                               </button>
                             )
@@ -521,13 +525,13 @@ export default defineComponent({
                 <div class="lib-sec-head__tools">
                   <button
                     type="button"
-                    class="lib-dt-files-link"
+                    class="lib-dt-files-link lib-dt-text-link"
                     data-action="open-in-drive"
                     disabled={!folderTarget}
                     title={!folderTarget ? '暂无可打开目录' : undefined}
                     onClick={() => openFolder(folderTarget)}
                   >
-                    在网盘中打开
+                    <span class="lib-dt-text-label">在网盘中打开</span>
                     <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
                   </button>
                 </div>
