@@ -342,6 +342,12 @@ async function verifyVideoControlCorners(page, origin) {
       return { href: corner?.closest('a')?.href, button: button.contains(center) }
     })
     assert.deepEqual(hit, { href: `${origin}/#/video/mock-tide`, button: true }, `${label}按钮圆角外应命中视频链接，中心应命中按钮`)
+    if (label === '长廊') {
+      await control.click()
+      const details = page.getByRole('dialog', { name: '长廊错误详情', exact: true })
+      await details.getByRole('button', { name: '取消', exact: true }).click()
+      await details.waitFor({ state: 'hidden' })
+    }
   }
 
   await selectView(initial)
