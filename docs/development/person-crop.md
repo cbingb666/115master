@@ -8,20 +8,22 @@
 
 可见卡片等待 300 ms 后，在浏览器空闲时启动单个 Worker。等待队列按图片去重，最多保留 24 张、合计 12 MiB，离屏后取消尚未开始的任务。每张之间至少间隔 160 ms，慢设备最多延长到 1 秒。Worker 闲置 15 秒后释放。页面隐藏、清空图片缓存或切换账号时停止任务。
 
-Worker 将图片缩到 224 × 224。保留可信的单人框并去重，取面积最大的一个，让 2∶3 裁切区域对齐该人物框的中心，必要时可以跨过横图中线。模型依据人物框定位。没有可靠人物、两侧人物大小接近，或裁切宽度不足以保留人物框的 55% 时，缓存右裁。
+Worker 等比缩放图片，填入 224 × 224 的检测画布。先找人脸，正向只找到小脸或没有找到时，再从左右各 45° 检查倾斜人脸。检测框映回原图后按置信度去重。面积最大的可信人脸决定 2∶3 裁切位置，两张或多张相近大小的人脸能一起放入裁切窗时保留合照。人脸贴边时把窗口限制在原图以内。人脸比窗口更宽时尽量保留中央区域。
+
+找不到可信人脸时，再用 FastestDet 找人物。裁切窗对齐最大的可信人物框，必要时可以跨过横图中线。两侧人物框大小接近、裁切宽度不足以保留人物框的 55%，或没有可靠人物时，缓存右裁。
 
 检测结果和图片共用有效期。回写时在同一事务核对图片版本，已替换、清理或过期的图片不会被旧结果覆盖。调整模型或裁切规则时递增 `personCrop/queue.ts` 中的 `version`，下次展示按需重算。
 
 ## 权重与离线行为
 
-首次有任务时，Worker 通过共享 CDN 地址加载固定版本的 [FastestDet 权重](https://github.com/dog-qiuqiu/FastestDet/blob/50473cd155cb088aa4a99e64ff6a4b3c24fa07e1/example/ncnn/FastestDet.bin)（489,260 字节），校验 SHA-256 并优先使用浏览器 HTTP 缓存。请求不带凭据或 Referer。图片、图片地址和检测结果均留在本机。[上游 BSD 3-Clause 许可](../../apps/monkey/dev/person-crop/LICENSE.md)随源码保留。
+首次有任务时，Worker 通过共享 CDN 地址加载固定版本的 [YuNet 权重](https://media.githubusercontent.com/media/opencv/opencv_zoo/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx)（232,589 字节）。需要回退到人体检测时才加载 [FastestDet 权重](https://github.com/dog-qiuqiu/FastestDet/blob/50473cd155cb088aa4a99e64ff6a4b3c24fa07e1/example/ncnn/FastestDet.bin)（489,260 字节）。两份权重都校验 SHA-256 并优先使用浏览器 HTTP 缓存。请求省略凭据和 Referer，图片、图片地址和检测结果均留在本机。随源码保留 [YuNet MIT 许可](../../apps/monkey/dev/person-crop/LICENSE-yunet.md)与 [FastestDet BSD 3-Clause 许可](../../apps/monkey/dev/person-crop/LICENSE.md)。
 
-已有裁切位置可离线使用。读取失败时保留右裁，不缓存该次失败。模型不可用、环境限制 Worker、OffscreenCanvas 或 WebAssembly SIMD、任务超时等情况都不影响显示。启动失败或超时后 5 分钟内暂停尝试。
+当前版本的裁切位置可离线使用。权重读取失败时保留右裁，下次展示可重新检测。模型不可用、环境限制 Worker、OffscreenCanvas 或 WebAssembly SIMD、任务超时等情况都不影响显示。人脸检测器启动失败或任务超时后 5 分钟内暂停尝试。
 
 ## 开发验证
 
-本地模拟服务默认不加载模型。要测试检测功能，将上述固定版本的权重放到 `apps/monkey/dev/mock/public/FastestDet.bin.local` 后启动 `pnpm dev:mock`，服务只读取本地文件。该路径由 Git 忽略。
+本地模拟服务默认不加载模型。要测试完整流程，将上述固定版本的 YuNet 和 FastestDet 权重分别放到 `apps/monkey/dev/mock/public/face_detection_yunet_2023mar.onnx.local` 和 `apps/monkey/dev/mock/public/FastestDet.bin.local`，再启动 `pnpm dev:mock`。模拟服务只读取本地文件，Git 忽略这两个路径。
 
-固定计算图的 [C 源码](../../apps/monkey/dev/person-crop/fastest-det.c)只适配上述权重布局。普通构建直接使用生成文件。修改 C 后，用 Zig 0.14.1 在仓库根目录运行 `node apps/monkey/dev/person-crop/generate.mjs`，也可将 Zig 可执行文件的绝对路径作为第一个参数。
+[YuNet](../../apps/monkey/dev/person-crop/yunet.c) 和 [FastestDet](../../apps/monkey/dev/person-crop/fastest-det.c) 的固定计算图只适配上述权重布局。YuNet 从固定 ONNX 文件的张量偏移读取权重，运行 8、16、32 三个步长的分类、目标和框回归分支。普通构建直接使用生成文件。修改 C 后，用 Zig 0.14.1 在仓库根目录运行 `node apps/monkey/dev/person-crop/generate.mjs`，也可将 Zig 可执行文件的绝对路径作为第一个参数。
 
-运行 `pnpm --filter @115master/monkey test src/pages/library/__tests__/personCrop.test.ts src/pages/library/__tests__/FilmCover.test.ts` 检查裁切位置、缓存和卡片展示。手测使用[本地模拟页面](local-mock.md)和公开非敏感素材，分别覆盖左侧主角、右侧主角对多张小图、等大双人、居中及无人。核对冷缓存下当前卡片会更新、重开后立即采用缓存位置，并检查没有额外封面请求。清空图片缓存后阻断权重下载，确认首次及再次展示都采用右裁。
+运行 `pnpm --filter @115master/monkey test src/pages/library/__tests__/personCrop.test.ts src/pages/library/__tests__/FilmCover.test.ts` 检查裁切位置、缓存和卡片展示。手测通过[本地模拟影库](local-mock.md)打开番号卡片，用公开非敏感素材覆盖居左、居中、靠边、倾斜、文字干扰、多人和无脸。核对冷缓存下当前卡片会更新、旧缓存保留图片并重算、重开后立即采用新缓存。清空图片缓存后阻断权重下载，确认首次及再次展示都采用右裁。

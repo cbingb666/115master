@@ -20,6 +20,7 @@ export default defineConfig({
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite-mock'),
   define: {
     'import.meta.env.VITE_LIBMEDIA_BASE_URL': JSON.stringify(libmediaBaseUrl),
+    'import.meta.env.VITE_LOCAL_FACE_MODEL': JSON.stringify(existsSync(resolve(mock, 'public/face_detection_yunet_2023mar.onnx.local')) ? '/face_detection_yunet_2023mar.onnx.local' : ''),
     'import.meta.env.VITE_LOCAL_PERSON_MODEL': JSON.stringify(existsSync(resolve(mock, 'public/FastestDet.bin.local')) ? '/FastestDet.bin.local' : ''),
   },
   resolve: {
