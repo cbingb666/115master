@@ -442,9 +442,15 @@ export default defineComponent({
       void closeLibraryRouteViewAll(router)
     }
 
-    async function pickQuickGenre(value: string) {
+    let quickGenreScroll: { value: string, left: number } | undefined
+
+    async function pickQuickGenre(value: string, left?: number) {
+      const snapshot = left === undefined ? undefined : { value, left }
+      quickGenreScroll = snapshot
       await setLibraryRouteFilter(router, { genre: value }, { keepView: true })
       await nextTick()
+      if (quickGenreScroll === snapshot)
+        quickGenreScroll = undefined
       if (document.activeElement === document.body)
         filtersRef.value?.querySelector<HTMLButtonElement>('[data-genre][aria-pressed="true"]')?.focus({ preventScroll: true })
     }
@@ -636,6 +642,8 @@ export default defineComponent({
               scroll={position.scroll.value ?? undefined}
               options={quickGenres.value}
               selected={selectedGenres ? undefined : genre.value}
+              interactiveScroll={category.value === 'tv' && !back && !viewAllRail.value}
+              initialScrollLeft={quickGenreScroll?.value === genre.value ? quickGenreScroll?.left : undefined}
               onSelect={pickQuickGenre}
             />
           )}

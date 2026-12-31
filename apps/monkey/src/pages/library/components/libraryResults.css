@@ -267,6 +267,21 @@
   overflow: hidden auto;
   overscroll-behavior: contain;
 }
+.lib-list-genre-bar[data-expanded] .lib-quick-genres:is([data-fade-top], [data-fade-bottom]) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--genre-fade-top, 0px),
+    #000 calc(100% - var(--genre-fade-bottom, 0px)),
+    transparent
+  );
+}
+.lib-quick-genres[data-fade-top] {
+  --genre-fade-top: 23px;
+}
+.lib-quick-genres[data-fade-bottom] {
+  --genre-fade-bottom: 23px;
+}
 .lib-list-genre-bar[data-expanded] .lib-genre-chip {
   max-width: 100%;
   min-height: 34px;

@@ -1830,6 +1830,91 @@ async function waitForGenreBar(page) {
   await page.waitForFunction(() => document.querySelector('.lib-list-genre-bar')?.getAnimations().length === 0)
 }
 
+async function verifyTvGenreScrolling(browser, origin, capture) {
+  for (const touch of [false, true]) {
+    const context = await browser.newContext({
+      viewport: { width: touch ? 390 : 1000, height: 844 },
+      hasTouch: touch,
+      isMobile: touch,
+    })
+    try {
+      const page = await context.newPage()
+      await page.goto(`${origin}/bench.html`)
+      await page.evaluate(() => window.__guiBench.seedApp({ size: 120, pending: 0, failed: 0, longTvGenres: true }))
+      await page.goto(`${origin}/#/library?cat=tv`)
+      const row = page.getByRole('group', { name: '快捷题材' })
+      const toggle = page.getByRole('button', { name: '展开全部题材' })
+      const selected = row.locator('[aria-pressed="true"]')
+      const scrollLeft = () => row.evaluate(el => el.scrollLeft)
+      await toggle.waitFor()
+      const box = await row.boundingBox()
+      const x = box.x + box.width - 42
+      const y = box.y + box.height / 2
+      const travel = Math.min(box.width / 2, 220)
+      if (touch) {
+        await row.evaluate(el => el.addEventListener('scrollend', () => el.setAttribute('data-verify-swipe-ended', ''), { once: true }))
+        const session = await context.newCDPSession(page)
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+        for (const part of [0.25, 0.5, 0.75, 1]) {
+          await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - travel * part, y }] })
+        }
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await session.detach()
+        await page.locator('[data-verify-swipe-ended]').waitFor()
+      }
+      else {
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        await page.mouse.move(x - travel, y, { steps: 8 })
+        await page.mouse.up()
+      }
+      await page.waitForFunction(() => document.querySelector('.lib-quick-genres')?.scrollLeft > 0)
+      assert.equal(await selected.textContent(), '全部')
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+      assert.ok(!page.url().includes('genre='))
+
+      /** 靠近右侧渐隐区的题材能点到，且能触发旧版的自动定位逻辑。 */
+      const choice = row.getByRole('button', { name: /^TV Genre / }).nth(15)
+      const label = await choice.textContent()
+      const { x: tapX, y: tapY, left: before } = await choice.evaluate(async (el) => {
+        const list = el.parentElement
+        const viewport = list.getBoundingClientRect()
+        list.scrollTo({ left: list.scrollLeft + el.getBoundingClientRect().right - viewport.right + 6, behavior: 'instant' })
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const rect = el.getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, left: list.scrollLeft }
+      })
+      assert.ok(before > 0)
+      if (touch)
+        await page.touchscreen.tap(tapX, tapY)
+      else
+        await page.mouse.click(tapX, tapY)
+      await page.waitForURL(/genre=/)
+      assert.equal(await selected.textContent(), label)
+      assert.equal(await page.locator('.lib-poster-grid .lib-pcard').count(), 1)
+      assert.equal(await scrollLeft(), before)
+      await capture?.(`library-tv-genre-scroll-${touch ? 'touch' : 'mouse'}`, page)
+    }
+    finally {
+      await context.close()
+    }
+  }
+}
+
+async function verifyGenreFades(page, row, overflow, capture) {
+  const states = overflow ? [['top', 0, false, true], ['middle', 0.5, true, true], ['bottom', 1, true, false]] : [['fits', 0, false, false]]
+  assert.equal(await row.evaluate(el => el.scrollHeight > el.clientHeight + 1), overflow)
+  for (const [name, fraction, top, bottom] of states) {
+    await row.evaluate((el, fraction) => el.scrollTop = fraction * (el.scrollHeight - el.clientHeight), fraction)
+    await page.waitForFunction(({ top, bottom }) => {
+      const el = document.querySelector('.lib-list-genre-bar[data-expanded] .lib-quick-genres')
+      return el && el.hasAttribute('data-fade-top') === top && el.hasAttribute('data-fade-bottom') === bottom
+        && (getComputedStyle(el).maskImage !== 'none') === (top || bottom)
+    }, { top, bottom })
+    await capture?.(`library-genres-fade-${name}`)
+  }
+}
+
 async function verifyQuickGenres(page, capture) {
   const row = page.getByRole('group', { name: '快捷题材' })
   const toggle = page.locator('.lib-list-genre-bar > button')
@@ -1866,6 +1951,8 @@ async function verifyQuickGenres(page, capture) {
             && poster.getBoundingClientRect().top < innerHeight
         }), '题材应原位换行，保留海报可见空间')
         await capture?.(`library-genres-${key}-${width}`)
+        if ((key === 'jav' && width === 1280) || key === 'movie')
+          await verifyGenreFades(page, row, key === 'jav', capture)
         await toggle.click()
         assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
         await waitForGenreBar(page)
@@ -1938,6 +2025,7 @@ async function verifyCrossSourceActors(page, origin, capture) {
 }
 
 export async function verifyLibraryFilters(page, origin, capture) {
+  await verifyTvGenreScrolling(page.context().browser(), origin, capture)
   await scanVideoFolder(page, `${origin}/?mlGenres=long#/library`)
   await verifyQuickGenres(page, capture)
   await page.setViewportSize({ width: 1280, height: 760 })
