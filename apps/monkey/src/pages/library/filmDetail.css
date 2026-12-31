@@ -56,6 +56,7 @@
   position: absolute;
   inset: 0 0 auto;
   height: var(--detail-art-height, 100%);
+  pointer-events: none;
 }
 
 .lib-page--detail .lib-dt-hero__bg {
