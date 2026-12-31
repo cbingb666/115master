@@ -15,6 +15,38 @@ const choices = [
   { field: 'genre', name: '实验', films: [movie] },
 ]
 
+async function verifyDetailLink(control, phone) {
+  const read = () => control.evaluate((el) => {
+    const label = el.querySelector('.lib-dt-text-label')
+    const style = getComputedStyle(label)
+    const { x, y, width, height } = el.getBoundingClientRect()
+    return {
+      x,
+      y,
+      width,
+      height,
+      fontSize: style.fontSize,
+      fontWeight: style.fontWeight,
+      color: style.color,
+      background: getComputedStyle(el).backgroundColor,
+      line: style.textDecorationLine,
+      thickness: style.textDecorationThickness,
+      offset: style.textUnderlineOffset,
+    }
+  })
+  const before = await read()
+  assert.equal(before.background, 'rgba(0, 0, 0, 0)')
+  assert.equal(before.line, 'none')
+  assert.equal(before.fontSize, phone ? '13px' : '14px')
+  assert.equal(before.fontWeight, '400')
+  if (phone) {
+    assert.ok(before.width >= 44 && before.height >= 44)
+    return
+  }
+  await control.hover()
+  assert.deepEqual(await read(), { ...before, line: 'underline', thickness: '1px', offset: '3px' })
+}
+
 async function verifyCredits(page, origin, phone, capture) {
   const device = phone ? 'phone' : 'desktop'
   const activate = locator => phone ? locator.tap() : locator.click()
@@ -33,6 +65,8 @@ async function verifyCredits(page, origin, phone, capture) {
   await activate(page.locator(`#rail-all [data-action="open-film"][data-film="${movie}"]`))
   await detail.getByRole('heading', { name: '多格式演示' }).waitFor()
   const detailUrl = page.url()
+  await verifyDetailLink(detail.getByRole('link', { name: '实验', exact: true }), phone)
+  await verifyDetailLink(detail.getByRole('link', { name: '陈知远', exact: true }), phone)
   await capture?.(`film-credits-${device}-detail`, page)
 
   for (const { field, name, value, films } of choices) {

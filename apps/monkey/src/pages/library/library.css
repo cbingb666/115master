@@ -2762,10 +2762,6 @@
   color: inherit;
 }
 
-.lib-dt-series button:hover {
-  background: var(--lib-panel-hover);
-}
-
 .lib-dt-files {
   margin-bottom: 26px;
 }
@@ -2782,8 +2778,7 @@
   display: inline-flex;
   height: 30px;
   align-items: center;
-  gap: 2px;
-  padding: 0 10px 0 12px;
+  padding: 0 10px;
   border: 1px solid var(--lib-hairline);
   border-radius: 999px;
   background: var(--lib-panel);
@@ -2794,11 +2789,6 @@
   transition:
     background 120ms ease,
     border-color 120ms ease;
-}
-
-.lib-dt-files-link:hover:not(:disabled) {
-  border-color: var(--lib-hairline-strong);
-  background: var(--lib-panel-hover);
 }
 
 .lib-dt-files-link:disabled {

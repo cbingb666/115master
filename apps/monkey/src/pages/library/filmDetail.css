@@ -3,17 +3,10 @@
   overflow-wrap: anywhere;
 }
 
-.lib-dt-credit-links,
 .lib-dt-seasons {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-}
-
-.lib-dt-credit-links button {
-  color: var(--lib-overlay-strong);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .lib-dt-episode {
@@ -227,10 +220,14 @@
   margin-block-start: 5px;
 }
 
+.lib-dt-info .lib-dt-links {
+  margin-inline-start: -5px;
+}
+
 .lib-dt-link {
   display: inline-flex;
   min-width: 0;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
 }
 
@@ -238,35 +235,53 @@
   opacity: 0.58;
 }
 
-.lib-dt-link a {
+.lib-page--detail .lib-dt-text-link {
+  background: transparent;
+  text-decoration: none;
+}
+
+.lib-dt-text-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .lib-page--detail .lib-dt-text-link:not(:disabled):hover .lib-dt-text-label {
+    text-decoration: underline 1px currentColor;
+    text-underline-offset: 3px;
+  }
+}
+
+.lib-dt-links .lib-dt-text-link {
   display: inline-flex;
-  min-height: 30px;
+  min-width: 0;
+  min-height: 32px;
+  max-width: 100%;
   align-items: center;
   padding-inline: 5px;
-  color: inherit;
   border-radius: 5px;
+  color: var(--lib-art-body);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
   text-align: start;
 }
 
-.lib-dt-link a:hover {
-  background: rgb(255 255 255 / 12%);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.lib-dt-link a:focus-visible {
+.lib-dt-links .lib-dt-text-link:focus-visible {
   outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 @container film-detail (width <= 740px) {
-  .lib-dt-link a {
+  .lib-dt-links .lib-dt-text-link {
     min-width: 44px;
     min-height: 44px;
+    font-size: 13px;
   }
 }
 
 @media (pointer: coarse) {
-  .lib-dt-link a {
+  .lib-dt-links .lib-dt-text-link {
     min-width: 44px;
     min-height: 44px;
   }
@@ -294,11 +309,6 @@
   color: inherit;
 }
 
-.lib-dt-info--profile .lib-dt-credit-links {
-  gap: 0 14px;
-}
-
-.lib-dt-info--profile .lib-dt-credit-links button,
 .lib-dt-more {
   display: inline-flex;
   min-height: 32px;
@@ -309,7 +319,6 @@
   text-decoration: none;
 }
 
-.lib-dt-info--profile .lib-dt-credit-links button:hover,
 .lib-dt-more:hover {
   color: var(--lib-ink);
   text-decoration: underline;
@@ -415,7 +424,7 @@
   place-items: center;
 }
 
-.lib-page--detail :is(.lib-dt-series__link, .lib-dt-series__toggle):hover {
+.lib-page--detail .lib-dt-series__toggle:hover {
   background: var(--lib-panel-hover);
 }
 
@@ -650,7 +659,6 @@
 }
 
 @media (pointer: coarse) {
-  .lib-dt-info--profile .lib-dt-credit-links button,
   .lib-dt-more {
     min-height: 40px;
   }
@@ -670,8 +678,7 @@
   padding-block: 5px;
 }
 
-.lib-dt-info--profile .lib-dt-credits dd.lib-dt-links,
-.lib-dt-info--profile .lib-dt-credits dd.lib-dt-credit-links {
+.lib-dt-info--profile .lib-dt-credits dd.lib-dt-links {
   padding-block: 0;
 }
 
@@ -759,8 +766,6 @@
 
 .lib-page--detail .lib-dt-files-link {
   min-height: 36px;
-  gap: 5px;
-  padding: 0 10px 0 13px;
   border: 0;
   background: transparent;
   color: var(--color-primary);

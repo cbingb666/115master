@@ -105,7 +105,7 @@
   line-height: 18px;
 }
 @media (hover: hover) {
-  .lib-film-options :is(button, a):hover,
+  .lib-film-options button:hover,
   .lib-detail-more > button[aria-expanded='true'] {
     background: var(--lib-hairline);
   }
