@@ -296,17 +296,13 @@ export function openLibrarySeries(router: Router, film: { mediaKey: string, medi
   return router.push({ name: 'library', query }).then(() => undefined, () => undefined)
 }
 
-export async function openLibraryProfile(router: Router, category: LibraryFilm['mediaType'], field: DetailCredit, value: string): Promise<void> {
-  const route = router.currentRoute.value
-  const choice = value.trim()
-  if (route.name !== 'library-film' || !choice)
-    return
+export function libraryProfileTarget(route: Pick<RouteLocationNormalizedLoaded, 'fullPath'>, category: LibraryFilm['mediaType'], field: DetailCredit, value: string): RouteLocationRaw {
   const query = buildLibraryRouteQuery({ profileFrom: route.fullPath }, {
     ...DEFAULT_LIBRARY_ROUTE_STATE,
     category,
-    refinements: { [field]: [choice] },
+    refinements: { [field]: [value] },
   })
-  await router.push({ name: 'library', query }).then(() => undefined, () => undefined)
+  return { name: 'library', query }
 }
 
 export function returnFromLibraryProfile(router: Router, from: unknown) {

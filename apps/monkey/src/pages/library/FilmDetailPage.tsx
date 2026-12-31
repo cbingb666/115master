@@ -1,9 +1,10 @@
+import type { RouteLocationRaw } from 'vue-router'
 import type { LibraryFilm, LibraryVersion } from './model'
 import type { DetailCredit } from './profileFilters'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowRef, useId, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { Main, RouteEmptyState } from '@/components'
+import { useRoute, useRouter } from 'vue-router'
+import { Link, Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
 import FilmArtwork from './components/FilmArtwork'
 import FilmCover from './components/FilmCover'
@@ -17,7 +18,7 @@ import VersionCard from './components/VersionCard'
 import { detailEpisode, detailPlayback, detailProfile, detailSeries } from './detailModel'
 import { formatRating, formatRuntime, isLocatableVersion, relatedFilms, resolveLibraryPlayback } from './model'
 import { playLibraryFilm, playLibraryVersion } from './playback'
-import { libraryGenreTarget, openLibraryProfile, openLibrarySeries, resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
+import { libraryGenreTarget, libraryProfileTarget, openLibrarySeries, resolveLibraryReturnPath, returnFromLibraryDetail } from './routeState'
 import { useLibraryDataStore } from './store'
 import { useLibraryPosition } from './useLibraryPosition'
 import { useLibraryTaskInsets } from './useLibraryTaskInsets'
@@ -217,12 +218,25 @@ export default defineComponent({
           key={credit}
           type="button"
           data-library-return-focus={credit}
-          onClick={() => void openLibraryProfile(router, category, field, value)}
+          onClick={() => void router.push(libraryProfileTarget(route, category, field, value)).catch(() => {})}
         >
           {label}
           <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
         </button>
       )
+    }
+
+    function detailLink(key: string, label: string, index: number, target: RouteLocationRaw) {
+      return (
+        <span key={key} class="lib-dt-link">
+          {index > 0 && <span class="lib-dt-link__separator" aria-hidden="true">/</span>}
+          <Link data-library-return-focus={key} to={target}>{label}</Link>
+        </span>
+      )
+    }
+
+    function creditLink(category: LibraryFilm['mediaType'], field: DetailCredit, value: string, index: number, label = value) {
+      return detailLink(JSON.stringify([field, value]), label, index, libraryProfileTarget(route, category, field, value))
     }
 
     function renderDirectors(current: LibraryFilm, directors: string[]) {
@@ -231,8 +245,8 @@ export default defineComponent({
       return (
         <>
           <dt>导演</dt>
-          <dd class="lib-dt-credit-links">
-            {directors.map(name => creditButton(current.mediaType, 'director', name))}
+          <dd class="lib-dt-links">
+            {directors.map((name, index) => creditLink(current.mediaType, 'director', name, index))}
           </dd>
         </>
       )
@@ -326,14 +340,12 @@ export default defineComponent({
                   </div>
                 )}
                 {current.genres.length > 0 && (
-                  <div class="lib-dt-genres" aria-label="题材">
-                    {current.genres.map((genre, index) => (
-                      <span key={genre} class="lib-dt-genre">
-                        {index > 0 && <span class="lib-dt-genre__separator" aria-hidden="true">/</span>}
-                        <RouterLink data-library-return-focus={`genre:${genre}`} to={libraryGenreTarget(route, current.mediaType, genre)}>
-                          {genre}
-                        </RouterLink>
-                      </span>
+                  <div class="lib-dt-genres lib-dt-links" aria-label="题材">
+                    {current.genres.map((genre, index) => detailLink(
+                      `genre:${genre}`,
+                      genre,
+                      index,
+                      libraryGenreTarget(route, current.mediaType, genre),
                     ))}
                   </div>
                 )}
@@ -347,9 +359,9 @@ export default defineComponent({
                     {metadata.actors.length > 0 && (
                       <>
                         <dt>{castLabel}</dt>
-                        <dd class="lib-dt-credit-links">
+                        <dd class="lib-dt-links">
                           {metadata.actors.slice(0, visit.value?.castOpen ? undefined : castLimit)
-                            .map(([key, name]) => creditButton(current.mediaType, 'actor', key, name))}
+                            .map(([key, name], index) => creditLink(current.mediaType, 'actor', key, index, name))}
                           {metadata.actors.length > castLimit && (
                             <button
                               type="button"

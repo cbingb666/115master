@@ -11,12 +11,7 @@
 }
 
 .lib-dt-credit-links button {
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  gap: 3px;
   color: var(--lib-overlay-strong);
-  text-align: start;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -218,28 +213,32 @@
   outline-offset: -1px;
 }
 
-.lib-page--detail .lib-dt-genres,
+.lib-dt-links,
 .lib-page--detail .lib-dt-tags {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 3px 8px;
-  margin-block-start: 5px;
   color: var(--lib-art-body);
 }
 
-.lib-dt-genre {
+.lib-page--detail .lib-dt-genres,
+.lib-page--detail .lib-dt-tags {
+  margin-block-start: 5px;
+}
+
+.lib-dt-link {
   display: inline-flex;
   min-width: 0;
   align-items: center;
   gap: 8px;
 }
 
-.lib-dt-genre__separator {
+.lib-dt-link__separator {
   opacity: 0.58;
 }
 
-.lib-dt-genre a {
+.lib-dt-link a {
   display: inline-flex;
   min-height: 30px;
   align-items: center;
@@ -249,25 +248,25 @@
   text-align: start;
 }
 
-.lib-dt-genre a:hover {
+.lib-dt-link a:hover {
   background: rgb(255 255 255 / 12%);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.lib-dt-genre a:focus-visible {
+.lib-dt-link a:focus-visible {
   outline: 2px solid currentColor;
 }
 
 @container film-detail (width <= 740px) {
-  .lib-dt-genre a {
+  .lib-dt-link a {
     min-width: 44px;
     min-height: 44px;
   }
 }
 
 @media (pointer: coarse) {
-  .lib-dt-genre a {
+  .lib-dt-link a {
     min-width: 44px;
     min-height: 44px;
   }
@@ -300,14 +299,18 @@
 }
 
 .lib-dt-info--profile .lib-dt-credit-links button,
-.lib-dt-info--profile .lib-dt-more {
+.lib-dt-more {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 3px;
   margin: 0;
   color: var(--lib-ink);
   text-decoration: none;
 }
 
 .lib-dt-info--profile .lib-dt-credit-links button:hover,
-.lib-dt-info--profile .lib-dt-more:hover {
+.lib-dt-more:hover {
   color: var(--lib-ink);
   text-decoration: underline;
 }
@@ -647,9 +650,9 @@
 }
 
 @media (pointer: coarse) {
-  .lib-dt-credit-links button {
-    min-width: 44px;
-    min-height: 44px;
+  .lib-dt-info--profile .lib-dt-credit-links button,
+  .lib-dt-more {
+    min-height: 40px;
   }
 }
 
@@ -667,6 +670,7 @@
   padding-block: 5px;
 }
 
+.lib-dt-info--profile .lib-dt-credits dd.lib-dt-links,
 .lib-dt-info--profile .lib-dt-credits dd.lib-dt-credit-links {
   padding-block: 0;
 }

@@ -36,7 +36,7 @@ async function verifyCredits(page, origin, phone, capture) {
   await capture?.(`film-credits-${device}-detail`, page)
 
   for (const { field, name, value, films } of choices) {
-    const control = detail.getByRole(field === 'genre' ? 'link' : 'button', { name, exact: true })
+    const control = detail.getByRole('link', { name, exact: true })
     await activate(control)
     await page.waitForURL((url) => {
       const queryStart = url.hash.indexOf('?')
