@@ -15,6 +15,7 @@ export default defineComponent({
     title: { type: String, required: true },
     subtitle: { type: String, default: '' },
     films: { type: Array as PropType<LibraryFilm[]>, default: () => [] },
+    total: { type: Number, default: undefined },
     itemCount: { type: Number, default: undefined },
     kind: { type: String as PropType<'poster' | 'landscape'>, default: 'poster' },
     restoreLeft: { type: Number, default: 0 },
@@ -26,7 +27,7 @@ export default defineComponent({
   },
   emits: ['ready'],
   setup(props, { slots, emit }) {
-    const count = computed(() => props.itemCount ?? props.films.length)
+    const count = computed(() => props.itemCount ?? props.total ?? props.films.length)
     const reducedMotion = useReducedMotion()
     const track = ref<HTMLElement | null>(null)
     const visibleFilms = computed(() => props.limit > 0 && props.films.length > props.limit

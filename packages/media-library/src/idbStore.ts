@@ -22,6 +22,7 @@ import {
   adjustBindingCounts,
   buildAuditRow,
   buildAuditSearchText,
+  buildMediaVersionGroup,
   buildRecentMatchedFromBindings,
   cloneOverride,
   cloneRecord,
@@ -86,6 +87,54 @@ function fromIdbBindingRow(row: IdbBindingRow): MediaBinding {
 }
 
 const SUMMARY_KEY = 'bindingSummary'
+const HOME_KEY = 'homeIndex'
+const RANKS_KEY = 'homeRanks'
+
+export interface HomeRank {
+  mediaKey: MediaKey
+  title: string
+  addedAtMs: number
+  rating?: number
+}
+
+export interface HomePreview {
+  sourceId: SourceId
+  storeIncarnation: string
+  headSeq: number
+  total: number
+  highRated: number
+  keys: MediaKey[]
+}
+
+interface HomeIndex {
+  revision: number
+  dirty: MediaKey[]
+  preview?: HomePreview
+}
+
+function homeRequest(tx: IDBTransaction) {
+  return tx.objectStore(IDB_STORE_SETTINGS).get(HOME_KEY) as IDBRequest<HomeIndex | undefined>
+}
+
+/** 与绑定和影片同事务记下受影响的组。大批量导入只使快照失效，不无限累积变更。 */
+function markHomeChanged(tx: IDBTransaction, keys?: Iterable<MediaKey>) {
+  const request = homeRequest(tx)
+  request.onsuccess = () => {
+    const previous = request.result
+    const revision = (previous?.revision ?? 0) + 1
+    const store = tx.objectStore(IDB_STORE_SETTINGS)
+    if (keys && previous?.preview) {
+      const dirty = new Set([...previous.dirty, ...keys])
+      if (dirty.size <= 256) {
+        store.put({ key: HOME_KEY, revision, dirty: [...dirty], preview: previous.preview })
+        return
+      }
+    }
+    store.put({ key: HOME_KEY, revision, dirty: [] })
+    if (previous?.preview || !keys)
+      store.delete(RANKS_KEY)
+  }
+}
 
 interface BindingSummary {
   key: typeof SUMMARY_KEY
@@ -137,9 +186,15 @@ function summaryRequest(tx: IDBTransaction) {
   return tx.objectStore(IDB_STORE_SETTINGS).get(SUMMARY_KEY) as IDBRequest<BindingSummary | undefined>
 }
 
-function writeBindings(tx: IDBTransaction, changes: readonly (MediaBinding | FileUid)[]) {
-  if (!changes.length)
+function writeBindings(tx: IDBTransaction, changes: readonly (MediaBinding | FileUid)[], recordKey?: MediaKey) {
+  const dirty = new Set<MediaKey>()
+  if (recordKey)
+    dirty.add(recordKey)
+  if (!changes.length) {
+    if (recordKey)
+      markHomeChanged(tx, dirty)
     return
+  }
   const store = tx.objectStore(IDB_STORE_BINDINGS)
   const summary = summaryRequest(tx)
   let current: BindingSummary
@@ -157,8 +212,15 @@ function writeBindings(tx: IDBTransaction, changes: readonly (MediaBinding | Fil
           adjustSummary(current, previous.result, -1)
         if (next)
           adjustSummary(current, next, 1)
-        if (--remaining === 0)
+        if (previous.result?.mediaKey && previous.result.presence === 'present')
+          dirty.add(previous.result.mediaKey)
+        if (next?.mediaKey && next.presence === 'present')
+          dirty.add(next.mediaKey)
+        if (--remaining === 0) {
           tx.objectStore(IDB_STORE_SETTINGS).put(current)
+          if (dirty.size)
+            markHomeChanged(tx, dirty)
+        }
       }
       if (next)
         store.put(toIdbBindingRow(next))
@@ -232,6 +294,57 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       || (options?.namespace?.trim() ? `${DEFAULT_DB_PREFIX}_${options.namespace.trim()}` : DEFAULT_DB_PREFIX)
     this.idbFactory = options?.idbFactory ?? globalThis.indexedDB
     this.keyRangeFactory = options?.keyRange ?? globalThis.IDBKeyRange
+  }
+
+  async getVersionGroups(sourceId: SourceId, keys: readonly MediaKey[]) {
+    if (!keys.length)
+      return []
+    const db = await this.getDb()
+    const tx = db.transaction([IDB_STORE_BINDINGS, IDB_STORE_RECORDS])
+    const index = tx.objectStore(IDB_STORE_BINDINGS).index(INDEX_MEDIA_KEY)
+    const [records, rows] = await Promise.all([
+      this.fetchRecordsByKeys(tx, keys),
+      Promise.all(keys.map(key => requestToPromise(
+        index.getAll(this.requireKeyRange().only(key)) as IDBRequest<IdbBindingRow[]>,
+        'Failed to read version group.',
+      ))),
+    ])
+    return keys.flatMap((key, i) => {
+      const bindings = rows[i]!.filter(row => row.sourceId === sourceId && row.presence === 'present')
+        .sort((a, b) => a.fileUid.localeCompare(b.fileUid))
+      return bindings.length ? [buildMediaVersionGroup(key, bindings, records.get(key))] : []
+    })
+  }
+
+  async getHomeIndex(): Promise<HomeIndex> {
+    const db = await this.getDb()
+    return await requestToPromise(homeRequest(db.transaction(IDB_STORE_SETTINGS)), 'Failed to read home index.')
+      ?? { revision: 0, dirty: [] }
+  }
+
+  async getHomeRanks(): Promise<HomeRank[] | undefined> {
+    const db = await this.getDb()
+    const request = db.transaction(IDB_STORE_SETTINGS).objectStore(IDB_STORE_SETTINGS).get(RANKS_KEY)
+    const row = await requestToPromise(request as IDBRequest<{ ranks: HomeRank[] } | undefined>, 'Failed to read home ranks.')
+    return row?.ranks
+  }
+
+  async saveHomeIndex(revision: number, preview: HomePreview, ranks: HomeRank[]): Promise<boolean> {
+    const db = await this.getDb()
+    const tx = db.transaction(IDB_STORE_SETTINGS, 'readwrite')
+    const request = homeRequest(tx)
+    let saved = false
+    request.onsuccess = () => {
+      // 跨标签页读取期间若有写入，保留新一轮变更，禁止旧结果覆盖。
+      if ((request.result?.revision ?? 0) !== revision)
+        return
+      const store = tx.objectStore(IDB_STORE_SETTINGS)
+      store.put({ key: RANKS_KEY, ranks })
+      store.put({ key: HOME_KEY, revision: revision + 1, preview, dirty: [] })
+      saved = true
+    }
+    await waitTransactionComplete(tx, 'Failed to save home index.')
+    return saved
   }
 
   async getBinding(fileUid: FileUid): Promise<MediaBinding | undefined> {
@@ -543,11 +656,12 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
 
   async upsertRecord(record: MediaRecordRow): Promise<void> {
     const db = await this.getDb()
-    const tx = db.transaction([IDB_STORE_RECORDS], 'readwrite')
+    const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_SETTINGS], 'readwrite')
     const next = cloneRecord(record)
     if (next.unreferencedSinceMs === undefined)
       delete next.unreferencedSinceMs
     tx.objectStore(IDB_STORE_RECORDS).put(next)
+    markHomeChanged(tx, [record.mediaKey])
     await waitTransactionComplete(tx, `Failed to upsert record "${record.mediaKey}" to IndexedDB.`)
   }
 
@@ -563,7 +677,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     if (previous.mediaType !== 'jav' || !previous.ids.javCode || !isPersistableImageUrl(artwork.url))
       return false
 
-    const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_BINDINGS], 'readwrite')
+    const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_BINDINGS, IDB_STORE_SETTINGS], 'readwrite')
     const complete = waitTransactionComplete(tx, 'Failed to replace media artwork.')
     void complete.catch(() => {})
     const abort = () => {
@@ -602,6 +716,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       owners.set(kind, origin?.id === artwork.source ? origin : undefined)
       const fieldSources = groupFieldSources(owners)
       records.put({ ...current, [kind]: artwork, fieldSources })
+      markHomeChanged(tx, [current.mediaKey])
       await complete
       return true
     }
@@ -616,7 +731,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     const nextRecord = cloneRecord(record)
     delete nextRecord.unreferencedSinceMs
     tx.objectStore(IDB_STORE_RECORDS).put(nextRecord)
-    writeBindings(tx, bindings)
+    writeBindings(tx, bindings, record.mediaKey)
     await waitTransactionComplete(tx, `Failed to atomically commit match "${record.mediaKey}" in IndexedDB.`)
   }
 
@@ -942,6 +1057,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       tx.onabort = () => reject(toError(tx.error, 'IndexedDB resetDerivedState transaction aborted.'))
 
       bindingsStore.clear()
+      markHomeChanged(tx)
       tx.objectStore(IDB_STORE_SETTINGS).delete(SUMMARY_KEY)
       cursorsStore.clear()
 
