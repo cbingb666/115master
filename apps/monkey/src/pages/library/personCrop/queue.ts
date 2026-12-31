@@ -18,7 +18,7 @@ interface Job extends CoverImage {
   position?: number
 }
 
-const version = 2
+const version = 3
 const pending = new Map<string, Job>()
 let worker: Worker | undefined
 let running: Job | undefined
@@ -127,7 +127,7 @@ export function getPersonCrop(
   if (crop?.version === version && Number.isInteger(crop.position) && crop.position >= 0 && crop.position <= 100)
     return crop.position
   // 本地模拟页没有准备权重时保持离线，不启动 Worker。
-  if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_PERSON_MODEL === '')
+  if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_FACE_MODEL === '')
     return 100
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || document.hidden || Date.now() < retryAt)
     return 100

@@ -2,7 +2,7 @@
 import type { CoverMeta } from '../personCrop/queue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fastestDetWasm } from '../personCrop/fastestDetWasm'
-import { personBoxes, posterPosition } from '../personCrop/position'
+import { faceBoxes, facePosition, faceProjection, personBoxes, posterPosition } from '../personCrop/position'
 import { getPersonCrop, resetPersonCrops } from '../personCrop/queue'
 
 const { worker, updateMeta, clear } = vi.hoisted(() => ({
@@ -26,6 +26,54 @@ vi.mock('@/utils/cache', () => ({
   imageCache: { updateMeta, onClear: clear },
   IMAGE_CACHE_NAMESPACES: { remote: 'remote' },
 }))
+
+describe('按人脸选取 2:3 海报', () => {
+  const aspect = 16 / 9
+  const face = { x: 0.59, y: 0.1, width: 0.16, height: 0.39, score: 0.92 }
+  const cropWidth = 2 / 3 / aspect
+  const cropStart = (position: number) => position / 100 * (1 - cropWidth)
+
+  it('人脸框靠边或横跨中线时保留整张脸', () => {
+    for (const x of [0.01, 0.45, 0.59, 0.83]) {
+      const start = cropStart(facePosition([{ ...face, x }], aspect)!)
+      expect(start).toBeLessThanOrEqual(x)
+      expect(start + cropWidth).toBeGreaterThanOrEqual(x + face.width)
+    }
+  })
+
+  it('相近的主要人脸能放入同一裁切窗，否则以最大单张脸为准', () => {
+    const close = { ...face, x: 0.42, width: 0.13 }
+    const far = { ...close, x: 0.15, score: 0.99 }
+    const duplicate = { ...face, x: 0.57, width: 0.25, score: 0.85 }
+    const start = cropStart(facePosition([face, close], aspect)!)
+    expect(start).toBeLessThan(close.x)
+    expect(start + cropWidth).toBeGreaterThan(face.x + face.width)
+    expect(facePosition([face, far], aspect)).toBe(facePosition([face], aspect))
+    expect(facePosition([], aspect)).toBeUndefined()
+    expect(facePosition([face, duplicate], aspect)).toBe(facePosition([face], aspect))
+  })
+
+  it('解出 YuNet 的网格坐标，并从留边和倾斜画面映回原图', () => {
+    const prediction = new Float32Array((28 ** 2 + 14 ** 2 + 7 ** 2) * 6)
+    const cell = (11 * 28 + 19) * 6
+    prediction.set([7, 7, 0.25, 0, Math.log(4), Math.log(5)], cell)
+    const [detected] = faceBoxes(prediction, 224)
+    expect(faceBoxes(prediction, 224)).toHaveLength(1)
+    expect(detected.x).toBeCloseTo(138)
+    expect(detected.y).toBeCloseTo(68)
+    const [upright] = faceProjection(224, 126, 224, 0).toSource(detected)
+    expect(upright.x).toBeCloseTo(138 / 224)
+    expect(upright.y).toBeCloseTo((68 - 49) / 126)
+
+    /** 原图 x=75%、y=50% 的点在 45° 模型输入上的投影。 */
+    const projection = faceProjection(224, 112, 224, Math.PI / 4)
+    const center = 112 + 56 * projection.scale * Math.SQRT1_2
+    const [rotated] = projection.toSource({ ...detected, x: center - 16, y: center - 20 })
+    expect(rotated.x + rotated.width / 2).toBeCloseTo(0.75)
+    expect(rotated.y + rotated.height / 2).toBeCloseTo(0.5)
+    expect(rotated.width).toBeGreaterThan(32 / 224)
+  })
+})
 
 describe('按人物框选取 2:3 海报', () => {
   const left = { x: 0.04, y: 0, width: 0.38, height: 0.88, score: 0.88 }
@@ -142,10 +190,10 @@ describe('封面后台检测', () => {
   })
 
   it('缓存版本命中时不检测，过期版本重算，清理后拒绝迟到的结果', async () => {
-    const crop = { position: 11, version: 2 }
+    const crop = { position: 11, version: 3 }
     expect(getPersonCrop({ ...image, meta: { crop } }, 1.8, onPosition, cleanup)).toBe(11)
     expect(cleanup).not.toHaveBeenCalled()
-    expect(getPersonCrop({ ...image, meta: { crop: { ...crop, version: 1 } } }, 1.8, onPosition, cleanup)).toBe(100)
+    expect(getPersonCrop({ ...image, meta: { crop: { ...crop, version: 2 } } }, 1.8, onPosition, cleanup)).toBe(100)
     await vi.advanceTimersByTimeAsync(300)
     const reply = worker.onmessage!
     resetPersonCrops()
@@ -164,7 +212,7 @@ describe('封面后台检测', () => {
     schedule('b')
     await vi.advanceTimersByTimeAsync(300)
     await worker.onmessage!({ data: 100 })
-    expect(writes).toEqual([{ revision: 'first', crop: { version: 2, position: 100 } }, undefined])
+    expect(writes).toEqual([{ revision: 'first', crop: { version: 3, position: 100 } }, undefined])
     await vi.advanceTimersByTimeAsync(161)
     expect(worker.postMessage).toHaveBeenCalledTimes(2)
   })
