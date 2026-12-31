@@ -578,6 +578,7 @@ describe('视频播放列表', () => {
     const state = mount()
     await vi.runAllTimersAsync()
     const item = state.rows.value[0]!
+    expect(state.videoHref(item)).toBe('/video/mock1')
     if (change === '切号') {
       api.uid.mockResolvedValue(user('2'))
       await verifyHistoryAccount()
@@ -585,6 +586,7 @@ describe('视频播放列表', () => {
     else {
       historyPrivacy(historyAccount.value!).revoke(item)
     }
+    expect(state.videoHref(item)).toBeUndefined()
     const takePreview = vi.fn()
     await state.open(item, 'prompt', undefined, takePreview)
     expect(takePreview).not.toHaveBeenCalled()

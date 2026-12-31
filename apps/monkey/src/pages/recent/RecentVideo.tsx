@@ -116,6 +116,7 @@ export default defineComponent({
     selecting: Boolean,
     menuOpen: Boolean,
     busy: Boolean,
+    href: String,
     resolvedTags: { type: Array as PropType<readonly FileBadgeTag[]>, default: () => [] },
     open: { type: Function as PropType<ReturnType<typeof useRecent>['open']>, required: true },
     onPick: { type: Function as PropType<(item: RecentItem, range: boolean) => void>, required: true },
@@ -124,7 +125,7 @@ export default defineComponent({
   },
   setup(props) {
     const failed = ref<string>()
-    const filename = shallowRef<HTMLButtonElement>()
+    const filename = shallowRef<HTMLElement>()
     const more = shallowRef<InstanceType<typeof Button>>()
     const canHover = useFileItemHover()
     const coverRef = shallowRef<{ visible: boolean }>()
@@ -160,14 +161,17 @@ export default defineComponent({
     }
 
     function click(event: MouseEvent) {
-      if (props.busy || (event.target instanceof Element && event.target.closest('[data-video-cover-error], [data-file-tag]')))
+      const target = event.target instanceof Element ? event.target : undefined
+      if (target?.closest('a.file-video-hit-area, a[data-recent-action="prompt"]'))
+        event.preventDefault()
+      if (props.busy || target?.closest('[data-video-cover-error], [data-file-tag]'))
         return
-      if (event.target instanceof Element && event.target.closest('[data-recent-action="select"]')) {
-        if (event.target instanceof HTMLInputElement) {
+      if (target?.closest('[data-recent-action="select"]')) {
+        if (target instanceof HTMLInputElement) {
           // input 不带 Shift，取消 click 又会让浏览器回滚勾选。范围选择只追加。
           shiftClick = event.shiftKey
           if (shiftClick)
-            event.target.checked = true
+            target.checked = true
         }
         return
       }
@@ -177,17 +181,30 @@ export default defineComponent({
       }
       if (props.item.blocked || !filename.value)
         return
-      const button = event.target instanceof Element ? event.target.closest('button') : null
-      const target = button ?? filename.value
-      target.focus({ preventScroll: true })
+      const trigger = target?.closest<HTMLElement>('[data-recent-action="prompt"]') ?? filename.value
+      trigger.focus({ preventScroll: true })
       cancelIntent()
       if (event.button === 0 && !event.altKey && preview.value?.active)
-        return void props.open(props.item, 'prompt', target, preview.value.takePlayback)
-      void props.open(props.item, 'prompt', target)
+        return void props.open(props.item, 'prompt', trigger, preview.value.takePlayback)
+      void props.open(props.item, 'prompt', trigger)
+    }
+
+    const href = computed(() => props.active && !props.selecting ? props.href : undefined)
+
+    function hitArea() {
+      return href.value && <a class="file-video-hit-area" href={href.value} tabindex={-1} aria-hidden="true" draggable={false} />
+    }
+
+    function openWithSpace(event: KeyboardEvent) {
+      if (href.value && event.key === ' ' && event.currentTarget instanceof HTMLElement) {
+        event.preventDefault()
+        if (!event.repeat)
+          event.currentTarget.click()
+      }
     }
 
     function poster(content: VNodeChild) {
-      const classes = props.gallery ? 'gallery-cover' : 'recent-poster relative shrink-0 overflow-hidden'
+      const classes = [props.gallery ? 'gallery-cover' : 'recent-poster relative shrink-0 overflow-hidden', href.value && 'file-video-cover']
       if (!previewProps.value)
         return <div class={classes}>{content}</div>
       return (
@@ -211,42 +228,45 @@ export default defineComponent({
       const kw = props.keyword?.trim() ?? ''
       const matchIndex = kw ? name.toLowerCase().indexOf(kw.toLowerCase()) : -1
       const matchRange = matchIndex >= 0 ? { start: matchIndex, end: matchIndex + kw.length } : null
+      const OpenAction = href.value ? 'a' : 'button'
+      const action = href.value ? { href: href.value, draggable: false } : { type: 'button' as const, disabled: !!blocked }
 
       const posterNode = !gallery && poster(
         <>
           {video.value && (
             <RecentCover ref={coverRef} data={video.value} active={props.active} />
           )}
-          <button
+          <OpenAction
             class="absolute inset-0 flex items-center justify-center focus-visible:-outline-offset-2"
             aria-label={`打开 ${name}`}
             data-recent-action="prompt"
             {...openEvents}
-            type="button"
-            disabled={!!blocked}
+            {...action}
+            onKeydown={openWithSpace}
           >
             {!video.value && (props.active && !blocked && cover && failed.value !== cover
               ? <img key={cover} alt="" src={cover} loading="lazy" referrerpolicy="no-referrer" draggable={false} class="absolute inset-0 size-full object-cover" onError={() => failed.value = cover} />
               : blocked
                 ? <Icon name={I.PREVIEW_OFF} size="custom" class="ui-text-muted size-9" aria-hidden="true" />
                 : props.active && <FileIcon data={videoFile(item, '')} grab={false} />)}
-          </button>
+          </OpenAction>
           {!blocked && <FileVideoProgress seconds={item.done ? duration : seconds} duration={duration} />}
         </>,
       )
 
       const titleNode = (
-        <button
+        <OpenAction
           ref={filename}
           class={[
-            'recent-name text-base-content enabled:hover:text-primary block max-w-full min-w-0 text-left text-sm leading-5 focus-visible:-outline-offset-2',
+            'recent-name text-base-content not-disabled:hover:text-primary block max-w-full min-w-0 text-left text-sm leading-5 focus-visible:-outline-offset-2',
             list ? 'w-fit' : 'w-full font-medium',
+            href.value && 'file-video-name-link',
           ]}
-          type="button"
           title={name}
-          disabled={!!blocked}
           data-recent-action="prompt"
           {...openEvents}
+          {...action}
+          onKeydown={openWithSpace}
         >
           <FileName
             name={name}
@@ -258,7 +278,7 @@ export default defineComponent({
           >
             {({ text, start, end }: FileNamePart) => highlightSlice(text, start, end, matchRange)}
           </FileName>
-        </button>
+        </OpenAction>
       )
 
       const badgesNode = hasBadges && (
@@ -275,13 +295,17 @@ export default defineComponent({
       )
 
       const moreNode = (
-        <div class={list || gallery ? 'flex w-11 shrink-0 items-center justify-end' : 'ui-z-cover absolute top-2 right-2'}>
+        <div class={[
+          list || gallery ? 'flex w-11 shrink-0 items-center justify-end' : 'ui-z-cover absolute top-2 right-2',
+          href.value && 'pointer-events-none',
+        ]}
+        >
           <Button
             ref={more}
             variant={list || gallery ? 'ghost' : 'solid'}
             size={list || gallery ? 'sm' : 'xs'}
             shape="circle"
-            class={['recent-more shrink-0 pointer-coarse:size-11', !list && !gallery && cardMoreButtonHover, hideActions.value && 'invisible']}
+            class={['recent-more shrink-0 pointer-coarse:size-11', !list && !gallery && cardMoreButtonHover, hideActions.value && 'invisible', href.value && 'pointer-events-auto']}
             data-gallery-control={gallery ? 'more' : undefined}
             data-recent-action="more"
             aria-label={`更多操作：${name}`}
@@ -305,6 +329,7 @@ export default defineComponent({
           data-checked={checked || props.menuOpen}
           data-select-mode={selecting}
           data-selection-space={reserveCheckboxSpace || undefined}
+          data-video-linked={href.value ? '' : undefined}
           aria-label={name}
           data-ui-collection-selection-key={item.eventId}
           class={[
@@ -345,12 +370,13 @@ export default defineComponent({
                       <>
                         {content}
                         {!blocked && <FileVideoProgress seconds={item.done ? duration : seconds} duration={duration} />}
+                        {hitArea()}
                       </>,
                     ),
                     name: ({ content }: { content: VNodeChild }) => (
-                      <button ref={filename} type="button" class="min-w-0 text-left" data-gallery-name="" data-recent-action="prompt" disabled={!!blocked} {...openEvents}>
+                      <OpenAction ref={filename} class={['min-w-0 text-left', href.value && 'file-video-name-link']} data-gallery-name="" data-recent-action="prompt" {...openEvents} {...action} onKeydown={openWithSpace}>
                         {content}
-                      </button>
+                      </OpenAction>
                     ),
                     status: () => blocked ? <span>{blockedReason[blocked]}</span> : <span title={watchedLabel}>{time}</span>,
                     badges: () => badgesNode,
@@ -404,6 +430,7 @@ export default defineComponent({
                     </div>
                   </>
                 )}
+          {hitArea()}
           {moreNode}
         </article>
       )

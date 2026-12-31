@@ -566,6 +566,7 @@ export default defineComponent({
                     selecting={selection.active.value}
                     menuOpen={menu.value?.item === item}
                     busy={busy.value}
+                    href={recent.videoHref(item)}
                     open={recent.open}
                     onPick={pick}
                     onMenu={toggleMenu}

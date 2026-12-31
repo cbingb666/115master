@@ -95,5 +95,9 @@ export function createMockRecent(world: MockWorld) {
       removed.add(id)
   }
 
+  /** 视频深链可在空白标签页打开演示历史中的文件。 */
+  if (typeof location !== 'undefined' && /^#\/video\/mock-recent-\d+(?:\?|$)/.test(location.hash))
+    seed()
+
   return { page, stamps, scenario, remove }
 }

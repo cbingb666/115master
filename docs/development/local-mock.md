@@ -54,7 +54,7 @@
 
 ### 最近播放
 
-在 Space 侧栏或手机菜单中打开**最近播放**，也可直达 `/#/drive/recent`。首次进入才创建虚构的自然影集。视频共用仓库的 `video/demo.mp4`，封面来自 `video/public/film/covers`。
+在 Space 侧栏或手机菜单中打开**最近播放**，也可直达 `/#/drive/recent`。进入最近播放或直接打开其中的演示视频时，会创建虚构的自然影集。视频共用仓库的 `video/demo.mp4`，封面来自 `video/public/film/covers`。
 
 在地址的 `#` 前加 `?recent=verify` 可检查使用 Web 历史字段直接展示整页记录。切换文件浏览的加载方式可验证分页或滚动追加。加 `?recent=page-error` 可测试第二页失败后重试。把值换成 `empty`、`hidden`、`disabled`、`expired`、`unknown`、`denied` 或 `limited`，分别检查空列表、记录隐藏、记录关闭、登录失效、开关未知、无权查看和首次限流。
 

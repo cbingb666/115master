@@ -456,13 +456,25 @@ export function useRecent(entry: DriveEntry) {
     })
   }
 
-  async function open(item: RecentItem, mode: 'prompt' | 'continue' | 'replay' | 'folder', target?: HTMLElement, takePreview?: () => PreviewPlayback | undefined) {
+  function playableAccount(item: RecentItem) {
     const account = historyAccount.value
-    if (!entry.active.value || !account || busy.value || feed.checking.value || !feed.retryable.value || item.blocked || !feed.rows.value.includes(item))
+    if (!entry.active.value || !account || account.signal.aborted || busy.value || feed.checking.value
+      || !feed.retryable.value || item.blocked || !feed.rows.value.includes(item) || historyPrivacy(account).hidden(item)) {
+      return
+    }
+    return account
+  }
+
+  function videoHref(item: RecentItem) {
+    if (item.pickCode && playableAccount(item))
+      return router.resolve({ name: 'video', params: { pickCode: item.pickCode } }).href
+  }
+
+  async function open(item: RecentItem, mode: 'prompt' | 'continue' | 'replay' | 'folder', target?: HTMLElement, takePreview?: () => PreviewPlayback | undefined) {
+    const account = playableAccount(item)
+    if (!account)
       return
     const restrictions = historyPrivacy(account)
-    if (restrictions.hidden(item))
-      return
     const top = scroll()?.scrollTop ?? 0
     feed.notice.value = ''
     const controller = new AbortController()
@@ -555,6 +567,7 @@ export function useRecent(entry: DriveEntry) {
     clearFilters,
     search,
     searchVisit: !!initial,
+    videoHref,
     open,
     starFiles,
     rateFiles,

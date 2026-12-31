@@ -157,6 +157,53 @@ async function verifyGalleryCover(page, row) {
   assert.equal(await labels.count(), 0)
 }
 
+async function verifyRecentVideoLinks(page, origin, row) {
+  const directory = page.url()
+  const destination = `${origin}/#/video/mock-recent-0`
+  const switcher = page.getByRole('button', { name: /切换视图，当前/ })
+  async function selectView(label) {
+    if (await switcher.getAttribute('aria-label') !== `切换视图，当前${label}`) {
+      await switcher.click()
+      await page.getByRole('menuitem', { name: label, exact: true }).click()
+    }
+  }
+
+  for (const [index, label] of ['卡片', '列表', '长廊'].entries()) {
+    await selectView(label)
+    await row.scrollIntoViewIfNeeded()
+    const bounds = await row.boundingBox()
+    const cover = await row.locator('.recent-poster, .gallery-cover').boundingBox()
+    const title = await row.locator('.recent-name, [data-gallery-name]').boundingBox()
+    assert(bounds && cover && title)
+    const points = [
+      { x: cover.x + cover.width / 2, y: cover.y + cover.height / 2 },
+      { x: title.x + Math.min(title.width / 2, 24), y: title.y + title.height / 2 },
+      // 列表底色延伸到滚动条下面，保留滚动条自己的鼠标操作。
+      { x: bounds.x + bounds.width - 20, y: bounds.y + bounds.height - 4 },
+    ]
+    for (const point of points) {
+      const actual = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('a')?.href, point)
+      assert.equal(actual, destination, `${label}的封面、标题和留白应指向当前视频`)
+    }
+    const { x, y } = points[index]
+    const [tab] = await Promise.all([
+      page.context().waitForEvent('page'),
+      page.mouse.click(x, y, { button: 'middle' }),
+    ])
+    try {
+      await tab.waitForURL(destination)
+      await tab.locator('video').first().waitFor()
+      assert.equal(page.url(), directory)
+      await row.waitFor()
+    }
+    finally {
+      await tab.close()
+      await page.bringToFront()
+    }
+  }
+  await selectView('卡片')
+}
+
 export async function verifyRecent(page, origin, capture) {
   page.setDefaultTimeout(12_000)
   const button = name => page.getByRole('button', { name, exact: true })
@@ -181,6 +228,8 @@ export async function verifyRecent(page, origin, capture) {
   assert.doesNotMatch(await item(0).textContent(), /继续|00:34|00:08/)
   assert.equal(await item(0).locator('.app-font-file-size').textContent(), '15 MB')
   assert.equal(await item(7).locator('.app-font-file-size').count(), 0)
+  assert.equal(await item(7).locator('a[href*="/video/"]').count(), 0)
+  await verifyRecentVideoLinks(page, origin, item(0))
   await capture?.('recent-first')
   const progress = () => page.evaluate(async () => (await import('/state.ts')).world.history.get('mock-recent-0'))
   const initialProgress = await progress()

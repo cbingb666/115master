@@ -121,6 +121,7 @@ async function mount(
     retryable: ref(true),
     filtered: ref(false),
     notice: ref(''),
+    videoHref: vi.fn(),
     open: vi.fn(),
     starFiles: vi.fn(),
     rateFiles: vi.fn(),
