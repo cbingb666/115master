@@ -323,7 +323,7 @@ describe('library film detail page', () => {
     expect(rows[0]!.querySelector('[data-action="manage-file"]')?.textContent).toContain('管理')
 
     expect(files.textContent).not.toContain('所在目录')
-    expect(files.textContent).not.toContain('115 标签')
+    expect(files.textContent).not.toContain('网盘标签')
     expect(files.querySelector('.ml-group')).toBeNull()
     view.dispose()
   })

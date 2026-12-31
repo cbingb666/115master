@@ -829,7 +829,7 @@ export default defineComponent({
           {labelsFailed.value && (
             <div class="lib-banner lib-banner--error" role="status" data-app-lib-labels-error="">
               <div class="lib-banner__main">
-                <span class="lib-banner__title">部分 115 标签加载失败</span>
+                <span class="lib-banner__title">部分网盘标签加载失败</span>
                 <span class="lib-banner__meta">标签筛选可能不完整。</span>
               </div>
               <button type="button" class="lib-banner__btn" onClick={() => void data.ensureFolderLabels(filmFolderCids.value, { retry: true })}>
@@ -922,7 +922,7 @@ export default defineComponent({
         return (
           <div class="lib-empty-card" data-app-lib-labels-loading="">
             <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
-            <p>正在加载 115 标签…</p>
+            <p>正在加载网盘标签…</p>
           </div>
         )
       }

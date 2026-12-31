@@ -329,8 +329,8 @@ async function verifyHomeContent(page, origin, capture) {
   await hero.getByRole('heading', { name: '星际远航', exact: true }).waitFor()
 
   const filterButtons = page.locator('.lib-filters [data-action="lib-filter-menu"]')
-  assert.equal(await filterButtons.count(), 2, '更多题材和 115 标签保留独立下拉')
-  assert.deepEqual(await filterButtons.locator('.lib-flt-btn__label').allTextContents(), ['更多题材', '115 标签'])
+  assert.equal(await filterButtons.count(), 2, '更多题材和网盘标签保留独立下拉')
+  assert.deepEqual(await filterButtons.locator('.lib-flt-btn__label').allTextContents(), ['更多题材', '网盘标签'])
   assert.equal(await page.locator('[data-action="lib-cat"], [data-action="lib-genre"], [data-action="lib-tag"]').count(), 0, '筛选选项不应平铺成一行')
   assert.equal(await page.locator('.lib-filters .lib-flt-clear').count(), 0, '未筛选时不显示清除')
 
@@ -380,7 +380,7 @@ async function verifyHomeContent(page, origin, capture) {
   assert.equal(await page.locator('.lib-poster-grid .lib-pcard').count(), 3, '科幻类型应有 3 部影片')
   const tagButton = page.locator('[data-action="lib-filter-menu"][data-menu="tag"]')
   await tagButton.click()
-  const tagPop = page.locator('.lib-filters [role="listbox"][aria-label="按 115 标签筛选"]')
+  const tagPop = page.locator('.lib-filters [role="listbox"][aria-label="按网盘标签筛选"]')
   await tagPop.waitFor()
   assert.match(await tagPop.locator('[data-val="1"]').textContent() ?? '', /演示素材\s*5/)
   assert.match(await tagPop.locator('[data-val="2"]').textContent() ?? '', /待整理\s*2/)
@@ -741,7 +741,7 @@ async function verifyResponsivePolish(page, origin, capture) {
       el.scrollTop = 0
     })
     await page.locator('[data-action="lib-filter-menu"][data-menu="tag"]').click()
-    const pop = page.locator('.lib-filters [role="listbox"][aria-label="按 115 标签筛选"]')
+    const pop = page.locator('.lib-filters [role="listbox"][aria-label="按网盘标签筛选"]')
     await pop.waitFor()
     const metrics = await pop.evaluate((el) => {
       const label = el.querySelector('.lib-flt-opt__label')
@@ -1217,7 +1217,7 @@ async function verifyDetailAndLocate(page, origin, capture) {
     assert.equal(await row.locator('[data-action="open-in-drive"]').count(), 0)
   }
   assert.equal(await rows.first().locator('[data-action="play-file"]').getAttribute('title'), '播放 多格式演示.webm')
-  assert.doesNotMatch(await files.textContent() ?? '', /所在目录|115 标签/)
+  assert.doesNotMatch(await files.textContent() ?? '', /所在目录|网盘标签/)
   assert.equal(await rows.last().evaluate(el => getComputedStyle(el).borderBottomWidth), '0px')
   assert.equal(await files.locator('.ml-group').count(), 0)
 
@@ -1302,7 +1302,7 @@ async function verifyDetailAndLocate(page, origin, capture) {
   await single.locator('.lib-dt-info h1').filter({ hasText: '星际远航' }).waitFor()
   assert.match(await single.locator('.lib-dt-rate').textContent() ?? '', /^9\.1 分 · /)
   assert.equal(await single.locator('.ver-row').count(), 1)
-  assert.doesNotMatch(await single.locator('.lib-dt-files').textContent() ?? '', /所在目录|115 标签/)
+  assert.doesNotMatch(await single.locator('.lib-dt-files').textContent() ?? '', /所在目录|网盘标签/)
   assert.equal(await single.locator('.ver-row').evaluate(el => getComputedStyle(el).borderBottomWidth), '0px')
   assert.equal(await single.locator('[data-default-version]').count(), 0, '单版本不额外标记默认')
   assert.equal((await single.locator('.lib-dt-info').textContent() ?? '').includes('★'), false)

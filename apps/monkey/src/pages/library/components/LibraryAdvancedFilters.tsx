@@ -15,7 +15,7 @@ interface Selection {
 }
 
 type Field = ProfileField | 'tag'
-const fieldLabels = { ...PROFILE_FIELDS, number: '编号', tag: '115 标签' }
+const fieldLabels = { ...PROFILE_FIELDS, number: '编号', tag: '网盘标签' }
 const collator = new Intl.Collator('zh-CN', { numeric: true })
 
 export function openLibraryAdvancedFilters(options: {
@@ -160,9 +160,10 @@ export function openLibraryAdvancedFilters(options: {
       confirmOnEnter: false,
       immersive: false,
       confirmText: () => `完成 · ${current.value.length} 部`,
+      showCancel: field !== 'tag',
       cancelText: '取消',
       onConfirm: commit,
-      actions: () => <button type="button" disabled={!selection.value.length} onClick={() => selection.value = []}>清除</button>,
+      actions: field === 'tag' ? undefined : () => <button type="button" disabled={!selection.value.length} onClick={() => selection.value = []}>清除</button>,
       headerActions: () => <button type="button" class="lib-advanced-close" aria-label="关闭" onClick={() => picker.close()}><Icon name={I.CLOSE} size="sm" /></button>,
       content: () => (
         <div class="lib-advanced-picker">
@@ -193,8 +194,10 @@ export function openLibraryAdvancedFilters(options: {
                     }
                     else {
                       selection.value = on ? [] : [value]
-                      commit()
-                      picker.close()
+                      if (field !== 'tag') {
+                        commit()
+                        picker.close()
+                      }
                     }
                   }}
                 >

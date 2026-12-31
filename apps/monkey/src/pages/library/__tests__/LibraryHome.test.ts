@@ -1278,7 +1278,7 @@ describe('library home', () => {
       expect(mocks.data.ensureFolderLabels).toHaveBeenCalledWith(['10', '11', '12', '13', '14', '15', '16', '17'])
       expect(view.root.querySelector('[data-app-lib-labels-loading]')).toBeTruthy()
       expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
-      expect(view.root.querySelector('[data-app-lib-labels-loading]')?.textContent).toContain('正在加载 115 标签')
+      expect(view.root.querySelector('[data-app-lib-labels-loading]')?.textContent).toContain('正在加载网盘标签')
 
       const ready: Record<string, 'ready'> = {}
       for (const cid of ['10', '11', '12', '13', '14', '15', '16', '17'])
@@ -1348,6 +1348,7 @@ describe('library home', () => {
       expect(view.router.currentRoute.value.query.tag).toBe('unseen')
       expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
       const error = view.root.querySelector('[data-app-lib-labels-error]')!
+      expect(error.textContent).toContain('部分网盘标签加载失败')
       expect(error.textContent).toContain('标签筛选可能不完整')
       error.querySelector('button')!.click()
       expect(mocks.data.ensureFolderLabels).toHaveBeenLastCalledWith(expect.arrayContaining(['10']), { retry: true })
