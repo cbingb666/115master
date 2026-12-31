@@ -48,7 +48,7 @@
   align-self: start;
 }
 
-[data-video-linked] .gallery-warning {
+[data-video-linked] .gallery-warning:not(:has(> dialog)) {
   pointer-events: none;
 }
 
