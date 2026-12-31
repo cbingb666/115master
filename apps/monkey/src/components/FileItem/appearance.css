@@ -29,6 +29,39 @@
   contain: layout style;
 }
 
+.file-video-hit-area {
+  position: absolute;
+  inset: 0;
+  cursor: inherit;
+}
+
+.file-video-cover-link {
+  cursor: grab;
+}
+
+/* 这些控件位于普通文档流，需要单独抬高点击层。 */
+[data-video-linked]
+  :where(
+    .file-video-name-link,
+    [data-file-tag],
+    [data-video-accelerate],
+    button[data-video-cover-error]:not([data-video-cover-error-overlay]),
+    button.file-search-location,
+    button[aria-haspopup='menu']
+  ) {
+  position: relative;
+  z-index: var(--ui-z-raised);
+}
+
+/* 条目链接覆盖留白，让封面和独立控件保留各自的点击区域。 */
+[data-video-linked] :where(.file-video-cover, .gallery-check, .gallery-warning, [data-gallery-strip]) {
+  z-index: var(--ui-z-raised);
+}
+
+[data-video-linked] [data-video-cover-skeleton] {
+  pointer-events: none;
+}
+
 /* 直接指定过渡目标，避免 group-data 生成的后代通配符在每行进出视口时重算整张卡片。 */
 [data-in-viewport='false'] > .file-row-checkbox,
 [data-in-viewport='false'] > .file-row-body {

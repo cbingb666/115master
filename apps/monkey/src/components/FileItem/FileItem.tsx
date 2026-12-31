@@ -173,8 +173,14 @@ const FileItem = defineComponent({
     const emptyAvatar = shallowRef<string | undefined>(undefined)
     const avatar = media?.useActressAvatar(() => props.search && inViewport.value && parent.value && parent.value !== '0' ? props.location?.name : undefined) ?? emptyAvatar
     const failed = shallowRef<string>()
+    const videoHref = computed(() => {
+      const to = link.value?.to
+      if (isVideo.value && props.data.pc && to && !props.pathSelect && !props.selectMode && !props.disabled)
+        return router?.resolve(to).href
+    })
     const buttonAction = computed(() => !props.pathSelect && (
       (!!props.onNfoPreview && isNfoFile(props.data)) || (props.viewType === 'gallery' && !link.value)
+      || (isVideo.value && (props.selectMode || props.disabled))
     ))
     const ItemAction = computed(() => props.pathSelect ? 'button' : Link)
     const actionProps = computed(() => {
@@ -381,6 +387,7 @@ const FileItem = defineComponent({
           class={[
             'focus-visible:outline-primary block w-fit max-w-full min-w-0 cursor-default group-data-[select-mode=true]:cursor-pointer focus:outline-none focus-visible:outline-2',
             props.search && 'file-search-link',
+            videoHref.value && 'file-video-name-link',
           ]}
           {...actionProps.value}
           draggable={false}
@@ -396,6 +403,20 @@ const FileItem = defineComponent({
         >
           {content}
         </ItemAction.value>
+      )
+    }
+
+    /** 文件名提供键盘入口，封面上的链接仍处在拖拽源和快览区域内。 */
+    function videoHitArea(kind: 'row' | 'cover') {
+      return videoHref.value && (
+        <a
+          class={['file-video-hit-area', kind === 'cover' && 'file-video-cover-link']}
+          href={videoHref.value}
+          tabindex={-1}
+          aria-hidden="true"
+          draggable={false}
+          onClick={handleActionClick}
+        />
       )
     }
 
@@ -416,13 +437,14 @@ const FileItem = defineComponent({
                   group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]
                   group-data-[view-type=list]:overflow-hidden
                   group-data-[view-type=list]:rounded-md
-                `, props.viewType === 'gallery' && 'gallery-cover', !props.pathSelect && 'select-none', props.search && 'file-search-thumbnail'],
+                `, props.viewType === 'gallery' && 'gallery-cover', !props.pathSelect && 'select-none', props.search && 'file-search-thumbnail', videoHref.value && 'file-video-cover'],
               onMousedown: stopPropagation,
               ...sourceProps,
             }
             const content = () => [
               cover,
               isVideo.value && !props.pathSelect && <FileVideoProgress seconds={props.data.current_time} duration={props.data.play_long} />,
+              videoHitArea('cover'),
             ]
             if (!previewProps.value || !media)
               return <span {...coverAttrs}>{content()}</span>
@@ -518,6 +540,7 @@ const FileItem = defineComponent({
             data-select-mode={props.selectMode}
             data-selection-space={reserveCheckboxSpace.value || undefined}
             data-stripe={props.index % 2 === 1 ? 'even' : 'odd'}
+            data-video-linked={videoHref.value ? '' : undefined}
             data-view-type={props.viewType}
             aria-posinset={props.index + 1}
             aria-setsize={props.setsize || undefined}
@@ -600,6 +623,7 @@ const FileItem = defineComponent({
                     </FileItemContent>
                   </div>
                 ))}
+            {videoHitArea('row')}
             {!hideActions.value && more()}
           </div>
         ) }}
