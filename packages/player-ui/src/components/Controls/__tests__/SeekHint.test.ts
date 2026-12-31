@@ -11,7 +11,7 @@ import { useHud } from '../../../hooks/useHud'
 import { usePlaybackRate } from '../../../hooks/usePlaybackRate'
 import { usePlayerAudio } from '../../../hooks/usePlayerAudio'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
-import { RATE_FEEDBACK_EXIT_MS, SEEK_FEEDBACK_EXIT_MS, SEEK_FEEDBACK_HOLD_MS, useSeekFeedback } from '../../../hooks/useSeekFeedback'
+import { RATE_FEEDBACK_HOLD_MS, SEEK_FEEDBACK_EXIT_MS, SEEK_FEEDBACK_HOLD_MS, useSeekFeedback } from '../../../hooks/useSeekFeedback'
 import { useShortcutsActionListener } from '../../Shortcuts/shortcuts.hooks'
 import ControlBar from '../ControlBar'
 import ResumePlayback from '../ResumePlayback'
@@ -157,7 +157,7 @@ function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }
       ctx.audio = usePlayerAudio(ctx)
       ctx.hud = useHud(ctx)
       ctx.playbackRate = usePlaybackRate(ctx)
-      ctx.seekFeedback = useSeekFeedback(() => mediaId.value)
+      ctx.seekFeedback = useSeekFeedback(() => mediaId.value, () => effectiveRate.value)
       useShortcutsActionListener(ctx, useRecordState(), computed(() => DEFAULT_SHORTCUT_HANDLERS), computed(() => ({
         ...DEFAULT_ACTION_KEY_BINDINGS,
         percentageFastForward: ['e'],
@@ -232,17 +232,15 @@ it('挂载与退场无警告，进度条上方提示展示中文步进秒数与�
   expect(core.skip).toHaveBeenLastCalledWith(5)
   const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')
   expect(pill).not.toBeNull()
-  expect(pill?.parentElement?.getAttribute('data-snap')).toBe('true')
   expect(pill?.dataset.direction).toBe('forward')
   expect(pill?.dataset.kind).toBe('seek')
-  expect(pill?.textContent).toContain('快进 5 秒')
+  expect(pill?.textContent).toContain('5秒')
   expect(pill?.textContent).toContain('20:05')
   expect(host.querySelector('[role="status"]')?.textContent).toBe('快进 5 秒，当前 20:05')
   expect(host.querySelector('output')).toBeNull()
 
   await vi.advanceTimersByTimeAsync(40)
   await nextTick()
-  expect(pill?.parentElement?.getAttribute('data-snap')).toBe('false')
 
   await vi.advanceTimersByTimeAsync(SEEK_FEEDBACK_HOLD_MS - 40)
   await nextTick()
@@ -260,7 +258,9 @@ it('连按同方向原地累加不重挂载胶囊与文字，改为触发双箭�
   const firstPill = host.querySelector('[data-app-player-seek-hint]')
   const firstLabel = host.querySelector('[data-app-player-seek-hint-label]')
   const firstSvg = firstPill?.querySelector('svg')
-  expect(firstSvg?.getAttribute('data-wave')).toBe('false')
+  expect(firstSvg?.getAttribute('data-wave')).toBe('true')
+  const firstPointPulse = host.querySelector('[data-app-player-seek-point] > span')
+  expect(firstPointPulse?.getAttribute('data-wave')).toBe('true')
 
   await vi.advanceTimersByTimeAsync(500)
   await press('ArrowRight')
@@ -270,23 +270,25 @@ it('连按同方向原地累加不重挂载胶囊与文字，改为触发双箭�
   expect(secondPill).toBe(firstPill)
   expect(secondLabel).toBe(firstLabel)
   expect(secondSvg).not.toBe(firstSvg)
+  expect(host.querySelector('[data-app-player-seek-point] > span')).not.toBe(firstPointPulse)
   expect(secondSvg?.getAttribute('data-wave')).toBe('true')
   expect(secondSvg?.querySelectorAll('path')).toHaveLength(2)
-  expect(secondPill?.textContent).toContain('快进 10 秒')
+  expect(secondPill?.textContent).toContain('10秒')
   expect(secondPill?.textContent).toContain('20:10')
 
   await press('ArrowLeft')
   const backwardPill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')
   const backwardSvg = backwardPill?.querySelector('svg')
   expect(backwardPill?.dataset.direction).toBe('backward')
-  expect(backwardSvg?.getAttribute('data-wave')).toBe('false')
-  expect(backwardSvg?.classList.contains('rotate-180')).toBe(true)
-  expect(backwardPill?.textContent).toContain('快退 5 秒')
+  expect(backwardPill).toBe(firstPill)
+  expect(backwardSvg?.getAttribute('data-wave')).toBe('true')
+  expect(backwardSvg?.classList.contains('-scale-x-100')).toBe(true)
+  expect(backwardPill?.textContent).toContain('5秒')
 
   await press('ArrowLeft')
   const secondBackwardSvg = host.querySelector('[data-app-player-seek-hint] svg')
   expect(secondBackwardSvg?.getAttribute('data-wave')).toBe('true')
-  expect(secondBackwardSvg?.classList.contains('rotate-180')).toBe(true)
+  expect(secondBackwardSvg?.classList.contains('-scale-x-100')).toBe(true)
 
   await vi.advanceTimersByTimeAsync(SEEK_FEEDBACK_HOLD_MS + SEEK_FEEDBACK_EXIT_MS)
   await nextTick()
@@ -298,10 +300,10 @@ it('连按同方向原地累加不重挂载胶囊与文字，改为触发双箭�
 })
 
 it.each([
-  ['ArrowUp', 30, 'forward', '快进 30 秒'],
-  ['ArrowDown', -30, 'backward', '快退 30 秒'],
-  ['e', 253, 'forward', '快进 253 秒'],
-  ['q', -253, 'backward', '快退 253 秒'],
+  ['ArrowUp', 30, 'forward', '30秒'],
+  ['ArrowDown', -30, 'backward', '30秒'],
+  ['e', 253, 'forward', '253秒'],
+  ['q', -253, 'backward', '253秒'],
 ] as const)('%s 快捷键正确显示大步/百分比快进快退胶囊且不弹顶部 HUD', async (key, seconds, direction, label) => {
   const { host, core } = mount()
   await press(key)
@@ -324,8 +326,8 @@ it('长按快进原地切换为 3× 倍速胶囊，松手、切集与窗口失�
   expect(ratePill).toBe(seekPill)
   expect(ratePill?.dataset.kind).toBe('rate')
   expect(ratePill?.querySelector('svg')?.getAttribute('data-wave')).toBe('false')
-  expect(ratePill?.querySelector('[data-pulse]')?.getAttribute('data-pulse')).toBe('true')
-  expect(ratePill?.textContent).toContain('3× 倍速')
+  expect(ratePill?.dataset.holding).toBe('true')
+  expect(ratePill?.textContent).toContain('3×')
   expect(host.querySelector('[role="status"]')?.textContent).toBe('快速播放 3 倍')
 
   await vi.advanceTimersByTimeAsync(2000)
@@ -334,8 +336,13 @@ it('长按快进原地切换为 3× 倍速胶囊，松手、切集与窗口失�
   window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight' }))
   await nextTick()
   expect(effectiveRate.value).toBe(1.5)
-  expect(host.querySelector('[data-app-player-seek-hint]')?.getAttribute('data-fading')).toBe('true')
-  await vi.advanceTimersByTimeAsync(RATE_FEEDBACK_EXIT_MS)
+  expect(ratePill?.dataset.holding).toBe('false')
+  expect(ratePill?.dataset.fading).toBe('false')
+  expect(ratePill?.textContent).toContain('1.5×')
+  expect(host.querySelector('[role="status"]')?.textContent).toBe('恢复播放 1.5 倍')
+  await vi.advanceTimersByTimeAsync(RATE_FEEDBACK_HOLD_MS)
+  expect(ratePill?.dataset.fading).toBe('true')
+  await vi.advanceTimersByTimeAsync(SEEK_FEEDBACK_EXIT_MS)
   await nextTick()
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
 
@@ -353,7 +360,7 @@ it('长按快进原地切换为 3× 倍速胶囊，松手、切集与窗口失�
   window.dispatchEvent(new Event('blur'))
   await nextTick()
   expect(effectiveRate.value).toBe(1.5)
-  await vi.advanceTimersByTimeAsync(RATE_FEEDBACK_EXIT_MS)
+  await vi.advanceTimersByTimeAsync(RATE_FEEDBACK_HOLD_MS + SEEK_FEEDBACK_EXIT_MS)
   await nextTick()
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
 })
@@ -395,7 +402,7 @@ it('控制栏展开态下与悬停预览互斥、自动避让任务与恢复按�
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
   isPip.value = false
   await nextTick()
-  expect(host.querySelector('[data-app-player-seek-hint]')?.parentElement?.getAttribute('data-snap')).toBe('true')
+  expect(host.querySelector('[data-app-player-seek-hint]')).not.toBeNull()
 
   // controlsDisabled 时隐藏
   controlsDisabled.value = true
@@ -412,8 +419,8 @@ it('控制栏展开态下与悬停预览互斥、自动避让任务与恢复按�
   expect(host.textContent).toContain('恢复到')
 })
 
-it('compact 单行布局抬升至同排按钮顶边之上避免首尾碰撞，换行或 separate 保持紧贴 8px 轨道 10px', async () => {
-  const { host, ctx, controlsVisible, progressBarWrapperRef } = mount({ controlsVisible: true })
+it('compact 单行布局夹紧在轨道范围内，换行及 separate 布局夹紧在视口边缘，始终距轨道 3px', async () => {
+  const { host, ctx, core, controlsVisible, progressBarWrapperRef } = mount({ controlsVisible: true })
   const transport = document.createElement('div')
   const wrapper = document.createElement('div')
   const trackOuter = document.createElement('span')
@@ -435,22 +442,24 @@ it('compact 单行布局抬升至同排按钮顶边之上避免首尾碰撞，�
 
   ctx.rootProps.progressBarLayout = 'compact'
   controlsVisible.value = true
+  core.currentTime = 2
   await press('ArrowLeft')
   const compactAnchor = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!.parentElement!
-  // 720 - 646 + 10 = 84px（按钮顶边 646 上方精确留 10px，零碰撞）
-  expect(compactAnchor.style.bottom).toBe('84px')
+  expect(compactAnchor.style.left).toBe('390px')
+  expect(compactAnchor.style.bottom).toBe('56px')
+  expect(host.querySelector('[data-app-player-seek-hint-label]')?.textContent).toBe('2秒')
 
-  // separate 布局（进度条满宽独立一行）保持紧贴 8px 轨道上方 10px：720 - 667 + 10 = 63px
   ctx.rootProps.progressBarLayout = 'separate'
   await nextTick()
-  expect(compactAnchor.style.bottom).toBe('63px')
+  expect(compactAnchor.style.left).toBe('320px')
+  expect(compactAnchor.style.bottom).toBe('56px')
 
-  // 窄视口下 compact 换行后 wrapper 满宽与 transport 同宽，同样紧贴 8px 轨道上方 10px
   ctx.rootProps.progressBarLayout = 'compact'
   vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 600, 1232, 40))
   vi.spyOn(trackOuter, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 616, 1232, 8))
   await press('ArrowRight')
-  expect(host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!.parentElement!.style.bottom).toBe('114px')
+  expect(compactAnchor.style.left).toBe('12px')
+  expect(compactAnchor.style.bottom).toBe('107px')
 })
 
 it('悬停预览抑制期间进入淡出态后移出鼠标，绝不首次挂载退场中幽灵胶囊', async () => {
@@ -461,7 +470,7 @@ it('悬停预览抑制期间进入淡出态后移出鼠标，绝不首次挂载�
   await press('ArrowRight')
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
 
-  // 进入 800-960ms fading: true 窗口后解除悬停抑制
+  // 进入淡出期后解除悬停抑制
   await vi.advanceTimersByTimeAsync(SEEK_FEEDBACK_HOLD_MS + 20)
   await nextTick()
   isPreviewVisible.value = false
@@ -469,7 +478,7 @@ it('悬停预览抑制期间进入淡出态后移出鼠标，绝不首次挂载�
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
 })
 
-it('胶囊可见期间视口大幅缩窄时立即启用 snap 瞬时重落位，零过渡裁切', async () => {
+it('提示可见期间视口大幅缩窄后立即重新夹紧，播放头保持独立定位', async () => {
   const callbacks: Array<ResizeObserverCallback> = []
   class MockResizeObserver {
     constructor(cb: ResizeObserverCallback) {
@@ -477,43 +486,28 @@ it('胶囊可见期间视口大幅缩窄时立即启用 snap 瞬时重落位，�
     }
 
     observe() {}
-    unobserve() {}
     disconnect() {}
   }
   vi.stubGlobal('ResizeObserver', MockResizeObserver)
 
   const { host, core } = mount()
   let width = 1280
-  let height = 720
-  vi.spyOn(host, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, height))
+  vi.spyOn(host, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, 240))
 
   core.currentTime = core.duration
   await press('ArrowRight')
-  const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!
-  Object.defineProperty(pill, 'offsetWidth', { configurable: true, value: 134 })
-  await press('ArrowRight')
+  const anchor = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!.parentElement!
+  const point = host.querySelector<HTMLElement>('[data-app-player-seek-point]')!
+  expect(anchor.style.left).toBe('1128px')
+  expect(point.style.left).toBe('1280px')
 
-  // 等待双帧解除初始 snap，进入平滑跟随态
-  await vi.advanceTimersByTimeAsync(40)
-  await nextTick()
-  const anchor = pill.parentElement!
-  expect(anchor.getAttribute('data-snap')).toBe('false')
-  expect(anchor.style.transform).toBe('translate3d(1134px, 0, 0)')
-
-  // 实时缩窄视口至 390×240 并触发 ResizeObserver
   width = 390
-  height = 240
   for (const cb of callbacks)
     cb([], {} as ResizeObserver)
   await nextTick()
 
-  expect(anchor.getAttribute('data-snap')).toBe('true')
-  // 390 - 12 - 134 = 244px
-  expect(anchor.style.transform).toBe('translate3d(244px, 0, 0)')
-
-  await vi.advanceTimersByTimeAsync(40)
-  await nextTick()
-  expect(anchor.getAttribute('data-snap')).toBe('false')
+  expect(anchor.style.left).toBe('238px')
+  expect(point.style.left).toBe('390px')
 })
 
 it('seekHint 与 Loading 样式均将 @variant motion-reduce 嵌套在选择器内以支持局部子树降动效', () => {
@@ -521,7 +515,7 @@ it('seekHint 与 Loading 样式均将 @variant motion-reduce 嵌套在选择器�
   const loadingCss = readFileSync(resolve(import.meta.dirname, '../../Loading/style.module.css'), 'utf8')
   expect(seekHintCss).not.toMatch(/^@variant motion-reduce/m)
   expect(loadingCss).not.toMatch(/^@variant motion-reduce/m)
-  expect(seekHintCss).toMatch(/\.seek-hint-pill\[data-fading='true'\][\s\S]*animation:\s*none/)
+  expect(seekHintCss).toMatch(/@variant motion-reduce\s*\{\s*transition: none/)
 })
 
 it('a-B 片段截取模式下快进胶囊紧贴进度条上方不随顶部工具栏抬升，拖拽选区手柄时自动隐藏避免与缩略图重叠', async () => {
@@ -548,8 +542,8 @@ it('a-B 片段截取模式下快进胶囊紧贴进度条上方不随顶部工具
   await press('ArrowRight')
   const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')
   expect(pill).not.toBeNull()
-  // 进度条顶边 644，底边 720 -> 720 - 644 + 10 = 86px，保持紧贴进度条上方不被顶部 A-B 工具栏顶飞
-  expect(pill?.parentElement?.style.bottom).toBe('86px')
+  // 进度条顶边 644，底边 720，留 3px 间距。
+  expect(pill?.parentElement?.style.bottom).toBe('79px')
 
   // 拖拽 A-B 选区手柄时隐藏快进胶囊，避免与进度条缩略图预览重叠
   clipDraggingHandle.value = 'start'
@@ -584,11 +578,7 @@ it('截图结果卡可见且播放头在末尾时，快进胶囊仍自然贴合�
   await press('ArrowRight')
   const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!
   expect(pill).not.toBeNull()
-  vi.spyOn(pill, 'offsetWidth', 'get').mockReturnValue(134)
-  vi.spyOn(pill, 'offsetHeight', 'get').mockReturnValue(28)
-  await press('ArrowRight')
 
-  // 1280 - 12 - 134 = 1134px，贴合最右侧播放头，bottom 紧贴进度条上方 86px
-  expect(pill.parentElement?.style.transform).toBe('translate3d(1134px, 0, 0)')
-  expect(pill.parentElement?.style.bottom).toBe('86px')
+  expect(pill.parentElement?.style.left).toBe('1128px')
+  expect(pill.parentElement?.style.bottom).toBe('79px')
 })

@@ -9,6 +9,7 @@ import ThumbnailDebugRuler from './ThumbnailDebugRuler'
 import { TimelineSlider } from './TimelineSlider'
 
 export function PipProgressBar({ timeline }: { timeline: ReturnType<typeof usePipProgress> }) {
+  const { seekFeedback } = usePlayerContext()
   const enabled = timeline.canSeek.value
   return (
     <div
@@ -29,7 +30,7 @@ export function PipProgressBar({ timeline }: { timeline: ReturnType<typeof usePi
       onLostpointercapture={timeline.cancelDrag}
       onKeydown={timeline.handleKey}
     >
-      <ProgressTrack layout="pip" fraction={timeline.fraction.value} pending={timeline.dragging.value} />
+      <ProgressTrack layout="pip" fraction={timeline.fraction.value} pending={timeline.dragging.value || Boolean(seekFeedback?.message.value)} />
     </div>
   )
 }
@@ -44,7 +45,7 @@ export default defineComponent({
   },
 
   setup(props) {
-    const { progressBar, playerCore, rootProps, logger, capture, controls } = usePlayerContext()
+    const { progressBar, playerCore, rootProps, logger, capture, controls, seekFeedback } = usePlayerContext()
 
     /** 缩略图组件引用 */
     const thumbnailRef = ref<{ getCurrentFrameTime?: () => number | null } | null>(null)
@@ -73,6 +74,7 @@ export default defineComponent({
     const suppressTrackTransition = computed(() =>
       isPositionPending.value
       || controls?.visible.value === false
+      || Boolean(seekFeedback?.message.value)
       || Boolean(capture?.isRecordingGif.value),
     )
     const clipActive = computed(() => !props.immersive && Boolean(capture?.clipModeActive.value) && canSeek.value)
@@ -135,7 +137,7 @@ export default defineComponent({
                   class={[
                     'pointer-events-none absolute top-1/2 size-2 -translate-1/2 rounded-full bg-white opacity-0 shadow-[0_0_0_1px_rgb(0_0_0_/0.45)] group-focus-visible/timeline:opacity-100 group-focus-visible/timeline:outline-2 group-focus-visible/timeline:outline-offset-2 group-focus-visible/timeline:outline-white forced-colors:bg-[Highlight] forced-colors:outline-[Highlight]',
                     !suppressTrackTransition.value && 'transition-[left] duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none',
-                    isHovering.value && 'opacity-100',
+                    isHovering.value && (!seekFeedback?.message.value || isPreviewVisible.value || isDragging.value) && 'opacity-100',
                     isDragging.value && 'scale-150',
                   ]}
                   style={{ left: `${fraction.value * 100}%` }}

@@ -6,6 +6,14 @@
   --x-player-range-thumb: var(--color-base-content);
   --x-player-warning-fg: var(--color-warning);
   --x-player-warning-fill: 10%;
+  --x-player-seek-hint-bg: rgb(20 22 27 / 0.95);
+  --x-player-seek-hint-border: rgb(255 255 255 / 0.13);
+  --x-player-seek-hint-time: #fafbfd;
+  --x-player-seek-hint-value: #d7dae1;
+  --x-player-seek-hint-unit: #b2b8c2;
+  --x-player-seek-hint-blue: #68c7ff;
+  --x-player-seek-hint-blue-muted: #478fb8;
+  --x-player-seek-hint-flash: #c5edff;
 }
 
 :root,
@@ -20,6 +28,14 @@
   --x-player-range-thumb: var(--color-primary);
   --x-player-warning-fg: color-mix(in oklab, var(--color-warning) 50%, var(--color-warning-content));
   --x-player-warning-fill: 26%;
+  --x-player-seek-hint-bg: rgb(249 250 252 / 0.96);
+  --x-player-seek-hint-border: rgb(18 32 52 / 0.18);
+  --x-player-seek-hint-time: #141920;
+  --x-player-seek-hint-value: #36404c;
+  --x-player-seek-hint-unit: #606b78;
+  --x-player-seek-hint-blue: #0068bb;
+  --x-player-seek-hint-blue-muted: #508fc4;
+  --x-player-seek-hint-flash: #1398ff;
 }
 
 [data-theme='dark'] {

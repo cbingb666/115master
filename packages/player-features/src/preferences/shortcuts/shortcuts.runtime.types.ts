@@ -7,7 +7,7 @@ import type { ColorGradingKey } from '../../videoColor/engine/params.js'
 type Readable<T> = Readonly<Ref<T>>
 
 export interface ShortcutControls {
-  playerCore: Readable<Pick<PlaybackCore, 'togglePlay' | 'skip' | 'duration' | 'adjustVolume'> | undefined>
+  playerCore: Readable<Pick<PlaybackCore, 'togglePlay' | 'skip' | 'currentTime' | 'duration' | 'adjustVolume'> | undefined>
   rootPropsVm: {
     seekSeconds: Readable<number>
     highSpeedSeekSeconds: Readable<number>
@@ -15,7 +15,6 @@ export interface ShortcutControls {
   }
   playbackRate: {
     fastForward: Readable<boolean>
-    longPressRate: Readable<number>
     startLongPressFastForward: () => void
     stopLongPressFastForward: () => void
     up: () => void
@@ -24,9 +23,9 @@ export interface ShortcutControls {
     reset: () => void
   }
   seekFeedback: {
-    hold: (rate: number) => void
+    hold: () => void
     release: () => void
-    show: (seconds: number) => void
+    show: (seconds: number, distance: number) => void
   }
   hud: {
     show: (notice: { key: string, title: string, value?: number | string }) => void

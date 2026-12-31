@@ -30,7 +30,7 @@ function mount() {
   } as unknown as PlayerContext
   app = createApp({
     setup() {
-      ctx.seekFeedback = useSeekFeedback(() => 'episode-1')
+      ctx.seekFeedback = useSeekFeedback(() => 'episode-1', () => 1)
       const visible = useImmersiveProgress(ctx)
       return () => visible.value ? h('output', '播放进度') : null
     },

@@ -22,7 +22,7 @@ export function ProgressTrack(props: {
     >
       <span
         data-app-player-progress-value=""
-        class={['absolute h-full w-full origin-left bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none', props.pending && 'transition-none']}
+        class={['absolute h-full w-full origin-left bg-white', props.pending ? 'transition-none' : 'transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none']}
         style={{ transform: `scaleX(${props.fraction})` }}
       />
       {props.preview && (

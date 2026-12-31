@@ -10,7 +10,7 @@ import { useDelayedLoading } from '../../../hooks/useDelayedLoading'
 import { usePlaybackRate } from '../../../hooks/usePlaybackRate'
 import { usePlayerAudio } from '../../../hooks/usePlayerAudio'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
-import { RATE_FEEDBACK_EXIT_MS, SEEK_FEEDBACK_EXIT_MS, SEEK_FEEDBACK_HOLD_MS, useSeekFeedback } from '../../../hooks/useSeekFeedback'
+import { RATE_FEEDBACK_HOLD_MS, SEEK_FEEDBACK_EXIT_MS, SEEK_FEEDBACK_HOLD_MS, useSeekFeedback } from '../../../hooks/useSeekFeedback'
 import ControlBar from '../../Controls/ControlBar'
 import SeekHint from '../../Controls/SeekHint'
 import Loading from '../../Loading'
@@ -139,7 +139,7 @@ function mount(options: boolean | { withMain?: boolean, withFeedback?: boolean, 
     setup() {
       context.audio = usePlayerAudio(context)
       if (withFeedback) {
-        context.seekFeedback = useSeekFeedback(() => mediaId.value)
+        context.seekFeedback = useSeekFeedback(() => mediaId.value, () => effectiveRate.value)
         context.playbackRate = usePlaybackRate(context)
       }
       if (withMain || withLoading) {
@@ -442,9 +442,9 @@ it('画中画沉浸态按快进不唤醒整套底栏，显示底边细条与胶�
   const firstLabel = target.querySelector('[data-app-player-seek-hint-label]')
   const firstSvg = firstPill?.querySelector('svg')
   expect(firstPill?.dataset.pip).toBe('true')
-  expect(firstPill?.parentElement?.style.bottom).toBe('10px')
-  expect(firstPill?.textContent).toContain('快进 5 秒')
-  expect(firstSvg?.getAttribute('data-wave')).toBe('false')
+  expect(firstPill?.parentElement?.style.bottom).toBe('7px')
+  expect(firstPill?.textContent).toContain('5秒')
+  expect(firstSvg?.getAttribute('data-wave')).toBe('true')
 
   // 连按累加：文字与胶囊原地不重挂载，双箭头触发接力扫光
   await vi.advanceTimersByTimeAsync(150)
@@ -457,13 +457,13 @@ it('画中画沉浸态按快进不唤醒整套底栏，显示底边细条与胶�
   expect(secondLabel).toBe(firstLabel)
   expect(secondSvg).not.toBe(firstSvg)
   expect(secondSvg?.getAttribute('data-wave')).toBe('true')
-  expect(secondPill?.textContent).toContain('快进 10 秒')
+  expect(secondPill?.textContent).toContain('10秒')
 
-  // 胶囊 800+160ms 退场，底边细条 1000ms 后进入退场并移除
+  // 提示淡出后，底边细条在 1000ms 后进入退场
   await vi.advanceTimersByTimeAsync(SEEK_FEEDBACK_HOLD_MS + SEEK_FEEDBACK_EXIT_MS)
   await nextTick()
   expect(target.querySelector('[data-app-player-seek-hint]')).toBeNull()
-  await vi.advanceTimersByTimeAsync(250)
+  await vi.advanceTimersByTimeAsync(500)
   await nextTick()
   expect(target.querySelector('[data-app-player-pip-immersive-progress]')).toBeNull()
 })
@@ -486,16 +486,11 @@ it('画中画底栏展开态胶囊锚定进度条上方并按宽窄窗安全夹�
   key(pipWindow, 'ArrowRight')
   await nextTick()
   const pill = target.querySelector<HTMLElement>('[data-app-player-seek-hint]')!
-  Object.defineProperty(pill, 'offsetWidth', { configurable: true, value: 120 })
-  Object.defineProperty(pill, 'offsetHeight', { configurable: true, value: 24 })
-  key(pipWindow, 'ArrowRight')
-  await nextTick()
 
   const anchor = pill.parentElement!
-  // 180 - 130 + 6 = 56px（紧贴小窗紧凑进度条上方 6px）
-  expect(anchor.style.bottom).toBe('56px')
-  // 320 - 8 - 120 = 192px（右侧 8px 安全夹紧）
-  expect(anchor.style.transform).toBe('translate3d(192px, 0, 0)')
+  expect(anchor.style.bottom).toBe('53px')
+  expect(anchor.style.left).toBe('172px')
+  expect(pipWindow.document.documentElement.style.getPropertyValue('--x-player-pip-seek-hint-offset')).toBe('75px')
 
   // 切到常规宽度 480px 且在开头 0%：左边距夹紧为 10px
   width = 480
@@ -507,12 +502,8 @@ it('画中画底栏展开态胶囊锚定进度条上方并按宽窄窗安全夹�
   key(pipWindow, 'ArrowLeft')
   await nextTick()
   const leftPill = target.querySelector<HTMLElement>('[data-app-player-seek-hint]')!
-  Object.defineProperty(leftPill, 'offsetWidth', { configurable: true, value: 120 })
-  Object.defineProperty(leftPill, 'offsetHeight', { configurable: true, value: 24 })
-  key(pipWindow, 'ArrowLeft')
-  await nextTick()
-  expect(leftPill.parentElement!.style.bottom).toBe('67px')
-  expect(leftPill.parentElement!.style.transform).toBe('translate3d(10px, 0, 0)')
+  expect(leftPill.parentElement!.style.bottom).toBe('62px')
+  expect(leftPill.parentElement!.style.left).toBe('10px')
 
   const capture = vi.fn()
   Object.defineProperty(slider, 'setPointerCapture', { value: capture })
@@ -530,13 +521,16 @@ it('画中画内长按快进原地切换为 3× 倍速，松手与小窗失焦�
   expect(effectiveRate.value).toBe(3)
   const pill = target.querySelector<HTMLElement>('[data-app-player-seek-hint]')
   expect(pill?.dataset.kind).toBe('rate')
-  expect(pill?.textContent).toContain('3× 倍速')
+  expect(pill?.textContent).toContain('3×')
 
   pipWindow.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }))
   await nextTick()
   expect(effectiveRate.value).toBe(1)
-  expect(target.querySelector('[data-app-player-seek-hint]')?.getAttribute('data-fading')).toBe('true')
-  await vi.advanceTimersByTimeAsync(RATE_FEEDBACK_EXIT_MS)
+  expect(pill?.dataset.fading).toBe('false')
+  expect(pill?.textContent).toContain('1×')
+  await vi.advanceTimersByTimeAsync(RATE_FEEDBACK_HOLD_MS)
+  expect(pill?.dataset.fading).toBe('true')
+  await vi.advanceTimersByTimeAsync(SEEK_FEEDBACK_EXIT_MS)
   await nextTick()
   expect(target.querySelector('[data-app-player-seek-hint]')).toBeNull()
 
@@ -554,7 +548,7 @@ it('画中画内长按 3× 倍速期间直接关闭小窗，主窗口恢复原�
   key(pipWindow, 'ArrowRight', { repeat: true })
   await nextTick()
   expect(effectiveRate.value).toBe(3)
-  expect(target.querySelector('[data-app-player-seek-hint]')?.textContent).toContain('3× 倍速')
+  expect(target.querySelector('[data-app-player-seek-hint]')?.textContent).toContain('3×')
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
 
   // 模拟直接关闭 Document PiP 窗口或点击返回主窗口
@@ -565,7 +559,7 @@ it('画中画内长按 3× 倍速期间直接关闭小窗，主窗口恢复原�
   expect(context.seekFeedback.message.value).toBeNull()
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
 
-  await vi.advanceTimersByTimeAsync(RATE_FEEDBACK_EXIT_MS)
+  await vi.advanceTimersByTimeAsync(RATE_FEEDBACK_HOLD_MS + SEEK_FEEDBACK_EXIT_MS)
   await nextTick()
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
 })

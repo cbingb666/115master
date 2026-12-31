@@ -193,7 +193,10 @@ export function usePlayerProvide(
     modal: useModalMonitor(),
     eventMitt,
     logger: xPlayerLogger,
-    seekFeedback: useSeekFeedback(() => rootProps.mediaId),
+    seekFeedback: useSeekFeedback(
+      () => rootProps.mediaId,
+      () => source.playerCore.value?.playbackRate ?? rootPropsVm.playbackRate.value,
+    ),
   }
 
   const videoColor = useVideoColor({

@@ -122,10 +122,10 @@ export default defineComponent({
         <Teleport to={host}>
           {currentText.value && (
             <div
-              class="absolute inset-x-0 mx-auto max-w-[92%] text-center whitespace-pre-wrap transition-[bottom] duration-200 ease-[var(--ui-ease-exit)] motion-reduce:transition-none"
+              class="absolute inset-x-0 mx-auto max-w-[92%] text-center whitespace-pre-wrap transition-[bottom] duration-200 ease-[var(--ui-ease-exit)] motion-reduce:transition-none [html:has([data-app-player-seek-hint])_&]:duration-0"
               style={{
                 fontSize: `${pipFontSize.value}px`,
-                bottom: 'calc(clamp(6px, 4%, 14px) + var(--x-player-pip-controls-offset, 0px))',
+                bottom: 'calc(clamp(6px, 4%, 14px) + max(var(--x-player-pip-controls-offset, 0px), var(--x-player-pip-seek-hint-offset, 0px)))',
               }}
             >
               <SubtitleText text={currentText.value} appearance={appearance.value} class="inline-block rounded-lg px-[0.3em] py-[0.05em]" />

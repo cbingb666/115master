@@ -19,6 +19,15 @@ function getHighSeekSeconds(ctx: ShortcutControls): number {
   return Math.max(1, Math.min(300, seconds))
 }
 
+function skipWithFeedback(ctx: ShortcutControls, seconds: number) {
+  const core = ctx.playerCore.value
+  if (!core)
+    return
+  const before = core.currentTime
+  core.skip(seconds)
+  ctx.seekFeedback?.show(seconds, Math.abs(core.currentTime - before))
+}
+
 export const DEFAULT_SHORTCUT_HANDLERS = {
   togglePlay: {
     keydown: (ctx) => {
@@ -34,12 +43,10 @@ export const DEFAULT_SHORTCUT_HANDLERS = {
           ctx.playbackRate?.startLongPressFastForward()
         }
         if (ctx.playbackRate?.fastForward.value)
-          ctx.seekFeedback?.hold(ctx.playbackRate.longPressRate.value)
+          ctx.seekFeedback?.hold()
         return
       }
-      const value = getSeekSeconds(ctx)
-      ctx.playerCore.value?.skip(value)
-      ctx.seekFeedback?.show(value)
+      skipWithFeedback(ctx, getSeekSeconds(ctx))
     },
     keyup: async (ctx) => {
       if (ctx.playbackRate?.fastForward.value) {
@@ -52,27 +59,21 @@ export const DEFAULT_SHORTCUT_HANDLERS = {
   fastBackward: {
     allowRepeat: true,
     keydown: (ctx) => {
-      const value = -getSeekSeconds(ctx)
-      ctx.playerCore.value?.skip(value)
-      ctx.seekFeedback?.show(value)
+      skipWithFeedback(ctx, -getSeekSeconds(ctx))
     },
   },
 
   highFastForward: {
     allowRepeat: true,
     keydown: (ctx) => {
-      const value = getHighSeekSeconds(ctx)
-      ctx.playerCore.value?.skip(value)
-      ctx.seekFeedback?.show(value)
+      skipWithFeedback(ctx, getHighSeekSeconds(ctx))
     },
   },
 
   highFastBackward: {
     allowRepeat: true,
     keydown: (ctx) => {
-      const value = -getHighSeekSeconds(ctx)
-      ctx.playerCore.value?.skip(value)
-      ctx.seekFeedback?.show(value)
+      skipWithFeedback(ctx, -getHighSeekSeconds(ctx))
     },
   },
 
@@ -83,8 +84,7 @@ export const DEFAULT_SHORTCUT_HANDLERS = {
       const duration = ctx.playerCore.value?.duration || 0
       const seconds = (duration * percentage) / 100
       const finalSeconds = seconds > 0 ? seconds : 1
-      ctx.playerCore.value?.skip(finalSeconds)
-      ctx.seekFeedback?.show(finalSeconds)
+      skipWithFeedback(ctx, finalSeconds)
     },
   },
 
@@ -95,8 +95,7 @@ export const DEFAULT_SHORTCUT_HANDLERS = {
       const duration = ctx.playerCore.value?.duration || 0
       const seconds = (duration * percentage) / 100
       const finalSeconds = seconds > 0 ? seconds : 1
-      ctx.playerCore.value?.skip(-finalSeconds)
-      ctx.seekFeedback?.show(-finalSeconds)
+      skipWithFeedback(ctx, -finalSeconds)
     },
   },
 

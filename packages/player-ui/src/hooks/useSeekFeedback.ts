@@ -1,18 +1,18 @@
 import { onScopeDispose, shallowRef, watch } from 'vue'
 
-export const SEEK_FEEDBACK_HOLD_MS = 800
-export const SEEK_FEEDBACK_EXIT_MS = 160
-export const RATE_FEEDBACK_EXIT_MS = 200
+export const SEEK_FEEDBACK_HOLD_MS = 420
+export const SEEK_FEEDBACK_EXIT_MS = 120
+export const RATE_FEEDBACK_HOLD_MS = 240
 
 export type SeekFeedback = {
   direction: 'forward' | 'backward'
   sequence: number
   pulse: number
   fading: boolean
-} & ({ kind: 'seek', seconds: number } | { kind: 'rate', rate: number })
+} & ({ kind: 'seek', seconds: number } | { kind: 'rate', rate: number, holding: boolean })
 
 /** 快进、快退与长按快速播放的进度条上方反馈状态。 */
-export function useSeekFeedback(mediaId: () => string) {
+export function useSeekFeedback(mediaId: () => string, getPlaybackRate: () => number) {
   const message = shallowRef<SeekFeedback | null>(null)
   let sequence = 0
   let pulse = 0
@@ -31,52 +31,57 @@ export function useSeekFeedback(mediaId: () => string) {
     message.value = null
   }
 
-  function show(seconds: number) {
-    if (!Number.isFinite(seconds) || seconds === 0)
+  function dismissAfter(hold: number) {
+    fade = setTimeout(() => {
+      if (message.value)
+        message.value = { ...message.value, fading: true }
+    }, hold)
+    timeout = setTimeout(clear, hold + SEEK_FEEDBACK_EXIT_MS)
+  }
+
+  function show(seconds: number, distance = Math.abs(seconds)) {
+    if (!Number.isFinite(seconds) || seconds === 0 || !Number.isFinite(distance))
       return
     const direction = seconds > 0 ? 'forward' : 'backward'
     const existing = message.value
     const accumulating = existing?.kind === 'seek' && existing.direction === direction
     const previous = accumulating ? existing.seconds : 0
-    const current = existing?.direction === direction ? existing.sequence : ++sequence
     cancel()
     message.value = {
       kind: 'seek',
       direction,
-      seconds: previous + Math.abs(seconds),
-      sequence: current,
-      pulse: accumulating ? ++pulse : 0,
+      seconds: previous + distance,
+      sequence: existing?.sequence ?? ++sequence,
+      pulse: ++pulse,
       fading: false,
     }
-    fade = setTimeout(() => {
-      if (message.value)
-        message.value = { ...message.value, fading: true }
-    }, SEEK_FEEDBACK_HOLD_MS)
-    timeout = setTimeout(clear, SEEK_FEEDBACK_HOLD_MS + SEEK_FEEDBACK_EXIT_MS)
+    dismissAfter(SEEK_FEEDBACK_HOLD_MS)
   }
 
-  function hold(rate: number) {
+  function hold() {
+    const rate = getPlaybackRate()
     if (!Number.isFinite(rate) || rate <= 0)
       return
-    if (message.value?.kind === 'rate' && message.value.rate === rate && !message.value.fading)
+    if (message.value?.kind === 'rate' && message.value.holding && message.value.rate === rate)
       return
     cancel()
     message.value = {
       kind: 'rate',
       direction: 'forward',
-      sequence: message.value?.direction === 'forward' ? message.value.sequence : ++sequence,
-      pulse: 0,
+      sequence: message.value?.sequence ?? ++sequence,
+      pulse: ++pulse,
       rate,
+      holding: true,
       fading: false,
     }
   }
 
   function release() {
-    if (message.value?.kind !== 'rate')
+    if (message.value?.kind !== 'rate' || !message.value.holding)
       return
     cancel()
-    message.value = { ...message.value, fading: true }
-    timeout = setTimeout(clear, RATE_FEEDBACK_EXIT_MS)
+    message.value = { ...message.value, rate: getPlaybackRate(), holding: false }
+    dismissAfter(RATE_FEEDBACK_HOLD_MS)
   }
 
   watch(mediaId, clear)

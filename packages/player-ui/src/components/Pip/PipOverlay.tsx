@@ -249,7 +249,7 @@ export default defineComponent({
           <Transition
             enterActiveClass="transition-[opacity,translate] duration-180 ease-[var(--ui-ease-enter)] motion-reduce:transition-none"
             leaveActiveClass="transition-[opacity,translate] duration-200 ease-[var(--ui-ease-exit)] motion-reduce:transition-none"
-            enterFromClass="translate-y-1 opacity-0 motion-reduce:translate-y-0"
+            enterFromClass={ctx.seekFeedback?.message.value ? 'opacity-0' : 'translate-y-1 opacity-0 motion-reduce:translate-y-0'}
             leaveToClass="translate-y-1 opacity-0 motion-reduce:translate-y-0"
             v-slots={{
               default: () => immersiveProgress.value && !visible.value && timeline.canSeek.value && (
@@ -257,7 +257,7 @@ export default defineComponent({
                   data-app-player-pip-immersive-progress=""
                   class="relative flex h-1 items-center"
                 >
-                  <ProgressTrack layout="immersive" fraction={timeline.fraction.value} pending={false} />
+                  <ProgressTrack layout="immersive" fraction={timeline.fraction.value} pending={true} />
                 </div>
               ),
             }}
