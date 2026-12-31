@@ -94,7 +94,17 @@ export default defineComponent({
         window.addEventListener('resize', measureTrack)
         measureTrack()
       }
+      /** 提前恢复即将进入视口的片架，避免绘制隔离影响可见海报的合成。 */
+      let visibility: IntersectionObserver | undefined
+      if (props.kind === 'poster' && !slots.default && typeof IntersectionObserver !== 'undefined') {
+        visibility = new IntersectionObserver((entries) => {
+          for (const entry of entries)
+            entry.target.toggleAttribute('data-rail-offscreen', !entry.isIntersecting)
+        }, { root: el.closest('[data-app-library-scroll]'), rootMargin: '128px 0px' })
+        visibility.observe(el)
+      }
       cleanup(() => {
+        visibility?.disconnect()
         el.removeEventListener('scroll', updateEdges)
         window.removeEventListener('resize', measureTrack)
         resizeObserver?.disconnect()

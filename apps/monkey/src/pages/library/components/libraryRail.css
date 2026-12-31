@@ -42,6 +42,11 @@
   min-width: 0;
 }
 
+/* 保留首张带详情的海报撑起整行，侧栏开合时仍按实时列宽计算片架高度。 */
+.lib-rail[data-rail-offscreen] > .lib-pcard:has(.lib-pcard__details) ~ .lib-pcard:not(:focus-within) {
+  content-visibility: auto;
+}
+
 @container (width >= 1700px) {
   :is(.lib-front, .lib-detail-body) .lib-rail:not(.lib-rail--landscape) {
     --rail-cols: 8;
