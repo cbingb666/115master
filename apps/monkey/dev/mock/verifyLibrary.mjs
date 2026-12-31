@@ -1785,6 +1785,97 @@ export async function scanVideoFolder(page, url) {
   await page.locator('#rail-all .lib-pcard[data-film="douban:mock_multi_format"]').waitFor()
 }
 
+export async function verifyLibrarySidebar(page, origin, capture) {
+  await page.setViewportSize({ width: 1440, height: 670 })
+  await scanVideoFolder(page, `${origin}/#/library`)
+  const normalLink = libraryNav(page).getByRole('link', { name: '影库', exact: true })
+  const auditLink = libraryNav(page).getByRole('link', { name: /^\d+ 项待处理，查看匹配记录$/ })
+  const panel = page.locator('[data-media-library-panel]')
+  const scroll = page.locator('[data-app-library-home] [data-app-library-scroll]')
+  await auditLink.waitFor()
+  const scrollTop = await scroll.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+    return el.scrollTop
+  })
+  assert.ok(scrollTop > 0, '影库应先滚离起点')
+
+  async function leaveLibrary() {
+    await fileNav(page).getByRole('link', { name: '全部文件', exact: true }).click()
+    await page.waitForURL(/#\/drive\/?$/)
+  }
+
+  async function expectPlainLibrary() {
+    await page.waitForURL(`${origin}/#/library`)
+    await panel.waitFor({ state: 'hidden' })
+  }
+
+  async function expectAudit() {
+    await page.waitForURL(/#\/library\?panel=results/)
+    await panel.getByRole('heading', { name: '匹配记录', exact: true }).waitFor()
+  }
+
+  await leaveLibrary()
+  await normalLink.getByText('影库', { exact: true }).click()
+  await expectPlainLibrary()
+  await page.waitForFunction(top => document.querySelector('[data-app-library-home] [data-app-library-scroll]')?.scrollTop === top, scrollTop)
+  await leaveLibrary()
+  await normalLink.locator('[aria-hidden="true"]').click()
+  await expectPlainLibrary()
+  await leaveLibrary()
+  const row = await normalLink.locator('..').boundingBox()
+  assert.ok(row)
+  await page.mouse.click(row.x + row.width - 2, row.y + row.height / 2)
+  await expectPlainLibrary()
+  await leaveLibrary()
+  const badge = await auditLink.boundingBox()
+  assert.ok(badge && badge.y > row.y + 2)
+  await page.mouse.click(badge.x + badge.width / 2, badge.y - 3)
+  await expectPlainLibrary()
+
+  await leaveLibrary()
+  await normalLink.focus()
+  await page.keyboard.press('Enter')
+  await expectPlainLibrary()
+  await normalLink.focus()
+  await page.keyboard.press('Tab')
+  assert.equal(await auditLink.evaluate(el => el === document.activeElement), true)
+  await page.keyboard.press('Enter')
+  await expectAudit()
+  await panel.getByRole('button', { name: '关闭面板' }).click()
+  await expectPlainLibrary()
+
+  await leaveLibrary()
+  await auditLink.click()
+  await expectAudit()
+  await panel.getByRole('button', { name: '关闭面板' }).click()
+  await expectPlainLibrary()
+  await page.getByRole('button', { name: '更多选项', exact: true }).click()
+  await page.getByRole('button', { name: '扫描与匹配', exact: true }).click()
+  await panel.getByRole('button', { name: '匹配记录', exact: true }).click()
+  await expectAudit()
+  await panel.getByRole('button', { name: '关闭面板' }).click()
+  await expectPlainLibrary()
+
+  await leaveLibrary()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const openMenu = page.getByRole('button', { name: '打开菜单', exact: true })
+  await openMenu.click()
+  await normalLink.click()
+  await expectPlainLibrary()
+  const drawer = page.getByRole('dialog', { name: '导航菜单', exact: true })
+  await drawer.waitFor({ state: 'hidden' })
+  await openMenu.click()
+  await auditLink.click()
+  await expectAudit()
+  await drawer.waitFor({ state: 'hidden' })
+  await capture?.('library-sidebar-audit')
+
+  await page.goto(`${origin}/#/library?panel=results&panelTab=unmatched`)
+  await expectAudit()
+  assert.equal(await panel.getByRole('radio', { name: /^未匹配/ }).isChecked(), true)
+  process.stdout.write('影库侧栏文字、图标、空白区、键盘、浏览位置恢复、折叠菜单及匹配记录深链通过。\n')
+}
+
 export async function verifyLibraryFavorites(page, origin, capture) {
   await scanVideoFolder(page, `${origin}/#/library`)
   const rail = page.locator('[data-rail-sec="all"] + [data-rail-sec="favorites"]')

@@ -75,7 +75,7 @@ describe('library sidebar badge', () => {
     }
   })
 
-  it('shows pending count as an amber badge with explicit label and links to audit results', async () => {
+  it('keeps the library link separate from the pending badge link to audit results', async () => {
     state.snapshot = {
       enabled: true,
       syncing: false,
@@ -88,11 +88,15 @@ describe('library sidebar badge', () => {
       expect(badge.textContent).toBe('3 项待处理')
       expect(badge.dataset.badgeTone).toBe('pending')
       expect(badge.className).toContain('bg-warning/15')
-      expect(badge.getAttribute('aria-label')).toBe('3 项待处理')
-      expect(badge.getAttribute('title')).toContain('3 项待处理')
-      const link = menu.root.querySelector<HTMLAnchorElement>('nav[aria-label="影库"] a')!
+      const navigation = menu.root.querySelector('nav[aria-label="影库"]')!
+      const [link, auditLink] = navigation.querySelectorAll('a')
       expect(link.getAttribute('aria-current')).toBe('page')
-      expect(link.getAttribute('href')).toBe('/library?panel=results')
+      expect(link.textContent).toBe('影库')
+      expect(link.getAttribute('href')).toBe('/library')
+      expect(badge.closest('a')).toBe(auditLink)
+      expect(auditLink.getAttribute('aria-label')).toBe('3 项待处理，查看匹配记录')
+      expect(auditLink.getAttribute('title')).toContain('3 项待处理')
+      expect(auditLink.getAttribute('href')).toBe('/library?panel=results')
     }
     finally {
       menu.dispose()
@@ -115,7 +119,9 @@ describe('library sidebar badge', () => {
       expect(badge.className).toContain('bg-primary/10')
       expect(badge.getAttribute('aria-label')).toBe('扫描中 40%')
       expect(badge.getAttribute('title')).toContain('扫描中 40%')
-      expect(menu.root.querySelector('nav[aria-label="影库"] a')?.getAttribute('href')).toBe('/library')
+      const links = menu.root.querySelectorAll('nav[aria-label="影库"] a')
+      expect(links).toHaveLength(1)
+      expect(links[0].getAttribute('href')).toBe('/library')
     }
     finally {
       menu.dispose()

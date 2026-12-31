@@ -161,6 +161,11 @@ describe('library visit history', () => {
       expect(router.currentRoute.value.fullPath).toBe('/library?panel=results')
       expect(visits.active.value?.position?.top).toBe(350)
 
+      await router.push('/drive/recent')
+      await router.push(visits.sidebarTarget(false))
+      expect(router.currentRoute.value.fullPath).toBe('/library')
+      expect(visits.active.value?.position?.top).toBe(350)
+
       await router.push({ name: 'video', params: { pickCode: '1' }, state: { libraryPlayback: true } })
       visits.discardAccountVisits()
       expect(visits.backToSource()).toBe(false)
