@@ -124,8 +124,6 @@ export function detailSeries(film: LibraryFilm, films: readonly LibraryFilm[], i
   return { title, members: entries, localFilms, inventory }
 }
 
-export type DetailCredit = 'actor' | 'studio' | 'series'
-
 export function detailTitles(film: Pick<LibraryFilm, 'title' | 'code' | 'originalTitle' | 'aliases' | 'mediaType'>) {
   const key = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
   const title = filmDisplayTitle(film).trim()
@@ -148,7 +146,8 @@ export function detailProfile(film: LibraryFilm) {
     if (!actors.has(value))
       actors.set(value, label)
   }
-  return { ...detailTitles(film), date, actors: [...actors], studio: film.record?.studio?.trim(), series: film.record?.seriesName?.trim() }
+  const directors = [...new Set(profileValues(film, 'director').map(({ value }) => value))]
+  return { ...detailTitles(film), date, actors: [...actors], directors, studio: film.record?.studio?.trim(), series: film.record?.seriesName?.trim() }
 }
 
 export function detailEpisode(version: LibraryVersion | undefined): string {

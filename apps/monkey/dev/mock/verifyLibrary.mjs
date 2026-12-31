@@ -2237,7 +2237,7 @@ async function verifyCrossSourceActors(page, origin, capture) {
   await capture?.('library-actor-both-sources')
   for (const key of expected) {
     await page.locator(`.lib-poster-grid [data-film="${key}"] .lib-pcard__open`).click()
-    await page.getByRole('button', { name: '夏川', exact: true }).click()
+    await page.getByRole('link', { name: '夏川', exact: true }).click()
     await page.waitForURL(url => url.hash.startsWith('#/library?') && url.hash.includes('profileFrom='))
     assert.deepEqual(await ids(), expected)
   }
@@ -2316,7 +2316,7 @@ export async function verifyLibraryFilters(page, origin, capture) {
   await page.locator('.lib-poster-grid .lib-pcard__open').click()
   const detail = page.locator('[data-app-film-detail]')
   await detail.locator('.lib-dt-genres').waitFor()
-  assert.equal(await detail.locator('.lib-dt-genre').count(), 202)
+  assert.equal(await detail.locator('.lib-dt-genres .lib-dt-link').count(), 202)
   const poster = detail.locator('.lib-dt-poster')
   assert.ok(await poster.evaluate((el) => {
     const rect = el.getBoundingClientRect()

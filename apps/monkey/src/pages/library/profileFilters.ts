@@ -2,6 +2,7 @@ import type { LibraryFilm } from './model'
 
 export const PROFILE_FIELDS = {
   actor: '演员',
+  director: '导演',
   studio: '片商',
   series: '系列',
   number: '番号',
@@ -14,6 +15,7 @@ export const PROFILE_FIELDS = {
 } as const
 
 export type ProfileField = keyof typeof PROFILE_FIELDS
+export type DetailCredit = Extract<ProfileField, 'actor' | 'director' | 'studio' | 'series'>
 export const LIBRARY_PROFILE_FIELDS = Object.keys(PROFILE_FIELDS) as ProfileField[]
 export type LibraryRefinements = Partial<Record<ProfileField, string[]>> & {
   genres?: string[]
@@ -39,6 +41,7 @@ export function libraryProfileSearch(value: string): string {
 }
 
 const fieldsByFilm: Record<Exclude<ProfileField, 'actor'>, (film: LibraryFilm) => readonly (string | undefined)[]> = {
+  director: film => film.directors,
   studio: film => [film.record?.studio],
   series: film => [film.record?.seriesName],
   number: film => [film.code],

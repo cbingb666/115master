@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { effectScope } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { libraryFilmTarget, openLibraryProfile, readLibraryRouteState, returnFromLibraryProfile, setLibraryRouteFilter, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
+import { libraryFilmTarget, libraryProfileTarget, readLibraryRouteState, returnFromLibraryProfile, setLibraryRouteFilter, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
 import { createLibraryVisitHistory } from '../visitHistory'
 
 async function withLibrary(run: (router: ReturnType<typeof createRouter>, visits: ReturnType<typeof createLibraryVisitHistory>) => Promise<void>) {
@@ -105,7 +105,7 @@ describe('library visit history', () => {
       const detail = router.currentRoute.value.fullPath
       const visit = visits.active.value
       expect(router.currentRoute.value.query.file).toBe('42')
-      await openLibraryProfile(router, 'actor', 'name:夏川')
+      await router.push(libraryProfileTarget(router.currentRoute.value, 'jav', 'actor', 'name:夏川'))
       await setLibraryRouteSort(router, 'title')
       await setLibraryRouteFilter(router, { refinements: { actor: ['name:夏川'], genres: ['剧情', '自然'], genreMatch: 'all' } })
       await setLibraryRouteFilter(router, { genre: '旅行' })

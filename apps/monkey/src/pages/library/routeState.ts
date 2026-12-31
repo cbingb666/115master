@@ -1,6 +1,6 @@
 import type { LocationQuery, LocationQueryRaw, LocationQueryValue, RouteLocationNormalizedLoaded, RouteLocationRaw, Router } from 'vue-router'
-import type { LibrarySort } from './model'
-import type { LibraryRefinements } from './profileFilters'
+import type { LibraryFilm, LibrarySort } from './model'
+import type { DetailCredit, LibraryRefinements } from './profileFilters'
 import { LIBRARY_SORT_OPTIONS } from './model'
 import { LIBRARY_PROFILE_FIELDS } from './profileFilters'
 import { libraryVisitHistory } from './visitHistory'
@@ -296,17 +296,13 @@ export function openLibrarySeries(router: Router, film: { mediaKey: string, medi
   return router.push({ name: 'library', query }).then(() => undefined, () => undefined)
 }
 
-export async function openLibraryProfile(router: Router, field: 'actor' | 'studio' | 'series', value: string): Promise<void> {
-  const route = router.currentRoute.value
-  const choice = value.trim()
-  if (route.name !== 'library-film' || !choice)
-    return
+export function libraryProfileTarget(route: Pick<RouteLocationNormalizedLoaded, 'fullPath'>, category: LibraryFilm['mediaType'], field: DetailCredit, value: string): RouteLocationRaw {
   const query = buildLibraryRouteQuery({ profileFrom: route.fullPath }, {
     ...DEFAULT_LIBRARY_ROUTE_STATE,
-    category: 'jav',
-    refinements: { [field]: [choice] },
+    category,
+    refinements: { [field]: [value] },
   })
-  await router.push({ name: 'library', query }).then(() => undefined, () => undefined)
+  return { name: 'library', query }
 }
 
 export function returnFromLibraryProfile(router: Router, from: unknown) {
