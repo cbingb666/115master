@@ -693,7 +693,6 @@ export default defineComponent({
               <Skeleton class="lib-loading-copy lib-loading-copy--short" shape="line" />
               <div class="lib-hero__actions" aria-hidden="true">
                 <Skeleton class="lib-loading-action" />
-                <Skeleton class="lib-loading-action" />
               </div>
             </div>
             <div class="lib-hero__picks" aria-hidden="true">

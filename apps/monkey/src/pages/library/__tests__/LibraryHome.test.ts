@@ -400,8 +400,9 @@ describe('library home', () => {
     expect(bg.style.backgroundImage).toContain('backdrop-a.jpg')
     expect(hero.querySelector('.lib-hero__syn')?.textContent).toBe(filmA.plot)
 
-    libraryUi.heroId = 'douban:2'
+    hero.querySelector<HTMLButtonElement>('[data-action="hero-pick"][data-film="douban:2"]')!.click()
     await settle()
+    expect(view.router.currentRoute.value.fullPath).toBe('/library')
     expect(wrap.querySelector('[data-app-lib-hero]')?.getAttribute('data-hero-film')).toBe('douban:2')
     await vi.waitFor(() => {
       expect(wrap.querySelectorAll('.lib-hero__bg')).toHaveLength(1)
@@ -412,6 +413,12 @@ describe('library home', () => {
     expect(hero.querySelector('.lib-hero__syn')?.textContent).toBe(filmB.plot)
     expect(hero.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1)
     expect(hero.querySelector('[aria-pressed="true"]')?.getAttribute('data-film')).toBe(filmB.mediaKey)
+    const open = hero.querySelector<HTMLButtonElement>('[data-action="hero-detail"]')!
+    expect(open.getAttribute('aria-label')).toBe(`打开《${filmB.title}》详情`)
+    open.click()
+    await settle()
+    expect(view.router.currentRoute.value.name).toBe('library-film')
+    expect(view.router.currentRoute.value.path).toBe(`/library/film/${filmB.mediaKey}`)
     view.dispose()
   })
 

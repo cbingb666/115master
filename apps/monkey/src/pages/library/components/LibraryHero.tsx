@@ -58,14 +58,17 @@ export default defineComponent({
         return
       const dx = touch.clientX - start.x
       const dy = touch.clientY - start.y
-      if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy))
+      if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy)) {
+        event.preventDefault()
         move(dx < 0 ? 1 : -1)
+      }
     }
 
     return () => {
       const film = props.film
       const picks = props.picks
       const backdrop = props.backdrop
+      const title = filmDisplayTitle(film)
       const runtime = formatRuntime(film.durationSec)
       const playback = resolveLibraryPlayback(film)
       const progress = playback?.progress
@@ -89,6 +92,14 @@ export default defineComponent({
             />
           </Transition>
           <div class="lib-hero__shade" aria-hidden="true" />
+          <button
+            type="button"
+            class="lib-hero__open"
+            data-action="hero-detail"
+            data-library-return-focus="hero-detail"
+            aria-label={`打开《${title}》详情`}
+            onClick={() => props.onOpen(film)}
+          />
           <div class="lib-hero__body" key={film.mediaKey}>
             {(film.originalTitle || film.code || film.mediaType === 'jav') && (
               <div class="lib-hero__kicker">
@@ -100,7 +111,7 @@ export default defineComponent({
                 )}
               </div>
             )}
-            <h1>{filmDisplayTitle(film)}</h1>
+            <h1>{title}</h1>
             <div class="lib-hero__meta">
               {film.rating !== undefined && (
                 <span class="lib-hero__rate" aria-label={`${formatRating(film.rating)} 分`}>
@@ -125,16 +136,6 @@ export default defineComponent({
               >
                 <Icon name={I.PLAY} size="sm" aria-hidden="true" />
                 {progress ? `继续播放 ${progress.percent}%` : '立即播放'}
-              </button>
-              <button
-                type="button"
-                class="lib-btn lib-btn--ghost"
-                data-action="hero-detail"
-                data-library-return-focus="hero-detail"
-                onClick={() => props.onOpen(film)}
-              >
-                查看详情
-                <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
               </button>
             </div>
           </div>

@@ -159,7 +159,7 @@ async function verifyHomeContent(page, origin, capture) {
     assert.ok(heroText.includes(text), `hero 应显示 ${text}`)
   assert.equal(heroText.includes('★'), false, 'hero 不应显示星标')
   assert.equal(await hero.getByRole('button', { name: '立即播放', exact: true }).count(), 1)
-  assert.equal(await hero.getByRole('button', { name: /查看详情/ }).count(), 1)
+  assert.equal(await hero.getByRole('button', { name: '打开《星际远航》详情', exact: true }).count(), 1)
   assert.match(await hero.locator('.lib-hero__bg').evaluate(el => getComputedStyle(el).backgroundImage), /\/mock-assets\/films\//, 'hero 应有全幅背景图')
   const heroMetrics = await hero.evaluate((el) => {
     const rect = el.getBoundingClientRect()
@@ -184,7 +184,7 @@ async function verifyHomeContent(page, origin, capture) {
       ambientImage: ambientStyle?.backgroundImage,
     }
   })
-  assert.equal(Math.round(heroMetrics.height), 380, '首页 hero 默认高度应为 380px')
+  assert.equal(Math.round(heroMetrics.height), 400, '1440px 窗口下的常规首页 hero 高度应为 400px')
   assert.equal(Math.round(heroMetrics.x), Math.round(heroMetrics.pageX), '首页 hero 应全幅无侧边距')
   assert.ok(heroMetrics.width >= heroMetrics.pageWidth - 1, `首页 hero 应铺满内容区，实际 ${heroMetrics.width}/${heroMetrics.pageWidth}`)
   assert.equal(heroMetrics.radius, '0px', '首页 hero 不应有圆角')
@@ -776,6 +776,7 @@ async function verifyResponsivePolish(page, origin, capture) {
     })
     const metrics = await page.evaluate(() => {
       const hero = document.querySelector('[data-app-lib-hero]')
+      const initialHeight = hero.getBoundingClientRect().height
       const h1 = hero.querySelector('h1')
       h1.textContent = '超长影片标题'.repeat(6)
       const meta = hero.querySelector('.lib-hero__meta')
@@ -794,6 +795,7 @@ async function verifyResponsivePolish(page, origin, capture) {
       return {
         heroTop: heroRect.top,
         heroHeight: heroRect.height,
+        initialHeight,
         bodyTop: bodyRect.top,
         kickerTop: kickerRect.top,
         h1Top: h1Rect.top,
@@ -803,7 +805,7 @@ async function verifyResponsivePolish(page, origin, capture) {
     assert.ok(metrics.kickerTop >= metrics.scrollTop - 0.5, `hero ${width}px 下 kicker 不应被顶部裁切`)
     assert.ok(metrics.h1Top >= metrics.heroTop - 0.5, `hero ${width}px 下标题不应超出 hero`)
     assert.ok(metrics.bodyTop >= metrics.heroTop - 0.5, `hero ${width}px 下正文不应超出 hero`)
-    assert.ok(metrics.heroHeight > 380, `hero ${width}px 下长内容应撑高，实际 ${metrics.heroHeight}`)
+    assert.equal(metrics.heroHeight, metrics.initialHeight, `hero ${width}px 下长内容不应改变高度`)
     await capture?.(`responsive-hero-${width}`)
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.locator('[data-app-lib-hero]').waitFor({ timeout: HOME_READY_TIMEOUT })
@@ -860,7 +862,7 @@ async function verifyThemeFollowsGlobal(page, capture) {
     const home = await collectLibraryThemeSnapshot(page)
     snapshots[mode] = { home }
     assert.equal(home.page.colorScheme, mode, `${mode} 主题下普通影库应跟随全局 color-scheme`)
-    assert.equal(home.heroHeight, 380, `${mode} 主题 hero 高度应保持 380px`)
+    assert.equal(home.heroHeight, 400, `${mode} 主题 hero 高度应保持 400px`)
     if (mode === 'light')
       assert.ok(home.page.backgroundLuminance > 0.8, `浅色普通影库页面背景应为浅色，实际亮度 ${home.page.backgroundLuminance}`)
     else
@@ -900,7 +902,7 @@ async function verifyThemeFollowsGlobal(page, capture) {
     await page.waitForTimeout(250)
     snapshots[mode].immersive = await collectLibraryThemeSnapshot(page)
     assert.equal(snapshots[mode].immersive.page.colorScheme, mode, `${mode} 主题下沉浸模式应跟随全局 color-scheme`)
-    assert.equal(snapshots[mode].immersive.heroHeight, 420, `${mode} 主题下沉浸 hero 高度应保持 420px`)
+    assert.equal(snapshots[mode].immersive.heroHeight, 461, `${mode} 主题下沉浸 hero 高度应保持 461px`)
     if (mode === 'light')
       assert.ok(snapshots[mode].immersive.page.backgroundLuminance > 0.8, `浅色沉浸模式页面背景应为浅色，实际亮度 ${snapshots[mode].immersive.page.backgroundLuminance}`)
     else
