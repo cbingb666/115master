@@ -25,6 +25,7 @@ import LibrarySortMenu from './components/LibrarySortMenu'
 import LibraryToolbar from './components/LibraryToolbar'
 import { useGridTaskOverlap } from './components/useGridTaskOverlap'
 import { detailSeries } from './detailModel'
+import { LIBRARY_RAIL_PREVIEW_LIMIT } from './homeIndex'
 import {
   availableGenres,
   continueWatchingFilms,
@@ -56,7 +57,7 @@ import { useLibraryPosition } from './useLibraryPosition'
 import { useLibraryTaskInsets } from './useLibraryTaskInsets'
 import './components/libraryResults.css'
 
-export const LIBRARY_RAIL_PREVIEW_LIMIT = 16
+export { LIBRARY_RAIL_PREVIEW_LIMIT }
 
 export function matchingPercent(snapshot: { counts: { processed: number, presentFiles: number }, progressTotal?: number }, fallback?: number): number | undefined {
   if (fallback !== undefined)
@@ -153,7 +154,15 @@ export default defineComponent({
       }).sort((a, b) => a.rank - b.rank).map(item => item.film)
     })
 
-    onMounted(data.openHome)
+    const previewRoute = computed(() => {
+      const state = readLibraryRouteState(route)
+      return !state.view && !route.query.profileFrom && state.sort === 'added' && !hasActiveLibraryFilter(state)
+    })
+    onMounted(() => data.openHome(previewRoute.value))
+    watch(previewRoute, (preview) => {
+      if (route.name === 'library')
+        data.openHome(preview)
+    })
 
     const onboardingPreview = computed(() => enabled.value && libraryUi.onboardingPreview)
     const homeState = computed(() => {
@@ -164,11 +173,16 @@ export default defineComponent({
         return catalog
       if (!enabled.value || onboardingPreview.value)
         return { kind: 'onboarding' } as const
+      if (!previewRoute.value && data.preview) {
+        return data.error && !data.indexReading
+          ? { kind: 'failed', message: data.error } as const
+          : { kind: 'loading' } as const
+      }
       if (data.films.length)
         return { kind: 'films' } as const
       if (data.error && !data.indexReading)
         return { kind: 'failed', message: data.error } as const
-      if (scanning.value)
+      if (scanning.value && !(data.indexPending && mediaLibrary.snapshot.counts.matched))
         return { kind: 'matching' } as const
       if (data.indexPending)
         return { kind: 'loading' } as const
@@ -294,7 +308,7 @@ export default defineComponent({
     const listing = computed(() => !!viewAllRail.value || filtersActive.value)
     const activeGridFilms = computed(() => filtersActive.value ? visibleFilms.value : viewAllFilms.value)
     const waitingForHistory = computed(() => !data.initialized && data.refreshing && !scanning.value
-      && !filtersActive.value && (!viewAllRail.value || viewAllRail.value === 'cw'))
+      && !filtersActive.value && viewAllRail.value === 'cw')
     const position = useLibraryPosition(
       () => !loadingHome.value && !waitingForHistory.value && ((!favoritesView.value && tag.value === 'all') || !labelsPending.value),
       {
@@ -945,6 +959,7 @@ export default defineComponent({
             railId="all"
             title={allRailTitle.value}
             films={sortedFilms.value}
+            total={data.preview?.total}
             limit={LIBRARY_RAIL_PREVIEW_LIMIT}
             onOpen={openFilm}
             onPlay={playFilm}
@@ -954,6 +969,7 @@ export default defineComponent({
             railId="favorites"
             title="最近收藏"
             films={recentFavorites.value}
+            total={data.favoriteTotal}
             limit={LIBRARY_RAIL_PREVIEW_LIMIT}
             onOpen={film => openFilm(film, true)}
             onPlay={film => playFilm(film, true)}
@@ -964,6 +980,7 @@ export default defineComponent({
               railId="top"
               title="高分推荐"
               films={highRated.value}
+              total={data.preview?.highRated}
               limit={LIBRARY_RAIL_PREVIEW_LIMIT}
               onOpen={openFilm}
               onPlay={playFilm}

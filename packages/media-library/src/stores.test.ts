@@ -1136,6 +1136,53 @@ defineStoreContractSuite('IdbMediaLibraryStore (stub)', () => {
 })
 
 describe('idbMediaLibraryStore specific invariants', () => {
+  it('按来源读取完整在库版本，转绑同时更新两组，旧页面不能覆盖新的变更', async () => {
+    const env = createFakeIdbEnv()
+    const options = { namespace: 'a', idbFactory: env.factory, keyRange: env.keyRange }
+    const writer = createIdbMediaLibraryStore(options)
+    const reader = createIdbMediaLibraryStore(options)
+    const other = createIdbMediaLibraryStore({ ...options, namespace: 'b' })
+    const sourceId = createSourceId('115', 'a')
+    const a = makeRecord('movie:a', '甲')
+    const b = makeRecord('movie:b', '乙')
+    const first = makeBinding(sourceId, '1', 'a.mkv', { mediaKey: a.mediaKey })
+    const second = makeBinding(sourceId, '2', 'b.mkv', { mediaKey: a.mediaKey, episode: 2 })
+    const preview = { sourceId, storeIncarnation: 'index', headSeq: 1, total: 1, highRated: 1, keys: [a.mediaKey] }
+    const ranks = [{ mediaKey: a.mediaKey, title: a.title, addedAtMs: 1 }]
+    try {
+      await writer.commitMatch(a, [
+        second,
+        first,
+        makeBinding(sourceId, '3', 'c.mkv', { mediaKey: a.mediaKey, presence: 'missing' }),
+        makeBinding(createSourceId('115', 'b'), '4', 'd.mkv', { mediaKey: a.mediaKey }),
+      ])
+      const initial = await reader.getHomeIndex()
+      expect(await writer.saveHomeIndex(initial.revision, preview, ranks)).toBe(true)
+      expect(await reader.getHomeRanks()).toEqual(ranks)
+      expect((await other.getHomeIndex()).preview).toBeUndefined()
+      expect(await other.getHomeRanks()).toBeUndefined()
+      const [group] = await reader.getVersionGroups(sourceId, [a.mediaKey, b.mediaKey])
+      expect(group?.versions.map(row => row.fileUid)).toEqual([first.fileUid, second.fileUid])
+      expect(group?.record?.title).toBe('甲')
+      const ready = await reader.getHomeIndex()
+      await writer.commitMatch(b, [{ ...first, mediaKey: b.mediaKey }])
+      expect(await reader.saveHomeIndex(ready.revision, preview, ranks)).toBe(false)
+      const changed = await reader.getHomeIndex()
+      expect(new Set(changed.dirty)).toEqual(new Set([a.mediaKey, b.mediaKey]))
+      expect(await writer.saveHomeIndex(changed.revision, preview, ranks)).toBe(true)
+      await writer.upsertRecord({ ...a, title: '新片名' })
+      await writer.deleteBindings([first.fileUid])
+      expect(new Set((await reader.getHomeIndex()).dirty)).toEqual(new Set([a.mediaKey, b.mediaKey]))
+      await writer.resetDerivedState({ keepManualOverrides: false })
+      expect((await reader.getHomeIndex()).preview).toBeUndefined()
+      expect(await reader.getHomeRanks()).toBeUndefined()
+    }
+    finally {
+      writer.close()
+      reader.close()
+      other.close()
+    }
+  })
   it('writes decoded artwork once and preserves a newer record or a removed binding', async () => {
     const env = createFakeIdbEnv()
     const store = createIdbMediaLibraryStore({ namespace: 'artwork', idbFactory: env.factory, keyRange: env.keyRange })

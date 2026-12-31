@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { historyAccount, verifyHistoryAccount } from '@/pages/video/data/historyAccount'
+import * as homeIndex from '../homeIndex'
 import { useLibraryDataStore } from '../store'
 
 const mocks = vi.hoisted(() => ({
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     snapshot: null as unknown as HostMediaLibrarySnapshot,
     localCatalog: { kind: 'ready' } as ReturnType<typeof useMediaLibraryStore>['localCatalog'],
     recordRevision: 0,
+    getHomeSource: vi.fn(() => ({})),
     whenFilmIndexReady: vi.fn(async () => {}),
     listVersionGroups: vi.fn(async (): Promise<MediaVersionGroup[]> => []),
     queryAudit: vi.fn(async () => ({ rows: [], total: 0, counts: makeCounts() })),
@@ -173,6 +175,41 @@ describe('library data store refresh and folder metadata', () => {
     vi.useRealTimers()
   })
 
+  it('首页先发布本地卡片，播放历史未返回时切换账号会丢弃旧结果', async () => {
+    const store = useLibraryDataStore()
+    let finish!: () => void
+    mocks.fetchRecentPage.mockReturnValueOnce(new Promise((resolve) => {
+      finish = () => resolve({ items: [{ eventId: 'old', name: '旧账号历史', fid: '1', tags: [] }] })
+    }))
+    const groups = makeGroups()
+    const entries = await mediaLibrary.getIndexedEntries(groups.flatMap(group => group.versions.map(version => version.fileUid)))
+    const preview = {
+      sourceId: groups[0]!.versions[0]!.sourceId,
+      storeIncarnation: 'initial',
+      headSeq: 0,
+      total: 500,
+      highRated: 100,
+      keys: groups.map(group => group.mediaKey),
+    }
+    const read = vi.spyOn(homeIndex, 'readHome').mockResolvedValueOnce({ groups, entries, preview })
+    try {
+      store.openHome(true)
+      await vi.waitFor(() => expect(mocks.fetchRecentPage).toHaveBeenCalledOnce())
+      expect(store.films).toHaveLength(2)
+      expect(store.preview?.total).toBe(500)
+      expect(store.indexReading).toBe(false)
+      expect(mediaLibrary.listVersionGroups).not.toHaveBeenCalled()
+      mediaLibrary.snapshot = makeSnapshot({ uid: 'next', enabled: false })
+      finish()
+      await nextTick()
+      expect(store.films).toEqual([])
+      expect(store.recent).toEqual([])
+      expect(store.preview).toBeUndefined()
+    }
+    finally {
+      read.mockRestore()
+    }
+  })
   it('收藏读取合并并发、覆盖索引并接收本地变更，过期后以服务端空收藏为准', async () => {
     vi.useFakeTimers()
     const store = useLibraryDataStore()

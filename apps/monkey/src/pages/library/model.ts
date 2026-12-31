@@ -705,6 +705,26 @@ function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
     && a.durationSec === b.durationSec
 }
 
+type FilmRank = Pick<LibraryFilm, 'mediaKey' | 'title' | 'addedAtMs' | 'rating' | 'year'>
+
+export function filmRank(group: MediaVersionGroup, versions: readonly { fileName: string, modifiedAtMs?: number, presence: string }[]) {
+  const record = group.record
+  const primary = versions.find(version => version.presence === 'present') ?? versions[0]!
+  const title = record?.title?.trim() || stripExtension(primary.fileName)
+  const rating = record?.primaryRating
+  let addedAtMs = Math.max(record?.updatedAtMs ?? 0, record?.scrapedAtMs ?? 0)
+  for (const version of versions) {
+    if (version.modifiedAtMs !== undefined && version.modifiedAtMs > addedAtMs)
+      addedAtMs = version.modifiedAtMs
+  }
+  return {
+    mediaKey: group.mediaKey,
+    title,
+    addedAtMs,
+    ...(typeof rating === 'number' && Number.isFinite(rating) ? { rating } : {}),
+  }
+}
+
 export function buildLibraryFilms(input: {
   groups: readonly MediaVersionGroup[]
   entries: readonly IndexedEntry[]
@@ -728,17 +748,9 @@ export function buildLibraryFilms(input: {
       continue
     const record = group.record
     const primaryVersion = versions.find(version => version.presence === 'present') ?? versions[0]!
-    const title = record?.title?.trim() || stripExtension(primaryVersion.fileName)
+    const { title, rating: primaryRating, addedAtMs } = filmRank(group, versions)
     const code = filmCode(record?.ids?.javCode)
     const mediaType = record?.mediaType ?? 'movie'
-    const primaryRating = typeof record?.primaryRating === 'number' && Number.isFinite(record.primaryRating)
-      ? record.primaryRating
-      : undefined
-    let addedAtMs = Math.max(record?.updatedAtMs ?? 0, record?.scrapedAtMs ?? 0)
-    for (const version of versions) {
-      if (version.modifiedAtMs !== undefined && version.modifiedAtMs > addedAtMs)
-        addedAtMs = version.modifiedAtMs
-    }
     const ratingSource = ratingSourceLabel(record, primaryRating)
     const directors = record?.directors?.map(person => person.name).filter(Boolean) ?? []
     const actors: LibraryFilm['actors'] = record?.actors?.length
@@ -813,11 +825,22 @@ export function sortLibraryFilms(films: readonly LibraryFilm[], sort: LibrarySor
     if (cached)
       return cached
   }
+  const result = sortFilmRanks(films, sort)
+  let bySort = cachedBySort
+  if (!bySort) {
+    bySort = new Map()
+    sortCache.set(films, bySort)
+  }
+  bySort.set(sort, result)
+  return result
+}
+
+export function sortFilmRanks<T extends FilmRank>(films: readonly T[], sort: LibrarySort): T[] {
   const titleRanks = new Map<string, number>()
   const titles = [...new Set(films.map(film => film.title))].sort(compareText)
   for (let index = 0; index < titles.length; index += 1)
     titleRanks.set(titles[index]!, index)
-  const getTitleRank = (film: LibraryFilm) => titleRanks.get(film.title) ?? -1
+  const getTitleRank = (film: FilmRank) => titleRanks.get(film.title) ?? -1
   const result = [...films]
   result.sort((a, b) => {
     if (sort === 'rating') {
@@ -839,12 +862,6 @@ export function sortLibraryFilms(films: readonly LibraryFilm[], sort: LibrarySor
     }
     return getTitleRank(a) - getTitleRank(b) || collator.compare(a.mediaKey, b.mediaKey)
   })
-  let bySort = cachedBySort
-  if (!bySort) {
-    bySort = new Map()
-    sortCache.set(films, bySort)
-  }
-  bySort.set(sort, result)
   return result
 }
 
@@ -1003,6 +1020,10 @@ export function hasActiveLibraryFilter(filters: LibraryFilterState): boolean {
     || Boolean(filters.refinements && Object.values(filters.refinements).some(value => Array.isArray(value) && value.length))
 }
 
+export function compareFeatured(a: FilmRank, b: FilmRank) {
+  return (b.rating ?? -1) - (a.rating ?? -1) || comparePlainText(a.title, b.title)
+}
+
 export function heroCandidates(films: readonly LibraryFilm[], limit = 3): LibraryFilm[] {
   let byLimit = heroCache.get(films)
   if (!byLimit) {
@@ -1013,7 +1034,7 @@ export function heroCandidates(films: readonly LibraryFilm[], limit = 3): Librar
   if (cached)
     return cached
   const result = [...films]
-    .sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || comparePlainText(a.title, b.title))
+    .sort(compareFeatured)
     .slice(0, limit)
   byLimit.set(limit, result)
   return result
@@ -1030,7 +1051,7 @@ export function highRatedFilms(films: readonly LibraryFilm[], threshold = 8): Li
     return cached
   const result = films
     .filter(film => (film.rating ?? 0) >= threshold)
-    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || comparePlainText(a.title, b.title))
+    .sort(compareFeatured)
   byThreshold.set(threshold, result)
   return result
 }

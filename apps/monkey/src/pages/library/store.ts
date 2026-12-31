@@ -1,5 +1,7 @@
 import type { IndexedEntry } from '@115master/file-index'
 import type { MediaVersionGroup } from '@115master/media-library'
+import type { HomePreview } from '@115master/media-library/idb'
+import type { LibraryRows } from './homeIndex'
 import type { LibraryFileLabel, LibraryFilm, LibraryVersion } from './model'
 import type { RecentItem } from '@/pages/recent/model'
 import type { FileTagChange } from '@/utils/fileTag'
@@ -10,6 +12,7 @@ import { classifyDrive115Error, extractDrive115Ext } from '@/mediaLibrary/driveA
 import { fetchRecentPage, mergeRecent } from '@/pages/recent/model'
 import { historyAccount, verifyHistoryAccount } from '@/pages/video/data/historyAccount'
 import { useTagStore } from '@/store/tagList'
+import { readHome, readPersonalRows } from './homeIndex'
 import { buildLibraryFilms } from './model'
 
 const RECENT_LIMIT = 100
@@ -28,6 +31,7 @@ interface RefreshOptions {
 interface LibraryIndexRead {
   uid: string
   revision: string
+  preview?: HomePreview
   groups: MediaVersionGroup[]
   entries: IndexedEntry[]
 }
@@ -37,8 +41,15 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   const tagStore = useTagStore()
 
   const index = shallowRef<LibraryIndexRead>()
-  const groups = computed(() => index.value?.groups ?? [])
-  const entries = computed(() => index.value?.entries ?? [])
+  let previewOnly = false
+  const preview = computed(() => index.value?.preview)
+  const personal = shallowRef<LibraryRows & { favorites: number }>()
+  const groups = computed(() => personal.value?.groups.length
+    ? [...index.value?.groups ?? [], ...personal.value.groups]
+    : index.value?.groups ?? [])
+  const entries = computed(() => personal.value?.entries.length
+    ? [...index.value?.entries ?? [], ...personal.value.entries]
+    : index.value?.entries ?? [])
   const recent = shallowRef<RecentItem[]>([])
   const folderLabels = ref<Record<string, LibraryFileLabel[]>>({})
   const writtenLabels = ref<Record<string, LibraryFileLabel[]>>({})
@@ -105,6 +116,29 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   let folderMetaQueue: Promise<void> = Promise.resolve()
   let previousFilms: LibraryFilm[] = []
 
+  watch([index, recent, favoriteRanks], async ([current, history, favorites], [previous], onCleanup) => {
+    if (current !== previous)
+      personal.value = undefined
+    if (!current?.preview || (!history.length && !favorites.size)) {
+      personal.value = undefined
+      return
+    }
+    const source = mediaLibrary.getHomeSource()
+    if (!source)
+      return
+    let stale = false
+    onCleanup(() => stale = true)
+    try {
+      const extra = await readPersonalRows(source, current.preview, history, favorites)
+      if (!stale)
+        personal.value = extra
+    }
+    catch (cause) {
+      if (!stale)
+        error.value = cause instanceof Error ? cause.message : '影库数据加载失败'
+    }
+  }, { flush: 'sync' })
+
   const indexedLabels = computed(() => {
     const labels: Record<string, LibraryFileLabel[]> = {}
     for (const entry of entries.value) {
@@ -159,6 +193,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     metadataSession = new AbortController()
     metadataBatchStopped = false
     index.value = undefined
+    personal.value = undefined
     indexReading.value = false
     recent.value = []
     folderLabels.value = {}
@@ -240,6 +275,17 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     return request
   }
 
+  async function readIndex(isCurrent: () => boolean) {
+    const source = previewOnly && mediaLibrary.getHomeSource()
+    if (source)
+      return readHome(source)
+    const groups = await mediaLibrary.listVersionGroups()
+    if (!isCurrent())
+      return
+    const entries = await mediaLibrary.getIndexedEntries(groups.flatMap(group => group.versions.map(version => version.fileUid)))
+    return { groups, entries }
+  }
+
   async function refreshIndex(options?: RefreshOptions) {
     const seq = ++refreshSeq
     const { enabled, uid } = mediaLibrary.snapshot
@@ -260,16 +306,12 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
         indexReading.value = true
         const revision = indexRevision.value
         try {
-          const rawGroups = await mediaLibrary.listVersionGroups()
-          if (!isCurrent())
-            return
-          const fileUids = rawGroups.flatMap(group => group.versions.map(version => version.fileUid))
-          const indexed = await mediaLibrary.getIndexedEntries(fileUids)
-          if (!isCurrent())
+          const rows = await readIndex(isCurrent)
+          if (!rows || !isCurrent())
             return
           if (revision !== indexRevision.value)
             continue
-          index.value = { uid, revision, groups: rawGroups, entries: indexed }
+          index.value = { uid, revision, ...rows }
           error.value = ''
           indexReading.value = false
           const snapshot = mediaLibrary.snapshot
@@ -277,7 +319,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
             && snapshot.counts.pending === 0
             && snapshot.counts.pendingRetry === 0
           const shouldReadRecent = options?.forceRecent
-            || (!options?.reuseRecent && settled && (rawGroups.length > 0 || snapshot.counts.matched > 0))
+            || (!options?.reuseRecent && settled && (rows.groups.length > 0 || snapshot.counts.matched > 0))
           if (!readRecent && shouldReadRecent) {
             readRecent = true
             await loadRecent(seq)
@@ -348,8 +390,10 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       await refresh()
   }
 
-  function openHome() {
-    if (mediaLibrary.localCatalog.kind !== 'ready' || !mediaLibrary.snapshot.enabled || refreshing.value || error.value)
+  function openHome(previewRoute = false) {
+    const changed = previewOnly !== previewRoute
+    previewOnly = previewRoute
+    if (mediaLibrary.localCatalog.kind !== 'ready' || !mediaLibrary.snapshot.enabled || (!changed && (refreshing.value || error.value)))
       return
     cancelScheduled()
     void refresh({ reuseRecent: initialized.value })
@@ -602,7 +646,9 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     options?.signal?.throwIfAborted()
 
     const wasInitialized = initialized.value
-    let request: Promise<void> | undefined = indexRefresh ?? refresh({ reuseRecent: wasInitialized })
+    const fromPreview = previewOnly
+    previewOnly = false
+    let request: Promise<void> | undefined = (!fromPreview && indexRefresh) || refresh({ reuseRecent: wasInitialized })
     do {
       options?.signal?.throwIfAborted()
       await request
@@ -647,6 +693,8 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   })
 
   return {
+    preview,
+    favoriteTotal: computed(() => personal.value?.favorites),
     groups,
     entries,
     recent,

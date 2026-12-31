@@ -1194,6 +1194,13 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
   }
 
+  function getHomeSource() {
+    if (runtime && snapshot.value.enabled) {
+      const { sourceId, fileIndexStore, libraryStore, libraryEngine } = runtime
+      return { sourceId, fileIndexStore, libraryStore, listGroups: () => libraryEngine.listVersionGroups({ sourceId }) }
+    }
+  }
+
   async function listVersionGroups(options?: { includeMissing?: boolean }): Promise<MediaVersionGroup[]> {
     if (!runtime || !snapshot.value.enabled)
       return []
@@ -1386,6 +1393,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     retryAllFailed,
     clearLibraryData,
     notifyOfflineCompleted,
+    getHomeSource,
     listVersionGroups,
     getIndexedEntries,
     getFavoriteVideoUids,
