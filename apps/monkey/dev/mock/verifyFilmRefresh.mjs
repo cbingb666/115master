@@ -42,6 +42,8 @@ export async function verifyFilmRefresh(page, origin, capture) {
   await scanVideoFolder(page, `${origin}/?recent=library#/library`)
   const { record: original, bindings } = await readFilm(page, true)
   const storageState = await page.context().storageState({ indexedDB: true })
+  const site = storageState.origins.find(site => site.origin === origin)
+  site.indexedDB = site.indexedDB.filter(db => db.name !== '115master_cache_v2-dev')
   const url = `${origin}/?filmRefetch=1&recent=filmRefresh`
 
   for (const phone of [false, true]) {
@@ -81,6 +83,8 @@ export async function verifyFilmRefresh(page, origin, capture) {
       })
 
       const target = await context.newPage()
+      const errors = []
+      target.on('pageerror', error => errors.push(error.message))
       const detail = key => target.locator(`[data-app-library-detail][data-film="${key}"]`)
       const toast = title => target.locator('.ui-toast__title-text').filter({ hasText: title })
       const trigger = target.getByRole('button', { name: '更多选项', exact: true })
@@ -176,8 +180,8 @@ export async function verifyFilmRefresh(page, origin, capture) {
       assert.ok(requests.every(path => /DEMO-001/i.test(path)), JSON.stringify(requests))
 
       if (!phone) {
-        await detail(numbered).locator('[data-action="back-home"]').click()
-        await target.locator('#rail-all .lib-pcard').filter({ hasText: '潮汐来信' }).locator('[data-action="open-film"]').click()
+        await target.evaluate(() => location.hash = '#/library')
+        await target.locator('#rail-all').getByRole('button', { name: /^潮汐来信，.*查看详情$/ }).click()
         await target.getByRole('heading', { name: '潮汐来信', exact: true }).waitFor()
         await context.route('**/mock-assets/tide.nfo', async (route) => {
           const original = await route.fetch()
@@ -189,6 +193,7 @@ export async function verifyFilmRefresh(page, origin, capture) {
         await target.getByRole('heading', { name: '潮汐来信修订版', exact: true }).waitFor()
         await capture?.('film-refresh-local-nfo', target)
       }
+      assert.deepEqual(errors, [], '详情页不应出现未处理异常')
     }
     finally {
       await context.close()
