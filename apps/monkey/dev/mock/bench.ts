@@ -23,6 +23,7 @@ interface SeedOptions {
   size: number
   crossSourceActors?: boolean
   longMovieGenres?: boolean
+  longQuickGenres?: boolean
   pending?: number
   failed?: number
 }
@@ -280,6 +281,8 @@ function buildFixture(options: SeedOptions) {
     serial += 1
     const binding = buildMediaBindingFromEntry(entry, { policyVersion: 1, nowMs: timestamp })
     const result = makeResult(binding, variant, recordSerial)
+    if (options.longQuickGenres && variant !== 'movie')
+      result.movie.genres?.push({ name: `Genre ${recordSerial}` })
     if (options.longMovieGenres && variant === 'movie') {
       result.movie.genres = [{ name: '4K' }, { name: `演示题材 ${recordSerial}` }]
       const covers = ['orbit', 'planet4', 'tide', 'dawn', 'planet5', 'planet3', 'planet6']

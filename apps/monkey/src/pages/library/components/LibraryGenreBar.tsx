@@ -2,6 +2,7 @@ import type { PropType } from 'vue'
 import { useReducedMotion } from '@115master/ui'
 import { useResizeObserver } from '@vueuse/core'
 import { defineComponent, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { useDragScroll } from '@/hooks/useDragScroll'
 import { I, Icon } from '@/icons'
 
 export default defineComponent({
@@ -10,9 +11,11 @@ export default defineComponent({
     scroll: HTMLElement,
     options: { type: Array as PropType<{ value: string, label: string }[]>, required: true },
     selected: String,
+    interactiveScroll: Boolean,
+    initialScrollLeft: Number,
   },
   emits: {
-    select: (_value: string) => true,
+    select: (_value: string, _left?: number) => true,
   },
   setup(props, { emit }) {
     const id = useId()
@@ -23,6 +26,11 @@ export default defineComponent({
     const wrapped = ref(false)
     const reducedMotion = useReducedMotion()
     let motion: Animation | undefined
+    let restoreLeft = props.initialScrollLeft
+    let lastWidth = 0
+
+    const canDrag = () => props.interactiveScroll && overflow.value && !expanded.value && !wrapped.value
+    useDragScroll(row, { enabled: canDrag, ignoreInteractive: false })
 
     /** 收起结束后再切回单行，反向操作从当前可见高度继续。 */
     watch(expanded, async (open) => {
@@ -91,6 +99,19 @@ export default defineComponent({
       }, options)
     })
 
+    function updateFades() {
+      const list = row.value
+      if (!list)
+        return
+      if (!wrapped.value) {
+        list.toggleAttribute('data-fade-left', list.scrollWidth - list.clientWidth > 1 && list.scrollLeft > 1)
+        return
+      }
+      const end = list.scrollHeight - list.clientHeight
+      list.toggleAttribute('data-fade-top', end > 1 && list.scrollTop > 1)
+      list.toggleAttribute('data-fade-bottom', end > 1 && list.scrollTop < end - 1)
+    }
+
     function updateLayout() {
       const container = bar.value
       const list = row.value
@@ -99,6 +120,7 @@ export default defineComponent({
 
       /** 比较单行所需宽度与整栏宽度，避免换行或按钮本身改变溢出判断。 */
       const width = container.clientWidth
+      lastWidth = width
       const style = getComputedStyle(list)
       const gap = Number.parseFloat(style.columnGap) || 0
       let required = -gap
@@ -111,31 +133,41 @@ export default defineComponent({
       if (!overflow.value)
         expanded.value = false
 
-      const selected = list.querySelector('[aria-pressed="true"]')
-      if (!selected)
+      if (restoreLeft !== undefined) {
+        list.scrollLeft = restoreLeft
+        updateFades()
         return
-      const viewport = list.getBoundingClientRect()
-      const choice = selected.getBoundingClientRect()
-      if (wrapped.value) {
-        if (choice.top < viewport.top || choice.bottom > viewport.bottom)
-          list.scrollTop += choice.top - viewport.top
       }
-      else if (choice.left < viewport.left || choice.right > viewport.right - Number.parseFloat(style.paddingRight)) {
-        list.scrollLeft += choice.left - viewport.left
+
+      const selected = list.querySelector('[aria-pressed="true"]')
+      if (selected) {
+        const viewport = list.getBoundingClientRect()
+        const choice = selected.getBoundingClientRect()
+        if (wrapped.value) {
+          if (choice.top < viewport.top || choice.bottom > viewport.bottom)
+            list.scrollTop += choice.top - viewport.top
+        }
+        else if (choice.left < viewport.left || choice.right > viewport.right - Number.parseFloat(style.paddingRight)) {
+          list.scrollLeft += choice.left - viewport.left
+        }
       }
+      updateFades()
     }
-    let lastWidth = 0
     useResizeObserver(bar, ([entry]) => {
-      if (entry && entry.contentRect.width !== lastWidth) {
-        lastWidth = entry.contentRect.width
+      if (entry && bar.value?.clientWidth !== lastWidth)
         updateLayout()
-      }
     })
+    useResizeObserver(row, updateFades)
     watch([row, () => props.options, () => props.selected, wrapped, overflow], updateLayout, { flush: 'post' })
+    watch(row, async () => {
+      /** 等溢出按钮占好宽度，再结束本次位置恢复。 */
+      await nextTick()
+      restoreLeft = undefined
+    }, { flush: 'post', once: true })
 
     return () => (
       <div class="lib-list-genre-bar" ref={bar} data-expanded={wrapped.value || undefined}>
-        <div id={id} class="lib-quick-genres" data-ui-scrollbar-hidden={expanded.value ? undefined : ''} ref={row} role="group" aria-label="快捷题材">
+        <div id={id} class="lib-quick-genres" data-ui-scrollbar-hidden={expanded.value ? undefined : ''} ref={row} role="group" aria-label="快捷题材" onScroll={updateFades}>
           {props.options.map(({ value, label }) => (
             <button
               type="button"
@@ -143,7 +175,7 @@ export default defineComponent({
               class="lib-genre-chip"
               data-genre={value}
               aria-pressed={value === props.selected}
-              onClick={() => emit('select', value)}
+              onClick={() => emit('select', value, canDrag() ? row.value?.scrollLeft : undefined)}
             >
               {label}
             </button>
