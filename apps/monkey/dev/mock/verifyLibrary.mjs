@@ -1826,6 +1826,11 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   assert.ok(row)
   await page.mouse.click(row.x + row.width - 2, row.y + row.height / 2)
   await expectPlainLibrary()
+  await leaveLibrary()
+  const badge = await auditLink.boundingBox()
+  assert.ok(badge && badge.y > row.y + 2)
+  await page.mouse.click(badge.x + badge.width / 2, badge.y - 3)
+  await expectPlainLibrary()
 
   await leaveLibrary()
   await normalLink.focus()

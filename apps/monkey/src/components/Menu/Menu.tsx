@@ -145,21 +145,17 @@ const Menu = defineComponent({
           </RouterLink>
           {pending && (
             <RouterLink
-              class="relative mr-1 inline-flex min-h-8 shrink-0 items-center rounded-lg px-2 [@media(pointer:coarse)]:min-h-11"
+              class="bg-warning/15 text-warning ring-warning/30 relative mr-3 inline-flex min-h-6 shrink-0 items-center rounded-full px-2 text-xs leading-none font-semibold tabular-nums ring-1 [@media(pointer:coarse)]:min-h-11"
               activeClass=""
               exactActiveClass=""
               ariaCurrentValue="false"
               aria-label={`${pending.ariaLabel}，查看匹配记录`}
               title={pending.title}
               to={libraryHistory?.sidebarTarget(true) ?? { path: '/library', query: { panel: 'results' } }}
+              data-app-menu-library-badge=""
+              data-badge-tone={pending.tone}
             >
-              <span
-                class="bg-warning/15 text-warning ring-warning/30 rounded-full px-1.5 py-0.5 text-xs leading-none font-semibold tabular-nums ring-1"
-                data-app-menu-library-badge=""
-                data-badge-tone={pending.tone}
-              >
-                {pending.text}
-              </span>
+              {pending.text}
             </RouterLink>
           )}
         </li>
