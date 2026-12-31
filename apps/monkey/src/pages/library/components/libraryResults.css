@@ -28,6 +28,18 @@
   margin: 10px var(--lib-list-pad);
 }
 
+.lib-content--shelves .lib-sec-head {
+  margin-inline-end: max(0px, var(--lib-task-inline-inset, 0px) - var(--lib-content-pad));
+}
+
+.lib-content--listing > .lib-banner[data-task-overlap] {
+  margin-inline-end: max(var(--lib-list-pad), var(--lib-task-inline-inset, 0px));
+}
+
+.lib-content--shelves > .lib-banner[data-task-overlap] {
+  margin-inline-end: max(var(--lib-content-pad), var(--lib-task-inline-inset, 0px));
+}
+
 .lib-content--listing > .lib-filters,
 .lib-content--listing .lib-results > .lib-applied-filters {
   padding-inline: var(--lib-list-pad);
@@ -60,6 +72,10 @@
   font-size: 13px;
   font-weight: 400;
   white-space: nowrap;
+}
+
+.lib-content--listing :is(.lib-result-cnt, .lib-sec-cnt) {
+  color: color-mix(in oklab, var(--color-base-content) 68%, transparent);
 }
 
 .lib-page--listing .lib-page__body {
@@ -155,6 +171,9 @@
   margin: 0 0 var(--list-gap);
   padding: var(--list-top) var(--lib-list-pad) var(--list-bottom);
   border: 0;
+}
+.lib-content--listing .lib-results .lib-list-filters[data-task-overlap] {
+  padding-inline-end: max(var(--lib-list-pad), var(--lib-task-inline-inset, 0px));
 }
 [data-theme='dark'] .lib-content--listing .lib-results .lib-list-filters {
   --list-muted: #c4c6d2;
@@ -379,8 +398,15 @@
   }
 
   @container library-list (width <= 740px) {
-    & :is(.lib-sortbtn, .lib-list-filter-trigger) > span {
+    & .lib-sortbtn > svg,
+    & .lib-list-filter-trigger > span {
       display: none;
+    }
+    & .lib-sortwrap {
+      position: static;
+    }
+    & .lib-flt-pop--right {
+      right: max(var(--lib-list-pad), var(--lib-task-inline-inset, 0px));
     }
   }
 }
@@ -419,8 +445,30 @@
   }
 }
 @container library-list (width <= 365px) {
-  .lib-list-tools .lib-sortbtn > span {
+  .lib-list-tools .lib-sortbtn > svg {
     display: none;
+  }
+  .lib-list-tools .lib-sortbtn,
+  .lib-list-filter-trigger {
+    padding-inline: 5px;
+  }
+}
+@container library-list (width <= 420px) {
+  .lib-list-back {
+    padding-inline: 4px;
+  }
+  .lib-content--listing .lib-list-filters:has(.lib-list-back) .lib-result-head {
+    flex-wrap: wrap;
+  }
+  .lib-list-filters[data-task-overlap]:not([data-compact]) .lib-list-filter-trigger > svg {
+    display: none;
+  }
+  .lib-list-filters[data-task-overlap] .lib-list-tools {
+    gap: 3px;
+  }
+  .lib-list-filters[data-task-overlap] .lib-sortbtn,
+  .lib-list-filters[data-task-overlap] .lib-list-filter-trigger {
+    padding-inline: 4px;
   }
 }
 .lib-page--listing .lib-results-dock {

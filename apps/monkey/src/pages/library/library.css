@@ -996,7 +996,7 @@
 .lib-banner--scan {
   border-color: color-mix(in oklab, var(--color-primary) 18%, transparent);
   background: color-mix(in oklab, var(--color-primary) 8%, transparent);
-  color: var(--color-primary);
+  color: color-mix(in oklab, var(--color-primary) 65%, var(--color-base-content));
 }
 
 .lib-banner--error {
@@ -3182,7 +3182,7 @@
   }
 
   .lib-filters .lib-flt-pop {
-    right: 0;
+    right: var(--lib-task-inline-inset, 0px);
     left: 0;
     min-width: 0;
     max-width: none;

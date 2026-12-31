@@ -79,6 +79,7 @@ export default defineComponent({
     const data = useLibraryDataStore()
     const compact = useAppCompact()
     const modal = useAppModal()
+    const scanBannerRef = ref<HTMLElement | null>(null)
     const filtersRef = ref<HTMLElement | null>(null)
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
     const scanning = computed(() => {
@@ -323,7 +324,7 @@ export default defineComponent({
         reloadUid: () => homeState.value.kind === 'films' ? mediaLibrary.snapshot.uid : undefined,
       },
     )
-    useLibraryTaskInsets(position.scroll)
+    useLibraryTaskInsets(position.scroll, filtersRef, scanBannerRef)
     useNestedScroll(() => Number(onboardingPreview.value), () => position.scroll.value)
     const windowedFilms = computed(() => activeGridFilms.value.slice(position.start.value, position.end.value))
     const infinite = computed(() => position.mode.value === 'infinite')
@@ -669,7 +670,7 @@ export default defineComponent({
         : total > 0 ? `已处理 ${processed} / ${total} 个视频` : '正在统计视频总数'
       const percent = scanPercent.value
       return (
-        <div class="lib-banner lib-banner--scan" data-app-lib-scan-banner="">
+        <div class="lib-banner lib-banner--scan" data-app-lib-scan-banner="" ref={scanBannerRef}>
           <div class="lib-banner__main">
             <Icon name={I.RESTART} size="sm" aria-hidden="true" />
             <span class="lib-banner__title">{scanningFull ? '正在扫描网盘视频目录' : '正在匹配海报与简介'}</span>

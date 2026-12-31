@@ -2079,6 +2079,69 @@ export async function verifyLibraryFilters(page, origin, capture) {
     await dialog.getByRole('button', { name: '取消' }).click()
   }
   await verifyExpandedGenreBackdrop(page, origin, capture)
+  await verifyLibraryTaskTargets(page, origin)
+}
+
+async function verifyLibraryTaskTargets(page, origin) {
+  const context = await page.context().browser().newContext({ hasTouch: true, isMobile: true })
+  try {
+    const phone = await context.newPage()
+    await phone.goto(`${origin}/bench.html`)
+    await phone.waitForFunction(() => window.__guiBench)
+    await phone.evaluate(() => window.__guiBench.seedApp({ size: 100, pending: 150, failed: 0, longMovieGenres: true }))
+    await phone.goto(`${origin}/?recent=library&mlDelay=5000#/library`)
+    await phone.locator('#rail-all').waitFor()
+
+    /** 直接点当前视口里的中心，避免自动滚动掩盖悬浮任务遮挡。 */
+    async function tap(width, height, selector) {
+      await phone.setViewportSize({ width, height })
+      await phone.waitForFunction((selector) => {
+        const el = document.querySelector(selector)
+        const dock = document.querySelector('[data-app-task-entry]')
+        if (!el || !dock?.offsetWidth)
+          return false
+        const rect = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+      }, selector)
+      const rect = await phone.locator(selector).boundingBox()
+      await phone.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    }
+
+    await tap(720, 390, '.lib-list-filter-trigger')
+    const dialog = phone.getByRole('dialog', { name: '筛选', exact: true })
+    await dialog.getByRole('button', { name: '取消' }).tap()
+    await dialog.waitFor({ state: 'hidden' })
+    await tap(896, 414, '[data-menu="genre"]')
+    await phone.locator('[data-menu="genre"][aria-expanded="true"]').waitFor()
+    await phone.locator('[data-menu="genre"]').tap()
+    await tap(568, 320, '.lib-banner__btn')
+    await phone.locator('[data-media-library-panel]').waitFor()
+    await phone.keyboard.press('Escape')
+    await phone.locator('[data-media-library-panel]').waitFor({ state: 'hidden' })
+
+    await tap(365, 640, '.lib-sortbtn')
+    await phone.getByRole('option', { name: '年份最新' }).tap()
+    await phone.waitForURL(/sort=year/)
+    for (const width of [365, 320]) {
+      await phone.setViewportSize({ width, height: 540 })
+      const label = phone.locator('.lib-sortbtn > span')
+      assert.ok(await label.isVisible())
+      assert.equal(await label.textContent(), '年份最新')
+    }
+    await tap(320, 540, '[data-action="rail-view-all"][data-rail="all"]')
+    await phone.waitForURL(/view=all/)
+    const tasks = phone.getByRole('dialog', { name: '任务', exact: true })
+    for (const name of ['离线任务', '上传任务']) {
+      await phone.getByRole('button', { name: '打开任务' }).tap()
+      await tasks.getByRole('button', { name }).tap()
+      const panel = phone.getByRole('dialog', { name, exact: true })
+      await panel.getByRole('button', { name: `收起${name}` }).tap()
+      await panel.waitFor({ state: 'hidden' })
+    }
+  }
+  finally {
+    await context.close()
+  }
 }
 
 async function verifyExpandedGenreBackdrop(page, origin, capture) {
