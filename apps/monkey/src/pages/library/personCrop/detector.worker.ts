@@ -1,6 +1,6 @@
 import { EXTERNAL_CDN_ASSETS, githubCdnUrl } from '@115master/shared/cdn'
 import { fastestDetWasm } from './fastestDetWasm'
-import { faceBoxes, facePosition, faceProjection, personBoxes, posterPosition, scanCoverFaces } from './position'
+import { faceBoxes, faceCrop, faceProjection, personBoxes, posterPosition, scanCoverFaces } from './position'
 import { yuNetWasm } from './yuNetWasm'
 
 const size = 224
@@ -56,6 +56,7 @@ async function initialize() {
     6 * (28 ** 2 + 14 ** 2 + 7 ** 2),
   )
   let personDetector: ReturnType<typeof loadDetector> | undefined
+  let personReady = false
   return async (blob: Blob, aspect: number) => {
     const faceImage = await createImageBitmap(blob, {
       // 给局部取景保留细节，检测画布和模型输入仍为 224 × 224。
@@ -74,32 +75,30 @@ async function initialize() {
         const grid = detectFaces(context.getImageData(0, 0, size, size).data)
         return faceBoxes(grid, size).flatMap(toSource)
       })
-      const position = facePosition(faces, aspect)
-      if (position !== undefined)
-        return position
+      const crop = faceCrop(faces, aspect)
+      if (crop && !crop.balance)
+        return crop.position
+
+      /** 首次加载人体权重可能较慢或失败，先显示人脸位置，不把临时结果写入缓存。 */
+      if (crop && !personReady)
+        globalThis.postMessage({ preview: crop.position })
+      personDetector ??= loadDetector(
+        fastestDetWasm,
+        personModel,
+        489260,
+        'sha256-ug1dpx2fAXn0XHhft8BGUfZR8qnq/U4KvldXG/safgw=',
+        14 * 14 * 85,
+      )
+      const detectPeople = await personDetector
+      personReady = true
+      context.resetTransform()
+      context.clearRect(0, 0, size, size)
+      context.drawImage(faceImage, 0, 0, size, size)
+      const people = personBoxes(detectPeople(context.getImageData(0, 0, size, size).data))
+      return crop?.balance?.(people) ?? posterPosition(people, aspect)
     }
     finally {
       faceImage.close()
-    }
-
-    // 找不到可信的人脸时，沿用人物框和右裁回退。
-    personDetector ??= loadDetector(
-      fastestDetWasm,
-      personModel,
-      489260,
-      'sha256-ug1dpx2fAXn0XHhft8BGUfZR8qnq/U4KvldXG/safgw=',
-      14 * 14 * 85,
-    )
-    const detectPeople = await personDetector
-    const image = await createImageBitmap(blob, { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' })
-    try {
-      context.resetTransform()
-      context.clearRect(0, 0, size, size)
-      context.drawImage(image, 0, 0)
-      return posterPosition(personBoxes(detectPeople(context.getImageData(0, 0, size, size).data)), aspect)
-    }
-    finally {
-      image.close()
     }
   }
 }

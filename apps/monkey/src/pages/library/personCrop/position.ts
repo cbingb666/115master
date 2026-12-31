@@ -19,19 +19,21 @@ function cropPosition(center: number, crop: number) {
 }
 
 /** 人脸坐标已映回原图。优先保留占画面面积最大的可信人脸。 */
-export function facePosition(boxes: DetectionBox[], aspect: number): number | undefined {
+export function faceCrop(boxes: DetectionBox[], aspect: number) {
   const faces: DetectionBox[] = []
   for (const box of [...boxes].sort((a, b) => b.score - a.score)) {
     if (!faces.some(other => overlaps(other, box)))
       faces.push(box)
   }
   const area = (box: DetectionBox) => box.width * box.height
-  const main = faces.sort((a, b) => area(b) - area(a))[0]
+  faces.sort((a, b) => area(b) - area(a))
+  const main = faces[0]
   if (!main)
     return
 
   const crop = 2 / 3 / aspect
   /** 从主脸开始，依面积纳入能同框的相近人脸，远处的第三人不应拆散合照。 */
+  let group = false
   let left = main.x
   let right = main.x + main.width
   for (const face of faces.slice(1)) {
@@ -40,21 +42,60 @@ export function facePosition(boxes: DetectionBox[], aspect: number): number | un
     const start = Math.min(left, face.x)
     const end = Math.max(right, face.x + face.width)
     if (end - start <= crop) {
+      group = true
       left = start
       right = end
     }
   }
-  return cropPosition((left + right) / 2, crop)
+  const center = (left + right) / 2
+  const position = cropPosition(center, crop)
+  /** 留出海报宽度的 12% 和百分比取整误差。限制长手臂、伸腿等对人体框中心的影响。 */
+  const room = (crop - main.width) / 2 - crop * 0.12 - (1 - crop) / 200
+  const shift = Math.min(room, crop / 8, main.width / 2)
+  if (group || shift <= 0 || cropPosition(center - shift, crop) === cropPosition(center + shift, crop))
+    return { position }
+
+  function balance(people: DetectionBox[]) {
+    const candidates = distinctPeople(people).filter(person =>
+      person.height >= 1.4 * main.height
+      && person.width >= main.width
+      && containsFace(person, main)
+      && !faces.some(face => face !== main && containsFace(person, face)),
+    )
+    /** 两个框都能解释同一张脸时，优先靠近脸的那个。距离相近且分居两侧时不猜测。 */
+    const offset = (person: DetectionBox) => person.x + person.width / 2 - center
+    const offsets = candidates.map(offset).sort((a, b) => Math.abs(a) - Math.abs(b))
+    const nearest = offsets[0]
+    if (nearest === undefined || offsets.some(x => x * nearest < 0 && Math.abs(x) - Math.abs(nearest) < main.width / 2))
+      return position
+
+    const delta = Math.max(-shift, Math.min(shift, nearest / 2))
+    return cropPosition(center + delta, crop)
+  }
+  return { position, balance }
 }
 
-/** 输出 2:3 海报的 object-position 横向百分比。100 同时表示无法判断时的右裁。 */
-export function posterPosition(boxes: DetectionBox[], aspect: number): number {
+/** 检测框有时从肩颈开始，纵向允许脸心稍高于框顶。 */
+function containsFace(person: DetectionBox, face: DetectionBox) {
+  const x = face.x + face.width / 2
+  const y = face.y + face.height / 2
+  return x >= person.x && x <= person.x + person.width
+    && y >= person.y - face.height / 4 && y <= person.y + person.height
+}
+
+function distinctPeople(boxes: DetectionBox[]) {
   const people: DetectionBox[] = []
   const candidates = boxes.filter(box => box.score >= 0.6 && box.height >= 0.25 && box.width * box.height >= 0.06)
   for (const box of candidates.sort((a, b) => b.score - a.score)) {
     if (!people.some(other => overlaps(other, box)))
       people.push(box)
   }
+  return people
+}
+
+/** 输出 2:3 海报的 object-position 横向百分比。100 同时表示无法判断时的右裁。 */
+export function posterPosition(boxes: DetectionBox[], aspect: number): number {
+  const people = distinctPeople(boxes)
   const main = people.sort((a, b) => b.width * b.height - a.width * a.height)[0]
   if (!main)
     return 100

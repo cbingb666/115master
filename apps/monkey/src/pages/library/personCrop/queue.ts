@@ -16,9 +16,10 @@ interface Job extends CoverImage {
   aspect: number
   listeners: Set<(position: number) => void>
   position?: number
+  preview?: number
 }
 
-const version = 4
+const version = 5
 const pending = new Map<string, Job>()
 let worker: Worker | undefined
 let running: Job | undefined
@@ -28,6 +29,10 @@ let releaseWorker: ReturnType<typeof setTimeout> | undefined
 let deadline: ReturnType<typeof setTimeout> | undefined
 let retryAt = 0
 let listening = false
+
+function validPosition(value: number) {
+  return Number.isInteger(value) && value >= 0 && value <= 100
+}
 
 function cancelStart() {
   clearTimeout(timer)
@@ -81,12 +86,18 @@ function start() {
       if (running === job)
         unavailable()
     }
-    worker.onmessage = async ({ data }: MessageEvent<number | 'unreadable' | 'unavailable'>) => {
+    worker.onmessage = async ({ data }: MessageEvent<number | { preview: number } | 'unreadable' | 'unavailable'>) => {
       if (running !== job)
         return
+      if (data && typeof data === 'object' && validPosition(data.preview)) {
+        job.preview = data.preview
+        for (const listener of job.listeners)
+          listener(data.preview)
+        return
+      }
       if (data === 'unavailable')
         return unavailable()
-      if (typeof data === 'number' && Number.isInteger(data) && data >= 0 && data <= 100) {
+      if (typeof data === 'number' && validPosition(data)) {
         job.position = data
         for (const listener of job.listeners)
           listener(data)
@@ -124,13 +135,16 @@ export function getPersonCrop(
   onCleanup: (release: () => void) => void,
 ) {
   const crop = image.meta?.crop
-  if (crop?.version === version && Number.isInteger(crop.position) && crop.position >= 0 && crop.position <= 100)
+  const valid = crop && validPosition(crop.position)
+  if (valid && crop.version === version)
     return crop.position
+  /** 版本 4 已为人脸选过位置，重算期间沿用它，避免短暂跳回右裁。 */
+  const initial = valid && crop.version === 4 ? crop.position : 100
   // 本地模拟页没有准备权重时保持离线，不启动 Worker。
   if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_FACE_MODEL === '')
-    return 100
+    return initial
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || document.hidden || Date.now() < retryAt)
-    return 100
+    return initial
   if (!listening) {
     listening = true
     imageCache.onClear(resetPersonCrops)
@@ -144,7 +158,7 @@ export function getPersonCrop(
   if (!job || job.meta?.revision !== image.meta?.revision) {
     const bytes = [...pending.values()].reduce((total, entry) => total + entry.blob.size, image.blob.size)
     if (pending.size >= 24 || bytes > 12 * 1024 * 1024)
-      return 100
+      return initial
     job = { ...image, listeners: new Set(), aspect }
     pending.set(key, job)
   }
@@ -161,5 +175,5 @@ export function getPersonCrop(
     }
   })
   schedule(300)
-  return 100
+  return job.preview ?? initial
 }
