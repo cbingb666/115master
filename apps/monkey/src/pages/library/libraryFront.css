@@ -61,10 +61,8 @@
 
 .lib-home-header [data-library-cancel-search] {
   border-radius: 10px;
-}
-
-.lib-home-header [data-library-cancel-search]:hover {
-  background: var(--front-soft);
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .lib-home-header .lib-detail-more > button svg {
@@ -112,7 +110,8 @@
 }
 
 @media (hover: hover) {
-  .lib-home-header nav button:hover {
+  .lib-home-header nav button:hover,
+  .lib-home-header [data-library-cancel-search]:hover {
     color: var(--front-accent);
   }
 }
