@@ -1,5 +1,6 @@
 import type { Api, Share } from '@115master/drive115'
 import { isImageExtension } from '../../src/utils/imageType'
+import { actorAliasDemo } from './actorAliases'
 import { getMockFileType } from './fileTypes'
 import fixtures from './fixtures.json'
 
@@ -84,6 +85,18 @@ export class MockWorld {
     this.addFolder('0', '压缩包', '106')
     this.addFile({ id: '200', parentId: '100', name: '本地演示.mp4', pickcode: 'mock-video', url: '/mock-assets/demo.mp4', size: 18297 })
     this.addFile({ id: '204', parentId: '100', name: 'DEMO-001 影片信息演示.mp4', pickcode: 'mock-movie-video', url: '/mock-assets/demo.mp4', size: 18297 })
+    if (actorAliasDemo()) {
+      for (let index = 2; index <= 6; index++) {
+        this.addFile({
+          id: String(280 + index),
+          parentId: '100',
+          name: `DEMO-00${index}.mp4`,
+          pickcode: `mock-actor-alias-${index}`,
+          url: '/mock-assets/demo.mp4',
+          size: 18297,
+        })
+      }
+    }
     this.addFile({
       id: '205',
       parentId: '100',

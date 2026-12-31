@@ -1,5 +1,7 @@
 import type { KeyValueCache, MovieTransport } from '../model/types.ts'
+import type { GfriendsAliasIndex } from './gfriendsAliases.ts'
 import { ACTRESS_CACHE_NAMESPACE, GFRIENDS_CACHE_KEY } from '../cache/keys.ts'
+import { indexGfriendsAliases } from './gfriendsAliases.ts'
 
 export interface ActressImageEntry {
   folder: string
@@ -51,6 +53,7 @@ export class GfriendsActressDB {
   private readonly repoBaseUrl: string
   private readonly filetreeUrls: readonly string[]
   private imageMap: ActressImageMap = new Map()
+  private aliasIndex?: GfriendsAliasIndex
   private lastUpdateTime = -1
   private initPromise: Promise<void> | null = null
 
@@ -63,11 +66,11 @@ export class GfriendsActressDB {
   }
 
   /** 初始化数据库，重复调用复用同一次初始化 Promise。 */
-  async init(): Promise<void> {
+  async init({ notify = true } = {}): Promise<void> {
     this.initPromise ??= (async () => {
       await this.loadFromCache()
       if (await this.checkUpdate())
-        await this.updateDB()
+        await this.updateDB({ notify })
     })().catch((error) => {
       this.initPromise = null
       if (!this.imageMap.size)
@@ -77,11 +80,12 @@ export class GfriendsActressDB {
   }
 
   /** 从远程拉取并刷新演员头像索引，主源失败时自动回退备用源。 */
-  async updateDB(): Promise<void> {
+  async updateDB({ notify = true } = {}): Promise<void> {
     try {
       if (!this.filetreeUrls.length)
         throw new Error('未配置头像索引数据源地址')
-      this.options.notify?.('正在更新头像库…')
+      if (notify)
+        this.options.notify?.('正在更新头像库…')
       for (const [index, url] of this.filetreeUrls.entries()) {
         try {
           const response = await this.options.transport(url, {
@@ -94,7 +98,8 @@ export class GfriendsActressDB {
             throw new Error(`HTTP ${response.status}`)
           const data: ActressImageInfo = await response.json()
           await this.processAndSaveData(data)
-          this.options.notify?.('头像库已更新')
+          if (notify)
+            this.options.notify?.('头像库已更新')
           return
         }
         catch (error) {
@@ -105,7 +110,8 @@ export class GfriendsActressDB {
       }
     }
     catch (error) {
-      this.options.notify?.('头像库更新失败')
+      if (notify)
+        this.options.notify?.('头像库更新失败')
       this.options.logger?.error('更新头像数据库失败:', error)
       throw error
     }
@@ -113,6 +119,11 @@ export class GfriendsActressDB {
 
   async checkUpdate(): Promise<boolean> {
     return Date.now() - this.lastUpdateTime >= this.cacheDurationMs
+  }
+
+  async getAliasIndex(): Promise<GfriendsAliasIndex> {
+    await this.init({ notify: false })
+    return this.aliasIndex ??= indexGfriendsAliases(this.imageMap)
   }
 
   async findActress(name: string): Promise<(ActressImageEntry & { url: string }) | undefined> {
@@ -139,6 +150,7 @@ export class GfriendsActressDB {
       const cachedData = entry && !entry.negative ? entry.value : null
       if (cachedData) {
         this.imageMap = new Map(cachedData.imageMap)
+        this.aliasIndex = undefined
         this.lastUpdateTime = cachedData.timestamp
         return true
       }
@@ -181,6 +193,7 @@ export class GfriendsActressDB {
       { ttlMs: this.cacheDurationMs },
     )
     this.imageMap = newMap
+    this.aliasIndex = undefined
     this.lastUpdateTime = timestamp
   }
 }

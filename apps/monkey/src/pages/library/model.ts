@@ -1,5 +1,6 @@
 import type { IndexedEntry } from '@115master/file-index'
 import type { MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
+import type { GfriendsAliasIndex } from '@115master/movie-source/actress'
 import type { LibraryRefinements } from './profileFilters'
 import type { RecentItem } from '@/pages/recent/model'
 import { getAvNumber } from '@115master/movie-code'
@@ -730,6 +731,7 @@ export function buildLibraryFilms(input: {
   entries: readonly IndexedEntry[]
   recent: readonly RecentItem[]
   labelsByFid?: Readonly<Record<string, readonly LibraryFileLabel[]>>
+  portraitAliases?: GfriendsAliasIndex
   previous?: readonly LibraryFilm[]
 }): LibraryFilm[] {
   const entriesByUid = new Map(input.entries.map(entry => [String(entry.uid), entry]))
@@ -808,7 +810,7 @@ export function buildLibraryFilms(input: {
     matches.set(validIndex, assignment.match)
   }
 
-  indexActorProfiles(films)
+  indexActorProfiles(films, input.portraitAliases)
   return sortLibraryFilms(films.map((film, filmIndex) => {
     const progress = buildProgressFromMatches(progressIndex, assignedByFilm.get(filmIndex) ?? new Map())
     if (progress)

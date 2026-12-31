@@ -44,6 +44,8 @@
 
 用 `pnpm --filter @115master/monkey verify:mock http://127.0.0.1:5262 --case library` 检查影库主页、续播、详情及从匹配记录往返。影库优先使用索引中的文件标签，旧索引缺少标签时通过现有网盘列表入口串行翻页。
 
+在新浏览器上下文打开 `/?actorAliases=1#/library`，扫描「视频与字幕」，搜索「月森澪」或「水城零」都应显示 DEMO-001 与 DEMO-002。运行 `.agents/skills/verify-115master/scripts/verify.sh actor-aliases http://127.0.0.1:5262` 可同时验证旧记录、关键词组合、同名、缺图和共享占位图，证据存于命令打印的目录。
+
 运行 `.agents/skills/verify-115master/scripts/verify.sh library-hero http://127.0.0.1:5262`，在宽窄窗口模拟触摸，检查首页主推影片的滑动、纵向滚动、独立按钮、自动轮播和减少动态效果。
 
 运行 `.agents/skills/verify-115master/scripts/verify.sh film-sources http://127.0.0.1:5262`，从影库扫描进入普通影片和番号影片的「更多 → 资料来源」。场景在扫描索引副本中模拟旧记录与跨站重刮，检查桌面和手机的深浅色布局、窄屏滚动、回焦和下滑关闭，并在本地拦截外链，确认打开新标签页后原页位置不变。
@@ -65,6 +67,10 @@
 ### 其他素材
 
 本地演示提供原画播放、液态频谱的 HLS 播放和模拟离线任务，不验证真实登录、OSS 上传、云转码、MCP 会话授权或第三方抓取。未实现的请求会明确报错，开发页禁止外部网络资源。素材均为虚构数据。`demo.mp4` 复用仓库 [FFmpeg 测试生成脚本](../../apps/monkey/src/utils/clipper/__tests__/fixtures/timeline/generate.mjs) 生成的样本。`fixtures.json` 及其中列出的素材通过 `python3 apps/monkey/dev/mock/generate-assets.py` 生成，需要 Pillow 和 FFmpeg，可通过 `FFMPEG_BIN` 指定 FFmpeg 路径。
+
+### 影库演员别名
+
+搜索番号影片时，影库用已有头像缓存或文件清单建立别名。候选姓名须在 [Gfriends 文件树](https://github.com/gfriends/gfriends#json-文件树) 指向完全相同的头像路径集合，并且至少有一个文件以组内姓名命名。路径保留厂牌目录，忽略更新时间参数。影库用来源人物链接、同片分别署名和性别冲突排除有歧义的组。目录缺少稳定人物 ID，指向不同头像集合的姓名以及无法核对的同名仍可能缺少别名。搜索遇到头像库不可用时继续匹配原署名和现有来源链接中的别名。
 
 ### 影库封面
 

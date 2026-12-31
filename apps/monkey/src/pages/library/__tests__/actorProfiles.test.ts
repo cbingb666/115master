@@ -43,8 +43,8 @@ const db = credit('TST-001', 'JavDB', 'a')
 const bus = credit('TST-002', 'JavBus', 'b')
 const alias = credit('TST-003', 'JavBus', 'b', '晴夏')
 const base = { category: 'jav', genre: 'all', tag: 'all', query: '' }
-function library(groups: MediaVersionGroup[], previous?: ReturnType<typeof buildLibraryFilms>) {
-  return buildLibraryFilms({ groups, previous, entries: [], recent: [] })
+function library(groups: MediaVersionGroup[], previous?: ReturnType<typeof buildLibraryFilms>, portraitAliases?: Parameters<typeof buildLibraryFilms>[0]['portraitAliases']) {
+  return buildLibraryFilms({ groups, previous, portraitAliases, entries: [], recent: [] })
 }
 
 describe('番号演员跨来源筛选', () => {
@@ -102,5 +102,44 @@ describe('番号演员跨来源筛选', () => {
     const keys = films.map(film => detailProfile(film).actors[0]![0])
     expect(keys).toContain('name:夏川')
     expect(new Set(keys).size).toBe(2)
+  })
+})
+
+describe('头像目录的演员别名搜索', () => {
+  const portrait = { names: ['月森澪', '水城零'], portraitPaths: ['Studio/月森澪.jpg'] }
+  const portraits = new Map(portrait.names.map(name => [name, portrait]))
+  const current = credit('TST-011', 'JavDB', 'portrait-a', '月森澪')
+  const legacy = credit('TST-012', 'JavDB', 'portrait-a', '水城零')
+  legacy.record!.actors = []
+  legacy.record!.actorNames = ['水城零']
+  const search = (films: ReturnType<typeof buildLibraryFilms>, query: string) =>
+    filterLibraryFilms(films, { ...base, query }, 'title').map(film => film.code)
+
+  it('匹配新记录和旧姓名记录，两种署名可双向检索，演员筛选仍用原署名', () => {
+    const groups = structuredClone([current, legacy])
+    const previous = library(groups)
+    expect(search(previous, '月森澪')).toEqual(['TST-011'])
+    const films = library(groups, previous, portraits)
+    expect(search(films, '月森澪')).toEqual(['TST-011', 'TST-012'])
+    expect(search(films, '水城零')).toEqual(['TST-011', 'TST-012'])
+    expect(search(films, '水城零 TST 011')).toEqual(['TST-011'])
+    expect(resolveActorChoices(films, ['name:水城零'])).toEqual(['name:水城零'])
+    expect(groups).toEqual([current, legacy])
+  })
+
+  it('新资料出现同站不同人物时停用这一组扩展，保留按原署名检索', () => {
+    const previous = library([current, legacy], undefined, portraits)
+    const conflict = credit('TST-013', 'JavDB', 'portrait-b', '月森澪')
+    const films = library([current, legacy, conflict], previous, portraits)
+    expect(search(films, '水城零')).toEqual(['TST-012'])
+    expect(search(films, '月森澪')).toEqual(['TST-011', 'TST-013'])
+    expect(search(library([current, legacy], films, portraits), '水城零')).toEqual(['TST-011', 'TST-012'])
+  })
+
+  it('同片分别列出的无链接演员也能否决头像别名扩展', () => {
+    const cast = structuredClone(legacy)
+    cast.record!.actorNames = ['月森澪', '水城零']
+    const films = library([current, cast], undefined, portraits)
+    expect(search(films, '水城零')).toEqual(['TST-012'])
   })
 })

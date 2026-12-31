@@ -13,6 +13,7 @@ import {
   parseNfo,
 } from '@115master/movie-source'
 import { hostCircuitBreaker } from '@/adapters/movieSource/service'
+import { mockActorAliasCredits } from './actorAliases'
 
 const MOCK_POSTERS = [
   '/mock-assets/tide-poster.svg',
@@ -365,7 +366,7 @@ export function createMockScraperEngine(): ScraperEngine {
               plot: film.plot,
               genres: genres.map(name => ({ name })),
               directors: film.directors.map(name => ({ name })),
-              actors: film.actors.map((actor, order) => ({
+              actors: mockActorAliasCredits(film.code) ?? film.actors.map((actor, order) => ({
                 name: actor.name,
                 role: actor.role,
                 order,
@@ -427,7 +428,7 @@ export function createMockScraperEngine(): ScraperEngine {
             plot: `${title} 是一部用于验证本地影库与播放页零网络即时复用的虚构示例影片，包含海报、剧照、评分与演职员元数据。`,
             genres: [{ name: category === 'tv_episode' ? '剧集' : '剧情' }, { name: '科幻' }],
             directors: [{ name: '林野' }],
-            actors: [
+            actors: mockActorAliasCredits(javCode) ?? [
               { name: '周野', role: '主角', order: 0, thumb: localUrl('/mock-assets/avatar.svg') },
               { name: '林栖', role: '搭档', order: 1, thumb: localUrl('/mock-assets/avatar.svg') },
             ],
