@@ -1,6 +1,7 @@
 import type { IndexedEntry } from '@115master/file-index'
 import type { MediaVersionGroup } from '@115master/media-library'
 import type { HomePreview } from '@115master/media-library/idb'
+import type { GfriendsAliasIndex } from '@115master/movie-source/actress'
 import type { LibraryRows } from './homeIndex'
 import type { LibraryFileLabel, LibraryFilm, LibraryVersion } from './model'
 import type { RecentItem } from '@/pages/recent/model'
@@ -52,6 +53,8 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     ? [...index.value?.entries ?? [], ...personal.value.entries]
     : index.value?.entries ?? [])
   const recent = shallowRef<RecentItem[]>([])
+  const portraitAliases = shallowRef<GfriendsAliasIndex>()
+  const portraitAliasesLoading = ref(false)
   const folderLabels = ref<Record<string, LibraryFileLabel[]>>({})
   const writtenLabels = ref<Record<string, LibraryFileLabel[]>>({})
   const folderStars = ref<Record<string, boolean>>({})
@@ -175,11 +178,28 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       }),
       recent: recent.value,
       labelsByFid: labelsByFid.value,
+      portraitAliases: portraitAliases.value,
       previous: previousFilms,
     })
     previousFilms = next
     return next
   })
+
+  async function loadPortraitAliases() {
+    if (portraitAliases.value || portraitAliasesLoading.value)
+      return
+    portraitAliasesLoading.value = true
+    try {
+      const { actressFaceDB } = await import('@/adapters/movieSource/actress')
+      portraitAliases.value = await actressFaceDB.getAliasIndex()
+    }
+    catch {
+      // 头像库不可用时继续搜索已有演职员资料。
+    }
+    finally {
+      portraitAliasesLoading.value = false
+    }
+  }
 
   function clearData() {
     retainedKeys = undefined
@@ -723,6 +743,8 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     recentError,
     accountUid,
     films,
+    portraitAliasesLoading,
+    loadPortraitAliases,
     tagsById,
     refresh,
     openHome,

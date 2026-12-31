@@ -122,6 +122,13 @@ export default defineComponent({
     const labelsFailed = computed(() => filmFolderCids.value
       .some(cid => data.labelFolderStates[cid] === 'error'))
     const query = computed(() => routeState.value.query)
+    const needsPortraitAliases = computed(() => route.name === 'library' && Boolean(query.value.trim())
+      && (category.value === 'all' || category.value === 'jav')
+      && data.films.some(film => film.mediaType === 'jav' && film.actors.length > 0))
+    watch(needsPortraitAliases, (needed) => {
+      if (needed)
+        void data.loadPortraitAliases()
+    }, { immediate: true })
     const tag = computed(() => {
       const value = routeState.value.tag
       if (value === 'all')
@@ -808,7 +815,8 @@ export default defineComponent({
       if (homeState.value.kind !== 'films')
         return renderLibraryResult()
       const needsLabels = tag.value !== 'all' || favoritesView.value
-      if (listing.value && !activeGridFilms.value.length && (waitingForHistory.value || (needsLabels && labelsPending.value)))
+      const waitingForAliases = needsPortraitAliases.value && data.portraitAliasesLoading
+      if (listing.value && !activeGridFilms.value.length && (waitingForAliases || waitingForHistory.value || (needsLabels && labelsPending.value)))
         return <GridSkeleton history={viewAllRail.value === 'cw'} back={hasListBack.value} />
       if (listing.value && !activeGridFilms.value.length && ((needsLabels && labelsFailed.value) || (viewAllRail.value === 'cw' && data.recentError)))
         return null
