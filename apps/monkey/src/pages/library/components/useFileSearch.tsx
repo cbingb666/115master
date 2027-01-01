@@ -2,7 +2,6 @@ import type { Ref } from 'vue'
 import { parseFileUid } from '@115master/file-index'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import MatchEditor from '@/components/MediaLibrary/MatchEditor'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { normalizeComparable, searchTerms } from '../model'
 
@@ -10,7 +9,8 @@ export function useFileSearch(query: Ref<string>) {
   const store = useMediaLibraryStore()
   const router = useRouter()
   const route = useRoute()
-  const editing = ref<string>()
+  const restoring = ref<string>()
+  const restoreError = ref<string>()
   const limit = ref(10)
   const error = ref(false)
   const loading = ref(false)
@@ -23,7 +23,7 @@ export function useFileSearch(query: Ref<string>) {
     : [])
 
   watch(query, () => {
-    editing.value = undefined
+    restoreError.value = undefined
     limit.value = 10
   })
 
@@ -37,7 +37,7 @@ export function useFileSearch(query: Ref<string>) {
   ], ([active, uid, , count], previous, cleanup) => {
     if (!active || uid !== previous[1] || !count) {
       files.value = []
-      editing.value = undefined
+      restoreError.value = undefined
     }
     error.value = false
     loading.value = Boolean(active && count)
@@ -65,24 +65,44 @@ export function useFileSearch(query: Ref<string>) {
     })
   }, { immediate: true })
 
+  async function restore(file: FileRow) {
+    if (restoring.value)
+      return
+    restoring.value = file.fileUid
+    restoreError.value = undefined
+    try {
+      await store.correctMatch(file.fileUid, 'restore')
+      revision.value++
+    }
+    catch {
+      restoreError.value = file.fileUid
+    }
+    finally {
+      restoring.value = undefined
+    }
+  }
+
   function render() {
     if (!terms.value.length)
       return null
     if (error.value)
-      return <button type="button" class="lib-banner__btn" onClick={() => revision.value++}>文件名搜索失败，点击重试</button>
+      return <button type="button" class="ml-text-action ui-text-muted" onClick={() => revision.value++}>文件名搜索失败，点击重试</button>
     if (!matches.value.length)
       return loading.value ? <p role="status">正在搜索已扫描文件…</p> : null
     return (
-      <section class="bg-base-content/5 my-3 grid min-w-0 gap-2 rounded-xl p-4 text-sm" data-library-files="">
-        <h3 class="font-semibold">{`已扫描文件 · ${matches.value.length}`}</h3>
+      <section class="lib-file-hits" data-library-files="">
         {matches.value.slice(0, limit.value).map(file => (
-          <div key={file.fileUid} class="border-base-content/10 flex min-w-0 flex-wrap items-center gap-2 border-t pt-2" data-file-hit="">
-            <span class="min-w-0 flex-1 wrap-anywhere">{file.fileName}</span>
-            <span class="ui-text-muted text-xs">{file.ignored ? '已忽略' : file.status === 'pending' ? '等待匹配' : file.waiting ? '自动重试' : file.status === 'failed' ? '匹配失败' : '未匹配'}</span>
+          <div key={file.fileUid} class="lib-file-hit" data-file-hit="">
+            <div class="min-w-0 flex-1">
+              <p class="wrap-anywhere">{file.fileName}</p>
+              <span class="ui-text-muted text-xs" role="status">
+                {restoreError.value === file.fileUid ? '恢复失败，请重试' : file.ignored ? '已忽略' : file.status === 'pending' ? '等待匹配' : file.waiting ? '自动重试' : file.status === 'failed' ? '匹配失败' : '未匹配'}
+              </span>
+            </div>
             {file.parentNativeId && (
               <button
                 type="button"
-                class="lib-banner__btn"
+                class="ml-text-action ui-text-muted"
                 onClick={() => router.push({
                   path: `/drive/${file.parentNativeId}`,
                   query: { locate: parseFileUid(file.fileUid).nativeId, from: 'library', return: route.fullPath },
@@ -92,25 +112,30 @@ export function useFileSearch(query: Ref<string>) {
               </button>
             )}
             {file.status !== 'pending' && !file.waiting && (
-              <button type="button" class="lib-banner__btn" onClick={() => editing.value = file.fileUid}>{file.ignored ? '恢复匹配' : '更正匹配'}</button>
-            )}
-            {editing.value === file.fileUid && (
-              <MatchEditor
-                fileUid={file.fileUid}
-                fileName={file.fileName}
-                title={file.title}
-                year={file.year}
-                ignored={file.ignored}
-                onClose={() => editing.value = undefined}
-                onSaved={() => {
-                  editing.value = undefined
-                  revision.value++
+              <button
+                type="button"
+                class="ml-text-action"
+                disabled={!!restoring.value}
+                onClick={(event) => {
+                  if (file.ignored) {
+                    void restore(file)
+                    return
+                  }
+                  store.matchEditor = {
+                    trigger: event.currentTarget as HTMLElement,
+                    fileUid: file.fileUid,
+                    fileName: file.fileName,
+                    title: file.title,
+                    year: file.year,
+                  }
                 }}
-              />
+              >
+                {file.ignored ? '恢复匹配' : '更正匹配'}
+              </button>
             )}
           </div>
         ))}
-        {matches.value.length > limit.value && <button type="button" class="lib-banner__btn" onClick={() => limit.value += 20}>显示更多文件</button>}
+        {matches.value.length > limit.value && <button type="button" class="ml-text-action ui-text-muted" onClick={() => limit.value += 20}>显示更多文件</button>}
       </section>
     )
   }

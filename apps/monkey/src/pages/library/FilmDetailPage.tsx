@@ -8,8 +8,8 @@ import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowRef, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Link, Main, RouteEmptyState } from '@/components'
-import MatchEditor from '@/components/MediaLibrary/MatchEditor'
 import { I, Icon } from '@/icons'
+import { useMediaLibraryStore } from '@/mediaLibrary'
 import FilmArtwork from './components/FilmArtwork'
 import FilmCover from './components/FilmCover'
 import FilmDetailDisclosure from './components/FilmDetailDisclosure'
@@ -74,7 +74,7 @@ export default defineComponent({
     const reveal = ref(false)
     const film = computed(() => data.findFilm(mediaKey.value))
     const refreshingFilm = ref(false)
-    const correcting = ref<string>()
+    const mediaLibrary = useMediaLibraryStore()
     let refreshScope: AbortController
     let refreshToast: ToastHandle | undefined
     watch([mediaKey, () => data.accountUid], (_, __, onCleanup) => {
@@ -453,20 +453,21 @@ export default defineComponent({
                   </div>
                 )}
                 {version && version.presence === 'present' && needsDurationReview(current.durationSec, version.durationSec) && (
-                  <div class="mt-2 text-sm" data-duration-review="">
-                    {`资料片长 ${runtime}，当前视频 ${formatRuntime(version.durationSec)}，请核对是否为同一部影片。`}
-                    <button type="button" class="ml-2 cursor-pointer underline" onClick={() => correcting.value = version.fileUid}>更正匹配</button>
-                    {correcting.value === version.fileUid && (
-                      <MatchEditor
-                        key={version.fileUid}
-                        fileUid={version.fileUid}
-                        fileName={version.fileName}
-                        title={current.title}
-                        year={current.year}
-                        onClose={() => correcting.value = undefined}
-                        onSaved={() => correcting.value = undefined}
-                      />
-                    )}
+                  <div class="lib-duration-review" data-duration-review="">
+                    <span>{`资料 ${runtime} · 视频 ${formatRuntime(version.durationSec)}`}</span>
+                    <button
+                      type="button"
+                      aria-label="核对并更正匹配"
+                      onClick={event => mediaLibrary.matchEditor = {
+                        trigger: event.currentTarget as HTMLElement,
+                        fileUid: version.fileUid,
+                        fileName: version.fileName,
+                        title: current.title,
+                        year: current.year,
+                      }}
+                    >
+                      核对
+                    </button>
                   </div>
                 )}
                 {metadata.genres.length > 0 && (

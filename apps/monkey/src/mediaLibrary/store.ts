@@ -277,6 +277,13 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const driveCapabilities = createDrive115Capabilities(drive115)
 
   const snapshot = shallowRef<HostMediaLibrarySnapshot>(createEmptySnapshot())
+  const matchEditor = shallowRef<{
+    fileUid: string
+    fileName: string
+    title?: string
+    year?: number
+    trigger: HTMLElement
+  }>()
   const panelOpen = shallowRef(false)
   const panelView = shallowRef<MediaLibraryPanelView>('home')
   const returnFocusTarget = shallowRef<HTMLElement | null>(null)
@@ -404,6 +411,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     prev.driveSource.clearCaches()
     void prev.fileIndexStore.close()
     void prev.libraryStore.close()
+    matchEditor.value = undefined
     panelOpen.value = false
     panelView.value = 'home'
     returnFocusTarget.value = null
@@ -575,6 +583,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     catalogInit.value = { kind: 'loading' }
     if (!uid) {
       snapshot.value = createEmptySnapshot('')
+      matchEditor.value = undefined
       panelOpen.value = false
       panelView.value = 'home'
       notifyAccountWaiters()
@@ -974,6 +983,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   function closePanel() {
+    matchEditor.value = undefined
     panelOpen.value = false
     panelView.value = 'home'
   }
@@ -1625,6 +1635,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   return {
     snapshot,
+    matchEditor,
     panelOpen,
     panelView,
     returnFocusTarget,

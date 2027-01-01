@@ -171,6 +171,22 @@
   line-height: 1.85;
 }
 
+.lib-duration-review {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: color-mix(in oklab, var(--color-base-content) 68%, transparent);
+}
+
+.lib-duration-review button {
+  padding-block: 5px;
+  color: var(--color-primary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 .lib-page--detail .lib-dt-genres {
   margin-block-start: 5px;
 }

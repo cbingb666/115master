@@ -591,3 +591,22 @@
     height: calc(85px + env(safe-area-inset-bottom));
   }
 }
+
+.lib-file-hits,
+.lib-file-section-title {
+  margin: 0 var(--lib-list-trailing) 22px var(--lib-list-pad);
+  font-size: 14px;
+}
+
+.lib-file-section-title {
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+.lib-file-hit {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--lib-hairline);
+}

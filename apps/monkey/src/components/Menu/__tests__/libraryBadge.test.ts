@@ -85,9 +85,9 @@ describe('library sidebar badge', () => {
     const menu = await mount()
     try {
       const badge = menu.root.querySelector<HTMLElement>('[data-app-menu-library-badge]')!
-      expect(badge.textContent).toBe('3 项待处理')
+      expect(badge.textContent).toBe('待处理')
       expect(badge.dataset.badgeTone).toBe('pending')
-      expect(badge.className).toContain('bg-warning/15')
+      expect(badge.className).toContain('ui-text-muted')
       const navigation = menu.root.querySelector('nav[aria-label="影库"]')!
       const [link, auditLink] = navigation.querySelectorAll('a')
       expect(link.getAttribute('aria-current')).toBe('page')

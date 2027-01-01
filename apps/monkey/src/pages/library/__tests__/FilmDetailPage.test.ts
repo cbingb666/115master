@@ -368,7 +368,7 @@ describe('library film detail page', () => {
     expect(view.root.querySelector('[data-duration-review]')).toBeNull()
     choose(versionB.fileUid)
     await settle()
-    expect(view.root.querySelector('[data-duration-review]')?.textContent).toMatch(/资料片长 2 小时，当前视频 1 小时 30 分钟.*更正匹配/)
+    expect(view.root.querySelector('[data-duration-review]')?.textContent).toMatch(/资料 2 小时 · 视频 1 小时 30 分钟.*核对/)
     expect(primary().textContent).toBe('立即播放')
     expect(view.root.querySelector('[data-app-detail-progress]')).toBeNull()
     view.root.querySelector<HTMLButtonElement>('.lib-dt-actions [data-action="locate"]')!.click()

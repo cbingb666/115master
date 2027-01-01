@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 const PANEL_QUERY_KEYS = ['panel', 'panelTab', 'panelQ', 'panelPage', 'panelSize'] as const
 const PANEL_VIEWS = ['home', 'scope', 'pick', 'results'] as const
-const AUDIT_FILTER_TABS = ['all', 'matched', 'unmatched', 'failed', 'issues', 'manual', 'automatic'] as const
+const AUDIT_FILTER_TABS = ['all', 'matched', 'unmatched', 'failed', 'issues'] as const
 export type MediaLibraryAuditTab = (typeof AUDIT_FILTER_TABS)[number]
 const AUDIT_PAGE_SIZE_DEFAULT = 200
 
@@ -92,9 +92,11 @@ function parsePanelRouteState(query: LocationQuery): MediaLibraryPanelRouteState
     }
   }
   const rawTab = readQueryString(query, 'panelTab')
-  const tab = (AUDIT_FILTER_TABS as readonly string[]).includes(rawTab ?? '')
-    ? rawTab as MediaLibraryAuditTab
-    : 'all'
+  const tab = rawTab === 'manual' || rawTab === 'automatic'
+    ? 'issues'
+    : (AUDIT_FILTER_TABS as readonly string[]).includes(rawTab ?? '')
+        ? rawTab as MediaLibraryAuditTab
+        : 'all'
   return {
     panel,
     tab,

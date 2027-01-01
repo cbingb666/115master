@@ -146,7 +146,7 @@ const Menu = defineComponent({
           </RouterLink>
           {pending && (
             <RouterLink
-              class="bg-warning/15 text-warning ring-warning/30 relative mr-3 inline-flex min-h-6 shrink-0 items-center rounded-full px-2 text-xs leading-none font-semibold tabular-nums ring-1 [@media(pointer:coarse)]:min-h-11"
+              class={['relative mr-3 inline-flex min-h-6 shrink-0 items-center rounded-full px-2 text-xs leading-none tabular-nums [@media(pointer:coarse)]:min-h-11', active ? 'ui-text-muted hover:text-primary' : 'bg-warning/15 text-warning ring-warning/30 font-semibold ring-1']}
               activeClass=""
               exactActiveClass=""
               ariaCurrentValue="false"
@@ -156,7 +156,7 @@ const Menu = defineComponent({
               data-app-menu-library-badge=""
               data-badge-tone={pending.tone}
             >
-              {pending.text}
+              {active ? '待处理' : pending.text}
             </RouterLink>
           )}
         </li>
