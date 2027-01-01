@@ -202,6 +202,7 @@ export default defineComponent({
             type="button"
             class="ver-play"
             data-action="play-file"
+            data-library-return-focus={`play-file:${version.fileUid}`}
             disabled={!playable}
             aria-label={`播放 ${version.fileName}`}
             title={missing ? '文件缺失' : !playable ? '缺少播放地址' : `播放 ${version.fileName}`}
@@ -241,6 +242,7 @@ export default defineComponent({
               type="button"
               class="ver-act"
               data-action="locate"
+              data-library-return-focus={`locate:${version.fileUid}`}
               disabled={!locatable}
               title={missing ? '文件缺失' : !locatable ? '缺少播放地址' : '定位到网盘'}
               onClick={() => props.onLocate(version)}
@@ -253,6 +255,7 @@ export default defineComponent({
               type="button"
               class="ver-act"
               data-action="manage-file"
+              data-library-return-focus={`manage-file:${version.fileUid}`}
               aria-haspopup="menu"
               aria-expanded={menuOpen.value}
               onClick={() => menuOpen.value = !menuOpen.value}

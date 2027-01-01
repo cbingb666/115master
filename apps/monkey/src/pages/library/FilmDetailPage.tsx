@@ -494,6 +494,7 @@ export default defineComponent({
                     type="button"
                     class="lib-btn lib-btn--primary lib-btn--lg"
                     data-action="detail-play"
+                    data-library-return-focus="detail-play"
                     disabled={play.status === 'unavailable'}
                     title={play.status === 'unavailable' ? '当前文件无法播放' : undefined}
                     onClick={() => version && playVersion(version)}
@@ -505,6 +506,7 @@ export default defineComponent({
                     type="button"
                     class="lib-btn lib-btn--ghost lib-btn--lg"
                     data-action="locate"
+                    data-library-return-focus="detail-locate"
                     disabled={!canLocate}
                     title={!canLocate ? '当前文件无法定位' : undefined}
                     onClick={() => version && locateVersion(version)}
@@ -601,6 +603,7 @@ export default defineComponent({
                     type="button"
                     class="lib-dt-files-link lib-dt-text-link"
                     data-action="open-in-drive"
+                    data-library-return-focus="open-in-drive"
                     disabled={!folderTarget}
                     title={!folderTarget ? '暂无可打开目录' : undefined}
                     onClick={() => openFolder(folderTarget)}

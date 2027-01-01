@@ -1782,6 +1782,29 @@ export async function scanVideoFolder(page, url) {
   await page.locator('#rail-all .lib-pcard[data-film="douban:mock_multi_format"]').waitFor()
 }
 
+async function verifyVersionReturnFocus(page) {
+  await page.locator('#rail-all .lib-pcard[data-film="douban:mock_multi_format"] [data-action="open-film"]').click()
+  const version = page.locator('.ver-row').last()
+  const file = await version.getAttribute('data-file-uid')
+  for (const action of ['locate', 'play-file']) {
+    const button = version.locator(`[data-action="${action}"]`)
+    await button.press('Enter')
+    if (action === 'locate') {
+      await page.locator('[data-app-drive-active="true"] [data-action="back-to-library"]').click()
+    }
+    else {
+      await page.waitForURL(/#\/video\//)
+      await page.goBack()
+    }
+    await page.waitForFunction(({ action, file }) => {
+      const target = document.activeElement
+      return target.dataset.action === action && target.closest('.ver-row')?.dataset.fileUid === file
+    }, { action, file }, { timeout: 5000 })
+  }
+  await page.locator('[data-action="back-home"]').click()
+  await page.locator('#rail-all').waitFor()
+}
+
 export async function verifyLibrarySidebar(page, origin, capture) {
   await page.setViewportSize({ width: 1440, height: 670 })
   await scanVideoFolder(page, `${origin}/#/library`)
@@ -1852,6 +1875,7 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   await panel.getByRole('button', { name: '关闭面板' }).click()
   await expectPlainLibrary()
 
+  await verifyVersionReturnFocus(page)
   await leaveLibrary()
   await page.setViewportSize({ width: 390, height: 844 })
   const openMenu = page.getByRole('button', { name: '打开菜单', exact: true })
