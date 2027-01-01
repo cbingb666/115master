@@ -174,8 +174,21 @@ export const MediaLibraryFolderPicker = defineComponent({
       props.onUpdateDraft([...merged, nextItem])
     }
 
-    function removeSelected(cid: string) {
+    async function removeSelected(cid: string, event: MouseEvent) {
       props.onUpdateDraft(props.draft.filter(item => item.cid !== cid))
+      const button = event.currentTarget
+      if (event.detail !== 0 || !(button instanceof HTMLButtonElement))
+        return
+      const adjacent = button.nextElementSibling ?? button.previousElementSibling
+      await nextTick()
+      if (adjacent instanceof HTMLButtonElement) {
+        adjacent.focus()
+        return
+      }
+      const inputs = directoryList.value?.querySelectorAll<HTMLInputElement>('[data-ml-folder-checkbox]:enabled')
+      const checkbox = Array.from(inputs ?? []).find(input => input.dataset.mlFolderCheckbox === cid)
+      const target = checkbox ?? inputs?.[0] ?? upButton.value
+      target?.focus()
     }
 
     function drillInto(entry: DriveDirectoryEntry, event: MouseEvent) {
@@ -300,7 +313,7 @@ export const MediaLibraryFolderPicker = defineComponent({
                 class="bg-base-300 hover:bg-primary/12 hover:text-primary inline-flex max-w-full cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs transition-colors"
                 aria-label={`移除 ${item.path || item.name}`}
                 data-ml-folder-chip={item.cid}
-                onClick={() => removeSelected(item.cid)}
+                onClick={event => removeSelected(item.cid, event)}
               >
                 <FilePathSummary segments={chipSegments(item)} />
                 <Icon name={I.CLOSE} size="xs" class="shrink-0" aria-hidden="true" />

@@ -161,6 +161,29 @@ describe('library onboarding', () => {
     expect(document.activeElement).toBe(scope)
   })
 
+  it('keeps keyboard focus on a remaining folder or its checkbox when removing selections', async () => {
+    state.snapshot.scope = {
+      mode: 'folders',
+      folders: ['100', '101', '102'].map(cid => ({ cid, name: `目录${cid}` })),
+    }
+    const root = mountOnboarding()
+    const checkbox = () => root.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="100"]')
+    await vi.waitFor(() => expect(checkbox()?.checked).toBe(true))
+    const chip = (cid: string) => root.querySelector<HTMLButtonElement>(`[data-ml-folder-chip="${cid}"]`)!
+    chip('101').focus()
+    chip('101').click()
+    await nextTick()
+    expect(document.activeElement).toBe(chip('102'))
+    chip('102').click()
+    await nextTick()
+    expect(document.activeElement).toBe(chip('100'))
+    chip('100').click()
+    await nextTick()
+    expect(document.activeElement).toBe(checkbox())
+    expect(checkbox()?.checked).toBe(false)
+    expect(root.querySelector<HTMLButtonElement>('[data-action="onb-enable"]')!.disabled).toBe(true)
+  })
+
   it('keeps the full path for same-named folders when compacting long selection labels', async () => {
     state.snapshot.scope = {
       mode: 'folders',
