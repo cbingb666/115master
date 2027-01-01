@@ -1956,12 +1956,13 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   const pagination = panel.getByRole('navigation', { name: '匹配记录分页' })
   await panel.locator('[data-ml-retry-failed]').focus()
   for (let i = 0; i < 6; i++) {
-    await page.keyboard.press('Tab')
-    await page.keyboard.press('Tab')
-    assert.ok(await pagination.evaluate((el) => {
-      const target = document.activeElement
-      return target.matches('[data-ml-retry-row]') && target.getBoundingClientRect().bottom <= el.getBoundingClientRect().top
-    }), '按 Tab 聚焦的重试按钮不能被底部分页条遮挡')
+    for (const selector of ['[data-ml-audit-row]', '[data-ml-retry-row]']) {
+      await page.keyboard.press('Tab')
+      assert.ok(await pagination.evaluate((el, selector) => {
+        const target = document.activeElement
+        return target.matches(selector) && target.getBoundingClientRect().bottom <= el.getBoundingClientRect().top
+      }, selector), `按 Tab 聚焦的 ${selector} 不能被底部分页条遮挡`)
+    }
   }
   await page.goto(`${origin}/#/library?panel=results&panelSize=30`)
   const next = pagination.getByRole('button', { name: '下一页' })

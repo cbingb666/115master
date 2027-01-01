@@ -561,6 +561,16 @@ export const MediaLibraryAuditView = defineComponent({
       void activateRow(action)
     }
 
+    function revealFocusedRecord(event: FocusEvent) {
+      const target = event.target
+      if (!(target instanceof HTMLElement) || !target.matches(':focus-visible'))
+        return
+      /** Firefox 用 Tab 移动焦点时，可能只滚到容器边缘，未避开底部分页条。 */
+      const pager = auditRoot.value?.querySelector('nav')
+      if (pager && target.getBoundingClientRect().bottom > pager.getBoundingClientRect().top)
+        target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+
     return () => (
       <div ref={auditRoot} class="flex flex-col gap-3" data-media-library-audit="">
         <Input
@@ -679,7 +689,7 @@ export const MediaLibraryAuditView = defineComponent({
                   </LibraryEmptyState>
                 )
               : (
-                  <div role="list" aria-label="匹配记录列表">
+                  <div role="list" aria-label="匹配记录列表" onFocusin={revealFocusedRecord}>
                     {result.value.rows.map((row) => {
                       const right = formatRightStatus(row)
                       const action = resolveAuditRowAction(row)
