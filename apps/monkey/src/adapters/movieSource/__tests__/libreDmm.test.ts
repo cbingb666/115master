@@ -99,6 +99,29 @@ describe('共享 LibreDMM 请求门控', () => {
     expect(send).toHaveBeenCalledTimes(2)
   })
 
+  it('服务器错误与超时保留已有缓存，到期后重新请求', async () => {
+    const send = vi.fn()
+      .mockResolvedValueOnce(result('DEMO-001'))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockRejectedValueOnce(new DOMException('模拟请求超时', 'TimeoutError'))
+      .mockResolvedValueOnce(result('DEMO-002'))
+    const client = createHostLibreDmmClient(send)
+    const { signal } = new AbortController()
+    await client.lookup({ code: 'DEMO-001' }, { signal })
+    await vi.advanceTimersByTimeAsync(1)
+    const refresh = client.lookup({ code: 'DEMO-001' }, { signal, retry: true })
+    const outage = expect(refresh).rejects.toMatchObject({ code: 'network', httpStatus: 503 })
+    await vi.advanceTimersByTimeAsync(5050)
+    await outage
+    await expect(client.getCached('DEMO-001')).resolves.toMatchObject({ movie: { title: 'DEMO-001' } })
+    await vi.advanceTimersByTimeAsync(15_000)
+    await expect(client.lookup({ code: 'DEMO-002' }, { signal })).rejects.toMatchObject({ code: 'network' })
+    await expect(client.getCached('DEMO-002')).resolves.toBeUndefined()
+    await vi.advanceTimersByTimeAsync(30_000)
+    await expect(client.lookup({ code: 'DEMO-002' }, { signal })).resolves.toMatchObject({ movie: { title: 'DEMO-002' } })
+    expect(send).toHaveBeenCalledTimes(4)
+  })
+
   it('取消排队的影片不启动请求', async () => {
     const send = vi.fn(async () => result('DEMO-001'))
     const client = createHostLibreDmmClient(send)
