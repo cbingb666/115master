@@ -489,6 +489,7 @@ export function mediaRecordToNfoMovie(record: MediaRecordRow): NfoMovie {
 
   return {
     title: record.title,
+    ...(record.libreDmm?.productUrl ? { links: [{ name: 'FANZA', url: record.libreDmm.productUrl }] } : {}),
     ...(record.originalTitle ? { originalTitle: record.originalTitle } : {}),
     ...(record.year !== undefined ? { year: String(record.year) } : {}),
     ...(record.releaseDate ? { premiered: record.releaseDate } : {}),

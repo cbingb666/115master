@@ -61,8 +61,14 @@ function databaseRecord(page, change) {
       const tx = db.transaction('records', change ? 'readwrite' : 'readonly')
       const store = tx.objectStore('records')
       const record = await read(store.get(mediaKey))
-      if (change)
+      if (change) {
+        const completion = new Promise((resolve, reject) => {
+          tx.oncomplete = resolve
+          tx.onerror = () => reject(tx.error)
+        })
         await read(store.put({ ...record, ...change }))
+        await completion
+      }
       return record
     }
     finally {
@@ -131,7 +137,8 @@ export async function verifyLibreDmm(page, origin, capture) {
   await retryOne(page)
   const card = page.locator(`#rail-all .lib-pcard[data-film="${key}"]`)
   await card.waitFor()
-  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '关闭面板', exact: true }).click()
+  await page.locator('[data-media-library-panel]').waitFor({ state: 'hidden' })
   await card.locator('[data-action="open-film"]').click()
   const detail = page.locator(`[data-app-library-detail][data-film="${key}"]`)
   await detail.getByRole('heading', { name: movie.title, exact: true }).waitFor()
@@ -155,6 +162,15 @@ export async function verifyLibreDmm(page, origin, capture) {
     await page.locator('[data-action="refresh-film"]').click()
   }
 
+  mode = 'rated'
+  await refresh()
+  await detail.getByText('9.4 分 · FANZA · 26 条评价', { exact: true }).waitFor()
+  assert.equal(requests.length, 2)
+  assert.ok(requests[1].at - requests[0].at >= 5_000)
+  assert.deepEqual((await databaseRecord(page)).ratings.map(({ source, score, max, votes }) => ({ source, score, max, votes })), [{ source: 'FANZA', score: 4.68, max: 5, votes: 26 }])
+  await showSources(page)
+  await capture?.('libredmm-r005')
+
   await databaseRecord(page, {
     libreDmm: undefined,
     ratings: [{ source: 'JavDB', score: 4.1, max: 5, votes: 91 }],
@@ -168,21 +184,10 @@ export async function verifyLibreDmm(page, origin, capture) {
   await Promise.all([page.reload(), other.goto(page.url())])
   await detail.getByText('8.2 分 · JavDB · 91 条评价', { exact: true }).waitFor()
   await detail.getByText('数字版演员', { exact: true }).first().waitFor()
-  assert.equal(requests.length, 1, '读缓存补齐旧记录并保留 JavDB 评分')
+  assert.equal(requests.length, 2, '读缓存补齐旧记录并保留 JavDB 评分')
   assert.deepEqual((await databaseRecord(page)).ratings, [{ source: 'JavDB', score: 4.1, max: 5, votes: 91 }])
   await capture?.('libredmm-preserve-javdb')
   await other.close()
-
-  await selectSources(page, ['LibreDMM'])
-  // The browser shares the lock and the response cache across two ordinary tabs.
-  mode = 'rated'
-  await refresh()
-  await page.getByText('影片资料已更新', { exact: true }).waitFor()
-  assert.equal(requests.length, 2)
-  assert.ok(requests[1].at - requests[0].at >= 5_000)
-  await detail.getByText('8.2 分 · JavDB · 91 条评价', { exact: true }).waitFor()
-  await showSources(page)
-  await capture?.('libredmm-r005')
 
   mode = 'rate-limited'
   await refresh()

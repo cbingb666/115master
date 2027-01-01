@@ -11,6 +11,7 @@ export interface LibreDmmWorkReference {
   workId: string
   productId: string
   productService: 'digital/videoa'
+  productUrl?: string
   detailUrl: string
   fetchedAtMs: number
 }

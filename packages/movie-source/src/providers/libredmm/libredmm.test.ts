@@ -42,7 +42,7 @@ describe('解析 LibreDMM 作品详情', () => {
         plot: data.description,
         uniqueIds: [
           { type: 'jav', value: 'DEMO-001', default: true },
-          { type: 'libredmm', value: '456' },
+          { type: 'libredmm', value: 'DEMO-001~456' },
           { type: 'fanza', value: 'demo00001' },
         ],
         premiered: '2021-02-02',
@@ -55,7 +55,7 @@ describe('解析 LibreDMM 作品详情', () => {
         art: { poster: { url: data.cover.thumb_url }, fanart: [{ url: data.sample_images[0] }] },
         ratings: [{ name: 'FANZA', value: data.review.average, votes: 398, max: 5 }],
       },
-      extra: { publishers: data.labels, libreDmm: { workId: '456', productId: 'demo00001', fetchedAtMs: 123 } },
+      extra: { publishers: data.labels, libreDmm: { workId: 'DEMO-001~456', productId: 'demo00001', fetchedAtMs: 123 } },
     })
     expect(result?.movie.originalTitle).toBeUndefined()
   })
