@@ -665,6 +665,26 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it.each(['返回箭头', '浏览器后退'])('从搜索结果通过%s回首页时收起搜索框并恢复分类导航', async (method) => {
+    const view = await mountHome()
+    const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
+    const trigger = view.root.querySelector<HTMLButtonElement>('.lib-home-header__search')!
+    vi.spyOn(trigger, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList)
+    trigger.click()
+    await nextTick()
+    setInput(input, '星际')
+    await settle()
+    expect(view.root.querySelector('[data-searching]')).toBeTruthy()
+    if (method === '返回箭头')
+      view.root.querySelector<HTMLButtonElement>('.lib-list-back')!.click()
+    else
+      view.router.back()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.fullPath).toBe('/library'))
+    expect(view.root.querySelector('[data-searching]')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    view.dispose()
+  })
+
   it('keeps the current shelf when cancelling an empty search', async () => {
     const view = await mountHome({ view: 'all', sort: 'title' })
     view.root.querySelector<HTMLInputElement>('#libSearchInput')!.focus()
