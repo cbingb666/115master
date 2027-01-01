@@ -1874,15 +1874,25 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   assert.equal(await panel.getByRole('radio', { name: /^未匹配/ }).isChecked(), true)
   await page.goto(`${origin}/bench.html`)
   const reason = '请求影片资料时发生错误，无法连接到影片资料服务，请检查网络连接并稍后再试。'
-  await page.evaluate(failureReason => window.__guiBench.seedApp({ size: 24, pending: 0, failed: 1, failureReason }), reason)
+  await page.evaluate(failureReason => window.__guiBench.seedApp({ size: 24, pending: 0, failed: 6, failureReason }), reason)
   await page.setViewportSize({ width: 320, height: 640 })
   await page.goto(`${origin}/#/library?panel=results&panelTab=failed`)
-  const failure = panel.locator('.ml-status-failed').filter({ hasText: reason })
+  const failure = panel.locator('.ml-status-failed').filter({ hasText: reason }).first()
   await failure.waitFor()
   assert.ok(await failure.evaluate((el) => {
     const row = el.closest('.ml-log-row')
     return row.scrollWidth <= row.clientWidth && el.scrollWidth <= el.clientWidth
   }), '失败原因应在记录内换行，不应撑宽面板或覆盖重试按钮')
+  const pagination = panel.getByRole('navigation', { name: '匹配记录分页' })
+  await panel.locator('[data-ml-retry-failed]').focus()
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    assert.ok(await pagination.evaluate((el) => {
+      const target = document.activeElement
+      return target.matches('[data-ml-retry-row]') && target.getBoundingClientRect().bottom <= el.getBoundingClientRect().top
+    }), '按 Tab 聚焦的重试按钮不能被底部分页条遮挡')
+  }
   process.stdout.write('影库侧栏文字、图标、空白区、键盘、浏览位置恢复、折叠菜单及匹配记录深链通过。\n')
 }
 
