@@ -271,7 +271,7 @@ export const MediaLibraryPanel = defineComponent({
     }
 
     function handleKeydown(event: KeyboardEvent) {
-      if (!mediaLibrary.panelOpen || preferencesState.visible.value)
+      if (!mediaLibrary.panelOpen || preferencesState.visible.value || event.isComposing)
         return
       if (event.key === 'Tab' && isModal.value) {
         trapModalFocus(event)
