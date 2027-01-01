@@ -76,6 +76,18 @@ async function mountToolbar(
   }
 }
 
+function mockMoreMenu(root: HTMLElement) {
+  const trigger = root.querySelector<HTMLButtonElement>('.lib-detail-more > button')!
+  const dialog = root.querySelector<HTMLDialogElement>('.lib-detail-more dialog')!
+  dialog.showModal = () => {
+    dialog.open = true
+  }
+  dialog.close = () => {
+    dialog.open = false
+  }
+  return { trigger, dialog }
+}
+
 describe('library toolbar', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -260,6 +272,27 @@ describe('library toolbar', () => {
     view.dispose()
   })
 
+  it('returns focus to scan and match after leaving its submenu', async () => {
+    mocks.mediaStore.snapshot.counts.unmatched = 1
+    const view = await mountToolbar()
+    const { trigger, dialog } = mockMoreMenu(view.root)
+    const scan = () => dialog.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!
+    trigger.click()
+    await settle()
+    for (const method of ['click', 'keyboard']) {
+      scan().click()
+      await settle()
+      expect(document.activeElement?.textContent).toBe('查看进度')
+      if (method === 'click')
+        dialog.querySelector<HTMLButtonElement>('[aria-label="返回更多"]')!.click()
+      else
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+      await settle()
+      expect(document.activeElement).toBe(scan())
+    }
+    view.dispose()
+  })
+
   it('exposes scan progress in the menu tooltip and accessible description', async () => {
     mocks.mediaStore.snapshot.syncing = true
     mocks.mediaStore.snapshot.counts.unmatched = 2
@@ -349,14 +382,7 @@ describe('library toolbar', () => {
       vi.unstubAllGlobals()
     })
     const view = await mountToolbar({ mode: 'detail', title: '星际远航' })
-    const trigger = view.root.querySelector<HTMLButtonElement>('.lib-detail-more > button')!
-    const dialog = view.root.querySelector<HTMLDialogElement>('.lib-detail-more dialog')!
-    dialog.showModal = () => {
-      dialog.open = true
-    }
-    dialog.close = () => {
-      dialog.open = false
-    }
+    const { trigger, dialog } = mockMoreMenu(view.root)
     const option = (label: string) => [...dialog.querySelectorAll('button')].find(button => button.textContent === label)!
     trigger.click()
     await settle()

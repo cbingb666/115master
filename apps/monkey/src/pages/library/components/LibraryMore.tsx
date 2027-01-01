@@ -74,7 +74,8 @@ export default defineComponent({
     })
 
     async function show(detail: boolean) {
-      const returningFromSources = open.value && sources.value && !detail
+      const returning = open.value && !detail && (sources.value || scanMenu.value)
+      const parentSelector = sources.value ? '[data-show-sources]' : '[data-action="open-panel"]'
       scanMenu.value = false
       sources.value = detail
       dark.value = resolveStandaloneTheme() === 'dark'
@@ -90,9 +91,9 @@ export default defineComponent({
         list.value.animate?.([{ opacity: 0.45 }, { opacity: 1 }], { duration: 135, easing: 'ease-out' })
       }
       list.value.scrollTop = 0
-      const selector = returningFromSources ? '[data-show-sources]' : 'button'
-      const focus = detail ? heading.value : list.value.querySelector<HTMLButtonElement>(`${selector}:not(:disabled)`)
-      focus?.focus({ preventScroll: !returningFromSources })
+      const parent = returning ? list.value.querySelector<HTMLButtonElement>(parentSelector) : null
+      const focus = detail ? heading.value : parent ?? list.value.querySelector<HTMLButtonElement>('button:not(:disabled)')
+      focus?.focus({ preventScroll: !returning })
     }
 
     function keydown(event: KeyboardEvent) {
