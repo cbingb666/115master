@@ -294,12 +294,10 @@ export default defineComponent({
       return '最近加入'
     })
     const viewAllFilms = computed(() => {
-      if (favoritesView.value)
+      if (favoritesView.value || viewAllRail.value === 'top')
         return visibleFilms.value
       if (viewAllRail.value === 'cw')
         return continueWatching.value
-      if (viewAllRail.value === 'top')
-        return sort.value === 'added' ? highRated.value : sortLibraryFilms(highRated.value, sort.value)
       if (viewAllRail.value === 'all')
         return sortedFilms.value
       return []

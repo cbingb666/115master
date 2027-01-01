@@ -30,6 +30,10 @@ const LIBRARY_SORTS = new Set<string>(LIBRARY_SORT_OPTIONS.map(option => option.
 const LIBRARY_VIEW_ALL_RAILS = new Set<string>(['cw', 'all', 'top', 'favorites'])
 const LIBRARY_CATEGORIES = new Set<string>(['movie', 'tv', 'anime', 'jav'])
 
+function defaultSort(view: string | null): LibrarySort {
+  return view === 'top' ? 'rating' : DEFAULT_LIBRARY_ROUTE_STATE.sort
+}
+
 function readQueryString(value: LocationQueryValue | LocationQueryValue[] | undefined): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
@@ -69,20 +73,21 @@ export function normalizeLibraryRouteState(state: LibraryRouteState): LibraryRou
     genre: !refinements?.genres?.length && state.genre && state.genre !== 'all' ? state.genre : DEFAULT_LIBRARY_ROUTE_STATE.genre,
     tag: state.tag && state.tag !== 'all' ? state.tag : DEFAULT_LIBRARY_ROUTE_STATE.tag,
     ...(refinements ? { refinements } : {}),
-    sort: LIBRARY_SORTS.has(state.sort) ? state.sort : DEFAULT_LIBRARY_ROUTE_STATE.sort,
+    sort: LIBRARY_SORTS.has(state.sort) ? state.sort : defaultSort(state.view),
     view: state.view && LIBRARY_VIEW_ALL_RAILS.has(state.view) ? state.view : null,
   }
 }
 
 export function readLibraryRouteState(route: { query: LocationQuery }): LibraryRouteState {
+  const view = (readQueryString(route.query.view) ?? DEFAULT_LIBRARY_ROUTE_STATE.view) as LibraryViewAllRail | null
   return normalizeLibraryRouteState({
     query: readQueryString(route.query.q) ?? DEFAULT_LIBRARY_ROUTE_STATE.query,
     category: readQueryString(route.query.cat) ?? DEFAULT_LIBRARY_ROUTE_STATE.category,
     genre: readQueryString(route.query.genre) ?? DEFAULT_LIBRARY_ROUTE_STATE.genre,
     tag: readQueryString(route.query.tag) ?? DEFAULT_LIBRARY_ROUTE_STATE.tag,
     refinements: readRefinements(readQueryString(route.query.refine)),
-    sort: (readQueryString(route.query.sort) ?? DEFAULT_LIBRARY_ROUTE_STATE.sort) as LibrarySort,
-    view: (readQueryString(route.query.view) ?? DEFAULT_LIBRARY_ROUTE_STATE.view) as LibraryViewAllRail | null,
+    sort: (readQueryString(route.query.sort) ?? defaultSort(view)) as LibrarySort,
+    view,
   })
 }
 
@@ -108,7 +113,7 @@ export function buildLibraryRouteQuery(currentQuery: LocationQuery, state: Libra
     next.tag = normalized.tag
   if (normalized.refinements)
     next.refine = JSON.stringify(normalized.refinements)
-  if (normalized.sort !== DEFAULT_LIBRARY_ROUTE_STATE.sort)
+  if (normalized.sort !== defaultSort(normalized.view))
     next.sort = normalized.sort
   if (normalized.view)
     next.view = normalized.view
@@ -179,8 +184,10 @@ export async function openLibraryRouteViewAll(router: Router, rail: string): Pro
   if (!LIBRARY_VIEW_ALL_RAILS.has(rail))
     return
   const source = router.currentRoute.value.fullPath
+  const current = currentLibraryRouteState(router)
   const next: LibraryRouteState = {
-    ...currentLibraryRouteState(router),
+    ...current,
+    sort: current.sort === DEFAULT_LIBRARY_ROUTE_STATE.sort ? defaultSort(rail) : current.sort,
     query: DEFAULT_LIBRARY_ROUTE_STATE.query,
     category: DEFAULT_LIBRARY_ROUTE_STATE.category,
     genre: DEFAULT_LIBRARY_ROUTE_STATE.genre,
@@ -260,7 +267,12 @@ export function closeLibraryRouteViewAll(router: Router): Promise<void> {
     return Promise.resolve()
   }
   viewAllNavigations.delete(router)
-  const next: LibraryRouteState = { ...currentLibraryRouteState(router), view: null }
+  const current = currentLibraryRouteState(router)
+  const next: LibraryRouteState = {
+    ...current,
+    view: null,
+    sort: current.sort === defaultSort(current.view) ? DEFAULT_LIBRARY_ROUTE_STATE.sort : current.sort,
+  }
   return commitLibraryRoute(router, next, 'replace')
 }
 

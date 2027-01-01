@@ -948,6 +948,41 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it('高分推荐默认按评分排序，切换到最近加入后保留高分范围和所选顺序', async () => {
+    mocks.data.films = [filmA, { ...filmB, rating: 8.1 }, makeFilm({ mediaKey: 'low', rating: 7.9, addedAtMs: 300 })]
+    const view = await mountHome()
+    const order = () => [...view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard')].map(el => el.dataset.film)
+    const sort = () => view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
+    view.root.querySelector<HTMLButtonElement>('[data-rail="top"][data-action="rail-view-all"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query).toEqual({ view: 'top' })
+    expect(sort().textContent).toBe('评分最高')
+    expect(order()).toEqual(['douban:1', 'douban:2'])
+    sort().click()
+    await nextTick()
+    view.root.querySelector<HTMLButtonElement>('[data-val="added"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query).toEqual({ view: 'top', sort: 'added' })
+    expect(sort().textContent).toBe('最近加入')
+    expect(order()).toEqual(['douban:2', 'douban:1'])
+    view.root.querySelector<HTMLButtonElement>('[data-genre="剧情"]')!.click()
+    await settle()
+    expect(order()).toEqual(['douban:2'])
+    view.root.querySelector<HTMLButtonElement>('[data-genre="all"]')!.click()
+    await settle()
+    expect(order()).toEqual(['douban:2', 'douban:1'])
+    view.dispose()
+  })
+
+  it('从高分推荐直达链接返回时不把默认评分排序带回首页', async () => {
+    const view = await mountHome({ view: 'top' })
+    expect(view.root.querySelector('[data-action="lib-sort-menu"]')?.textContent).toBe('评分最高')
+    view.root.querySelector<HTMLButtonElement>('[data-action="back-home"]')!.click()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.fullPath).toBe('/library'))
+    expect(view.root.querySelector('#rail-top')).toBeTruthy()
+    view.dispose()
+  })
+
   it('restores filter, sort and view-all state from the route query with filters taking precedence', async () => {
     const filtered = await mountHome({ q: '潮汐', cat: 'movie', genre: '剧情', tag: '2', sort: 'year', view: 'all' })
     expect(filtered.root.querySelector('[data-app-lib-view-all]')).toBeNull()
