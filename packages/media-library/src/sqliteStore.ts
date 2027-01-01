@@ -66,6 +66,8 @@ interface SqliteCountsRow {
   failed: number | bigint | null
   pending: number | bigint | null
   pending_retry: number | bigint | null
+  queued_failed: number | bigint | null
+  ignored: number | bigint | null
   retrying: number | bigint | null
 }
 
@@ -185,6 +187,8 @@ function mapCountsRow(row: SqliteCountsRow | undefined): LibraryCounts {
     pending: Number(row?.pending ?? 0),
     processed: matched + unmatched + failed,
     pendingRetry: Number(row?.pending_retry ?? 0),
+    ...(row?.queued_failed ? { queuedFailed: Number(row.queued_failed) } : {}),
+    ...(row?.ignored ? { ignored: Number(row.ignored) } : {}),
     retrying: Number(row?.retrying ?? 0),
   }
 }
@@ -310,6 +314,8 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
         SUM(CASE WHEN presence = 'present' AND status = 'failed' THEN 1 ELSE 0 END) AS failed,
         SUM(CASE WHEN presence = 'present' AND status = 'pending' THEN 1 ELSE 0 END) AS pending,
         SUM(CASE WHEN presence = 'present' AND pending_retry = 1 THEN 1 ELSE 0 END) AS pending_retry,
+        SUM(CASE WHEN presence = 'present' AND status = 'failed' AND pending_retry = 1 THEN 1 ELSE 0 END) AS queued_failed,
+        SUM(CASE WHEN presence = 'present' AND status = 'unmatched' AND json_extract(data_json, '$.failureReason') = '已手动忽略' THEN 1 ELSE 0 END) AS ignored,
         SUM(CASE WHEN presence = 'present' AND status = 'failed' AND pending_retry = 0 AND retry_not_before_ms IS NOT NULL THEN 1 ELSE 0 END) AS retrying
       FROM bindings
     `
@@ -586,6 +592,13 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
     if (query.status && query.status !== 'all') {
       conditions.push('b.status = ?')
       params.push(query.status)
+    }
+    if (query.queue) {
+      const unmatched = '(b.status = \'unmatched\' AND COALESCE(json_extract(b.data_json, \'$.failureReason\'), \'\') <> \'已手动忽略\')'
+      const automatic = '(b.pending_retry = 1 OR b.retry_not_before_ms IS NOT NULL)'
+      conditions.push(query.queue === 'automatic'
+        ? `(b.status = 'failed' AND ${automatic})`
+        : `(${unmatched} OR (b.status = 'failed'${query.queue === 'manual' ? ` AND NOT ${automatic}` : ''}))`)
     }
     if (query.mediaType) {
       conditions.push('b.category = ?')

@@ -1004,6 +1004,33 @@ function defineStoreContractSuite(
       }
     })
 
+    it('paginates the same issue set that is counted and separates manual work from scheduled retries', async () => {
+      const { store, cleanup } = createStore()
+      try {
+        const sourceId = createSourceId('local', 'issues')
+        const query: AuditQuery = { sourceId, presence: 'present', queue: 'issues', offset: 0, limit: 50 }
+        await store.upsertBindings([
+          makeBinding(sourceId, '1', 'Missing.mkv', { status: 'unmatched' }),
+          makeBinding(sourceId, '2', 'Ignored.mkv', { status: 'unmatched', failureReason: '已手动忽略' }),
+          makeBinding(sourceId, '3', 'Ready.mkv', { status: 'matched' }),
+          makeBinding(sourceId, '4', 'Failed.mkv', { status: 'failed' }),
+          makeBinding(sourceId, '5', 'Queued.mkv', { status: 'failed', pendingRetry: true }),
+          makeBinding(sourceId, '6', 'Later.mkv', { status: 'failed', retryNotBeforeMs: 5000 }),
+          makeBinding(sourceId, '7', 'Gone.mkv', { status: 'failed', presence: 'missing' }),
+        ])
+        const issues = await store.queryAudit(query)
+        expect(issues.total).toBe(4)
+        expect(issues.counts).toMatchObject({ ignored: 1, queuedFailed: 1, retrying: 1 })
+        expect((await store.queryAudit({ ...query, queue: 'manual' })).rows.map(row => row.fileName).sort()).toEqual(['Failed.mkv', 'Missing.mkv'])
+        expect((await store.queryAudit({ ...query, queue: 'automatic' })).rows.map(row => row.fileName).sort()).toEqual(['Later.mkv', 'Queued.mkv'])
+        expect((await store.queryAudit({ ...query, offset: 3, limit: 2 })).rows).toHaveLength(1)
+        expect((await store.queryAudit({ ...query, keyword: 'Ignored' })).total).toBe(0)
+      }
+      finally {
+        cleanup()
+      }
+    })
+
     it('tracks retrying separately from pendingRetry across failure, cooldown, success, exhaustion and missing', async () => {
       const { store, cleanup } = createStore()
       try {

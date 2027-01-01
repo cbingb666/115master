@@ -30,6 +30,7 @@ import {
   cloneRecord,
   collectReferencedMediaKeys,
   computeCountsFromBindings,
+  matchesQueue,
   normalizeLibraryCounts,
 } from './utils.ts'
 
@@ -54,7 +55,7 @@ export interface IdbMediaLibraryStoreOptions {
   keyRange?: IdbKeyRangeFactory
 }
 
-const DB_VERSION = 5
+const DB_VERSION = 6
 const DEFAULT_DB_PREFIX = '115master_media_library'
 
 export const IDB_STORE_BINDINGS = 'bindings'
@@ -866,6 +867,27 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     return this.readCounts(db.transaction(IDB_STORE_SETTINGS), sourceId)
   }
 
+  /** 仅取未入库文件的搜索字段，不按文件回查影片或覆盖项。 */
+  async listUnmatchedFiles(sourceId: SourceId) {
+    const db = await this.getDb()
+    const index = db.transaction(IDB_STORE_BINDINGS).objectStore(IDB_STORE_BINDINGS).index(INDEX_SOURCE_PRESENCE_STATUS)
+    const groups = await Promise.all((['unmatched', 'failed', 'pending'] as const).map(async (status) => {
+      const request: IDBRequest<IdbBindingRow[]> = index.getAll([sourceId, 'present', status])
+      const rows = await requestToPromise(request, 'Failed to read unmatched files.')
+      return rows.map(row => ({
+        fileUid: row.fileUid,
+        fileName: row.fileSnapshot.name,
+        parentNativeId: row.fileSnapshot.parentNativeId,
+        status,
+        ignored: status === 'unmatched' && !matchesQueue(row, 'issues'),
+        waiting: Boolean(row.pendingRetry || row.retryNotBeforeMs !== undefined),
+        title: row.parsedIdentity.title,
+        year: row.parsedIdentity.year,
+      }))
+    }))
+    return groups.flat()
+  }
+
   async queryAudit(query: AuditQuery): Promise<AuditQueryResult> {
     const db = await this.getDb()
     const tx = db.transaction([IDB_STORE_BINDINGS, IDB_STORE_SETTINGS, IDB_STORE_RECORDS, IDB_STORE_MANUAL_OVERRIDES])
@@ -874,7 +896,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     const limit = Math.max(1, Math.floor(query.limit || 50))
     const keyword = query.keyword?.trim().toLowerCase() ?? ''
     const status = query.status && query.status !== 'all' ? query.status : undefined
-    if (query.sourceId !== undefined && query.presence === 'present' && !keyword && !query.mediaType && !query.contentChangedOnly) {
+    if (query.sourceId !== undefined && query.presence === 'present' && !keyword && !query.queue && !query.mediaType && !query.contentChangedOnly) {
       const total = status ? counts[status] : counts.presentFiles
       if (offset >= total)
         return { rows: [], total, counts }
@@ -1397,14 +1419,22 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
   ): Promise<AuditQueryResult> {
     const keyRange = this.requireKeyRange()
     const store = tx.objectStore(IDB_STORE_BINDINGS)
-    let request: IDBRequest<IdbBindingRow[]>
-    if (query.sourceId !== undefined && query.presence === 'present' && query.status && query.status !== 'all')
-      request = store.index(INDEX_SOURCE_PRESENCE_STATUS).getAll(keyRange.only([query.sourceId, 'present', query.status]))
-    else if (query.sourceId !== undefined)
-      request = store.index(INDEX_SOURCE_ID).getAll(keyRange.only(query.sourceId))
-    else
-      request = store.getAll()
-    const bindings = await requestToPromise(request, 'Failed to read bindings for audit from IndexedDB.')
+    const read = (request: IDBRequest<IdbBindingRow[]>) => requestToPromise(request, 'Failed to read bindings for audit from IndexedDB.')
+    let bindings: IdbBindingRow[]
+    if (query.queue && query.sourceId && query.presence === 'present') {
+      const index = store.index(INDEX_SOURCE_PRESENCE_STATUS)
+      const statuses = query.queue === 'automatic' ? ['failed'] : ['unmatched', 'failed']
+      bindings = (await Promise.all(statuses.map(status => read(index.getAll(keyRange.only([query.sourceId!, 'present', status])))))).flat()
+    }
+    else if (query.sourceId !== undefined && query.presence === 'present' && query.status && query.status !== 'all') {
+      bindings = await read(store.index(INDEX_SOURCE_PRESENCE_STATUS).getAll(keyRange.only([query.sourceId, 'present', query.status])))
+    }
+    else if (query.sourceId !== undefined) {
+      bindings = await read(store.index(INDEX_SOURCE_ID).getAll(keyRange.only(query.sourceId)))
+    }
+    else {
+      bindings = await read(store.getAll())
+    }
 
     const filtered: MediaBinding[] = []
     for (const binding of bindings) {
@@ -1413,6 +1443,8 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       if (query.presence && query.presence !== 'all' && binding.presence !== query.presence)
         continue
       if (query.status && query.status !== 'all' && binding.status !== query.status)
+        continue
+      if (!matchesQueue(binding, query.queue))
         continue
       if (query.mediaType && binding.parsedIdentity.category !== query.mediaType)
         continue
@@ -1443,7 +1475,10 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     const total = finalFiltered.length
     const page = finalFiltered.slice(offset, offset + limit)
     const rows = await this.fetchAuditRowsForBindings(tx, page)
-    return { rows, total, counts }
+    const retryableFailed = query.status === 'failed' && keyword
+      ? finalFiltered.filter(binding => matchesQueue(binding, 'manual')).length
+      : undefined
+    return { rows, total, counts, retryableFailed }
   }
 
   private async collectRecentMatchedFallback(

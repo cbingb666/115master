@@ -86,4 +86,5 @@ export {
   isBareEpisodeFilename,
   isContentReplaced,
   isSameCoreIdentity,
+  issueCounts,
 } from './utils.ts'
