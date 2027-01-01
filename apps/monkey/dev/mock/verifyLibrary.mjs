@@ -2109,6 +2109,8 @@ async function verifyGenreScrolling(browser, origin, capture) {
         const selected = row.locator('[aria-pressed="true"]')
         const name = `library-${kind}-genre-scroll-${touch ? 'touch' : 'mouse'}`
         await toggle.waitFor()
+        // 退出移动端搜索时，顶栏展开会移动整行题材。等触点位置稳定再量坐标。
+        await page.locator('.lib-home-header').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
         await waitForGenreBar(page)
         assert.ok(await row.evaluate(el => el.scrollWidth > el.clientWidth))
         assert.equal(await row.evaluate(el => el.scrollLeft), 0)
@@ -2422,7 +2424,7 @@ export async function verifyLibraryFilters(page, origin, capture) {
   await capture?.('library-genres-detail-375')
 
   const refine = encodeURIComponent(JSON.stringify({ category: ['movie'], year: ['2026'] }))
-  await page.goto(`${origin}/#/library?q=no-such-movie&tag=1&refine=${refine}`)
+  await page.goto(new URL(`#/library?q=no-such-movie&tag=1&refine=${refine}`, page.url()).href)
   await page.locator('[data-chip="tag"]', { hasText: '演示素材' }).waitFor()
   await open.click()
   await dialog.waitFor()
