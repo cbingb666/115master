@@ -1,6 +1,6 @@
 ---
 name: verify-115master
-description: 用 Playwright 验证 MASTER 本地演示的目录、文件与媒体操作，或只读检查真实文件页。
+description: 用 Playwright 验证 MASTER 本地演示的目录、文件与媒体操作，或检查真实文件页。
 ---
 
 # 验证 115Master
