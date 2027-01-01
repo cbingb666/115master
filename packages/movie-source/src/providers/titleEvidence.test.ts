@@ -11,6 +11,24 @@ function suggestionResponse(items: Array<{ id: string, l: string, qid?: string, 
 }
 
 describe('低信息量片名匹配验收门槛', () => {
+  it('imdb 主查询拒绝无法区分的同名同年作品，仍接受明确编号与单一同年结果', async () => {
+    const signal = new AbortController().signal
+    const media = { category: 'movie' as const, title: 'Glass Harbor', year: 2018 }
+    const first = { id: 'tt9000110', l: media.title, qid: 'movie', y: 2018 }
+    const second = { ...first, id: 'tt9000111', i: { imageUrl: 'https://m.media-amazon.com/images/M/sample.jpg' } }
+
+    for (const items of [[first, second], [second, first]]) {
+      const client = createImdbClient({ transport: async () => suggestionResponse(items) })
+      expect(await client.lookup({ media }, { signal })).toBeUndefined()
+      expect(await client.lookup({ media: { ...media, explicitIds: { imdb: first.id } } }, { signal }))
+        .toMatchObject({ movie: { uniqueIds: [{ value: first.id }] } })
+    }
+
+    const client = createImdbClient({ transport: async () => suggestionResponse([{ ...second, y: 2024 }, first, first]) })
+    expect(await client.lookup({ media }, { signal })).toMatchObject({ movie: { uniqueIds: [{ value: first.id }] } })
+    expect(await client.lookup({ media: { ...media, year: undefined } }, { signal })).toBeUndefined()
+  })
+
   it('imdb 保留首轮顺序，只在启用且无结果时尝试一个片名年份查询', async () => {
     const titles: string[] = []
     const transport: MovieTransport = async (url) => {
@@ -145,6 +163,36 @@ describe('低信息量片名匹配验收门槛', () => {
 
     expect(await lookup({ category: 'movie', title: '示例电影', altTitle: 'Example Show', year: 2020 })).toBeUndefined()
     expect(await lookup({ category: 'tv_episode', title: '示例剧', altTitle: 'Example Show', season: 1, year: 2019 })).toBeUndefined()
+  })
+
+  it('justWatch requires evidence to distinguish equally named films across release years', async () => {
+    const signal = new AbortController().signal
+    const edges = [1993, 2023].map((year, index) => ({
+      node: {
+        id: `movie-${year}`,
+        objectType: 'MOVIE',
+        content: {
+          title: '潮汐来信',
+          originalReleaseYear: year,
+          externalIds: { tmdbId: String(year) },
+          scoring: { imdbVotes: index ? 400 : 400_000 },
+        },
+      },
+    }))
+    const transport: MovieTransport = async () => Response.json({ data: { popularTitles: { edges } } })
+    const lookup = (query: Partial<MediaLookupQuery>) => createJustWatchClient({ transport }).lookup(
+      { media: { category: 'movie', title: '潮汐来信', ...query } },
+      { signal },
+    )
+    expect(await lookup({})).toBeUndefined()
+    await expect(lookup({ reportAmbiguity: true })).rejects.toMatchObject({
+      code: 'ambiguous',
+      candidates: [{ movie: { year: '1993' } }, { movie: { year: '2023' } }],
+    })
+    edges.reverse()
+    expect(await lookup({})).toBeUndefined()
+    expect((await lookup({ year: 2023 }))?.movie.year).toBe('2023')
+    expect((await lookup({ explicitIds: { tmdb: '1993' } }))?.movie.year).toBe('1993')
   })
 
   it('justWatch skips popularity and year fallback for low-information titles and only accepts exact matches', async () => {

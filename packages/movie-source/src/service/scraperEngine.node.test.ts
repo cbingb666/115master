@@ -835,6 +835,15 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(transport.mock.calls.length).toBe(transportCallsBefore)
     expect(bangumiCalls).toBe(bangumiCallsBefore)
 
+    const newTitle = engine.scrapeOne(makeRequest('D'))
+    await vi.advanceTimersByTimeAsync(1_000)
+    const mixed = await newTitle
+    expect(mixed).toMatchObject({ status: 'failed', matchedSource: 'Bangumi', failureReason: 'Bangumi冷却中，稍后重试' })
+    expect(mixed).toHaveProperty('retryAfterMs', expect.any(Number))
+    expect(mixed).not.toHaveProperty('allSourcesCooldown')
+    expect(bangumiCalls).toBe(bangumiCallsBefore)
+    expect(imdbCalls).toBe(4)
+
     bangumiMode = 'ok'
     const cooldownUntil = circuitBreaker.getCooldownUntil('Bangumi')!
     expect(cooldownUntil).toBeGreaterThan(Date.now())
@@ -932,6 +941,7 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     if (first.status === 'failed') {
       expect(first.failureReason).toBe('豆瓣触发风控冷却')
       expect(first.allSourcesCooldown).toBeUndefined()
+      expect(first.retryAfterMs).toBeGreaterThan(0)
     }
     expect(doubanCalls).toBe(1)
     expect(imdbCalls).toBe(1)
@@ -1196,6 +1206,40 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
       })
     }
     engine.dispose()
+  })
+
+  it.each([
+    { title: 'Trailer', releaseYear: undefined, expected: 'unmatched' },
+    { title: 'Trailer', releaseYear: 2020, expected: 'matched' },
+    { title: 'Copper Harbor', releaseYear: undefined, expected: 'matched' },
+  ])('checks the requested year when the exact title $title lacks identifying information (source year: $releaseYear)', async ({ title, releaseYear, expected }) => {
+    const transport: MovieTransport = async () => Response.json({
+      data: { popularTitles: { edges: [{
+        node: { objectType: 'MOVIE', content: {
+          title,
+          originalReleaseYear: releaseYear,
+          externalIds: { imdbId: 'tt9000231' },
+        } },
+      }] } },
+    })
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+    const fileName = `${title}.2020.mkv`
+
+    try {
+      const outcome = await engine.scrapeOne({
+        input: { identity: identifyMedia({ filename: fileName }), fileName },
+        policy: createPolicy({ enabledSources: ['JustWatch'] }),
+        priority: 0,
+        signal: new AbortController().signal,
+      })
+      expect(outcome.status).toBe(expected)
+    }
+    finally {
+      engine.dispose()
+    }
   })
 
   it('applies parent directory year/season context when the caller only passes parentDirNames with a stale identity', async () => {

@@ -280,10 +280,6 @@ describe('library toolbar', () => {
     expect(scan.getAttribute('aria-description')).toBe('3 个视频待处理')
     scan.click()
     await nextTick()
-    const actions = view.root.querySelectorAll<HTMLButtonElement>('.lib-film-menu button')
-    expect(actions[0]?.textContent).toBe('查看进度')
-    expect(actions[1]?.textContent).toBe('扫描管理')
-    actions[1]!.click()
     expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home', view.root.querySelector('.lib-detail-more > button'))
     view.dispose()
   })
@@ -297,26 +293,21 @@ describe('library toolbar', () => {
     const view = await mountToolbar()
     const trigger = view.root.querySelector<HTMLButtonElement>('.lib-detail-more > button')!
     expect(trigger.getAttribute('aria-description')).toBe(title)
-    view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!.click()
-    await nextTick()
-    view.root.querySelector<HTMLButtonElement>('.lib-film-menu button')!.click()
+    view.root.querySelector<HTMLButtonElement>('[data-action="match-progress"]')!.click()
     await nextTick()
     const popup = view.root.querySelector('.lib-match-progress')!
     expect(popup.querySelector('[role="status"]')?.textContent).toBe(title)
     const stats = [...popup.querySelectorAll('span')].map(el => el.textContent)
-    expect(stats).toContain(`成功 ${10 - unmatched - failed}`)
-    if (unmatched)
-      expect(stats).toContain(`未匹配 ${unmatched}`)
-    expect(stats).toContain(`失败 ${failed}`)
+    expect(stats).toContain(`已匹配 ${10 - unmatched - failed}`)
+    expect(stats).toContain(`需人工处理 ${unmatched + failed}`)
+    expect(popup.querySelector('progress')).toBeNull()
     view.dispose()
   })
 
   it('keeps progress open for its own actions and closes it when focus moves to search', async () => {
     Object.assign(mocks.mediaStore.snapshot.counts, { unmatched: 1, matched: 9 })
     const view = await mountToolbar({}, { q: '星际' })
-    view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!.click()
-    await nextTick()
-    view.root.querySelector<HTMLButtonElement>('.lib-film-menu button')!.click()
+    view.root.querySelector<HTMLButtonElement>('[data-action="match-progress"]')!.click()
     await settle()
     const popup = view.root.querySelector<HTMLElement>('.lib-match-progress')!
     expect(document.activeElement).toBe(popup)
@@ -332,24 +323,21 @@ describe('library toolbar', () => {
     view.dispose()
   })
 
-  it('returns focus to scan and match after leaving its submenu', async () => {
+  it('opens progress from the menu and restores focus to More on Escape', async () => {
     mocks.mediaStore.snapshot.counts.unmatched = 1
     const view = await mountToolbar()
     const { trigger, dialog } = mockMoreMenu(view.root)
-    const scan = () => dialog.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!
     trigger.click()
     await settle()
-    for (const method of ['click', 'keyboard']) {
-      scan().click()
-      await settle()
-      expect(document.activeElement?.textContent).toBe('查看进度')
-      if (method === 'click')
-        dialog.querySelector<HTMLButtonElement>('[aria-label="返回更多"]')!.click()
-      else
-        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
-      await settle()
-      expect(document.activeElement).toBe(scan())
-    }
+    dialog.querySelector<HTMLButtonElement>('[data-action="match-progress"]')!.click()
+    await settle()
+    expect(dialog.open).toBe(false)
+    const popup = view.root.querySelector<HTMLElement>('.lib-match-progress')!
+    expect(document.activeElement).toBe(popup)
+    popup.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await settle()
+    expect(document.activeElement).toBe(trigger)
+    expect(view.root.querySelector('.lib-match-progress')).toBeNull()
     view.dispose()
   })
 
@@ -412,9 +400,7 @@ describe('library toolbar', () => {
     await vi.advanceTimersByTimeAsync(3000)
     expect(popup()).toBeNull()
     expect(view.root.querySelector('.lib-detail-more > .lib-match-ring')).toBeTruthy()
-    view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!.click()
-    await nextTick()
-    view.root.querySelector<HTMLButtonElement>('.lib-film-menu button')!.click()
+    view.root.querySelector<HTMLButtonElement>('[data-action="match-progress"]')!.click()
     await vi.advanceTimersByTimeAsync(5000)
     expect(popup()?.textContent).toContain('已处理 10')
     media.displayState = 'ready'

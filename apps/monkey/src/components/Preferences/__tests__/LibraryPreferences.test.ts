@@ -96,6 +96,7 @@ vi.mock('@/hooks/useBrowsingPreferences', async () => {
   return {
     useBrowsingPreferences: () => ({
       showPlayerMovieInfo: computed(() => false),
+      autoResumeMatching: computed(() => true),
       autoMatchNewVideos: computed({
         get: () => state.autoMatch,
         set: (value: boolean) => {

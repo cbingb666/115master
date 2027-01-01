@@ -88,18 +88,17 @@ export const PreferencesDialog = defineComponent({
         void focusPage(section)
     })
 
-    function pickSection(section: PreferenceSection, focusKeys?: boolean) {
+    function pickSection(section: PreferenceSection) {
       if (librarySubpage.value && section[0] === 'library' && section.length === 1) {
-        const position = returnPositions.get('library/sources')
+        const key = `library/${state.section.value?.[1]}`
+        const position = returnPositions.get(key)
         returnPositions.clear()
         selectPreferenceSection(section)
-        void focusPage(section, position)
+        void focusPage(section, position, `[data-pref-link="${key}"]`)
         return
       }
       returnPositions.clear()
       selectPreferenceSection(section)
-      if (focusKeys)
-        void focusPage(section, undefined, '[data-pref-link="library/sources/keys"]')
     }
 
     function goBack() {
@@ -112,6 +111,11 @@ export const PreferencesDialog = defineComponent({
       selectPreferenceSection(previous)
       if (section?.[0] === 'library' && previous)
         void focusPage(previous, position ?? undefined, `[data-pref-link="${key}"]`)
+    }
+
+    function goBackFromPage(section: LibraryPreferenceSection) {
+      if (state.visible.value && state.section.value === section)
+        goBack()
     }
 
     watch(state.visible, (open) => {
@@ -154,7 +158,7 @@ export const PreferencesDialog = defineComponent({
             section={state.section.value}
             onUpdate:section={pickSection}
             onOpenLibraryPage={openLibraryPage}
-            onBack={goBack}
+            onBack={goBackFromPage}
             onLoggedOut={closePreferencesDialog}
             v-slots={desktop.value
               ? {

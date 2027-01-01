@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import type { AuditQuery, AuditQueryResult, AuditRow } from '@115master/media-library'
+import type { AuditQuery, AuditQueryResult, AuditRow, MediaRecordRow } from '@115master/media-library'
 import type { ToastService } from '@115master/ui'
 import type { Router } from 'vue-router'
 import type { HostMediaLibrarySnapshot, LibraryScope } from '@/mediaLibrary'
 import { createFileUid, createSourceId } from '@115master/file-index'
+import { createMediaKey } from '@115master/media-library'
 import { toastServiceKey } from '@115master/ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,14 +24,21 @@ const mockState = {
   triggerIncrementalSync: vi.fn(async () => {}),
   retryItems: vi.fn(async () => 1),
   retryAllFailed: vi.fn(async () => 1),
+  correctMatch: vi.fn(async (_fileUid: string, _change: MediaRecordRow | 'ignore' | 'restore') => {}),
+  findLibraryMatches: vi.fn(async (_title: string, _year?: number): Promise<MediaRecordRow[]> => []),
+  previewMatch: vi.fn(async (_fileUid: string, _title: string, _year: number | undefined, _signal: AbortSignal, _category?: string): Promise<MediaRecordRow> => {
+    throw new Error('未找到候选。')
+  }),
   clearLibraryData: vi.fn(async () => {}),
   openPreferences: vi.fn(),
-  queryAudit: vi.fn(async (query: AuditQuery) => {
+  queryAudit: vi.fn(async (query: AuditQuery): Promise<AuditQueryResult> => {
     const keyword = query.keyword?.trim().toLowerCase() ?? ''
     const filtered = mockState.auditResult.rows.filter((row) => {
       if (query.status && query.status !== 'all' && row.status !== query.status)
         return false
-      if (query.queue === 'issues' && row.status !== 'failed' && row.status !== 'unmatched')
+      if (query.queue === 'manual' && (row.pendingRetry || row.retryNotBeforeMs !== undefined))
+        return false
+      if (query.queue && row.status !== 'failed' && row.status !== 'unmatched')
         return false
       if (!keyword)
         return true
@@ -51,6 +59,9 @@ const mockState = {
       rows: filtered.slice(offset, offset + limit),
       total: filtered.length,
       counts: mockState.auditResult.counts,
+      retryableFailed: query.status === 'failed' && keyword
+        ? filtered.filter(row => !row.pendingRetry && row.retryNotBeforeMs === undefined).length
+        : undefined,
     }
   }),
   toastInfo: vi.fn(),
@@ -155,6 +166,7 @@ vi.mock('@/mediaLibrary', async () => {
     const enabling = shallowRef(false)
     const returnFocusTarget = shallowRef<HTMLElement | null>(null)
     const recordRevision = shallowRef(0)
+    const matchEditor = shallowRef<{ fileUid: string, fileName: string, title?: string, year?: number, trigger: HTMLElement }>()
 
     const displayState = computed(() => deriveMediaLibraryDisplayState(snapshot.value))
     const percent = computed(() =>
@@ -170,6 +182,7 @@ vi.mock('@/mediaLibrary', async () => {
       panelView,
       returnFocusTarget,
       recordRevision,
+      matchEditor,
       displayState,
       percent,
       isEnabled: computed(() => snapshot.value.enabled),
@@ -203,6 +216,10 @@ vi.mock('@/mediaLibrary', async () => {
       triggerIncrementalSync: mockState.triggerIncrementalSync,
       retryItems: mockState.retryItems,
       retryAllFailed: mockState.retryAllFailed,
+      correctMatch: mockState.correctMatch,
+      findLibraryMatches: mockState.findLibraryMatches,
+      getMatchFileContext: async () => undefined,
+      previewMatchCandidates: async (...args: Parameters<typeof mockState.previewMatch>) => [await mockState.previewMatch(...args)],
       clearLibraryData: mockState.clearLibraryData,
       queryAudit: mockState.queryAudit,
       listSubfolders: vi.fn(async (cid: string) => mockState.subfolders.get(cid) ?? []),
@@ -438,9 +455,11 @@ describe('mediaLibrary UI components', () => {
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
 
     expect(host.querySelector('[data-ml-retry-failed]')).toBeNull()
-    expect(host.querySelector('[data-ml-audit-row="1"]')?.textContent).toContain('剧集 · 庆余年 S01E02')
+    expect(host.querySelector('[data-ml-audit-row="1"]')?.textContent).toContain('庆余年 S01E02')
+    expect(host.querySelector('[data-ml-audit-row="1"]')?.textContent).toContain('剧集 · JustWatch')
     expect(host.querySelector('[data-ml-audit-row="2"]')?.textContent).toContain('未识别片名')
-    expect(host.querySelector('[data-ml-audit-row="2"]')?.textContent).toContain('无命中来源')
+    expect(host.querySelector('[data-ml-audit-row="2"]')?.textContent).toContain('可在「更正匹配」中输入片名或番号。')
+    expect(host.querySelector('[data-ml-audit-row="2"]')?.textContent).toContain('定位文件')
 
     host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.click()
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
@@ -718,7 +737,7 @@ describe('mediaLibrary UI components', () => {
     mockState.triggerIncrementalSync.mockImplementationOnce(() => sync.promise)
     const syncBtn = host.querySelector<HTMLButtonElement>('[data-ml-sync-now-btn]')!
     expect(syncBtn).toBeTruthy()
-    expect(host.querySelector('[data-ml-done-btn]')).toBeTruthy()
+    expect(host.querySelector('[data-ml-close-btn]')).toBeTruthy()
     syncBtn.click()
     syncBtn.click()
     expect(mockState.triggerIncrementalSync).toHaveBeenCalledTimes(1)
@@ -729,7 +748,7 @@ describe('mediaLibrary UI components', () => {
     sync.resolve()
     await vi.waitFor(() => expect(syncBtn.disabled).toBe(false))
 
-    host.querySelector<HTMLButtonElement>('[data-ml-done-btn]')!.click()
+    host.querySelector<HTMLButtonElement>('[data-ml-close-btn]')!.click()
     expect(store.panelOpen).toBe(false)
   })
 
@@ -850,6 +869,134 @@ describe('mediaLibrary UI components', () => {
     await router.push(router.currentRoute.value.query.return as string)
     await vi.waitFor(() => expect(store.panelView).toBe('results'))
     expect(store.panelOpen).toBe(true)
+  })
+
+  it('shows the current film and original filename after manually matching an unrecognized file', async () => {
+    mockState.auditResult = {
+      rows: [makeAuditRow('2', {
+        fileName: 'IMG_20250101.mp4',
+        mediaKey: createMediaKey('tmdb:123'),
+        matchedTitle: '星际穿越',
+        matchedYear: 2014,
+        parsedIdentity: { category: 'unknown', qualityTags: [], confidence: 'low' },
+        overrideMode: 'pinned_media',
+      })],
+      total: 1,
+      counts: makeCounts({ totalFiles: 1, presentFiles: 1, matched: 1, processed: 1 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-row="2"]')).toBeTruthy())
+
+    const row = host.querySelector('[data-ml-audit-row="2"]')!
+    expect(row.textContent).toContain('星际穿越 (2014)')
+    expect(row.textContent).toContain('IMG_20250101.mp4')
+    expect(row.textContent).toContain('打开影片详情')
+    expect(row.textContent).not.toContain('未识别片名')
+  })
+
+  it('prefills an identified code and uses the replacement text for subsequent online queries', async () => {
+    const row = makeAuditRow('2', {
+      fileName: 'DEMO-001 影片信息演示.mp4',
+      matchedTitle: '夜色信号',
+      matchedYear: 2024,
+      mediaKey: createMediaKey('jav:DEMO-001'),
+      parsedIdentity: { category: 'jav_code', javCode: 'DEMO-001', qualityTags: [], confidence: 'high' },
+    })
+    mockState.auditResult = {
+      rows: [row],
+      total: 1,
+      counts: makeCounts({ totalFiles: 1, presentFiles: 1, matched: 1, processed: 1 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-correct="2"]')).toBeTruthy())
+    host.querySelector<HTMLButtonElement>('[data-ml-correct="2"]')!.click()
+    await nextTick()
+    const editor = host.querySelector('[data-ml-editor]')!
+    const title = editor.querySelector<HTMLInputElement>('[data-ml-edit-title]')!
+    const submit = editor.querySelector<HTMLButtonElement>('[type="submit"]')!
+    expect(title.value).toBe('DEMO-001')
+    submit.click()
+    await vi.waitFor(() => expect(editor.querySelector('[role="alert"]')?.textContent).toBe('未找到候选。'))
+    expect(mockState.previewMatch).toHaveBeenLastCalledWith(row.fileUid, 'DEMO-001', 2024, expect.any(AbortSignal), undefined)
+
+    title.value = '新片名'
+    title.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    expect(editor.querySelector('option:checked')?.textContent).toBe('自动（电影）')
+    submit.click()
+    expect(mockState.previewMatch).toHaveBeenLastCalledWith(row.fileUid, '新片名', 2024, expect.any(AbortSignal), undefined)
+  })
+
+  it('requires a choice among existing films and saves the selected film to the original file', async () => {
+    const film: MediaRecordRow = {
+      mediaKey: createMediaKey('tmdb:123'),
+      mediaType: 'movie',
+      title: '海上来信',
+      year: 2006,
+      aliases: [],
+      ids: {},
+      genres: [],
+      tags: [],
+      countries: [],
+      languages: [],
+      ratings: [],
+      directors: [],
+      actors: [],
+      actorNames: [],
+      stills: [],
+      sources: ['TMDB'],
+      schemaVersion: 1,
+      scrapedAtMs: 0,
+      updatedAtMs: 0,
+    }
+    const chosen: MediaRecordRow = { ...film, mediaKey: createMediaKey('tmdb:456'), mediaType: 'tv', year: 2024 }
+    const coded: MediaRecordRow = { ...film, mediaKey: createMediaKey('jav:DEMO-007'), mediaType: 'jav', ids: { javCode: 'DEMO-007' } }
+    const matches = [film, chosen, coded]
+    mockState.findLibraryMatches.mockResolvedValueOnce(matches).mockResolvedValueOnce(matches)
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-correct="2"]')).toBeTruthy())
+    const trigger = host.querySelector<HTMLButtonElement>('[data-ml-correct="2"]')!
+    trigger.click()
+    await nextTick()
+    const editor = host.querySelector<HTMLElement>('[data-ml-editor]')!
+    const findButton = (text: string) => Array.from(editor.querySelectorAll('button')).find(button => button.textContent?.trim() === text)!
+    const title = editor.querySelector<HTMLInputElement>('[data-ml-edit-title]')!
+    title.value = '海上来信'
+    title.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    findButton('从影库选片').click()
+    await vi.waitFor(() => expect(editor.querySelectorAll('[data-ml-candidate]')).toHaveLength(3))
+    expect(editor.textContent).toContain('电影 · 2006')
+    expect(editor.textContent).toContain('剧集 · 2024')
+    expect(editor.textContent).toContain('番号 · DEMO-007')
+    expect(document.activeElement?.textContent).toBe('选择影库影片')
+    expect(findButton('保存匹配').disabled).toBe(true)
+    findButton('修改查询').click()
+    await nextTick()
+    expect(document.activeElement).toBe(editor.querySelector('[data-ml-edit-title]'))
+    expect(editor.querySelector<HTMLInputElement>('[data-ml-edit-title]')?.value).toBe('海上来信')
+
+    findButton('从影库选片').click()
+    await vi.waitFor(() => expect(editor.querySelectorAll('[data-ml-candidate]')).toHaveLength(3))
+    const second = Array.from(editor.querySelectorAll('[data-ml-candidate]')).find(label => label.textContent?.includes('2024'))!
+    second.querySelector('input')!.click()
+    await nextTick()
+    findButton('保存匹配').click()
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-editor]')).toBeNull())
+    expect(mockState.correctMatch).toHaveBeenCalledExactlyOnceWith(mockState.auditResult.rows[1]!.fileUid, chosen)
+    expect(document.activeElement).toBe(trigger)
   })
 
   it('re-queries and replaces stale audit rows when the active account changes', async () => {
@@ -1350,19 +1497,18 @@ describe('mediaLibrary UI components', () => {
 
     const retryingView = host.querySelector('[data-ml-view="retrying"]')
     expect(retryingView).toBeTruthy()
-    expect(retryingView?.textContent).toContain('2 项等待自动重试')
-    expect(retryingView?.textContent).toContain('到期后会自动重试，匹配记录会继续更新')
+    expect(retryingView?.textContent).toContain('2 项等待来源')
+    expect(retryingView?.textContent).toContain('预计重试时间')
     expect(retryingView?.textContent).not.toContain('影库已就绪')
     const retryingSummary = host.querySelector('[data-ml-retrying-summary]')?.textContent ?? ''
     expect(retryingSummary).toContain('共 5 个视频')
     expect(retryingSummary).toContain('已处理 5 个')
     expect(retryingSummary).not.toContain('失败')
-    expect(host.querySelector('[data-ml-issue-strip]')?.textContent).toContain('2 项待处理 · 人工处理 0 · 自动重试 2')
-    expect(retryingSummary).toContain('2 项等待自动重试')
+    expect(host.querySelector('[data-ml-waiting-strip]')?.textContent).toContain('等待来源')
     expect(host.querySelector('[data-ml-progress-count]')).toBeNull()
     expect(host.querySelector('[data-ml-sync-now-btn]')).toBeTruthy()
-    expect(host.querySelector('[data-ml-done-btn]')).toBeTruthy()
-    host.querySelector<HTMLButtonElement>('[data-ml-done-btn]')!.click()
+    expect(host.querySelector('[data-ml-close-btn]')).toBeTruthy()
+    host.querySelector<HTMLButtonElement>('[data-ml-close-btn]')!.click()
     expect(store.panelOpen).toBe(false)
     store.openPanel('home')
     await nextTick()
@@ -1376,14 +1522,14 @@ describe('mediaLibrary UI components', () => {
     await nextTick()
     const readyView = host.querySelector('[data-ml-view="ready"]')
     expect(readyView).toBeTruthy()
-    expect(readyView?.textContent).toContain('影库已更新')
+    expect(readyView?.querySelector('h3')?.textContent).toBe('2 个视频需要确认')
     expect(readyView?.textContent).not.toContain('等待自动重试')
     const readySummary = host.querySelector('[data-ml-ready-summary]')?.textContent ?? ''
     expect(readySummary).toContain('共 5 个视频')
     expect(readySummary).toContain('已处理 5 个')
     expect(readySummary).not.toContain('失败')
     const issueStrip = host.querySelector<HTMLButtonElement>('[data-ml-issue-strip]')!
-    expect(issueStrip.textContent).toContain('2 项待处理 · 人工处理 2 · 自动重试 0')
+    expect(issueStrip.textContent).toContain('需要确认')
     issueStrip.click()
     await nextTick()
     expect(host.querySelector('[data-ml-view="first"]')).toBeNull()
@@ -2166,10 +2312,11 @@ describe('mediaLibrary UI components', () => {
     expect(host.querySelector('[data-ml-audit-row="1"]')?.textContent).toContain('网络超时')
     expect(host.querySelector('[data-ml-audit-row="1"]')?.querySelector('[title]')?.getAttribute('title')).toBe('失败原因：网络超时')
     expect(host.querySelector('[data-ml-retry-row="1"]')).toBeNull()
-    expect(host.querySelector('[data-ml-audit-row="2"]')?.textContent).toContain(`等待自动重试 · 预计 ${expectedTime}`)
+    expect(host.querySelector('[data-ml-audit-row="2"]')?.textContent).toContain('等待自动重试')
+    expect(host.querySelector('[data-ml-audit-row="2"]')?.textContent).toContain(`预计 ${expectedTime}`)
     expect(host.querySelector('[data-ml-retry-row="2"]')).toBeNull()
-    expect(host.querySelector('[data-ml-audit-row="3"]')?.textContent).toContain('失败 · 站点维护')
-    expect(host.querySelector('[data-ml-retry-row="3"]')?.textContent?.trim()).toBe('重试')
+    expect(host.querySelector('[data-ml-audit-row="3"]')?.textContent).toContain('失败原因：站点维护')
+    expect(host.querySelector('[data-ml-retry-row="3"]')?.textContent?.trim()).toBe('重试匹配')
     const retryingCount = host.querySelector('[data-ml-audit-retry-count]')!
     expect(retryingCount.textContent).toBe('· 2 重试中')
     expect(retryingCount.getAttribute('title')).toBe('其中 2 项等待自动重试')
@@ -2229,7 +2376,7 @@ describe('mediaLibrary UI components', () => {
     const lastQuery = mockState.queryAudit.mock.calls[mockState.queryAudit.mock.calls.length - 1]?.[0] as AuditQuery
     expect(host.querySelector('.ml-audit-group')?.textContent).toContain('人工处理')
     expect(host.querySelector('nav[aria-label="匹配记录分页"]')).toBeNull()
-    expect(lastQuery).toMatchObject({ queue: 'issues', offset: 0 })
+    expect(lastQuery).toMatchObject({ queue: 'manual', offset: 0 })
     expect(lastQuery.keyword).toBeUndefined()
   })
 
@@ -2250,7 +2397,7 @@ describe('mediaLibrary UI components', () => {
     store.openPanel('results')
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(2))
     host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.click()
-    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(2))
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-retry-failed]')?.textContent).toContain('重试失败项（2 项）'))
     const search = host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!
     search.value = '星际'
     search.dispatchEvent(new Event('input', { bubbles: true }))
@@ -2280,5 +2427,18 @@ describe('mediaLibrary UI components', () => {
     retryBtn.click()
     await vi.waitFor(() => expect(mockState.toastError).toHaveBeenCalledWith('重试失败，请稍后再试'))
     await vi.waitFor(() => expect(retryBtn.disabled).toBe(false))
+
+    const nextSearch = createDeferred<AuditQueryResult>()
+    mockState.queryAudit.mockImplementationOnce(() => nextSearch.promise)
+    search.value = '沙丘'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await nextTick()
+    const duringSearch = host.querySelector<HTMLButtonElement>('[data-ml-retry-failed]')
+    expect(duringSearch?.disabled ?? true).toBe(true)
+    nextSearch.resolve({ ...mockState.auditResult, rows: [failedRows[1]!], total: 1, retryableFailed: 1 })
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-row="4"]')).toBeTruthy())
+    host.querySelector<HTMLButtonElement>('[data-ml-retry-failed]')!.click()
+    await vi.waitFor(() => expect(mockState.retryItems).toHaveBeenLastCalledWith([failedRows[1]!.fileUid]))
   })
 })

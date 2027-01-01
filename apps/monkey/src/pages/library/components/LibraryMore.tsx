@@ -38,7 +38,6 @@ export default defineComponent({
     const open = ref(false)
     const progress = useMatchProgress(trigger, open)
     watch(() => props.progressRequest, progress.expand)
-    const scanMenu = ref(false)
     const sources = ref(false)
     const dark = ref(false)
     const rows = computed(() => detailSources(props.record))
@@ -75,9 +74,7 @@ export default defineComponent({
     })
 
     async function show(detail: boolean) {
-      const returning = open.value && !detail && (sources.value || scanMenu.value)
-      const parentSelector = sources.value ? '[data-show-sources]' : '[data-action="open-panel"]'
-      scanMenu.value = false
+      const returning = open.value && !detail && sources.value
       sources.value = detail
       dark.value = resolveStandaloneTheme() === 'dark'
       await nextTick()
@@ -92,7 +89,7 @@ export default defineComponent({
         list.value.animate?.([{ opacity: 0.45 }, { opacity: 1 }], { duration: 135, easing: 'ease-out' })
       }
       list.value.scrollTop = 0
-      const parent = returning ? list.value.querySelector<HTMLButtonElement>(parentSelector) : null
+      const parent = returning ? list.value.querySelector<HTMLButtonElement>('[data-show-sources]') : null
       const focus = detail ? heading.value : parent ?? list.value.querySelector<HTMLButtonElement>('button:not(:disabled)')
       focus?.focus({ preventScroll: !returning })
     }
@@ -104,7 +101,7 @@ export default defineComponent({
       if (key === 'Escape') {
         close()
       }
-      else if (key === 'ArrowLeft' && (sources.value || scanMenu.value)) {
+      else if (key === 'ArrowLeft' && sources.value) {
         void show(false)
       }
       else if (key === 'ArrowRight' && (event.target as HTMLElement).hasAttribute('data-show-sources')) {
@@ -157,14 +154,13 @@ export default defineComponent({
       return pending > 0 ? `${pending} 个视频待处理` : undefined
     })
 
-    function option(label: string, icon: IconValue, action: () => void, attrs = {}, keepOpen = false) {
+    function option(label: string, icon: IconValue, action: () => void, attrs = {}) {
       return (
         <button
           type="button"
           {...attrs}
           onClick={() => {
-            if (!keepOpen)
-              close()
+            close()
             action()
           }}
         >
@@ -174,32 +170,17 @@ export default defineComponent({
       )
     }
 
-    function scan() {
-      if (!progress.available.value) {
-        data.openPanel('home', trigger.value)
-        return
-      }
-      scanMenu.value = true
-      void nextTick(() => list.value?.querySelector('button')?.focus())
-    }
-
     function menu() {
-      if (scanMenu.value) {
-        return (
-          <>
-            {option('查看进度', I.HISTORY, progress.expand)}
-            {option('扫描管理', I.MEDIA_LIBRARY, () => data.openPanel('home', trigger.value))}
-          </>
-        )
-      }
       return (
         <>
-          {!props.onboarding && option('影库设置', I.SETTINGS, () => preferences(['library']), { 'data-action': 'open-prefs' })}
-          {!props.onboarding && data.snapshot.enabled && option('扫描与匹配', I.MEDIA_LIBRARY, scan, {
+          {!props.onboarding && data.snapshot.enabled && option('扫描与匹配', I.MEDIA_LIBRARY, () => data.openPanel('home', trigger.value), {
             'data-action': 'open-panel',
             'aria-description': scanStatus.value,
             'title': scanStatus.value,
-          }, progress.available.value)}
+          })}
+          {!props.onboarding && data.snapshot.enabled && progress.available.value
+            && option('查看进度', I.HISTORY, progress.expand, { 'data-action': 'match-progress' })}
+          {!props.onboarding && option('影库设置', I.SETTINGS, () => preferences(['library']), { 'data-action': 'open-prefs' })}
           {option(dark.value ? '浅色模式' : '深色模式', I.THEME_LIGHT, () => userSettings.value.theme = dark.value ? 'light' : 'dark')}
           {(props.refreshFilm || rows.value.length > 0) && (
             <>
@@ -231,7 +212,7 @@ export default defineComponent({
           id="lib-film-options"
           class="lib-film-options"
           ref={panel}
-          aria-label={sources.value ? '资料来源' : scanMenu.value ? '扫描与匹配' : '更多'}
+          aria-label={sources.value ? '资料来源' : '更多'}
           onCancel={(event) => {
             event.preventDefault()
             close()
@@ -252,14 +233,14 @@ export default defineComponent({
           onPointercancel={release}
         >
           <div class="lib-film-handle" aria-hidden="true" onPointerdown={start} />
-          {(mobile.value || sources.value || scanMenu.value) && (
+          {(mobile.value || sources.value) && (
             <header onPointerdown={start}>
-              {(sources.value || scanMenu.value) && (
+              {sources.value && (
                 <button type="button" aria-label="返回更多" onClick={() => show(false)}>
                   <Icon name={I.LEFT} aria-hidden="true" />
                 </button>
               )}
-              <h2 ref={heading} tabindex={-1}>{sources.value ? '资料来源' : scanMenu.value ? '扫描与匹配' : '更多'}</h2>
+              <h2 ref={heading} tabindex={-1}>{sources.value ? '资料来源' : '更多'}</h2>
             </header>
           )}
           <div ref={list} class={sources.value ? 'lib-film-sources' : 'lib-film-menu'}>

@@ -10,11 +10,11 @@ import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useListSort } from '@/hooks/useListSort'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { catalogs, offlineVersions } from '@/offline'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { userSettings } from '@/utils/userSettings'
 import MovieSourcePreferences from './MovieSourcePreferences'
 import OfflinePreferences from './OfflinePreferences'
-import { PreferenceHelp } from './PreferenceHelp'
 import SourceKeyPreferences, { sourceKeyCategories } from './SourceKeyPreferences'
 
 type Name = GallerySite['name']
@@ -114,7 +114,7 @@ const CategorySources = defineComponent({
                 <button
                   type="button"
                   disabled={!sortable.value}
-                  class="ui-text-muted hover:bg-base-content/5 flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg disabled:opacity-35"
+                  class="ui-text-muted hover:bg-base-content/5 focus-visible:outline-primary flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg focus-visible:outline-2 disabled:opacity-35"
                   aria-label={`移动 ${name}，第 ${index + 1} 位`}
                   aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                   aria-haspopup="menu"
@@ -132,14 +132,11 @@ const CategorySources = defineComponent({
                 >
                   <Icon name={I.DRAG_HANDLE} size="sm" aria-hidden="true" />
                 </button>
-                <span class="ui-text-muted w-4 shrink-0 text-center text-xs tabular-nums">{(position ?? index) + 1}</span>
+                <span class="ui-text-muted w-4 shrink-0 text-center text-xs tabular-nums" aria-hidden="true">{(position ?? index) + 1}</span>
               </>
             )}
             <div class="mr-auto min-w-0">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span>{name}</span>
-                {position === 0 && <span class="ui-text-muted bg-base-content/10 rounded-sm px-1.5 text-xs">首选</span>}
-              </div>
+              <div class="break-words">{name}</div>
               {id === 'AniList' && <div class="ui-text-muted text-xs">跳过纯中文片名</div>}
               {id === 'LibreDMM' && (
                 <div class="ui-text-muted text-xs">
@@ -230,7 +227,7 @@ const CategorySources = defineComponent({
                   {enabled.value.map((id, index) => row(id, index))}
                 </ul>
               ),
-              footer: () => sortable.value && <p class="ui-text-muted px-2 pt-2 text-xs">拖动或点按左侧手柄调整顺序。</p>,
+              footer: () => sortable.value && <p class="ui-text-muted px-2 pt-2 text-xs">拖动手柄排序。点按手柄或按 Enter 可打开调序菜单。</p>,
             }}
           </FieldGroup>
         )}
@@ -273,6 +270,9 @@ export default defineComponent({
     const animeHelper = computed(() => enabled.value.anime.enabled.some(id => id === 'Bangumi' || id === 'AniList'))
     const siteOrigins = ['JavDB', 'JavBus'] as const
     const customSites = computed(() => siteOrigins.some(id => userSettings.value.javOrigins[id] !== DEFAULT_JAV_ORIGINS[id]))
+    const offlineStatus = computed(() => offlineVersions.value.some(Boolean)
+      ? '已启用'
+      : catalogs.some(catalog => catalog.current.value) ? '已关闭' : '未安装')
     const nfoError = ref('')
 
     function link(target: LibraryPreferenceSection, label: string, summary: string, description?: string) {
@@ -292,34 +292,16 @@ export default defineComponent({
     function overview() {
       const nfo = settings.permission.preferences.nfo
       const online = settings.onlineSourceCount > 0
+      const offline = offlineVersions.value.some(Boolean)
       return (
         <>
-          {mediaLibrary.sourcePolicyHint && (
-            <p role="status" data-media-library-policy-banner="" class="bg-primary/8 rounded-xl px-3 py-2 text-xs">
-              {mediaLibrary.sourcePolicyHint}
-            </p>
-          )}
-          <FieldGroup title="首选在线来源">
-            {{
-              actions: () => (
-                <>
-                  <PreferenceHelp title="来源顺序" text="按顺序查找，匹配后停止。各分类独立设置。" />
-                  <span class="ui-text-muted text-xs">影库与播放页共用</span>
-                </>
-              ),
-              default: () => SCRAPABLE_MEDIA_CATEGORIES.map((category) => {
-                const first = enabled.value[category].enabled[0]
-                return link(['library', 'sources', category], MEDIA_CATEGORY_LABELS[category], first ? getMovieSourceMeta(first).name : '已全部关闭')
-              }),
-            }}
-          </FieldGroup>
-          <FieldGroup title="匹配与显示">
+          <FieldGroup title="本地资料">
             <FieldRow
               label="优先读取本地 NFO"
               htmlFor="pref-source-nfo"
               description={nfo
-                ? (online ? '找不到同名文件时，再查询在线来源。' : '只读取与视频同名的 NFO 文件。')
-                : (online ? '直接查询在线来源。' : '已关闭本地和在线来源。')}
+                ? '优先使用与视频同名的 NFO 文件。'
+                : (online || offline ? '使用已启用的离线或在线来源。' : '当前没有可用的影片来源。')}
             >
               {() => (
                 <Switch
@@ -332,6 +314,57 @@ export default defineComponent({
               )}
             </FieldRow>
             {nfoError.value && <p role="alert" class="text-error text-xs">{nfoError.value}</p>}
+            {link(['library', 'sources', 'offline'], '离线资料库', offlineStatus.value, '按番号查找影片。')}
+          </FieldGroup>
+          <FieldGroup title="高级设置">
+            <FieldRow label="查询超时" htmlFor="pref-match-timeout">
+              {() => (
+                <select id="pref-match-timeout" value={browsing.matchTimeoutSeconds.value} onChange={event => browsing.matchTimeoutSeconds.value = Number((event.target as HTMLSelectElement).value)}>
+                  {[5, 10, 15].map(seconds => (
+                    <option key={seconds} value={seconds}>
+                      {seconds}
+                      {' '}
+                      秒
+                    </option>
+                  ))}
+                </select>
+              )}
+            </FieldRow>
+            <FieldRow label="重试次数" htmlFor="pref-match-retries">
+              {() => (
+                <select id="pref-match-retries" value={browsing.matchRetryLimit.value} onChange={event => browsing.matchRetryLimit.value = Number((event.target as HTMLSelectElement).value)}>
+                  {[0, 1, 3, 5].map(count => (
+                    <option key={count} value={count}>
+                      {count}
+                      {' '}
+                      次
+                    </option>
+                  ))}
+                </select>
+              )}
+            </FieldRow>
+          </FieldGroup>
+          <FieldGroup title="在线来源">
+            {{
+              default: () => SCRAPABLE_MEDIA_CATEGORIES.map((category) => {
+                const activeSources = enabled.value[category].enabled
+                const first = activeSources[0]
+                return link(
+                  ['library', 'sources', category],
+                  MEDIA_CATEGORY_LABELS[category],
+                  first ? `已启用 ${activeSources.length} 个` : '已关闭',
+                  first ? `首选 ${getMovieSourceMeta(first).name}` : undefined,
+                )
+              }),
+              footer: () => <p class="ui-text-muted px-2 pt-2 text-xs">影库、长廊和播放页共用来源设置，各分类独立排序。</p>,
+            }}
+          </FieldGroup>
+          <FieldGroup title="来源管理">
+            {link(['library', 'sources', 'keys'], '来源密钥', configuredKeys.value.length ? `已配置 ${configuredKeys.value.length} 个` : '未设置')}
+            {link(['library', 'sources', 'helpers'], '辅助识别', movieHelper.value || animeHelper.value ? '自动' : '已暂停')}
+            {link(['library', 'sources', 'sites'], '站点地址', customSites.value ? '已自定义' : '默认')}
+          </FieldGroup>
+          <FieldGroup title="播放页显示">
             <FieldRow label="在播放页显示影片信息" htmlFor="pref-player-movie-info">
               {() => (
                 <Switch
@@ -342,12 +375,6 @@ export default defineComponent({
                 />
               )}
             </FieldRow>
-          </FieldGroup>
-          <FieldGroup title="来源管理">
-            {link(['library', 'sources', 'keys'], '来源密钥', configuredKeys.value.length ? `已配置 ${configuredKeys.value.length} 个` : '未设置')}
-            {link(['library', 'sources', 'helpers'], '辅助识别', movieHelper.value || animeHelper.value ? '自动' : '已暂停')}
-            {link(['library', 'sources', 'offline'], '离线资料库', 'R18.dev')}
-            {link(['library', 'sources', 'sites'], '站点地址', customSites.value ? '已自定义' : '默认')}
           </FieldGroup>
         </>
       )
@@ -411,7 +438,16 @@ export default defineComponent({
           </FieldGroup>
         )
       }
-      return page ? <CategorySources key={page} category={page} /> : overview()
+      return (
+        <>
+          {mediaLibrary.sourcePolicyHint && (
+            <p role="status" data-media-library-policy-banner="" class="bg-primary/8 rounded-xl px-3 py-2 text-xs">
+              {mediaLibrary.sourcePolicyHint}
+            </p>
+          )}
+          {page ? <CategorySources key={page} category={page} /> : overview()}
+        </>
+      )
     }
 
     return () => (

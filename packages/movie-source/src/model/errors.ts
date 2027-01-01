@@ -1,3 +1,5 @@
+import type { MovieSourceResult } from './types.ts'
+
 export type ScraperErrorCode
   = | 'not_found'
     | 'ambiguous'
@@ -38,4 +40,10 @@ export class ScraperError extends Error {
 
 export function isScraperError(error: unknown, code?: ScraperErrorCode): error is ScraperError {
   return error instanceof ScraperError && (code === undefined || error.code === code)
+}
+
+export class AmbiguousMediaError extends ScraperError {
+  constructor(readonly candidates: MovieSourceResult[]) {
+    super('ambiguous', '有多个同名版本，请选择年份。')
+  }
 }

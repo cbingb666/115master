@@ -826,10 +826,12 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     cooldownActive = false
     transientShouldFail = false
 
+    let autoResume = false
     const engine2 = createMediaLibraryEngine({
       indexReader: indexEngine.asReader(),
       store: libStore,
       scraper: makeScraper(),
+      canResumeSource: () => autoResume,
       initialPolicy: makePolicy(),
       clock,
       backgroundTickDelayMs: 10,
@@ -839,6 +841,11 @@ describe('@115master/media-library v2 engine & scheduler', () => {
 
     await engine2.init()
     await clock.advance(10_000)
+    expect(attempts.c1).toBe(1)
+    expect(await libStore.getBinding(c1Uid)).toMatchObject({ waitingForSource: true, retryCount: 0 })
+    autoResume = true
+    await engine2.resumeBackground()
+    await clock.advance(100)
     expect((await libStore.getBinding(c1Uid))?.status).toBe('matched')
     expect(attempts.f1).toBe(1)
 
@@ -1993,7 +2000,7 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const scraper = createStubScraper(async () => {
       scrapeCalls += 1
       if (scrapeCalls === 1)
-        return { status: 'failed', failureReason: '请求超时', elapsedMs: 2_800 }
+        return { status: 'failed', failureReason: '请求超时', matchedSource: 'IMDb', elapsedMs: 2_800 }
       if (scrapeCalls === 2) {
         return {
           status: 'failed',
@@ -2041,6 +2048,7 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(second?.status).toBe('failed')
     expect(second?.failureReason).toBe('Bangumi冷却中，稍后重试')
     expect(second?.failureReason).not.toContain('超时')
+    expect(second?.matchedSource).toBeUndefined()
     expect(second?.retryCount).toBe(1)
     expect(second?.elapsedMs).toBe(300_000)
     expect(library.getSnapshot().counts).toMatchObject({ failed: 1, retrying: 1 })
@@ -2497,6 +2505,7 @@ describe('@115master/media-library v2 engine & scheduler', () => {
       makeVideoInput('camera', 'IMG_20240101_123456.mp4', { parentNativeId: 'folder_camera' }),
       makeVideoInput('screen_record', '录屏2024.mp4', { parentNativeId: 'folder_screen' }),
       makeVideoInput('digits_only', '12345.mp4', { parentNativeId: 'folder_digits' }),
+      makeVideoInput('conflict', 'ABC-123 海上来信 第二话 [字幕].wmv'),
     ])
     const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
     await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
@@ -2571,11 +2580,12 @@ describe('@115master/media-library v2 engine & scheduler', () => {
 
     for (const folder of ['folder_bare', 'folder_camera', 'folder_screen', 'folder_digits'])
       expect(resolverCalls).not.toContain(folder)
-    for (const nativeId of ['bare_number', 'camera', 'screen_record', 'digits_only']) {
+    for (const nativeId of ['bare_number', 'camera', 'screen_record', 'digits_only', 'conflict']) {
       const binding = await libStore.getBinding(createFileUid(srcId, nativeId))
       expect(binding?.parsedIdentity.category).toBe('unknown')
       expect(binding?.status).toBe('unmatched')
     }
+    expect((await libStore.getBinding(createFileUid(srcId, 'conflict')))?.failureReason).toContain('番号和季集')
     expect(scrapedInputs).toHaveLength(2)
 
     library.dispose()
@@ -2826,6 +2836,50 @@ describe('@115master/media-library v2 engine & scheduler', () => {
 
     library.dispose()
     expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('does not reuse an arbitrary local record when the filename has no year and two same-title films exist', async () => {
+    const srcId = createSourceId('local', 'same-title-records')
+    const store = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('original', 'Copper Harbor.2005.mkv'),
+      makeVideoInput('remake', 'Copper Harbor.2015.mkv'),
+      makeVideoInput('original-copy', 'Copper Harbor.2005.1080p.mkv'),
+      makeVideoInput('no-year', 'Copper Harbor.mkv'),
+    ])
+    const index = createFileIndexEngine({ source, store: createMemoryFileIndexStore(), now: clock.now })
+    await index.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+    const queried: string[] = []
+    const library = createMediaLibraryEngine({
+      indexReader: index.asReader(),
+      store,
+      clock,
+      initialPolicy: makePolicy(),
+      autoSyncOnChanges: false,
+      scraper: createStubScraper(async ({ input }) => {
+        queried.push(input.fileName)
+        const year = input.identity.parsed.year
+        if (!year)
+          return { status: 'unmatched', elapsedMs: 0 }
+        const result = makeResult('Copper Harbor', { tmdbId: String(year) })
+        return { status: 'matched', result: { ...result, movie: { ...result.movie, year: String(year) } }, matchedSource: 'JustWatch', elapsedMs: 0 }
+      }),
+    })
+
+    try {
+      for (const [id, year] of [['original', 2005], ['remake', 2015], ['original-copy', 2005]] as const) {
+        const result = await library.requestForeground(createFileUid(srcId, id))
+        expect(result.binding?.mediaKey).toBe(createMediaKey(`tmdb:movie:${year}`))
+      }
+      const ambiguous = await library.requestForeground(createFileUid(srcId, 'no-year'))
+      expect(ambiguous.binding).toMatchObject({ status: 'unmatched' })
+      expect(ambiguous.binding?.mediaKey).toBeUndefined()
+      expect(queried).toEqual(['Copper Harbor.2005.mkv', 'Copper Harbor.2015.mkv', 'Copper Harbor.mkv'])
+    }
+    finally {
+      library.dispose()
+    }
   })
 
   it('isolates dedupe keys and records across seasons while sharing same-season episode lookups', async () => {

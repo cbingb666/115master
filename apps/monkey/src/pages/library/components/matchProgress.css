@@ -40,6 +40,23 @@
   color: var(--color-primary);
 }
 
+.lib-match-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  color: var(--lib-glass-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lib-match-progress .lib-match-action {
+  align-self: stretch;
+  min-height: 36px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  font-weight: 600;
+}
+
 .lib-match-ring,
 .lib-match-dot {
   display: block;

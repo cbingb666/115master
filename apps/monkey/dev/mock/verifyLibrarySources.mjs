@@ -205,11 +205,22 @@ export async function verifyLibrarySources(page, origin, capture, { touch = fals
     await back('偏好设置')
   }
   const search = dialog.getByRole('searchbox', { name: '搜索偏好设置' })
+  await search.fill('电影来源')
+  await click(button('电影来源', nav))
+  await panel('movie').waitFor()
+  await back('影片来源')
+  assert.equal(await focused(link(`${sources}/movie`)), true)
+  if (touch) {
+    await back('影库')
+    await back('偏好设置')
+  }
+
   await search.fill('TMDB')
-  assert.equal(await button('来源密钥', nav).count(), 1)
-  await click(button('来源密钥', nav))
-  assert.equal(await focused(keyRow), true)
-  assert.equal(await editor('TMDB').count(), 0)
+  await click(button('TMDB', nav))
+  await editor('TMDB').waitFor()
+  await page.waitForFunction(() => document.activeElement?.matches('[data-pref-page="library/sources/keys/TMDB"]'))
+  await back('来源密钥')
+  assert.equal(await focused(link(`${keys}/TMDB`)), true)
   await snap('search')
   assert.equal(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth), true)
   await click(button('关闭偏好设置'))

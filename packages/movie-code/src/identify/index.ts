@@ -2,7 +2,7 @@ import type { ParsedMediaIdentity } from './mediaIdentity.ts'
 import type { TmdbQuery } from './tmdbQuery.ts'
 import { findMovieCodesInText, getAvNumber } from '../code/index.ts'
 import { MovieCodeAmbiguousError } from './errors.ts'
-import { parseMediaIdentity } from './mediaIdentity.ts'
+import { extractEpisodeInfo, normalizeFilenameStem, parseMediaIdentity } from './mediaIdentity.ts'
 import { parseMovieCode } from './movieCode.ts'
 import { extractTmdbIds, isEpisodicFilename, tmdbQuery, withoutTmdbId } from './tmdbQuery.ts'
 
@@ -38,7 +38,9 @@ export function identifyStrictMovieCode(filename: string): string | undefined {
   const stem = cleaned.replace(/\.[^.]+$/, '')
   const codes = [...new Set(findMovieCodesInText(stem).map(match => match.avNumber))]
   const code = getAvNumber(cleaned)
-  if (codes.length > 1 || ((codes.length > 0 || Boolean(code)) && isEpisodicFilename(cleaned)))
+  const conflictingEpisode = (codes.length > 0 || Boolean(code))
+    && (isEpisodicFilename(cleaned) || extractEpisodeInfo(normalizeFilenameStem(cleaned)) !== undefined)
+  if (codes.length > 1 || conflictingEpisode)
     throw new MovieCodeAmbiguousError('无法确认唯一匹配的影片编号', codes.length ? codes : (code ? [code] : []))
   if (!code && !codes.length)
     return undefined

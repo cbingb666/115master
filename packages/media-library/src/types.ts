@@ -165,6 +165,8 @@ export interface MediaBinding {
   policyVersion: number
   pendingRetry?: boolean
   retryCount: number
+  matchCandidates?: MediaRecordRow[]
+  waitingForSource?: boolean
   retryNotBeforeMs?: number
   failureReason?: string
   scrapedAtMs?: number
@@ -347,6 +349,7 @@ export interface AuditRow {
   contentChangedWarning?: boolean
   overrideMode?: ManualOverride['mode']
   retryCount: number
+  waitingForSource?: boolean
   retryNotBeforeMs?: number
   /** 已进入失败重试队列（等待重新匹配） */
   pendingRetry?: boolean
@@ -509,6 +512,8 @@ export interface MediaLibraryEngineOptions {
   /** 单文件瞬态失败阶梯退避表（毫秒），默认 [5m, 30m, 2h, 12h, 24h] */
   fileBackoffScheduleMs?: readonly number[]
   /** 单文件自动重试上限次数，默认 5 */
+  getRetryLimit?: () => number
+  canResumeSource?: () => boolean
   maxAutoRetries?: number
   /** 软删除保留宽限期（毫秒），默认 7 天 */
   missingGraceMs?: number

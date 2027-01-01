@@ -92,7 +92,7 @@ function isCompatible(
     return false
   }
 
-  if (strictTitleEvidence && queryTitles.every(isLowInformationTitle))
+  if ((strictTitleEvidence || query.year !== undefined) && queryTitles.every(isLowInformationTitle))
     return isExactYearMatch(year, query.year) && scoreTitleMatch(titles, queryTitles) === 100
 
   return true

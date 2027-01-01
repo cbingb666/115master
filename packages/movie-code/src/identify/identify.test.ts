@@ -73,6 +73,11 @@ describe('identify', () => {
 
     expect(identifyStrictMovieCode('ABC-123.1080p.mp4')).toBe('ABC-123')
     expect(identifyStrictMovieCode('周末.1080p.mp4')).toBeUndefined()
+    expect(identifyMedia({ filename: 'ABC-123 海上来信 第二话 [字幕].wmv' }, { mode: 'strict' })).toMatchObject({
+      code: undefined,
+      codeAmbiguous: true,
+      parsed: { category: 'unknown' },
+    })
   })
 
   it('couples different titles only when the movie code matches', () => {
@@ -395,7 +400,7 @@ describe('identify', () => {
       expect(id.code, nonJav).toBeUndefined()
       expect(id.parsed.category, nonJav).not.toBe('jav_code')
     }
-    for (const javName of ['SSIS-001.mp4', 'IPX-534.1080p.mp4', 'MIDV-001.mkv', 'FC2-PPV-1234567.mp4']) {
+    for (const javName of ['SSIS-001.mp4', 'IPX-534.1080p.mp4', 'MIDV-001.mkv', 'FC2-PPV-1234567.mp4', 'FC2PPV-1234567_SP_4K.mp4']) {
       expect(identifyMedia({ filename: javName }, { mode: 'strict' }).parsed.category, javName).toBe('jav_code')
     }
 

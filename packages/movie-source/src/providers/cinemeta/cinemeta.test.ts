@@ -530,6 +530,27 @@ describe('cinemeta provider', () => {
     )).resolves.toBeUndefined()
   })
 
+  it('does not pick an indistinguishable title-search candidate based on poster availability', async () => {
+    const title = 'Silver Orchard'
+    const first = { id: 'tt9000212', type: 'movie', name: title, releaseInfo: '2015' }
+    const second = { ...first, id: 'tt9000213', releaseInfo: '2005', poster: 'https://live.metahub.space/poster/sample.jpg' }
+    const searches = [first, second]
+    const transport: MovieTransport = async (url) => {
+      if (url === `${SEARCH_BASE}/movie/top/search=Silver%20Orchard.json`)
+        return Response.json({ metas: searches })
+      const item = searches.find(({ id }) => url === `${META_BASE}/movie/${id}.json`)
+      if (item)
+        return Response.json({ meta: { imdb_id: item.id, name: title, year: item.releaseInfo } })
+      throw new Error(`unexpected request ${url}`)
+    }
+    const client = createCinemetaClient({ transport })
+    const media = { category: 'movie' as const, title }
+
+    await expect(client.lookup({ media }, { signal: mediaSignal() })).resolves.toBeUndefined()
+    const dated = await client.lookup({ media: { ...media, year: 2015 } }, { signal: mediaSignal() })
+    expect(dated).toMatchObject({ movie: { uniqueIds: [{ value: first.id }] } })
+  })
+
   it('uses explicit IMDb IDs directly without a catalog search and normalizes the ID', async () => {
     const requests: string[] = []
     const transport: MovieTransport = async (url) => {
