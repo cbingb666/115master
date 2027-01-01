@@ -311,6 +311,20 @@
     min-height: 36px;
   }
 }
+@media (height <= 440px) {
+  .lib-advanced-choices .lib-empty--inline {
+    min-height: 100%;
+    flex-flow: row wrap;
+    padding: 0;
+    .lib-empty__icon {
+      display: none;
+    }
+    .lib-list-empty__action {
+      width: auto;
+      margin-top: 0;
+    }
+  }
+}
 @media (height <= 300px) {
   .ui-dialog__panel:has(.lib-advanced-picker) {
     max-height: 100dvh;
