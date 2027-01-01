@@ -970,6 +970,44 @@ describe('mediaLibrary UI components', () => {
     expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, limit: 50 }))
   })
 
+  it('keeps audit pagination usable during a background refresh and honors a page change made before it finishes', async () => {
+    const rows = Array.from({ length: 31 }, (_, index) => makeAuditRow(String(index + 1)))
+    mockState.auditResult = {
+      rows,
+      total: rows.length,
+      counts: makeCounts({ totalFiles: 31, presentFiles: 31, matched: 31, processed: 31 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth('/library?panel=results&panelSize=30')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]')).toHaveLength(30))
+    const pager = host.querySelector('nav[aria-label="匹配记录分页"]')!
+    const next = pager.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!
+    const refresh = createDeferred<AuditQueryResult>()
+    mockState.queryAudit.mockImplementationOnce(() => refresh.promise)
+    vi.useFakeTimers()
+    try {
+      useMediaLibraryStore().recordRevision++
+      await nextTick()
+      await vi.advanceTimersByTimeAsync(120)
+      expect(mockState.queryAudit).toHaveBeenCalledTimes(2)
+      expect(pager.querySelector('input')?.disabled).toBe(false)
+      expect(pager.querySelector('select')?.disabled).toBe(false)
+      expect(next.disabled).toBe(false)
+
+      next.click()
+      await nextTick()
+      expect(pager.querySelector('select')?.disabled).toBe(true)
+      expect(host.querySelector('[data-ml-audit-row]')).toBeNull()
+      refresh.resolve({ ...mockState.auditResult, rows: rows.slice(0, 30) })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(host.querySelectorAll('[data-ml-audit-row]')).toHaveLength(1)
+      expect(host.querySelector('[data-ml-audit-row="31"]')).toBeTruthy()
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('resets pagination on filter and search changes and searches filenames and matched titles', async () => {
     const matchedRows = Array.from({ length: 230 }, (_, index) => makeAuditRow(String(index + 1), {
       status: 'matched',

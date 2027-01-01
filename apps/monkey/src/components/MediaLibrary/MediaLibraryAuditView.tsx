@@ -200,6 +200,8 @@ export const MediaLibraryAuditView = defineComponent({
       counts: mediaLibrary.snapshot.counts,
     })
     const loading = ref(false)
+    /** 后台更新保留当前记录，禁用分页会使正在输入的页码失焦并清空。 */
+    const loadingPage = computed(() => loading.value && result.value.rows.length === 0)
     const queryError = ref('')
     const retrying = ref(false)
     const locating = ref(false)
@@ -653,7 +655,7 @@ export const MediaLibraryAuditView = defineComponent({
                 </Button>
               </div>
             )
-          : loading.value && result.value.rows.length === 0
+          : loadingPage.value
             ? (
                 <div role="status" aria-label="正在加载匹配记录">
                   {[0, 1, 2].map(key => (
@@ -749,7 +751,7 @@ export const MediaLibraryAuditView = defineComponent({
               total={result.value.total}
               labels={PAGINATION_LABELS}
               pageSizeOptions={PAGINATION_PAGE_SIZE_OPTIONS}
-              disabled={loading.value}
+              disabled={loadingPage.value}
               onCurrentPageChange={handlePageChange}
               onCurrentPageSizeChange={handlePageSizeChange}
             />
