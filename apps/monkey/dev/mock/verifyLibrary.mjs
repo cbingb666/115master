@@ -1972,6 +1972,11 @@ export async function verifyLibrarySidebar(page, origin, capture) {
     await page.waitForFunction(() => document.querySelector('[data-media-library-audit] nav button[aria-label="下一页"]:enabled'))
     assert.ok(await next.evaluate(el => document.activeElement === el), '匹配记录翻页后应能继续用键盘翻页')
   }
+  const auditScrollTop = () => panel.locator('.ml-body').evaluate(el => el.scrollTop)
+  const beforeTab = await auditScrollTop()
+  await page.keyboard.press('Tab')
+  assert.ok(await pagination.locator('select').evaluate(el => document.activeElement === el))
+  assert.equal(await auditScrollTop(), beforeTab, '在底部分页条内切换焦点不应滚动匹配记录')
   process.stdout.write('影库侧栏文字、图标、空白区、键盘、浏览位置恢复、折叠菜单及匹配记录深链通过。\n')
 }
 

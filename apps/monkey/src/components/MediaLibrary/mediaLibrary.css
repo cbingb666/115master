@@ -96,9 +96,12 @@
   padding: 10px 24px 24px;
 }
 
-/* 分页条贴住面板底部，键盘聚焦记录时为最多两行的分页控件留出空间。 */
 .ml-body:has(> [data-media-library-audit] > nav) {
   padding-bottom: 0;
+}
+
+/* 给最多两行的分页条留出空间。在分页条内按 Tab 时，不要让浏览器滚动背后的记录。 */
+.ml-body:has(> [data-media-library-audit] > nav:not(:focus-within)) {
   scroll-padding-block-end: 5rem;
 }
 
