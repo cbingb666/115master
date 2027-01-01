@@ -1055,7 +1055,8 @@ describe('@115master/media-library v2 engine & scheduler', () => {
       requests.push(url)
       if (url.startsWith(CINEMETA_API_ORIGIN))
         return Response.json({ meta: { imdb_id: 'tt9000101', type: 'movie', name: 'Summer Lake', year: '2022' } })
-      if (url !== `${AVBASE_ORIGIN}/works?q=DEMO-0123`)
+      const detailUrl = `${AVBASE_ORIGIN}/works/studio:DEMO-123`
+      if (url !== detailUrl && url !== `${AVBASE_ORIGIN}/works?q=DEMO-0123`)
         return new Response('', { status: 404 })
       const work = {
         id: 42,
@@ -1064,8 +1065,9 @@ describe('@115master/media-library v2 engine & scheduler', () => {
         title: '演示作品',
         products: [{ image_url: 'https://pics.dmm.co.jp/demo/cover.jpg', iteminfo: { volume: '90' } }],
       }
-      const pageProps = { q: 'DEMO-0123', total: 1, works: [work] }
-      return new Response(`<script id="__NEXT_DATA__">${JSON.stringify({ props: { pageProps } })}</script>`)
+      const pageProps = url === detailUrl ? { work } : { q: 'DEMO-0123', total: 1, works: [work] }
+      const tags = url === detailUrl ? '<a href="/tags/1">剧情</a>' : ''
+      return new Response(`<script id="__NEXT_DATA__">${JSON.stringify({ props: { pageProps } })}</script>${tags}`)
     }
     const scraper = createScraperEngine({
       config: { getSnapshot: () => ({ javOrigins: DEFAULT_JAV_ORIGINS, stashDB: DEFAULT_STASHDB_CONFIG, thePornDB: DEFAULT_THEPORNDB_CONFIG }) },
@@ -1093,11 +1095,12 @@ describe('@115master/media-library v2 engine & scheduler', () => {
           ids: { javCode: 'DEMO-0123' },
           title: '演示作品',
           durationSec: 5400,
+          genres: ['剧情'],
           sources: ['AVBase'],
           fieldSources: [{
             id: 'AVBase',
             detailUrl: `${AVBASE_ORIGIN}/works/studio:DEMO-123`,
-            fields: expect.arrayContaining(['title', 'durationSec', 'backdrop']),
+            fields: expect.arrayContaining(['title', 'durationSec', 'backdrop', 'genres:0']),
           }],
           detailUrl: `${AVBASE_ORIGIN}/works/studio:DEMO-123`,
           backdrop: { source: 'AVBase', url: 'https://pics.dmm.co.jp/demo/cover.jpg' },
@@ -1109,6 +1112,7 @@ describe('@115master/media-library v2 engine & scheduler', () => {
         `${DEFAULT_JAV_ORIGINS.JavDB}/search?q=DEMO-0123`,
         `${DEFAULT_JAV_ORIGINS.JavBus}/DEMO-0123`,
         `${AVBASE_ORIGIN}/works?q=DEMO-0123`,
+        `${AVBASE_ORIGIN}/works/studio:DEMO-123`,
         `${CINEMETA_API_ORIGIN}/meta/movie/tt9000101.json`,
       ])
     }

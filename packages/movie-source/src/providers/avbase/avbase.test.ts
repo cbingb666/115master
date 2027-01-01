@@ -35,9 +35,17 @@ function page(works: unknown[], q = 'DEMO-123', total = works.length) {
   return new Response(`<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script>`)
 }
 
+function detailPage(item: typeof work) {
+  return new Response(`
+    <script id="__NEXT_DATA__">${JSON.stringify({ props: { pageProps: { work: item } } })}</script>
+    <a href="/tags/1"> 剧情 </a><a href="/tags/1">剧情</a>
+    <a href="${AVBASE_ORIGIN}/tags/2">旅行</a><a href="/tags/3"> </a>
+    <a href="https://other.test/tags/4">外站</a><a href="/makers/1">厂商</a>`)
+}
+
 describe('createAVBaseClient', () => {
   it('uses one anonymous search and attributes fields to the exact work across product listings', async () => {
-    const transport = vi.fn(async () => page([{ ...work, work_id: 'DEMO-124' }, work]))
+    const transport = vi.fn(async () => page([{ ...work, work_id: 'DEMO-124' }, { ...work, tags: [{ name: '剧情' }] }]))
     const result = await createAVBaseClient({ transport }).lookup({ code: 'demo123' }, { signal })
     expect(transport).toHaveBeenCalledExactlyOnceWith(`${AVBASE_ORIGIN}/works?q=DEMO-123`, {
       method: 'GET',
@@ -51,6 +59,7 @@ describe('createAVBaseClient', () => {
       movie: {
         uniqueIds: [{ type: 'jav', value: 'DEMO-123' }, { type: 'avbase', value: '42' }],
         title: work.title,
+        genres: [{ name: '剧情' }],
         actors: [{ name: '演员甲', thumb: undefined }],
         premiered: '2014-02-08',
         runtime: 125,
@@ -65,6 +74,46 @@ describe('createAVBaseClient', () => {
         },
       },
     })
+  })
+
+  it('uses only the exact search card when it has tag links', async () => {
+    const transport = vi.fn(async () => new Response(`${await page([work]).text()}
+      <div class="relative"><a data-slot="button" href="/works/DEMO-124"></a><a href="/tags/1">其他</a></div>
+      <div class="relative"><a data-slot="button" href="/works/studio:DEMO-123"></a><a href="/tags/2">剧情</a></div>`))
+    const result = await createAVBaseClient({ transport }).lookup({ code: 'DEMO-123' }, { signal })
+    expect(result?.movie.genres).toEqual([{ name: '剧情' }])
+    expect(transport).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads genres only from the matched detail and deduplicates tag links', async () => {
+    const transport = vi.fn(async (url: string) => url.includes('?')
+      ? page([work])
+      : detailPage(work))
+    const result = await createAVBaseClient({ transport }).lookup({ code: 'DEMO-123' }, { signal })
+    expect(transport).toHaveBeenCalledTimes(2)
+    expect(transport).toHaveBeenLastCalledWith(`${AVBASE_ORIGIN}/works/studio:DEMO-123`, {
+      method: 'GET',
+      credentials: 'omit',
+      redirect: 'manual',
+      signal,
+    })
+    expect(result?.movie.genres).toEqual([{ name: '剧情' }, { name: '旅行' }])
+  })
+
+  it.each([
+    () => new Response('', { status: 404 }),
+    () => new Response('invalid'),
+    () => detailPage({ ...work, id: 43 }),
+  ])('keeps the search match without unverified genres ($#)', async (detail) => {
+    const transport = async (url: string) => url.includes('?') ? page([work]) : detail()
+    const result = await createAVBaseClient({ transport }).lookup({ code: 'DEMO-123' }, { signal })
+    expect(result?.movie.title).toBe(work.title)
+    expect(result?.movie.genres).toBeUndefined()
+  })
+
+  it('propagates rate limits from the detail page', async () => {
+    const transport = async (url: string) => url.includes('?') ? page([work]) : new Response('', { status: 429 })
+    await expect(createAVBaseClient({ transport }).lookup({ code: 'DEMO-123' }, { signal })).rejects.toMatchObject({ code: 'rate_limited' })
   })
 
   it('does not send filenames or silently strip a numeric manufacturer prefix', async () => {
@@ -138,7 +187,7 @@ describe('createAVBaseClient', () => {
     const requests: string[] = []
     const transport = vi.fn(async (url: string) => {
       requests.push(url)
-      return url.startsWith(AVBASE_ORIGIN) ? page([work]) : new Response('', { status: 404 })
+      return url.startsWith(AVBASE_ORIGIN) ? page([{ ...work, tags: ['剧情'] }]) : new Response('', { status: 404 })
     })
     const engine = createScraperEngine({
       config: { getSnapshot: () => ({ javOrigins: DEFAULT_JAV_ORIGINS, stashDB: DEFAULT_STASHDB_CONFIG, thePornDB: DEFAULT_THEPORNDB_CONFIG }) },

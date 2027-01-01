@@ -9,6 +9,7 @@ import { filterAllowedAssetUrl, javIds, parseHtml, parsePremiered, parseRuntime 
 
 const text = z.string().trim().nullish()
 const named = z.object({ name: text }).nullish()
+const genreList = z.array(z.union([z.string().trim(), named])).nullish().catch(undefined)
 const product = z.object({
   maker: named,
   label: named,
@@ -25,6 +26,7 @@ const searchPage = z.object({
     id: z.number().int().positive(),
     prefix: z.string().regex(/^[\w-]*$/),
     work_id: z.string().regex(/^[\w-]+$/),
+    tags: genreList,
     title: text,
     min_date: text,
     actors: z.array(z.object({ name: text, image_url: text })).nullish(),
@@ -63,19 +65,37 @@ function releaseDate(value?: string | null) {
   return Number.isFinite(time) ? new Date(time + 9 * 3_600_000).toISOString().slice(0, 10) : undefined
 }
 
-function parseSearch(dom: Document, code: string): MovieSourceResult | undefined {
+function genresOf(root: ParentNode | null, tags: z.infer<typeof genreList>) {
+  const names = new Set<string>()
+  for (const tag of tags ?? []) {
+    const name = typeof tag === 'string' ? tag : tag?.name
+    if (name)
+      names.add(name)
+  }
+  for (const link of root?.querySelectorAll('a[href*="/tags/"]') ?? []) {
+    const href = link.getAttribute('href') ?? ''
+    const name = link.textContent.trim()
+    if (name && (href.startsWith('/tags/') || href.startsWith(`${AVBASE_ORIGIN}/tags/`)))
+      names.add(name)
+  }
+  return names.size ? Array.from(names, name => ({ name })) : undefined
+}
+
+function pageProps(dom: Document): unknown {
   const data = dom.querySelector('script#__NEXT_DATA__')?.textContent
   if (!data && /just a moment|captcha/i.test(dom.title))
     throw new ScraperError('challenge', 'AVBase 需要验证', { kind: 'verification' })
 
-  let props: unknown
   try {
-    props = JSON.parse(data ?? '').props.pageProps
+    return JSON.parse(data ?? '').props.pageProps
   }
   catch {
     throw new ScraperError('invalid_data', 'AVBase 检索页面异常')
   }
-  const page = searchPage.safeParse(props)
+}
+
+function parseSearch(dom: Document, code: string) {
+  const page = searchPage.safeParse(pageProps(dom))
   if (!page.success || page.data.q !== code)
     throw new ScraperError('invalid_data', 'AVBase 检索结果异常')
   const { works, total } = page.data
@@ -88,6 +108,7 @@ function parseSearch(dom: Document, code: string): MovieSourceResult | undefined
 
   const slug = work.prefix ? `${work.prefix}:${work.work_id}` : work.work_id
   const detailUrl = `${AVBASE_ORIGIN}/works/${slug}`
+  const card = dom.querySelector(`a[data-slot="button"][href="/works/${slug}"]`)?.closest('div.relative')
   const premiered = releaseDate(work.min_date)
   const products = work.products
   function first<T>(read: (item: z.infer<typeof product>) => T | null | undefined): T | undefined {
@@ -109,12 +130,13 @@ function parseSearch(dom: Document, code: string): MovieSourceResult | undefined
     return url ? [{ url, preview: image(sample.s) }] : []
   })
 
-  return {
+  const result: MovieSourceResult = {
     provider: { id: 'AVBase', name: 'AVBase', baseUrl: AVBASE_ORIGIN, detailUrl, searchUrl: searchUrl(code) },
     sources: ['AVBase'],
     movie: {
       uniqueIds: [...javIds(code) ?? [], { type: 'avbase', value: String(work.id) }],
       title: work.title,
+      genres: genresOf(card ?? null, work.tags),
       premiered,
       year: premiered?.slice(0, 4),
       runtime: first(item => parseRuntime(item.iteminfo?.volume ?? undefined)),
@@ -131,7 +153,17 @@ function parseSearch(dom: Document, code: string): MovieSourceResult | undefined
     },
     extra: label ? { publishers: [{ name: label }] } : undefined,
   }
+  return { result, detailUrl, work }
 }
+
+const detailPage = z.object({
+  work: z.object({
+    id: z.number(),
+    work_id: z.string(),
+    prefix: z.string().optional(),
+    tags: genreList,
+  }),
+})
 
 export function createAVBaseClient(options: AVBaseClientOptions): MovieSourceProvider & { testConnection: (signal: AbortSignal) => Promise<boolean> } {
   return {
@@ -148,7 +180,29 @@ export function createAVBaseClient(options: AVBaseClientOptions): MovieSourcePro
         return undefined
       if (!response.ok)
         throw toProviderHttpError('AVBase', response, { sourceId: 'AVBase' })
-      return parseSearch(parseHtml(await response.text(), options.parseHtml), code)
+      const match = parseSearch(parseHtml(await response.text(), options.parseHtml), code)
+      if (!match || match.result.movie.genres)
+        return match?.result
+
+      const { result, detailUrl, work } = match
+      signal.throwIfAborted()
+      try {
+        const detail = await options.transport(detailUrl, { method: 'GET', credentials: 'omit', redirect: 'manual', signal })
+        if (!detail.ok)
+          throw toProviderHttpError('AVBase', detail, { sourceId: 'AVBase' })
+        const dom = parseHtml(await detail.text(), options.parseHtml)
+        const props = detailPage.safeParse(pageProps(dom))
+        const item = props.data?.work
+        if (item && item.id === work.id && item.work_id === work.work_id && (item.prefix === undefined || item.prefix === work.prefix))
+          result.movie.genres = genresOf(dom, item.tags)
+      }
+      catch (error) {
+        signal.throwIfAborted()
+        // 补题材失败时保留已命中的作品，验证和限流仍交给来源调度器。
+        if (error instanceof ScraperError && (error.code === 'challenge' || error.code === 'rate_limited' || error.code === 'unauthorized'))
+          throw error
+      }
+      return result
     },
     async testConnection(signal) {
       const response = await options.transport(`${AVBASE_ORIGIN}/search`, { credentials: 'omit', redirect: 'manual', signal })
