@@ -212,6 +212,13 @@ export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberF
   'identity:anime-offline-database': identityFlowPolicy('identity:anime-offline-database', 1_000, 20_000),
   'JavDB': javLookupPolicy('JavDB'),
   'AVBase': javLookupPolicy('AVBase'),
+  'LibreDMM': freezePolicy({
+    ...javLookupPolicy('AVBase'),
+    id: 'LibreDMM',
+    isolationGroup: 'LibreDMM',
+    pacing: { scope: 'lookup', foregroundMinIntervalMs: 5_000, backgroundMinIntervalMs: 5_000 },
+    timeout: { queueBudgetMs: 12_000, requestBudgetMs: 6_000 },
+  }),
   'JavBus': freezePolicy({
     id: 'JavBus',
     kind: 'movie-source',

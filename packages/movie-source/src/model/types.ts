@@ -1,6 +1,6 @@
 import type { ExplicitMediaIds, MediaCategory, MediaIdentity, ParsedMediaIdentity, TmdbQuery } from '@115master/movie-code'
 import type { MovieSourceEntry, MovieSourceField } from './fieldSource.ts'
-import type { NamedItem, NfoMovie } from './nfo.ts'
+import type { LibreDmmWorkReference, NamedItem, NfoMovie } from './nfo.ts'
 
 export type { ExplicitMediaIds, MediaCategory, MediaIdentity, ParsedMediaIdentity, TmdbQuery }
 
@@ -8,6 +8,7 @@ export type MovieSourceId
   = | 'JavDB'
     | 'JavBus'
     | 'AVBase'
+    | 'LibreDMM'
     | 'Douban'
     | 'JustWatch'
     | 'Cinemeta'
@@ -114,6 +115,7 @@ export interface MovieSourceProviderMeta {
 
 export interface MovieSourceExtra {
   publishers?: NamedItem[]
+  libreDmm?: LibreDmmWorkReference
   viewCount?: number
   downloadCount?: number
 }

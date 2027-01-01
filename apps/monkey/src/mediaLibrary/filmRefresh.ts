@@ -18,6 +18,7 @@ function refreshInput(record: MediaRecordRow, binding: MediaBinding, override?: 
   const tmdbId = Number(tmdb)
   return {
     fileName: binding.fileSnapshot.name,
+    libreDmmWork: record.libreDmm,
     durationSec: binding.derived?.stream?.info.durationSec ?? record.durationSec,
     ...(record.mediaType === 'anime' && ids.bangumi ? { animeIds: { bangumi: ids.bangumi } } : {}),
     identity: {
@@ -62,7 +63,7 @@ function mergeRefreshedRecord(previous: MediaRecordRow, binding: MediaBinding, o
   }
   const restoreOwnership = (field: MediaRecordField) => owners.set(field, previousOwners.get(field))
   const keptRating = keepOwner('primaryRating') ? previous.primaryRating : undefined
-  for (const field of ['title', 'originalTitle', 'year', 'releaseDate', 'durationSec', 'plot', 'directors', 'actors', 'studio', 'seriesName', 'primaryRating', 'poster', 'backdrop', 'stills'] as const) {
+  for (const field of ['title', 'originalTitle', 'year', 'releaseDate', 'durationSec', 'plot', 'directors', 'actors', 'studio', 'publisher', 'seriesName', 'primaryRating', 'poster', 'backdrop', 'stills'] as const) {
     const manuallySet = (field === 'title' && custom?.customTitle?.trim()) || (field === 'year' && custom?.customYear !== undefined)
     const prior = previous[field]
     if (prior === undefined || (Array.isArray(prior) && !prior.length) || (!manuallySet && !keepOwner(field)))
@@ -75,8 +76,6 @@ function mergeRefreshedRecord(previous: MediaRecordRow, binding: MediaBinding, o
       next.seriesKey = previous.seriesKey
       next.collection = previous.collection
     }
-    if (field === 'studio')
-      next.publisher = previous.publisher
     if (field === 'primaryRating') {
       if (previous.primaryRatingSource)
         next.primaryRatingSource = previous.primaryRatingSource

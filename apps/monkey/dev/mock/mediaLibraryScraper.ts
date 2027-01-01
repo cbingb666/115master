@@ -6,6 +6,7 @@ import type {
   ScrapeOutcome,
   ScraperEngine,
 } from '@115master/movie-source'
+import type { MovieSourceClientFactory, MovieSourceClientMap } from '@115master/movie-source/service'
 import {
   createScraperEngine,
   decodeNfoDocument,
@@ -15,7 +16,8 @@ import {
   getMovieSourceMeta,
   parseNfo,
 } from '@115master/movie-source'
-import { DEFAULT_STASHDB_CONFIG, DEFAULT_THEPORNDB_CONFIG } from '@115master/movie-source/service'
+import { createMovieSourceClient, DEFAULT_STASHDB_CONFIG, DEFAULT_THEPORNDB_CONFIG } from '@115master/movie-source/service'
+import { createHostLibreDmmClient } from '@/adapters/movieSource/libreDmm'
 import { hostCircuitBreaker } from '@/adapters/movieSource/service'
 import { mockActorAliasCredits } from './actorAliases'
 
@@ -234,11 +236,16 @@ export function createMockScraperEngine(): ScraperEngine {
 
   const transport: MovieTransport = (url, init) => {
     const source = new URL(url)
-    return fetch(`/mock-film-refresh/${source.host}${source.pathname}${source.search}`, {
+    const localUrl = `/mock-film-refresh/${source.host}${source.pathname}${source.search}`
+    return fetch(localUrl, {
       method: init?.method,
       body: init?.body,
       signal: init?.signal,
       cache: 'no-store',
+    }).then((response) => {
+      if (source.hostname === 'www.libredmm.com')
+        Object.defineProperty(response, 'url', { value: source.href })
+      return response
     })
   }
   let refreshScraper: ScraperEngine | undefined
@@ -253,12 +260,21 @@ export function createMockScraperEngine(): ScraperEngine {
     dispose() { refreshScraper?.dispose() },
 
     async scrapeOne(req: ScrapeOneRequest): Promise<ScrapeOutcome> {
-      if (req.refresh && new URLSearchParams(location.search).has('filmRefetch')) {
+      const scenario = new URLSearchParams(location.search)
+      if ((req.refresh && scenario.has('filmRefetch'))
+        || ((scenario.get('libreDmm') === 'cold' && req.input.fileName.startsWith('DEMO-001 '))
+          || (scenario.get('libreDmm') === 'public' && req.input.fileName.startsWith('YJNS-002 ')))) {
         refreshScraper ??= createScraperEngine({
           config: {
             getSnapshot: () => ({ javOrigins: DEFAULT_JAV_ORIGINS, stashDB: DEFAULT_STASHDB_CONFIG, thePornDB: DEFAULT_THEPORNDB_CONFIG }),
           },
           transports: { anonymous: transport, credential: transport, bounded: transport },
+          createClient: (<Id extends MovieSourceId>(...args: Parameters<typeof createMovieSourceClient<Id>>) => {
+            const [id, , send] = args
+            return id === 'LibreDMM'
+              ? createHostLibreDmmClient(send) as MovieSourceClientMap[Id]
+              : createMovieSourceClient(...args)
+          }) as MovieSourceClientFactory,
         })
         return refreshScraper.scrapeOne(req)
       }

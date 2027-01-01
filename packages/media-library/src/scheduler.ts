@@ -57,6 +57,7 @@ interface BackgroundQueueItem {
   priority: Extract<ScrapePriority, 2 | 3>
   enqueuedAt: number
   notBeforeMs?: number
+  allowLibreDmmLookup?: boolean
 }
 
 interface ActiveBackgroundTask {
@@ -109,6 +110,7 @@ export interface MediaScrapeScheduler {
       notBeforeMs?: number
       categories?: ReadonlyMap<FileUid, MediaCategory>
       dedupeKeys?: ReadonlyMap<FileUid, string>
+      libreDmmLookups?: ReadonlySet<FileUid>
     },
   ) => void
   removeFromBackground: (fileUids: readonly FileUid[]) => void
@@ -1118,6 +1120,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     signal: AbortSignal,
     parentDirNames?: readonly string[],
     startedAt = clock.now(),
+    libreDmmCacheOnly = false,
   ): Promise<ForegroundLookupResult & { cooldownSleepMs?: number, nextRetryAtMs?: number, pendingTitleIdentity?: boolean }> {
     const policy = getPolicy()
     const binding = cloneBinding(initialBinding)
@@ -1376,19 +1379,24 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     }
 
     const executeOnline = async (runSignal: AbortSignal) => {
+      const input = buildInput()
+      if (binding.mediaKey && binding.parsedIdentity.category === 'jav_code')
+        input.libreDmmWork = (await store.getRecord(binding.mediaKey))?.libreDmm
       const outcome = await scraper.scrapeOne({
-        input: buildInput(),
+        input,
         policy,
         priority,
         signal: runSignal,
         deferTitleIdentity: true,
+        libreDmmCacheOnly,
       })
       return { outcome, record: await recordForOutcome(outcome), startedAtMs: startedAt }
     }
 
     let runResult: Awaited<SharedDedupeRun['promise']>
     if (canDedupeInFlight && dedupeKey) {
-      let sharedEntry = inFlightByDedupeKey.get(dedupeKey)
+      const requestKey = libreDmmCacheOnly ? `cache-only:${dedupeKey}` : dedupeKey
+      let sharedEntry = inFlightByDedupeKey.get(requestKey)
       if (!sharedEntry || sharedEntry.policyVersion !== policy.version || sharedEntry.controller.signal.aborted) {
         const controller = new AbortController()
         const entry: SharedDedupeRun = {
@@ -1396,12 +1404,12 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           controller,
           subscribers: new Set<AbortSignal>(),
           promise: executeOnline(controller.signal).finally(() => {
-            if (inFlightByDedupeKey.get(dedupeKey) === entry)
-              inFlightByDedupeKey.delete(dedupeKey)
+            if (inFlightByDedupeKey.get(requestKey) === entry)
+              inFlightByDedupeKey.delete(requestKey)
           }),
         }
         void entry.promise.catch(() => {})
-        inFlightByDedupeKey.set(dedupeKey, entry)
+        inFlightByDedupeKey.set(requestKey, entry)
         sharedEntry = entry
       }
       runResult = await awaitSharedRun(sharedEntry, signal)
@@ -1594,7 +1602,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       if (binding.status === 'failed' && !binding.pendingRetry && !canScheduleAutoRetry(binding.retryCount, maxAutoRetries))
         return
 
-      const result = await executeScrapeForBinding(binding, next.priority, controller.signal, undefined, next.enqueuedAt)
+      const result = await executeScrapeForBinding(binding, next.priority, controller.signal, undefined, next.enqueuedAt, !next.allowLibreDmmLookup)
       const activeCategory = resolvedCategory ?? taskState.category
       if (result.cooldownSleepMs && !controller.signal.aborted && !disposed) {
         const wakeAt = result.nextRetryAtMs ?? (clock.now() + result.cooldownSleepMs)
@@ -1677,6 +1685,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       notBeforeMs?: number
       categories?: ReadonlyMap<FileUid, MediaCategory>
       dedupeKeys?: ReadonlyMap<FileUid, string>
+      libreDmmLookups?: ReadonlySet<FileUid>
     },
   ) {
     if (disposed || !fileUids.length)
@@ -1692,12 +1701,14 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const existing = bgQueue.get(fileUid)
       const shouldReplace = !existing
         || priority < existing.priority
+        || (enqueueOptions?.libreDmmLookups?.has(fileUid) && !existing.allowLibreDmmLookup)
         || (enqueueOptions?.notBeforeMs === undefined && existing.notBeforeMs !== undefined)
       if (shouldReplace) {
         bgQueue.set(fileUid, {
           fileUid,
           priority,
           enqueuedAt: existing?.enqueuedAt ?? now,
+          allowLibreDmmLookup: existing?.allowLibreDmmLookup || enqueueOptions?.libreDmmLookups?.has(fileUid),
           ...(enqueueOptions?.notBeforeMs !== undefined ? { notBeforeMs: enqueueOptions.notBeforeMs } : {}),
         })
       }
@@ -1905,7 +1916,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       await store.upsertBindings(toUpdate)
     if (queued.length) {
       onProgressChanged?.()
-      enqueueBackground(queued, priority)
+      enqueueBackground(queued, priority, queued.length === 1 ? { libreDmmLookups: new Set(queued) } : undefined)
     }
     return queued.length
   }

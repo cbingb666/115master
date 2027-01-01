@@ -117,6 +117,7 @@ export function mergeMovieSourceResults<Ctx = unknown>(
   for (const field of ['title', 'originalTitle', 'plot', 'outline', 'year', 'premiered', 'runtime', 'directors', 'actors', 'studios', 'sets', 'genres', 'tags'] as const)
     record(field, movie[field], movie[field] === local.movie[field])
   record('collection', movie.collection, !remote.movie.collection)
+  record('publisher', local.extra?.publishers ?? remote.extra?.publishers, Boolean(local.extra?.publishers))
   for (const field of ['poster', 'landscape', 'fanart'] as const)
     record(field, movie.art?.[field], movie.art?.[field] === local.movie.art?.[field])
   const rating = getPrimaryRating(movie)
@@ -142,6 +143,8 @@ export function mergeMovieSourceResults<Ctx = unknown>(
     sources,
     fieldSources,
     artwork,
-    extra: local.extra ?? remote.extra,
+    extra: local.extra || remote.extra
+      ? { ...remote.extra, ...local.extra, publishers: local.extra?.publishers ?? remote.extra?.publishers }
+      : undefined,
   }
 }

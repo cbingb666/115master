@@ -670,6 +670,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     dequeueUids: Set<FileUid>,
     dedupeKeys: Map<FileUid, string>,
     categories: Map<FileUid, MediaCategory>,
+    newVideos: Set<FileUid>,
   ): Promise<void> {
     const now = clock.now()
     const eventKind = event.entry?.kind ?? event.previousEntry?.kind
@@ -756,6 +757,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
           dedupeKeys.set(fresh.fileUid, fresh.dedupeQueryKey)
         categories.set(fresh.fileUid, fresh.parsedIdentity.category)
         enqueueP3.add(fresh.fileUid)
+        newVideos.add(fresh.fileUid)
       }
       return
     }
@@ -856,6 +858,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       }
       const enqueueP2 = new Set<FileUid>()
       const enqueueP3 = new Set<FileUid>()
+      const newVideos = new Set<FileUid>()
       const dequeueUids = new Set<FileUid>()
 
       let currentSeq = cursor!.lastSeq
@@ -885,7 +888,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
 
         for (const event of batch.events) {
           signal?.throwIfAborted()
-          await applySingleChangeEvent(event, counters, enqueueP2, enqueueP3, dequeueUids, dedupeKeys, categories)
+          await applySingleChangeEvent(event, counters, enqueueP2, enqueueP3, dequeueUids, dedupeKeys, categories, newVideos)
           currentSeq = event.seq
           processedEvents += 1
         }
@@ -911,7 +914,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       if (enqueueP2.size > 0)
         scheduler.enqueueBackground([...enqueueP2], 2, { dedupeKeys, categories })
       if (enqueueP3.size > 0)
-        scheduler.enqueueBackground([...enqueueP3], 3, { dedupeKeys, categories })
+        scheduler.enqueueBackground([...enqueueP3], 3, { dedupeKeys, categories, libreDmmLookups: newVideos })
 
       totalKnown = true
       lastSyncAtMs = clock.now()

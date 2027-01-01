@@ -6,6 +6,7 @@ import { Button, Input, Pagination, SegmentedControl, Skeleton, useToast } from 
 import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
+import { useGallerySettings } from '@/gallery/preferences'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import LibraryEmptyState from './LibraryEmptyState'
@@ -180,6 +181,7 @@ export const MediaLibraryAuditView = defineComponent({
   name: 'MediaLibraryAuditView',
   setup() {
     const mediaLibrary = useMediaLibraryStore()
+    const gallery = useGallerySettings()
     const route = useRoute()
     const router = useRouter()
     const toast = useToast()
@@ -662,7 +664,9 @@ export const MediaLibraryAuditView = defineComponent({
                       const action = resolveAuditRowAction(row)
                       const rowId = resolveNativeFileId(row.fileUid) ?? row.fileUid
                       const isWaitingRetry = row.status === 'failed' && !row.pendingRetry && row.retryNotBeforeMs !== undefined
-                      const canRetry = row.status === 'failed' && row.presence !== 'missing' && !row.pendingRetry
+                      const canMatchNumbered = row.status === 'unmatched' && row.parsedIdentity.category === 'jav_code'
+                        && row.overrideMode !== 'ignored' && gallery.categorySources.jav_code.enabled.includes('LibreDMM')
+                      const canRetry = (row.status === 'failed' || canMatchNumbered) && row.presence !== 'missing' && !row.pendingRetry
                       return (
                         <div key={row.fileUid} role="listitem" class="ml-log-row-item">
                           <div
@@ -704,7 +708,7 @@ export const MediaLibraryAuditView = defineComponent({
                               disabled={retryingRows.value.includes(row.fileUid)}
                               onClick={(event: MouseEvent) => void handleRetryRow(row, event)}
                             >
-                              {isWaitingRetry ? '立即重试' : '重试'}
+                              {canMatchNumbered ? '匹配此影片' : isWaitingRetry ? '立即重试' : '重试'}
                             </Button>
                           )}
                         </div>

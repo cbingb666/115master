@@ -73,6 +73,7 @@ export interface LibraryFilm {
   categoryLabel: string
   rating?: number
   ratingSource?: string
+  ratingVotes?: number
   genres: string[]
   recordTags: string[]
   plot?: string
@@ -765,6 +766,8 @@ export function buildLibraryFilms(input: {
     const code = filmCode(record?.ids?.javCode)
     const mediaType = record?.mediaType ?? 'movie'
     const ratingSource = ratingSourceLabel(record, primaryRating)
+    const matchingRatings = record?.ratings.filter(item => item.source === ratingSource && primaryRating !== undefined && matchesStoredRating(item, primaryRating))
+    const ratingVotes = matchingRatings?.length === 1 ? matchingRatings[0]?.votes : undefined
     const directors = record?.directors?.map(person => person.name).filter(Boolean) ?? []
     const actors: LibraryFilm['actors'] = record?.actors?.length
       ? record.actors.map(actor => ({ name: actor.name, ...(actor.role ? { role: actor.role } : {}), ...(actor.url ? { url: actor.url } : {}) }))
@@ -781,6 +784,7 @@ export function buildLibraryFilms(input: {
       categoryLabel: CATEGORY_LABELS[mediaType],
       ...(primaryRating !== undefined ? { rating: primaryRating } : {}),
       ...(ratingSource ? { ratingSource } : {}),
+      ...(ratingVotes !== undefined ? { ratingVotes } : {}),
       genres: record?.genres ?? [],
       recordTags: record?.tags ?? [],
       ...(record?.plot ? { plot: record.plot } : {}),

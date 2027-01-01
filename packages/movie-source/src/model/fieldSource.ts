@@ -9,6 +9,7 @@ import {
   IMDB_WEB_ORIGIN,
   isMovieSourceId,
   JUSTWATCH_WEB_ORIGIN,
+  LIBREDMM_ORIGIN,
   THE_PORN_DB_WEB_ORIGIN,
   TMDB_WEB_ORIGIN,
   TVMAZE_WEB_ORIGIN,
@@ -18,7 +19,7 @@ export type MovieSourceEntry = Pick<MovieSourceProviderMeta, 'id' | 'detailUrl'>
 
 export type MovieSourceField = 'title' | 'originalTitle' | 'plot' | 'outline' | 'year' | 'premiered'
   | 'runtime' | 'directors' | 'actors' | 'studios' | 'sets' | 'collection' | 'genres' | 'tags'
-  | 'primaryRating' | 'poster' | 'landscape' | 'fanart' | 'javCode'
+  | 'publisher' | 'primaryRating' | 'poster' | 'landscape' | 'fanart' | 'javCode'
 
 /** 只接受本站公开条目。Cinemeta 的 detailUrl 指向 IMDb，自定义镜像也不作为原站链接。 */
 const pages: Partial<Record<MovieSourceEntry['id'], [string, RegExp]>> = {
@@ -32,6 +33,7 @@ const pages: Partial<Record<MovieSourceEntry['id'], [string, RegExp]>> = {
   JavDB: [DEFAULT_JAV_ORIGINS.JavDB, /^\/v\/[a-z\d-]+\/?$/i],
   JavBus: [DEFAULT_JAV_ORIGINS.JavBus, /^\/[-A-Z_]*\d[-\w]*\/?$/i],
   AVBase: [AVBASE_ORIGIN, /^\/works\/(?:[\w-]+:)?[\w-]+\/?$/],
+  LibreDMM: [LIBREDMM_ORIGIN, /^\/movies\/\d{0,3}[A-Z]{2,12}-\d{2,8}\/?$/],
   StashDB: [DEFAULT_STASHDB_ORIGIN, /^\/scenes\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/?$/i],
   ThePornDB: [THE_PORN_DB_WEB_ORIGIN, /^\/(?:scenes|jav|movies)\/[\w-]+\/?$/],
 }

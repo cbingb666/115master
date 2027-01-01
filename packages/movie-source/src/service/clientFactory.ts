@@ -20,6 +20,7 @@ import { createImdbClient } from '../providers/imdb/client.ts'
 import { createJavBusClient } from '../providers/javbus/client.ts'
 import { createJavDBClient } from '../providers/javdb/client.ts'
 import { createJustWatchClient } from '../providers/justwatch/client.ts'
+import { createLibreDmmClient } from '../providers/libredmm/client.ts'
 import { createStashDBClient } from '../providers/stashdb/client.ts'
 import { createThePornDBClient } from '../providers/theporndb/client.ts'
 import { createTmdbClient } from '../providers/tmdb/client.ts'
@@ -57,6 +58,7 @@ export interface MovieSourceClientConfigMap {
   JavBus: JavBusProviderConfig
   JavDB: JavDBProviderConfig
   AVBase: { parseHtml?: HtmlDocumentParser }
+  LibreDMM: Record<string, never>
   Douban: DoubanProviderConfig
   JustWatch: JustWatchProviderConfig
   Cinemeta: CinemetaProviderConfig
@@ -73,6 +75,7 @@ export interface MovieSourceClientMap {
   JavBus: ReturnType<typeof createJavBusClient>
   JavDB: ReturnType<typeof createJavDBClient>
   AVBase: ReturnType<typeof createAVBaseClient>
+  LibreDMM: ReturnType<typeof createLibreDmmClient>
   Douban: ReturnType<typeof createDoubanClient>
   JustWatch: ReturnType<typeof createJustWatchClient>
   Cinemeta: ReturnType<typeof createCinemetaClient>
@@ -122,6 +125,10 @@ export function createMovieSourceClient<Id extends MovieSourceId>(
     case 'AVBase': {
       const options = config as MovieSourceClientConfigMap['AVBase']
       client = createAVBaseClient({ ...options, transport })
+      break
+    }
+    case 'LibreDMM': {
+      client = createLibreDmmClient(transport)
       break
     }
     case 'Douban': {

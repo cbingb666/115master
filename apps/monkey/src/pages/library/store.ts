@@ -730,8 +730,17 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       scheduleRecentRefresh()
     const film = findFilm(mediaKey)
     const version = film?.versions.find(item => item.presence === 'present' && item.matchedSource === 'JavDB')
-    if (version && film?.record && film.rating === undefined && options?.signal)
-      void mediaLibrary.ensureJavDbRating(film.record, version.sourceId, options.signal)
+    const present = film?.versions.find(item => item.presence === 'present')
+    if (present && film?.record && options?.signal) {
+      const { record } = film
+      const { signal } = options
+      void (async () => {
+        if (version && film.rating === undefined)
+          await mediaLibrary.ensureJavDbRating(record, version.sourceId, signal)
+        if (!signal.aborted)
+          await mediaLibrary.ensureLibreDmmFields(record, present.fileUid, present.sourceId, signal)
+      })()
+    }
     return film
   }
 

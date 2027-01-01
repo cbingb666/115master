@@ -17,9 +17,9 @@ import type {
   MediaRecordRow,
   RecentMatchedItem,
 } from './types.ts'
-import { normalizeMovieCodeKey } from '@115master/movie-code'
-import { getMovieAvNumber } from '@115master/movie-source'
-import { groupFieldSources, isPersistableImageUrl, normalizeRatings, recordFieldOwners } from './recordBuilder.ts'
+import { areMovieCodesEquivalent, normalizeMovieCodeKey } from '@115master/movie-code'
+import { getMovieAvNumber, isLibreDmmCompatibleFile } from '@115master/movie-source'
+import { buildMediaRecordFromResult, groupFieldSources, isPersistableImageUrl, normalizeRatings, recordFieldOwners } from './recordBuilder.ts'
 import {
   adjustBindingCounts,
   buildAuditRow,
@@ -765,6 +765,69 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     }
   }
 
+  async completeLibreDmmFields(previous: MediaRecordRow, previousBinding: MediaBinding, result: MovieSourceResult, signal: AbortSignal): Promise<boolean> {
+    const reference = result.extra?.libreDmm
+    if (result.provider.id !== 'LibreDMM' || !reference
+      || !areMovieCodesEquivalent(previous.ids.javCode, getMovieAvNumber(result.movie))
+      || !areMovieCodesEquivalent(previous.ids.javCode, reference.code)) {
+      return false
+    }
+    return this.patchJavRecord(previous, signal, (current, bindings) => {
+      const binding = bindings.find(row => row.fileUid === previousBinding.fileUid && row.status === 'matched' && !row.pendingRetry
+        && areMovieCodesEquivalent(row.parsedIdentity.javCode, current.ids.javCode))
+      if (!binding || JSON.stringify(binding.fileSnapshot) !== JSON.stringify(previousBinding.fileSnapshot)
+        || !isLibreDmmCompatibleFile(binding.fileSnapshot.name)
+        || (current.libreDmm && (current.libreDmm.fetchedAtMs >= reference.fetchedAtMs
+          || current.libreDmm.workId !== reference.workId || current.libreDmm.productId !== reference.productId))) {
+        return
+      }
+
+      const { movie } = result
+      const supplement: MovieSourceResult = {
+        ...result,
+        provider: { ...result.provider, detailUrl: undefined },
+        fieldSources: {
+          ...result.fieldSources,
+          ...Object.fromEntries([
+            'plot',
+            'year',
+            'premiered',
+            'runtime',
+            'actors',
+            'directors',
+            'studios',
+            'sets',
+            'publisher',
+            'genres',
+            'poster',
+            'landscape',
+            'fanart',
+            'primaryRating',
+          ].map(field => [field, result.provider])),
+        },
+        movie: {
+          plot: current.plot ? undefined : movie.plot,
+          year: current.year === undefined ? movie.year : undefined,
+          premiered: current.releaseDate ? undefined : movie.premiered,
+          runtime: current.durationSec === undefined ? movie.runtime : undefined,
+          actors: current.actors.length || current.actorNames.length ? undefined : movie.actors,
+          directors: current.directors.length ? undefined : movie.directors,
+          studios: current.studio ? undefined : movie.studios,
+          sets: current.seriesName ? undefined : movie.sets,
+          genres: current.genres.length ? undefined : movie.genres,
+          art: {
+            poster: current.poster ? undefined : movie.art?.poster,
+            landscape: current.backdrop ? undefined : movie.art?.landscape,
+            fanart: current.stills.length ? undefined : movie.art?.fanart,
+          },
+          ratings: current.primaryRating === undefined ? movie.ratings : undefined,
+        },
+        extra: { ...result.extra, publishers: current.publisher ? undefined : result.extra?.publishers },
+      }
+      return buildMediaRecordFromResult(binding, supplement, Math.max(Date.now(), current.updatedAtMs + 1), current)
+    })
+  }
+
   async commitMatch(record: MediaRecordRow, bindings: readonly MediaBinding[], scrapeStartedAtMs?: number): Promise<MediaRecordRow | void> {
     const db = await this.getDb()
     const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_BINDINGS, IDB_STORE_SETTINGS], 'readwrite')
@@ -775,12 +838,17 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       ? undefined
       : await requestToPromise(records.get(record.mediaKey) as IDBRequest<MediaRecordRow | undefined>, 'Failed to check the current media record.')
     const keepRefreshed = scrapeStartedAtMs !== undefined && current?.refreshedAtMs !== undefined && current.refreshedAtMs >= scrapeStartedAtMs
-    const nextRecord = cloneRecord(keepRefreshed ? current : record)
+    const savedWork = current?.libreDmm
+    const incomingWork = record.libreDmm
+    const staleLibreDmm = savedWork && incomingWork && (savedWork.fetchedAtMs > incomingWork.fetchedAtMs
+      || savedWork.productId !== incomingWork.productId || savedWork.workId !== incomingWork.workId)
+    const keepCurrent = Boolean(keepRefreshed || staleLibreDmm)
+    const nextRecord = cloneRecord(keepCurrent && current ? current : record)
     delete nextRecord.unreferencedSinceMs
     records.put(nextRecord)
     writeBindings(tx, bindings, record.mediaKey)
     await complete
-    if (keepRefreshed)
+    if (keepCurrent)
       return nextRecord
   }
 

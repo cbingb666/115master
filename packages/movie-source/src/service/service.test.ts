@@ -92,6 +92,7 @@ describe('配置归一化与可用来源计算', () => {
       'JavDB',
       'JavBus',
       'AVBase',
+      'LibreDMM',
       'Douban',
       'JustWatch',
       'Cinemeta',

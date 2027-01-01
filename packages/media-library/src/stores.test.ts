@@ -1215,6 +1215,57 @@ describe('idbMediaLibraryStore specific invariants', () => {
     }
   })
 
+  it('fills missing LibreDMM fields while preserving the linked film and its primary rating', async () => {
+    const env = createFakeIdbEnv()
+    const store = createIdbMediaLibraryStore({ idbFactory: env.factory, keyRange: env.keyRange })
+    const provider = { id: 'LibreDMM', name: 'LibreDMM', detailUrl: 'https://www.libredmm.com/movies/DEMO-123' } as const
+    const previous: MediaRecordRow = {
+      ...makeRecord('jav:DEMO-123', '原名'),
+      mediaType: 'jav',
+      ids: { javCode: 'DEMO-123' },
+      sources: ['JavDB'],
+      ratings: [{ source: 'JavDB', score: 4.1, max: 5, votes: 91 }],
+      primaryRating: 8.2,
+      primaryRatingSource: 'JavDB',
+    }
+    const binding = makeBinding(createSourceId('local', 'idb'), '2', 'DEMO-123.mp4', {
+      status: 'matched',
+      mediaKey: previous.mediaKey,
+      matchedSource: 'JavDB',
+    })
+    const work = { workId: '456', code: 'DEMO-123', productId: 'demo00123', detailUrl: provider.detailUrl, productService: 'digital/videoa', fetchedAtMs: 50 } as const
+    const result = {
+      provider,
+      sources: ['LibreDMM'],
+      movie: { title: '数字版标题', uniqueIds: [{ type: 'jav', value: 'DEMO-123' }], actors: [{ name: '新演员' }] },
+      extra: { libreDmm: work },
+    }
+    const { signal } = new AbortController()
+    try {
+      await store.commitMatch(previous, [binding])
+      const replaced = { ...binding, fileSnapshot: { ...binding.fileSnapshot, modifiedAtMs: 20 } }
+      await store.upsertBindings([replaced])
+      expect(await store.completeLibreDmmFields(previous, binding, result, signal)).toBe(false)
+      expect(await store.getRecord(previous.mediaKey)).toEqual(previous)
+      expect(await store.completeLibreDmmFields(previous, replaced, result, signal)).toBe(true)
+      const saved = await store.getRecord(previous.mediaKey)
+      expect(saved).toMatchObject({
+        title: previous.title,
+        actorNames: ['新演员'],
+        primaryRating: previous.primaryRating,
+        ratings: previous.ratings,
+        libreDmm: work,
+        fieldSources: [{ id: 'LibreDMM', detailUrl: provider.detailUrl, fields: ['actors'] }],
+      })
+      expect(await store.completeLibreDmmFields(previous, replaced, result, signal)).toBe(false)
+      expect(await store.commitMatch({ ...previous, libreDmm: { ...work, productId: 'other01', fetchedAtMs: 51 } }, [binding], 49)).toEqual(saved)
+      expect(await store.getRecord(previous.mediaKey)).toEqual(saved)
+    }
+    finally {
+      store.close()
+    }
+  })
+
   it('patches only a live, unchanged JavDB match, once, preserving unrelated concurrent changes', async () => {
     const env = createFakeIdbEnv()
     const store = createIdbMediaLibraryStore({ namespace: 'ratings', idbFactory: env.factory, keyRange: env.keyRange })

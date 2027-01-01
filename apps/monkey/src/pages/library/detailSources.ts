@@ -82,6 +82,7 @@ export function detailSources(record?: MediaRecordRow): DetailSource[] {
     add('year', '年份', record.year)
   add('durationSec', '时长', record.durationSec)
   add('studio', '片商', jav && record.studio)
+  add('publisher', '厂牌', jav && record.publisher)
   add('seriesName', '系列', record.seriesName)
   record.genres.forEach((name, index) => add(`genres:${index}`, '题材', name))
   record.tags.forEach((name, index) => add(`tags:${index}`, '标签', name && (!jav || !record.genres.includes(name))))

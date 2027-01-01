@@ -6,6 +6,15 @@ export interface UniqueId {
   default?: boolean
 }
 
+export interface LibreDmmWorkReference {
+  code: string
+  workId: string
+  productId: string
+  productService: 'digital/videoa'
+  detailUrl: string
+  fetchedAtMs: number
+}
+
 export interface Rating {
   name: string
   value: number
@@ -14,6 +23,7 @@ export interface Rating {
   default?: boolean
   /** NFO 缺少显式 max 属性时为 false；消费端需要严格校验量表时可据此过滤。 */
   explicitMax?: boolean
+  libreDmm?: LibreDmmWorkReference
 }
 
 export interface NamedItem {
@@ -160,5 +170,6 @@ export function parseNamedRating(name?: string | null, score?: string | null, sc
 /** 选取主展示评分：优先带 default 标记的有效具名评分，忽略个人评分、缺量表、来源名为 NFO 或越界值。 */
 export function getPrimaryRating(movie: Pick<NfoMovie, 'ratings'> | undefined): Rating | undefined {
   const valid = movie?.ratings?.filter(isValidNamedRating) ?? []
-  return valid.find(item => item.default) ?? valid[0]
+  const preferred = valid.some(item => item.libreDmm) ? valid.filter(item => !item.libreDmm && item.value > 0) : valid
+  return preferred.find(item => item.default) ?? preferred[0] ?? valid.find(item => item.default) ?? valid[0]
 }

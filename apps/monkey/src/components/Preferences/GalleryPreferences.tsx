@@ -24,6 +24,8 @@ const CategorySources = defineComponent({
   },
   setup({ category }) {
     const settings = useGallerySettings()
+    const mediaLibrary = useMediaLibraryStore()
+    const libreDmmHealth = computed(() => mediaLibrary.snapshot.activeSources?.find(source => source.id === 'LibreDMM')?.health)
     const enabled = computed(() => settings.categorySources[category].enabled)
     const disabled = computed(() => settings.categorySources[category].available.filter(id => !enabled.value.includes(id)))
     const sortable = computed(() => !!settings.permission.uid && enabled.value.length > 1)
@@ -138,6 +140,11 @@ const CategorySources = defineComponent({
                 {position === 0 && <span class="ui-text-muted bg-base-content/10 rounded-sm px-1.5 text-xs">首选</span>}
               </div>
               {id === 'AniList' && <div class="ui-text-muted text-xs">跳过纯中文片名</div>}
+              {id === 'LibreDMM' && (
+                <div class="ui-text-muted text-xs">
+                  {on && libreDmmHealth.value === 'cooldown' ? '暂时暂停请求，稍后恢复' : '按需读取 FANZA 数字版资料'}
+                </div>
+              )}
             </div>
             {site && !supportedSite(site) && <span class="ui-text-muted text-xs">需 HTTPS</span>}
             <Switch
