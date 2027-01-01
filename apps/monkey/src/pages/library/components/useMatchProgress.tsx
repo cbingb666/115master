@@ -1,18 +1,21 @@
 import type { Ref } from 'vue'
+import { issueCounts } from '@115master/media-library'
 import { isUnresolvedShortcut } from '@115master/shared/shortcuts'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { computed, nextTick, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import './matchProgress.css'
 
 export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, menuOpen: Ref<boolean>) {
   const data = useMediaLibraryStore()
+  const router = useRouter()
   const narrow = useMediaQuery('(width < 600px)')
   const windowRef = ref<HTMLElement>()
   const mode = ref<'closed' | 'brief' | 'open'>('closed')
   const retrying = ref(false)
   const interrupted = computed(() => Boolean(data.snapshot.error || data.snapshot.backgroundPaused))
-  const issues = computed(() => data.snapshot.counts.failed + data.snapshot.counts.unmatched)
+  const issues = computed(() => issueCounts(data.snapshot.counts).total)
   const running = computed(() => data.displayState === 'building')
   const available = computed(() => running.value || interrupted.value || issues.value > 0)
   const title = computed(() => {
@@ -20,7 +23,12 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
       return '匹配已中断'
     if (running.value)
       return '正在匹配'
-    const { failed, unmatched } = data.snapshot.counts
+    const counts = data.snapshot.counts
+    const { automatic } = issueCounts(counts)
+    if (automatic)
+      return `有 ${issues.value} 个视频待处理`
+    const failed = counts.failed
+    const unmatched = counts.unmatched - (counts.ignored ?? 0)
     if (unmatched && failed)
       return `有 ${issues.value} 个视频待处理`
     if (failed)
@@ -83,7 +91,8 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
 
   function manage() {
     close()
-    data.openPanel('results', trigger.value)
+    data.returnFocusTarget = trigger.value ?? null
+    void router.push({ query: { ...router.currentRoute.value.query, panel: 'results', panelTab: 'issues' } })
   }
 
   async function retry() {
@@ -145,9 +154,10 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
         <div class="flex flex-wrap justify-between gap-2 text-xs tabular-nums">
           <span>{`已处理 ${amount.value}`}</span>
           <span>{`成功 ${counts.matched}`}</span>
-          {counts.unmatched > 0 && <span>{`未匹配 ${counts.unmatched}`}</span>}
+          {counts.unmatched > (counts.ignored ?? 0) && <span>{`未匹配 ${counts.unmatched - (counts.ignored ?? 0)}`}</span>}
           <span>{`失败 ${counts.failed}`}</span>
         </div>
+        {issues.value > 0 && <p class="text-xs">{`需人工处理 ${issueCounts(counts).manual} · 自动重试 ${issueCounts(counts).automatic}`}</p>}
         {interrupted.value
           ? <button type="button" disabled={retrying.value} onClick={retry}>重试</button>
           : !running.value && issues.value > 0 && <button type="button" onClick={manage}>查看详情</button>}

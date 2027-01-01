@@ -73,13 +73,14 @@ export default defineComponent({
     const scopeInvalid = computed(() => mode.value === 'folders' && folders.value.length === 0)
     const previewScopeSummary = computed(() => {
       const scope = mediaLibrary.snapshot.scope
-      if (scope.mode === 'all' || scope.folders.length === 0)
+      if (scope.mode === 'all')
         return '整个网盘'
       return `已选 ${scope.folders.length} 个目录`
     })
 
     function handleModeChange(next: 'all' | 'folders') {
       mode.value = next
+      mediaLibrary.setScopeDraft(buildScope())
       startError.value = ''
       if (next === 'folders')
         void nextTick(() => scopeSection.value?.scrollIntoView?.({ block: 'start' }))
@@ -259,7 +260,10 @@ export default defineComponent({
                               <MediaLibraryFolderPicker
                                 draft={folders.value}
                                 hideConfirm
-                                onUpdateDraft={next => folders.value = next}
+                                onUpdateDraft={(next) => {
+                                  folders.value = next
+                                  mediaLibrary.setScopeDraft(buildScope())
+                                }}
                                 onConfirm={() => {}}
                               />
                             </div>
@@ -293,11 +297,11 @@ export default defineComponent({
                       color="primary"
                       size="lg"
                       data-action="onb-enable"
-                      disabled={scopeInvalid.value}
+                      disabled={scopeInvalid.value || mediaLibrary.isAccountReady === false}
                       loading={starting.value}
                       onClick={() => void startLibrary()}
                     >
-                      开启影库
+                      {mode.value === 'all' ? '开启影库并扫描整个网盘' : scopeInvalid.value ? '请选择扫描目录' : `开启影库并扫描 ${folders.value.length} 个目录`}
                     </Button>
                     <span class="lib-onb-hint">
                       {browsing.autoMatchNewVideos.value

@@ -9,6 +9,7 @@ import { createIdbFileIndexStore } from '@115master/file-index/idb'
 import {
   buildMediaBindingFromEntry,
   buildMediaRecordFromResult,
+  DEFAULT_MAX_AUTO_RETRIES,
   MEDIA_LIBRARY_SCHEMA_VERSION,
 } from '@115master/media-library'
 import { createIdbMediaLibraryStore } from '@115master/media-library/idb'
@@ -691,6 +692,7 @@ async function clearApp(options: { namespace?: string } = {}) {
 declare global {
   interface Window {
     __guiBench: {
+      exhaustMockRetry: () => Promise<void>
       seedApp: (options: SeedOptions) => Promise<SeedResult>
       runStoreMicro: (options?: { namespace?: string }) => Promise<unknown>
       clearApp: (options?: { namespace?: string }) => Promise<unknown>
@@ -704,6 +706,19 @@ declare global {
 
 window.__guiBench = {
   seedApp,
+  async exhaustMockRetry() {
+    const store = createIdbMediaLibraryStore({ namespace: APP_NAMESPACE })
+    try {
+      const uid = createFileUid(createSourceId('115', APP_NAMESPACE), '265')
+      const row = await store.getBinding(uid)
+      if (row?.status !== 'failed' || row.fileSnapshot.name !== '雪夜列车.mkv')
+        throw new Error('找不到模拟失败记录')
+      await store.upsertBindings([{ ...row, retryCount: DEFAULT_MAX_AUTO_RETRIES, retryNotBeforeMs: undefined }])
+    }
+    finally {
+      store.close()
+    }
+  },
   runStoreMicro,
   clearApp,
   resetIdbCapture() {

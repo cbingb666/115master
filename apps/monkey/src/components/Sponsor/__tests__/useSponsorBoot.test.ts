@@ -2,7 +2,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest'
 import PKG from '@/../package.json'
-import { useSponsorBoot } from '../useSponsorBoot'
+import { isReturningSession, useSponsorBoot } from '../useSponsorBoot'
 
 const open = vi.fn()
 vi.mock('../SponsorDialog', () => ({ useSponsorDialog: () => open }))
@@ -10,6 +10,14 @@ vi.mock('../SponsorDialog', () => ({ useSponsorDialog: () => open }))
 afterEach(() => {
   open.mockClear()
   localStorage.clear()
+  sessionStorage.clear()
+})
+
+it('waits for a new session, including across in-tab remounts', () => {
+  expect(isReturningSession()).toBe(false)
+  expect(isReturningSession()).toBe(false)
+  sessionStorage.clear()
+  expect(isReturningSession()).toBe(true)
 })
 
 it('keeps prompting on startup until the sponsor link is clicked', () => {

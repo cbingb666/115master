@@ -265,9 +265,14 @@ export function openLibraryAdvancedFilters(options: {
     )
   }
 
+  function resetFilters() {
+    draft.value = {}
+    tag.value = 'all'
+  }
+
   const panel = modal.open({
     title: '筛选',
-    confirmText: () => `查看 ${count.value} 部`,
+    confirmText: () => count.value ? `查看 ${count.value} 部` : '重置筛选',
     showCancel: false,
     confirmOnEnter: false,
     immersive: false,
@@ -275,15 +280,14 @@ export function openLibraryAdvancedFilters(options: {
     actions: () => (
       <button
         type="button"
-        onClick={() => {
-          draft.value = {}
-          tag.value = 'all'
-        }}
+        onClick={resetFilters}
       >
         全部重置
       </button>
     ),
     onConfirm: () => {
+      if (!count.value)
+        resetFilters()
       const { genres, ...other } = draft.value
       options.apply(genres?.length === 1
         ? { genre: genres[0]!, tag: tag.value, refinements: other }
@@ -291,6 +295,7 @@ export function openLibraryAdvancedFilters(options: {
     },
     content: () => (
       <div class="lib-advanced-fields">
+        {!count.value && <p role="status" class="text-warning text-sm">没有符合这些条件的影片，试试减少条件或重置筛选。</p>}
         {jav
           ? fields.filter(field => choices.value.get(field)?.size || selected(field).length).map(field => (
               <button type="button" class="lib-advanced-field" key={field} onClick={() => openField(field)}>

@@ -1,6 +1,7 @@
 import type { AuditQueryResult, AuditRow, LibraryCounts } from '@115master/media-library'
 import type { MediaLibraryAuditTab } from './panelRoute'
 import { parseFileUid } from '@115master/file-index'
+import { issueCounts } from '@115master/media-library'
 import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
 import { isUnresolvedShortcut } from '@115master/shared/shortcuts'
 import { Button, Input, Pagination, SegmentedControl, Skeleton, useToast } from '@115master/ui'
@@ -11,6 +12,7 @@ import { useGallerySettings } from '@/gallery/preferences'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import LibraryEmptyState from './LibraryEmptyState'
+import MatchEditor from './MatchEditor'
 import { useMediaLibraryAuditQueryState } from './panelRoute'
 
 const AUDIT_REFRESH_THROTTLE_MS = 120
@@ -25,6 +27,12 @@ const AUDIT_TABS = [
 
 type AuditTab = (typeof AUDIT_TABS)[number]
 type AuditFilterTab = MediaLibraryAuditTab
+
+const QUEUES = [
+  { value: 'issues', label: '待处理', key: 'total' },
+  { value: 'manual', label: '人工处理', key: 'manual' },
+  { value: 'automatic', label: '自动重试', key: 'automatic' },
+] as const
 
 const NUMERIC_ID_RE = /^\d+$/
 
@@ -145,6 +153,8 @@ function formatRetryTime(timestampMs: number): string {
 }
 
 function formatRightStatus(row: AuditRow): { label: string, tone: string, title?: string } {
+  if (row.overrideMode === 'ignored')
+    return { label: '已忽略', tone: 'ui-text-muted' }
   if (row.status === 'matched')
     return { label: '已匹配', tone: 'ml-status-matched' }
   if (row.status === 'unmatched')
@@ -175,7 +185,7 @@ function emptyTextForTab(tab: AuditFilterTab, keyword: string): string {
     return '暂无未匹配记录'
   if (tab === 'failed')
     return '暂无失败记录'
-  return '暂无匹配记录'
+  return QUEUES.some(item => item.value === tab) ? '暂无待处理记录' : '暂无匹配记录'
 }
 
 export const MediaLibraryAuditView = defineComponent({
@@ -203,6 +213,7 @@ export const MediaLibraryAuditView = defineComponent({
     /** 后台更新保留当前记录，禁用分页会使正在输入的页码失焦并清空。 */
     const loadingPage = computed(() => loading.value && result.value.rows.length === 0)
     const queryError = ref('')
+    const editing = ref<string>()
     const retrying = ref(false)
     const locating = ref(false)
     const retryingRows = ref<string[]>([])
@@ -244,7 +255,7 @@ export const MediaLibraryAuditView = defineComponent({
         let next: AuditQueryResult | undefined
         try {
           next = await mediaLibrary.queryAudit({
-            status: tab,
+            ...(tab === 'issues' || tab === 'manual' || tab === 'automatic' ? { queue: tab } : { status: tab }),
             presence: 'present',
             ...(currentKeyword ? { keyword: currentKeyword } : {}),
             offset: (currentPage - 1) * currentPageSize,
@@ -442,7 +453,9 @@ export const MediaLibraryAuditView = defineComponent({
     })
 
     const failedCount = computed(() =>
-      keyword.value ? result.value.total : result.value.counts.failed,
+      keyword.value
+        ? result.value.retryableFailed ?? result.value.total
+        : result.value.counts.failed - issueCounts(result.value.counts).automatic,
     )
     const canRetryFailed = computed(() =>
       activeTab.value === 'failed' && !queryError.value && failedCount.value > 0 && !retrying.value
@@ -477,7 +490,7 @@ export const MediaLibraryAuditView = defineComponent({
             offset: 0,
             limit: Math.max(1, result.value.total),
           })
-          queued = await mediaLibrary.retryItems(matched.rows.map(row => row.fileUid))
+          queued = await mediaLibrary.retryItems(matched.rows.filter(row => !row.pendingRetry && row.retryNotBeforeMs === undefined).map(row => row.fileUid))
         }
         else {
           queued = await mediaLibrary.retryAllFailed()
@@ -605,6 +618,21 @@ export const MediaLibraryAuditView = defineComponent({
               : null,
           }}
         />
+        <div class="flex flex-wrap gap-2" aria-label="待处理分类">
+          {QUEUES.map(item => (
+            <Button
+              key={item.value}
+              size="sm"
+              variant={activeTab.value === item.value ? 'solid' : 'soft'}
+              color={activeTab.value === item.value ? 'primary' : undefined}
+              data-ml-queue={item.value}
+              aria-pressed={activeTab.value === item.value}
+              onClick={() => activeTab.value = item.value}
+            >
+              {`${item.label} ${issueCounts(result.value.counts)[item.key]}`}
+            </Button>
+          ))}
+        </div>
         <SegmentedControl<AuditFilterTab, AuditTab>
           data-ml-audit-tabs=""
           class="ml-audit-tabs w-full"
@@ -694,12 +722,12 @@ export const MediaLibraryAuditView = defineComponent({
                       const right = formatRightStatus(row)
                       const action = resolveAuditRowAction(row)
                       const rowId = resolveNativeFileId(row.fileUid) ?? row.fileUid
-                      const isWaitingRetry = row.status === 'failed' && !row.pendingRetry && row.retryNotBeforeMs !== undefined
+                      const isWaitingRetry = row.status === 'failed' && row.retryNotBeforeMs !== undefined
                       const canMatchNumbered = row.status === 'unmatched' && row.parsedIdentity.category === 'jav_code'
                         && row.overrideMode !== 'ignored' && gallery.categorySources.jav_code.enabled.includes('LibreDMM')
-                      const canRetry = (row.status === 'failed' || canMatchNumbered) && row.presence !== 'missing' && !row.pendingRetry
+                      const canRetry = (row.status === 'failed' || canMatchNumbered) && row.presence !== 'missing' && !row.pendingRetry && !isWaitingRetry
                       return (
-                        <div key={row.fileUid} role="listitem" class="ml-log-row-item">
+                        <div key={row.fileUid} role="listitem" class="ml-log-row-item flex-wrap">
                           <div
                             role="button"
                             tabindex={0}
@@ -723,12 +751,20 @@ export const MediaLibraryAuditView = defineComponent({
                               <span class="ui-text-muted truncate">{formatLeftMeta(row)}</span>
                               <span class={['max-w-full', right.tone]} title={right.title}>{right.label}</span>
                             </div>
+                            {row.status === 'failed' && (row.pendingRetry || isWaitingRetry || !row.failureReason) && (
+                              <p class="ui-text-muted text-xs">{`失败原因：${row.failureReason || '来源未提供具体原因'}`}</p>
+                            )}
                             {action.kind === 'none' && (
                               <div class="ui-text-muted text-xs" data-ml-audit-locate-hint="">
                                 {action.reason}
                               </div>
                             )}
                           </div>
+                          {row.presence === 'present' && row.status !== 'pending' && !row.pendingRetry && !isWaitingRetry && (
+                            <Button size="xs" variant="soft" data-ml-correct={rowId} onClick={() => editing.value = row.fileUid}>
+                              {row.overrideMode === 'ignored' ? '恢复' : '更正匹配'}
+                            </Button>
+                          )}
                           {canRetry && (
                             <Button
                               size="xs"
@@ -739,8 +775,22 @@ export const MediaLibraryAuditView = defineComponent({
                               disabled={retryingRows.value.includes(row.fileUid)}
                               onClick={(event: MouseEvent) => void handleRetryRow(row, event)}
                             >
-                              {canMatchNumbered ? '匹配此影片' : isWaitingRetry ? '立即重试' : '重试'}
+                              {canMatchNumbered ? '匹配此影片' : '重试'}
                             </Button>
+                          )}
+                          {editing.value === row.fileUid && (
+                            <MatchEditor
+                              fileUid={row.fileUid}
+                              fileName={row.fileName}
+                              title={row.matchedTitle ?? row.parsedIdentity.title}
+                              year={row.matchedYear ?? row.parsedIdentity.year}
+                              ignored={row.overrideMode === 'ignored'}
+                              onClose={() => editing.value = undefined}
+                              onSaved={() => {
+                                editing.value = undefined
+                                void refresh()
+                              }}
+                            />
                           )}
                         </div>
                       )

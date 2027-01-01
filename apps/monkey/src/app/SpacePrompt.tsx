@@ -5,7 +5,7 @@ import { useRoute } from 'vue-router'
 import { loadCurrentRelease } from '@/components/Releases/releases'
 import { UpdateDialog } from '@/components/Releases/UpdateDialog'
 import { pendingUpdate } from '@/components/Releases/version'
-import { useSponsorBoot } from '@/components/Sponsor'
+import { isReturningSession, useSponsorBoot } from '@/components/Sponsor/useSponsorBoot'
 import { isSpaceRoute } from './routes'
 
 export const SpacePrompt = defineComponent({
@@ -18,6 +18,7 @@ export const SpacePrompt = defineComponent({
     const waiting = new AbortController()
     const { signal } = waiting
     let update: boolean | undefined
+    let sponsorEligible = false
     let leftPlayer = false
     let unlock: (() => void) | undefined
 
@@ -62,7 +63,8 @@ export const SpacePrompt = defineComponent({
       }
       else {
         cancel()
-        useSponsorBoot()
+        if (sponsorEligible)
+          useSponsorBoot()
       }
     }
 
@@ -81,6 +83,7 @@ export const SpacePrompt = defineComponent({
       }
       if (update === undefined) {
         update = pendingUpdate()
+        sponsorEligible = isReturningSession() && route.name !== 'library' && route.name !== 'library-film'
         for (const type of ['pointerdown', 'click', 'keydown', 'wheel', 'touchstart', 'dragenter', 'pagehide', 'visibilitychange'])
           window.addEventListener(type, cancel, { capture: true, passive: true, signal })
         window.addEventListener('blur', cancel, { signal })

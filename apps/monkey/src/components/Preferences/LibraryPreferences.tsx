@@ -2,6 +2,7 @@ import type { FieldRowSlotProps } from '@115master/ui'
 import type { LibraryPreferenceSection } from './sections'
 import type { DraftScopeFolder } from '@/components/MediaLibrary/MediaLibraryFolderPicker'
 import type { LibraryScope } from '@/mediaLibrary'
+import { issueCounts } from '@115master/media-library'
 import { ActionRow, Button, Dialog, FieldGroup, FieldRow, SegmentedControl, Switch, useToast } from '@115master/ui'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, ref, Teleport } from 'vue'
@@ -58,10 +59,10 @@ export default defineComponent({
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
     const libraryError = computed(() => mediaLibrary.snapshot.error)
-    const pendingCount = computed(() => mediaLibrary.snapshot.counts.unmatched + mediaLibrary.snapshot.counts.failed)
+    const pendingCount = computed(() => issueCounts(mediaLibrary.snapshot.counts).total)
     const scopeSummary = computed(() => {
       const scope = mediaLibrary.snapshot.scope
-      if (scope.mode === 'all' || scope.folders.length === 0)
+      if (scope.mode === 'all')
         return '整个网盘'
       return `已选 ${scope.folders.length} 个目录`
     })
@@ -324,12 +325,11 @@ export default defineComponent({
                       size="sm"
                       color="primary"
                       class="rounded-full"
-                      aria-label="开启影库"
-                      disabled={!mediaLibrary.snapshot.uid || busy.value}
+                      disabled={!mediaLibrary.snapshot.uid || busy.value || scopeInvalid.value}
                       loading={mediaLibrary.enabling}
                       onClick={enableLibrary}
                     >
-                      开启
+                      {mediaLibrary.snapshot.scope.mode === 'all' ? '开启并扫描整个网盘' : scopeInvalid.value ? '请重选扫描范围' : `开启并扫描 ${mediaLibrary.snapshot.scope.folders.length} 个目录`}
                     </Button>
                   )}
             </FieldRow>

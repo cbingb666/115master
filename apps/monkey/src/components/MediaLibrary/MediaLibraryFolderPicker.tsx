@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import type { DriveDirectoryEntry, LibraryScopeFolder } from '@/mediaLibrary'
-import { Button, FileName, Skeleton } from '@115master/ui'
+import { Button, FileName, Input, Skeleton } from '@115master/ui'
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
@@ -78,6 +78,11 @@ export const MediaLibraryFolderPicker = defineComponent({
     const directoryList = ref<HTMLElement | null>(null)
     const crumbs = ref<Crumb[]>([{ cid: '0', name: '全部文件' }])
     const folders = shallowRef<DriveDirectoryEntry[]>([])
+    const search = ref('')
+    const visibleFolders = computed(() => {
+      const term = search.value.trim().toLowerCase()
+      return term ? folders.value.filter(entry => entry.name.toLowerCase().includes(term)) : folders.value
+    })
     const loading = ref(false)
     const loadError = ref('')
     let controller: AbortController | null = null
@@ -124,6 +129,7 @@ export const MediaLibraryFolderPicker = defineComponent({
     watch(
       () => currentCrumb.value.cid,
       async (cid, previous) => {
+        search.value = ''
         const origin = upButton.value
         const returning = origin && document.activeElement === origin
         await loadDirectory(cid)
@@ -206,6 +212,13 @@ export const MediaLibraryFolderPicker = defineComponent({
       <div class="flex flex-col gap-3" data-media-library-folder-picker="">
         <p class="ui-text-muted text-sm">包含所选目录里的所有子目录。</p>
 
+        <Input
+          type="search"
+          aria-label="搜索当前目录下的文件夹"
+          placeholder="搜索当前目录下的文件夹"
+          modelValue={search.value}
+          onUpdate:modelValue={value => search.value = String(value)}
+        />
         <div class="flex items-center gap-1.5 py-1 text-sm">
           {parentCrumb.value
             ? (
@@ -251,13 +264,13 @@ export const MediaLibraryFolderPicker = defineComponent({
                     </Button>
                   </div>
                 )
-              : folders.value.length === 0
+              : visibleFolders.value.length === 0
                 ? (
-                    <p class="ui-text-muted py-6 text-center text-sm">当前目录下没有子目录</p>
+                    <p class="ui-text-muted py-6 text-center text-sm">{search.value.trim() ? '没有符合搜索条件的文件夹' : '当前目录下没有子目录'}</p>
                   )
                 : (
                     <div role="list" aria-label="目录列表">
-                      {folders.value.map((entry) => {
+                      {visibleFolders.value.map((entry) => {
                         const inherited = isInheritedByAncestor(entry.cid, formatFolderSegments(crumbs.value, entry.name).join(' / '))
                         const checked = inherited || selectedSet.value.has(entry.cid)
                         return (

@@ -27,11 +27,14 @@ import type {
 import { createFileIndexEngine, createFileUid, createSourceId, parseFileUid } from '@115master/file-index'
 import { createIdbFileIndexStore } from '@115master/file-index/idb'
 import {
+  buildMediaRecordFromResult,
   computeMediaLibraryPercent,
+  createMediaKey,
   createMediaLibraryEngine,
   deriveMediaLibraryDisplayState,
 } from '@115master/media-library'
 import { createIdbMediaLibraryStore } from '@115master/media-library/idb'
+import { identifyMedia } from '@115master/movie-code'
 import { createCategorySourceEnabledFromIds, createDefaultCategorySourceOrders, getEffectiveCategorySources, isLibreDmmCompatibleFile } from '@115master/movie-source'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
@@ -46,6 +49,7 @@ import {
   classifyDrive115Error,
   createDrive115Capabilities,
   createDrive115FileSource,
+  Drive115SourceError,
   encodeDrive115DeltaCursor,
   extractDrive115Ext,
 } from './driveAdapter'
@@ -105,18 +109,24 @@ function writeStoredEnabledHint(uid: string, enabled: boolean): void {
   }
 }
 
-function readStoredScope(uid: string): LibraryScope {
-  if (!uid || typeof localStorage === 'undefined')
-    return { mode: 'all', folders: [] }
+function readStoredScope(uid: string, draft = false): LibraryScope | undefined {
   try {
-    const raw = localStorage.getItem(`${SCOPE_STORAGE_PREFIX}${uid}`)
-    if (!raw)
-      return { mode: 'all', folders: [] }
+    const key = `${SCOPE_STORAGE_PREFIX}${uid}`
+    const raw = (draft ? sessionStorage : localStorage).getItem(key)
+    if (draft && raw === null && localStorage.getItem(`${key}_reselect`))
+      return { mode: 'folders', folders: [] }
+    if (raw === null)
+      return undefined
     return normalizeLibraryScope(JSON.parse(raw) as LibraryScope)
   }
   catch {
-    return { mode: 'all', folders: [] }
+    return { mode: 'folders', folders: [] }
   }
+}
+
+function requireScope(scope: LibraryScope) {
+  if (scope.mode === 'folders' && !scope.folders.length)
+    throw new Drive115SourceError('folder_unavailable', '请重新选择扫描目录。')
 }
 
 function writeStoredScope(uid: string, scope: LibraryScope): boolean {
@@ -217,6 +227,7 @@ interface AccountRuntime {
   uid: string
   sourceId: SourceId
   scope: LibraryScope
+  draft?: LibraryScope
   indexPhase: LibraryIndexPhase
   totalKnown: boolean
   progressTotal?: number
@@ -317,7 +328,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     return {
       ...baseRest,
       uid: active.uid,
-      scope: active.scope,
+      scope: base.enabled ? active.scope : active.draft ?? active.scope,
       indexPhase: error ? 'error' : active.indexPhase,
       syncing,
       totalKnown: scanningFull ? false : active.totalKnown,
@@ -399,7 +410,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   async function resolveSyncScopes(active: AccountRuntime, signal: AbortSignal): Promise<SyncScope[]> {
-    if (active.scope.mode === 'all' || active.scope.folders.length === 0) {
+    requireScope(active.scope)
+    if (active.scope.mode === 'all') {
       return [{
         id: 'all',
         sourceId: active.sourceId,
@@ -410,6 +422,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       }]
     }
     const validCids = await active.driveSource.validateAndDedupeFolders(active.scope, signal)
+    if (!validCids.length)
+      throw new Drive115SourceError('folder_unavailable', '请重新选择扫描目录。')
     const labelByCid = new Map(active.scope.folders.map(folder => [folder.cid, folder.name]))
     return validCids.map(cid => ({
       id: `folder:${cid}`,
@@ -604,7 +618,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       uid,
       sourceId,
       ratingRepair: createJavDbRatingRepair(libraryStore, sourceId),
-      scope: readStoredScope(uid),
+      scope: readStoredScope(uid) ?? { mode: 'all', folders: [] },
+      draft: readStoredScope(uid, true),
       indexPhase: storedHostError ? 'error' : 'idle',
       ...(storedHostError ? { hostError: storedHostError } : {}),
       totalKnown: false,
@@ -777,7 +792,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         scheduleFollowerBroadcastRefresh(nextRuntime)
         return
       }
-      nextRuntime.scope = readStoredScope(uid)
+      nextRuntime.scope = readStoredScope(uid) ?? { mode: 'folders', folders: [] }
       if (message.type === 'cleared') {
         nextRuntime.totalKnown = false
         nextRuntime.progressTotal = undefined
@@ -993,11 +1008,36 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     return runtime
   }
 
+  /** 引导和侧栏共用当前标签页草稿。只在确认开启时提交，避免影响其他标签页的扫描。 */
+  function setScopeDraft(scope?: LibraryScope) {
+    const active = runtime
+    if (!active)
+      return
+    active.draft = scope && normalizeLibraryScope(scope)
+    const key = `${SCOPE_STORAGE_PREFIX}${active.uid}`
+    try {
+      // 标签页关闭或草稿丢失时也不能回到默认全盘，跨标签只共享需要重选的标记。
+      if (active.draft?.mode === 'folders')
+        localStorage.setItem(`${key}_reselect`, '1')
+      sessionStorage.removeItem(key)
+      if (active.draft)
+        sessionStorage.setItem(key, JSON.stringify(active.draft))
+      if (!active.draft)
+        localStorage.removeItem(`${key}_reselect`)
+    }
+    catch {
+      // 存储空间不足时仍保留本次导航的选择。
+    }
+    publishSnapshot(active)
+  }
+
   function saveScope(active: AccountRuntime, scope: LibraryScope) {
     const nextScope = normalizeLibraryScope(scope)
+    requireScope(nextScope)
     if (!writeStoredScope(active.uid, nextScope))
       throw new Error('保存扫描范围失败，请检查浏览器存储空间后重试')
     active.scope = nextScope
+    setScopeDraft(undefined)
   }
 
   let enableTask: Promise<void> | null = null
@@ -1006,13 +1046,18 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     if (enableTask)
       return enableTask
     enabling.value = true
+    const owner = runtime
     const task = (async () => {
       try {
         const active = await waitForAccountRuntime()
         if (!active)
           throw new Error('账号信息尚未就绪，请稍后重试')
-        if (scope)
-          saveScope(active, scope)
+        if (owner && owner !== active)
+          throw new Error('账号已切换，请重新选择扫描目录。')
+        const selection = scope ?? active.draft
+        if (selection)
+          saveScope(active, selection)
+        requireScope(active.scope)
         await active.libraryEngine.enable()
         if (runtime !== active)
           return
@@ -1142,6 +1187,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     abortActiveSync(active)
     active.scope = { mode: 'all', folders: [] }
     writeStoredScope(active.uid, active.scope)
+    setScopeDraft(undefined)
     await active.libraryEngine.disable()
     if (runtime !== active)
       return
@@ -1174,7 +1220,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const active = runtime
     const controller = new AbortController()
     try {
-      if (active.scope.mode === 'folders' && active.scope.folders.length > 0) {
+      if (active.scope.mode === 'folders') {
+        if (!active.scope.folders.length)
+          return 0
         const selectedIds = new Set(active.scope.folders.map(folder => folder.cid))
         if (!selectedIds.has(dirId)) {
           const info = await active.driveSource.getFolderInfo(dirId, controller.signal)
@@ -1410,6 +1458,93 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     return runtime.libraryEngine.requestForeground(entry, priority, options)
   }
 
+  async function listUnmatchedFiles() {
+    const active = runtime
+    if (!active || !snapshot.value.enabled)
+      return []
+    const files = await active.libraryStore.listUnmatchedFiles(active.sourceId)
+    return runtime === active ? files : []
+  }
+
+  async function previewMatch(fileUid: string, title: string, year: number | undefined, signal: AbortSignal) {
+    const active = runtime
+    if (!active || parseFileUid(fileUid as FileUid).sourceId !== active.sourceId)
+      throw new Error('账号已切换，请重新选择文件。')
+    const permission = gallerySettings.permission
+    if (!isEnabled.value || permission.uid !== active.uid || permission.revoked || !permission.preferences.online)
+      throw new Error('在线资料来源不可用，请从影库选片或检查来源设置。')
+    const activeSignal = AbortSignal.any([signal, permission.signal])
+    /** 只使用更正后的查询，不沿用原文件的侧车、哈希或原片 ID。 */
+    const fileName = `${title}${year ? `.${year}` : ''}.mkv`
+    const identity = identifyMedia({ filename: fileName })
+    identity.parsed = { ...identity.parsed, title, year, category: identity.parsed.category === 'unknown' ? 'movie' : identity.parsed.category }
+    const result = await hostScraperEngine.scrapeOne({
+      input: { fileName, identity },
+      policy: buildCurrentPolicy(),
+      priority: 0,
+      signal: activeSignal,
+    })
+    activeSignal.throwIfAborted()
+    if (runtime !== active || !isEnabled.value)
+      throw new Error('账号已切换，请重新选择文件。')
+    if (result.status !== 'matched')
+      throw new Error(result.failureReason || '没有找到符合条件的影片，请修改片名或年份。')
+    const candidate = buildMediaRecordFromResult({ fileUid, fileName, parsedIdentity: identity.parsed }, result.result, Date.now())
+    // 没有外部 ID 时也不能覆盖原影片，其他版本可能仍绑定在原记录上。
+    if (candidate.mediaKey.startsWith('local:'))
+      candidate.mediaKey = createMediaKey(`local:${fileUid}:${candidate.scrapedAtMs}`)
+    return await active.libraryStore.getRecord(candidate.mediaKey) ?? candidate
+  }
+
+  async function findLibraryMatches(title: string, year?: number) {
+    const active = runtime
+    if (!active)
+      return []
+    const term = title.toLowerCase()
+    const cached = await active.libraryStore.getHomeRanks()
+    const ranks = cached ?? (await active.libraryEngine.listVersionGroups({ sourceId: active.sourceId }))
+      .map(group => ({ mediaKey: group.mediaKey, title: group.record?.title ?? '' }))
+    const found: MediaRecordRow[] = []
+    for (const rank of ranks) {
+      if (!rank.title.toLowerCase().includes(term))
+        continue
+      const record = await active.libraryStore.getRecord(rank.mediaKey)
+      if (record && (!year || record.year === year))
+        found.push(record)
+      if (found.length >= 12)
+        break
+    }
+    return runtime === active ? found : []
+  }
+
+  async function correctMatch(fileUid: string, change: MediaRecordRow | 'ignore' | 'restore') {
+    const active = runtime
+    const uid = fileUid as FileUid
+    const binding = await active?.libraryStore.getBinding(uid)
+    if (!active || runtime !== active || !snapshot.value.enabled || binding?.presence !== 'present' || binding.sourceId !== active.sourceId)
+      throw new Error('文件已不在当前影库。')
+    if (binding.pendingRetry || binding.retryNotBeforeMs !== undefined || binding.status === 'pending')
+      throw new Error('正在等待匹配，请稍后再试。')
+    const lockedAtMs = Date.now()
+    if (change === 'restore') {
+      await active.libraryEngine.clearManualOverride(uid)
+    }
+    else if (change === 'ignore') {
+      await active.libraryEngine.setManualOverride(uid, { mode: 'ignored', lockedAtMs })
+    }
+    else {
+      const existing = await active.libraryStore.getRecord(change.mediaKey)
+      if (runtime !== active)
+        throw new Error('账号已切换，请重新选择文件。')
+      await active.libraryEngine.setManualOverride(uid, { mode: 'pinned_media', mediaKey: change.mediaKey, lockedAtMs }, existing ? undefined : { record: change })
+    }
+    if (runtime === active) {
+      publishSnapshot(active)
+      if (change === 'restore')
+        active.queueRecordUpdate?.({ fileUid: uid }, true)
+    }
+  }
+
   async function queryAudit(query: AuditQuery): Promise<AuditQueryResult> {
     if (!runtime) {
       return {
@@ -1505,6 +1640,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     enable,
     disable,
     updateScope,
+    setScopeDraft,
     pauseBackground,
     resumeBackground,
     triggerIncrementalSync,
@@ -1525,6 +1661,10 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     ensureLibreDmmFields,
     javArtworkRepair,
     requestForeground,
+    listUnmatchedFiles,
+    previewMatch,
+    findLibraryMatches,
+    correctMatch,
     queryAudit,
     listSubfolders,
     getCurrentSourceId,

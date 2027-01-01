@@ -158,7 +158,7 @@ describe('library visit history', () => {
     await withLibrary(async (router, visits) => {
       await router.push('/drive/recent')
       await router.push(visits.sidebarTarget(true))
-      expect(router.currentRoute.value.fullPath).toBe('/library?panel=results')
+      expect(router.currentRoute.value.fullPath).toBe('/library?panel=results&panelTab=issues')
       expect(visits.active.value?.position?.top).toBe(350)
 
       await router.push('/drive/recent')

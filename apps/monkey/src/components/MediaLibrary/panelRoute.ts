@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 const PANEL_QUERY_KEYS = ['panel', 'panelTab', 'panelQ', 'panelPage', 'panelSize'] as const
 const PANEL_VIEWS = ['home', 'scope', 'pick', 'results'] as const
-const AUDIT_FILTER_TABS = ['all', 'matched', 'unmatched', 'failed'] as const
+const AUDIT_FILTER_TABS = ['all', 'matched', 'unmatched', 'failed', 'issues', 'manual', 'automatic'] as const
 export type MediaLibraryAuditTab = (typeof AUDIT_FILTER_TABS)[number]
 const AUDIT_PAGE_SIZE_DEFAULT = 200
 
