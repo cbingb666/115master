@@ -251,6 +251,7 @@
 }
 .lib-advanced-choices {
   height: min(48dvh, 355px);
+  min-height: 44px;
   max-height: calc(85dvh - 231px);
   overflow: auto;
   overscroll-behavior: contain;
@@ -308,6 +309,21 @@
   }
   .lib-advanced-genres button {
     min-height: 36px;
+  }
+}
+@media (height <= 300px) {
+  .ui-dialog__panel:has(.lib-advanced-picker) {
+    max-height: 100dvh;
+    padding-block: 8px calc(8px + env(safe-area-inset-bottom));
+    .ui-dialog__header {
+      margin-bottom: 6px;
+    }
+    .ui-dialog__content {
+      scroll-padding-block: 0;
+    }
+    .ui-dialog__actions {
+      padding-top: 6px;
+    }
   }
 }
 .lib-advanced-select {
