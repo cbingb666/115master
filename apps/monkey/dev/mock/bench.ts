@@ -27,6 +27,7 @@ interface SeedOptions {
   longQuickGenres?: boolean
   pending?: number
   failed?: number
+  failureReason?: string
 }
 
 interface SeedResult {
@@ -418,7 +419,7 @@ function buildFixture(options: SeedOptions) {
     serial += 1
     const binding = buildMediaBindingFromEntry(entry, { policyVersion: 1, nowMs: timestamp })
     binding.status = 'failed'
-    binding.failureReason = '模拟刮削失败'
+    binding.failureReason = options.failureReason ?? '模拟刮削失败'
     binding.matchedSource = 'BenchSource'
     binding.elapsedMs = 92
     binding.retryCount = 1

@@ -694,9 +694,9 @@ export const MediaLibraryAuditView = defineComponent({
                               <Icon name={I.SUBDIRECTORY} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
                               <b class="font-semibold">{formatRecognitionLine(row)}</b>
                             </div>
-                            <div class="flex items-center justify-between gap-2 text-xs">
+                            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
                               <span class="ui-text-muted truncate">{formatLeftMeta(row)}</span>
-                              <span class={['shrink-0', right.tone]} title={right.title}>{right.label}</span>
+                              <span class={['max-w-full', right.tone]} title={right.title}>{right.label}</span>
                             </div>
                             {action.kind === 'none' && (
                               <div class="ui-text-muted text-xs" data-ml-audit-locate-hint="">
