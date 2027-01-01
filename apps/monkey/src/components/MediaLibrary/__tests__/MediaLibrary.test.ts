@@ -1520,6 +1520,29 @@ describe('mediaLibrary UI components', () => {
     expect(history.state.libraryFilmDetail).toEqual({ fileUid: 'chosen' })
   })
 
+  it.each(['/library?cat=movie', '/library/film/douban:1?from=/library'])('requests only one Back when closing filtered records over %s', async (path) => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth(path)
+    const store = useMediaLibraryStore()
+    store.openPanel('results')
+    await vi.waitFor(() => expect(router.currentRoute.value.query.panel).toBe('results'))
+    host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.panelTab).toBe('failed'))
+    const history = router.options.history
+    history.replace(history.location, { back: path })
+    /** 浏览器要等 popstate 才会切换历史条目，不能在同一轮更新里再次后退。 */
+    const back = vi.spyOn(router, 'back').mockImplementation(() => {})
+    host.querySelector<HTMLButtonElement>('[data-ml-close-btn]')!.click()
+    await nextTick()
+    expect(back).toHaveBeenCalledTimes(1)
+    back.mockRestore()
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path))
+    store.openPanel('results')
+    await vi.waitFor(() => expect(router.currentRoute.value.query.panel).toBe('results'))
+    expect(router.currentRoute.value.query.panelTab).toBeUndefined()
+  })
+
   it('closes the panel by replacing the URL with every panel key removed', async () => {
     const rows = Array.from({ length: 60 }, (_, index) => makeAuditRow(String(index + 1), {
       status: 'failed',

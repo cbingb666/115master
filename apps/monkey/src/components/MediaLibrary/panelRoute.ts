@@ -318,9 +318,9 @@ export function useMediaLibraryPanelRoute(
     },
   )
 
+  // 关闭后不再监听筛选项，清空筛选不能在浏览器完成后退前再次触发导航。
   watch(
-    () => [
-      mediaLibrary.panelOpen,
+    () => mediaLibrary.panelOpen && [
       mediaLibrary.panelView,
       auditState.tab.value,
       auditState.keyword.value,
