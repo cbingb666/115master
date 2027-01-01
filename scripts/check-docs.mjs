@@ -129,7 +129,7 @@ const README_FORBIDDEN_COMMAND_PATTERNS = [
   /\bnpm\s+(?:run|ci|test|exec|pack|publish)\s+[\w:@/-]+/i,
   /\b(?:npx|yarn|bun)\s+(?:run|install|add|dev|build|test|exec)\b/i,
   /\bturbo\s+(?:run|watch)\b/i,
-  /\b(?:vitest|oxlint|eslint|playwright|changeset|storybook|lint-staged|simple-git-hooks)\b/i,
+  /\b(?:vitest|oxlint|eslint|playwright|changeset|lint-staged|simple-git-hooks)\b/i,
   /\b(?:node|bash|sh|python3?)\s+(?:\.\/)?(?:scripts\/|\.github\/scripts\/|apps\/|packages\/)\S+/i,
   /\bgit\s+(?:clone|checkout|rebase|cherry-pick|push|pull|fetch)\b/i,
 ]

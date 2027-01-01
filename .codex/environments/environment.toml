@@ -16,8 +16,3 @@ bash scripts/bootstrap-worktree.sh'''
 name = "dev"
 icon = "run"
 command = "pnpm dev"
-
-[[actions]]
-name = "storybook"
-icon = "tool"
-command = "pnpm storybook"

@@ -250,7 +250,7 @@ export const baseConfig = antfu({
 }).append({
   name: '115master/type-exports',
   files: ['**/src/**/*.{ts,tsx}'],
-  ignores: ['**/*.d.ts', '**/*.stories.{ts,tsx}', '**/*.test.{ts,tsx}', '**/*.test-d.ts', '**/__tests__/**'],
+  ignores: ['**/*.d.ts', '**/*.test.{ts,tsx}', '**/*.test-d.ts', '**/__tests__/**'],
   languageOptions: {
     parserOptions: {
       projectService: true,

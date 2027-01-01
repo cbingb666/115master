@@ -17,7 +17,6 @@
     "**/AGENTS.md",
     "**/dist/**",
     "**/coverage/**",
-    "**/storybook-static/**",
     "**/.turbo/**",
     "**/.audit/**",
     "**/.playwright-cli/**",

@@ -26,7 +26,6 @@ pnpm dev
 - 复跑影库标题识别对照或更新第三方动画索引，见[影库标题识别](development/title-identity.md)。
 - 配置本地调试凭据（115 调试 Cookie 与 StashDB / ThePornDB / TMDB 密钥）：运行 `pnpm dev:setup`，统一写入 `~/.config/115master/credentials.env`（`0600`），详见[开发环境凭据配置](../CONTRIBUTING.md#开发环境凭据配置)。
 - 构建全仓应用与 workspace 包：运行 `pnpm build`。
-- 启动 `@115master/ui` 组件库预览：运行 `pnpm storybook:ui`。
 
 ## 仓库结构
 
@@ -72,9 +71,8 @@ pnpm dev
 | `pnpm check:docs` | 校验 `README.md` 与 `docs/development.md` 的视角边界、标题层级、链接与命令真实性 |
 | `pnpm test` | 运行所有 workspace 的单元测试 |
 | `pnpm test:scripts` | 运行 `.github/scripts/*.test.mjs`、导出边界与单测时钟边界契约校验 |
-| `pnpm test:stories` | 运行 Storybook 组件交互测试 |
 | `pnpm test:coverage` | 生成单元测试覆盖率报告 |
-| `pnpm verify` | 顺序执行类型检查、单测、脚本契约、文档校验、Storybook 测试与 Storybook 构建 |
+| `pnpm verify` | 依次运行 `pnpm type-check`、`pnpm test`、`pnpm test:scripts` 和 `pnpm check:docs` |
 | `pnpm analyze` | 生成构建产物体积分析报告 |
 | `pnpm clean:cache` | 清理 Turbo、Rollup、Vite 与 ESLint 本地缓存 |
 
@@ -121,4 +119,4 @@ pnpm --filter @115master/monkey verify:cdn
 - **PR Format**（[`.github/workflows/pr-format.yml`](../.github/workflows/pr-format.yml)）：校验 PR 标题与正文格式，草稿与机器人 PR 跳过。
 - **PR Preview**（[`.github/workflows/pr-preview.yml`](../.github/workflows/pr-preview.yml)）：改动影响 `@115master/monkey` 时快速构建 PR 测试包，并由 PR Build Comment 在 PR 中发布安装链接。
 - **Blocking CI**（[`.github/workflows/blocking-ci.yml`](../.github/workflows/blocking-ci.yml)）：PR 阻塞门禁。纯文档 PR 走快通，执行变更文档 Lint 与 `pnpm check:docs`；代码 PR 按变更范围执行全仓或受影响包的 Lint、`pnpm check:docs`、脚本契约测试、类型检查、构建、单测及按需触发的美颜与 CDN 校验。
-- **Postmerge CI**（[`.github/workflows/postmerge-ci.yml`](../.github/workflows/postmerge-ci.yml)）：合入 `main` 后执行全量兜底，涵盖全仓 Lint、`pnpm check:docs`、脚本契约、类型检查、构建、4 分片全量单测、美颜回归、CDN 验证与 Storybook 浏览器测试。
+- **[Postmerge CI](../.github/workflows/postmerge-ci.yml)** 在合入 `main` 后运行全仓 Lint、`pnpm check:docs` 和脚本契约测试。代码变更还会触发类型检查、构建、各包的单测、`apps/monkey` 的 4 分片单测、美颜回归和 CDN 验证。

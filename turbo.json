@@ -63,16 +63,6 @@
       "env": ["VITE_*", "ANALYZE"],
       "cache": false
     },
-    "build-storybook": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$"],
-      "outputs": ["storybook-static/**"]
-    },
-    "@115master/ui#build-storybook": {
-      "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$"],
-      "outputs": ["storybook-static/**"]
-    },
     "type-check": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$"]
@@ -93,18 +83,6 @@
     },
     "@115master/ui#test": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$"],
-      "outputLogs": "errors-only"
-    },
-    "test:stories": {
-      "dependsOn": ["^build"],
-      "env": ["VITEST_STORYBOOK"],
-      "inputs": ["$TURBO_DEFAULT$"],
-      "outputLogs": "errors-only"
-    },
-    "@115master/ui#test:stories": {
-      "dependsOn": ["build"],
-      "env": ["VITEST_STORYBOOK"],
       "inputs": ["$TURBO_DEFAULT$"],
       "outputLogs": "errors-only"
     },
@@ -170,16 +148,6 @@
       "interruptible": true
     },
     "@115master/ui#dev": {
-      "dependsOn": ["build"],
-      "cache": false,
-      "persistent": true
-    },
-    "storybook": {
-      "dependsOn": ["^build"],
-      "cache": false,
-      "persistent": true
-    },
-    "@115master/ui#storybook": {
       "dependsOn": ["build"],
       "cache": false,
       "persistent": true
