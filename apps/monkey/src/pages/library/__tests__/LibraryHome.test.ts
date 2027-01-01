@@ -563,6 +563,13 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it('keeps readable names for active filters even when no film provides the selected option', async () => {
+    const view = await mountHome({ refine: JSON.stringify({ score: ['9'], category: ['tv'] }) })
+    expect(view.root.querySelector('[data-chip="score"]')?.textContent).toBe('9 分以上')
+    expect(view.root.querySelector('[data-chip="category"]')?.textContent).toBe('电视剧')
+    view.dispose()
+  })
+
   it('lists genres from all pages of the current search before applying the genre itself', async () => {
     const films = makeManyFilms(65)
     films[0]!.genres = ['末页独有']

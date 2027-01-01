@@ -5,7 +5,7 @@ import { computed, ref } from 'vue'
 import LibraryEmptyState from '@/components/MediaLibrary/LibraryEmptyState'
 import { I, Icon } from '@/icons'
 import { availableGenres, matchesLibraryFilters, orderedGenres } from '../model'
-import { libraryProfileSearch, PROFILE_FIELDS, profileValues } from '../profileFilters'
+import { libraryProfileSearch, PROFILE_FIELDS, profileValueLabel, profileValues } from '../profileFilters'
 import './libraryAdvancedFilters.css'
 
 interface Selection {
@@ -22,6 +22,7 @@ export function openLibraryAdvancedFilters(options: {
   modal: AppModalService
   films: () => readonly LibraryFilm[]
   labels: () => Readonly<Record<string, LibraryFileLabel>>
+  selectedLabel: (field: Field, value: string) => string
   category: string
   initial: Selection
   apply: (selection: Selection) => void
@@ -69,7 +70,7 @@ export function openLibraryAdvancedFilters(options: {
       }
       if (field === 'score') {
         for (const value of ['9', '8', '7'])
-          names.set(value, new Set([`${value} 分以上`]))
+          names.set(value, new Set([profileValueLabel(field, value)]))
       }
       result.set(field, names)
     }
@@ -79,7 +80,7 @@ export function openLibraryAdvancedFilters(options: {
   function display(field: Field, value: string) {
     const names = [...(choices.value.get(field)?.get(value) ?? [])]
     if (!names.length)
-      return field === 'actor' ? '所选演员' : value
+      return options.selectedLabel(field, value)
     if (field !== 'actor')
       return names[0]!
     const [first, ...also] = names
@@ -107,6 +108,11 @@ export function openLibraryAdvancedFilters(options: {
   const count = computed(() => matching(draft.value, tag.value).length)
   function selected(field: Field): string[] {
     return field === 'tag' ? tag.value === 'all' ? [] : [tag.value] : draft.value[field] ?? []
+  }
+
+  function choiceValues(field: Field) {
+    const available = choices.value.get(field)!
+    return [...available.keys(), ...selected(field).filter(value => !available.has(value))]
   }
 
   function setGenres(next: string[]) {
@@ -137,7 +143,7 @@ export function openLibraryAdvancedFilters(options: {
       return result
     })
     const items = computed(() => {
-      const result = [...(choices.value.get(field)?.keys() ?? [])].map(value => ({ value, label: display(field, value) }))
+      const result = choiceValues(field).map(value => ({ value, label: display(field, value) }))
       if (field === 'number')
         result.sort((a, b) => Number(b.value.startsWith('prefix:')) - Number(a.value.startsWith('prefix:')) || collator.compare(a.label, b.label))
       if (field === 'date')
@@ -218,7 +224,7 @@ export function openLibraryAdvancedFilters(options: {
   }
 
   function renderSelect(field: Field) {
-    const options = [...choices.value.get(field)?.keys() ?? []]
+    const options = choiceValues(field)
     if (field === 'year' || field === 'score')
       options.sort((a, b) => Number(b) - Number(a))
     return (

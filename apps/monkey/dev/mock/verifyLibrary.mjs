@@ -2421,6 +2421,18 @@ export async function verifyLibraryFilters(page, origin, capture) {
   assert.ok(await detail.locator('h1').evaluate(el => el.getBoundingClientRect().bottom < innerHeight))
   await capture?.('library-genres-detail-375')
 
+  const refine = encodeURIComponent(JSON.stringify({ category: ['movie'], year: ['2026'] }))
+  await page.goto(`${origin}/#/library?q=no-such-movie&tag=1&refine=${refine}`)
+  await page.locator('[data-chip="tag"]', { hasText: '演示素材' }).waitFor()
+  await open.click()
+  await dialog.waitFor()
+  const selected = () => dialog.locator('select option:checked').allTextContents()
+  assert.deepEqual(await selected(), ['电影', '2026', '全部', '全部', '演示素材'], '搜索结果为空时筛选框仍应显示生效中的选项')
+  await reset.click()
+  assert.deepEqual(await selected(), Array.from({ length: 5 }, () => '全部'))
+  await confirm.click()
+  await page.waitForURL(url => !url.hash.includes('refine=') && !url.hash.includes('tag='))
+
   await page.goto(`${origin}/bench.html`)
   await page.evaluate(() => window.__guiBench.seedApp({ size: 300, pending: 0, failed: 0, crossSourceActors: true, longMovieGenres: true }))
   await verifyCrossSourceActors(page, origin, capture)

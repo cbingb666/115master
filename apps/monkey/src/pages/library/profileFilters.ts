@@ -53,19 +53,29 @@ const fieldsByFilm: Record<Exclude<ProfileField, 'actor'>, (film: LibraryFilm) =
   score: film => ['9', '8', '7'].filter(value => (film.rating ?? 0) >= Number(value)),
 }
 
-export function profileValues(film: LibraryFilm, field: ProfileField): { value: string, label: string }[] {
+const categoryLabels = new Map([['movie', '电影'], ['tv', '电视剧'], ['anime', '动漫'], ['jav', '番号']])
+
+export function profileValueLabel(field: Exclude<ProfileField, 'actor'>, value: string): string {
   if (field === 'category')
-    return [{ value: film.mediaType, label: ({ movie: '电影', tv: '电视剧', anime: '动漫', jav: '番号' })[film.mediaType] }]
+    return categoryLabels.get(value) ?? value
   if (field === 'score')
-    return fieldsByFilm.score(film).map(value => ({ value: value!, label: `${value} 分以上` }))
+    return `${value} 分以上`
+  if (field === 'number' && value.startsWith('prefix:'))
+    return value.slice(7).toUpperCase()
+  return value
+}
+
+export function profileValues(film: LibraryFilm, field: ProfileField): { value: string, label: string }[] {
   if (field === 'actor') {
     return film.actors.filter(actor => actor.name.trim()).map(actor => ({
       value: libraryActorKey(actor),
       label: actor.name,
     }))
   }
-  const values = fieldsByFilm[field](film)
-  return values.flatMap(label => label?.trim() ? [{ value: label.trim(), label: label.trim() }] : [])
+  return fieldsByFilm[field](film).flatMap((raw) => {
+    const value = raw?.trim()
+    return value ? [{ value, label: profileValueLabel(field, value) }] : []
+  })
 }
 
 export function matchesRefinements(film: LibraryFilm, refinements: LibraryRefinements | undefined): boolean {

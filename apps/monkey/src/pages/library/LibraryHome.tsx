@@ -1,4 +1,5 @@
 import type { LibraryFilm } from './model'
+import type { ProfileField } from './profileFilters'
 import { FloatingDock, Pagination, StatusFeedback } from '@115master/ui'
 import { useElementSize, useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
@@ -40,7 +41,7 @@ import {
   sortLibraryFilms,
 } from './model'
 import { playLibraryFilm, playLibraryVersion } from './playback'
-import { LIBRARY_PROFILE_FIELDS, profileValues } from './profileFilters'
+import { LIBRARY_PROFILE_FIELDS, profileValueLabel, profileValues } from './profileFilters'
 import {
   clearLibraryRouteFilters,
   closeLibraryRouteViewAll,
@@ -459,6 +460,23 @@ export default defineComponent({
         filtersRef.value?.querySelector<HTMLButtonElement>('[data-genre][aria-pressed="true"]')?.focus({ preventScroll: true })
     }
 
+    const actorLabels = computed(() => {
+      const labels = new Map<string, string>()
+      for (const film of categoryFilms.value) {
+        for (const option of profileValues(film, 'actor'))
+          labels.set(option.value, option.label)
+      }
+      return labels
+    })
+
+    function selectedLabel(field: ProfileField | 'tag', value: string) {
+      if (field === 'tag')
+        return value === tag.value ? tagLabel.value : data.tagsById[value]?.name ?? '所选标签'
+      if (field === 'actor')
+        return actorLabels.value.get(value) ?? '所选演员'
+      return profileValueLabel(field, value)
+    }
+
     const appliedChips = computed(() => {
       const chips: Array<{ key: string, label: string, clear: () => void }> = []
       const refinements = routeState.value.refinements
@@ -473,12 +491,7 @@ export default defineComponent({
         const values = refinements?.[field] ?? []
         if (!values.length)
           continue
-        const names = new Map<string, string>()
-        for (const film of categoryFilms.value) {
-          for (const option of profileValues(film, field))
-            names.set(option.value, option.label)
-        }
-        const labels = values.map(value => names.get(value) ?? (field === 'actor' ? '所选演员' : value.replace(/^prefix:/, '').toUpperCase()))
+        const labels = values.map(value => selectedLabel(field, value))
         chips.push({
           key: field,
           label: labels.join('、'),
@@ -578,6 +591,7 @@ export default defineComponent({
         modal,
         films: () => searchFilms.value,
         labels: () => data.tagsById,
+        selectedLabel,
         category: category.value,
         initial: { genre: genre.value, tag: tag.value, refinements: routeState.value.refinements },
         apply: (selection) => {
