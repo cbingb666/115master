@@ -261,7 +261,7 @@ export const MediaLibraryPanel = defineComponent({
       if (event.shiftKey) {
         if (!inside || active === first) {
           event.preventDefault()
-          last.focus({ preventScroll: true })
+          last.focus()
         }
       }
       else if (!inside || active === last) {

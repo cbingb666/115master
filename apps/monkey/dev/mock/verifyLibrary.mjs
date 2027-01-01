@@ -1922,6 +1922,15 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   await page.goto(`${origin}/#/library?panel=results&panelTab=unmatched`)
   await expectAudit()
   assert.equal(await panel.getByRole('radio', { name: /^未匹配/ }).isChecked(), true)
+  await page.setViewportSize({ width: 568, height: 320 })
+  await page.goto(`${origin}/#/library?panel=pick`)
+  await panel.locator('[data-ml-folder-enter="100"]').waitFor()
+  await panel.locator('[data-ml-back-btn]').press('Shift+Tab')
+  assert.ok(await panel.locator('[data-ml-folder-confirm]').evaluate((button) => {
+    const view = button.closest('.ml-body').getBoundingClientRect()
+    const rect = button.getBoundingClientRect()
+    return document.activeElement === button && rect.top >= view.top && rect.bottom <= view.bottom
+  }), '反向 Tab 到目录列表底部时，完成按钮应滚入视口')
   await page.goto(`${origin}/bench.html`)
   const reason = '请求影片资料时发生错误，无法连接到影片资料服务，请检查网络连接并稍后再试。'
   await page.evaluate(failureReason => window.__guiBench.seedApp({ size: 24, pending: 0, failed: 6, failureReason }), reason)
