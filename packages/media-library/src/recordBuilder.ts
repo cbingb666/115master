@@ -252,7 +252,7 @@ export function groupFieldSources(owners: Map<MediaRecordField, MovieSourceEntry
     const entry = movieSourceEntry(owner)
     if (!entry)
       continue
-    let group = groups.find(item => item.id === entry.id && item.detailUrl === entry.detailUrl)
+    let group = groups.find(item => item.id === entry.id && item.detailUrl === entry.detailUrl && item.snapshot === entry.snapshot && item.recordKey === entry.recordKey)
     if (!group) {
       group = { ...entry, fields: [] }
       groups.push(group)

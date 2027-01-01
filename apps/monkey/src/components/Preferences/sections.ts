@@ -5,7 +5,7 @@ import { MEDIA_CATEGORY_LABELS } from '@115master/movie-source'
 export type PlayerPreferenceSection = 'play' | 'controls' | 'shortcuts'
 export type MagnetPreferenceSection = 'blocked'
 
-export type LibrarySourceSection = ScrapableMediaCategory | 'keys' | 'helpers' | 'sites'
+export type LibrarySourceSection = ScrapableMediaCategory | 'keys' | 'helpers' | 'sites' | 'offline'
 export type LibraryPreferenceSection
   = | readonly ['library']
     | readonly ['library', 'scope']
@@ -31,7 +31,7 @@ export type PreferenceSection = (
 
 export type PreferenceSectionRoot = PreferenceSection[0]
 
-export const LIBRARY_SOURCE_KEYWORDS = ['影片来源', '来源', '来源顺序', 'NFO', '本地 NFO', '番号', '电影', '剧集', '动画', '分类', '启用', '站点', '辅助识别', '在线来源', '播放页显示影片信息'] as const
+export const LIBRARY_SOURCE_KEYWORDS = ['影片来源', '离线资料库', 'R18.dev', '来源', '来源顺序', 'NFO', '本地 NFO', '番号', '电影', '剧集', '动画', '分类', '启用', '站点', '辅助识别', '在线来源', '播放页显示影片信息'] as const
 export const LIBRARY_KEY_KEYWORDS = ['来源密钥', 'Key', 'API Key', 'Access Token', 'TMDB', 'StashDB', 'ThePornDB'] as const
 
 const LIBRARY_SOURCE_LABELS = {
@@ -41,6 +41,7 @@ const LIBRARY_SOURCE_LABELS = {
   jav_code: `${MEDIA_CATEGORY_LABELS.jav_code}来源`,
   keys: '来源密钥',
   helpers: '辅助识别',
+  offline: '离线资料库',
   sites: '站点地址',
 } satisfies Record<LibrarySourceSection, string>
 

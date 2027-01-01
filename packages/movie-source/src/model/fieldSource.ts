@@ -15,7 +15,7 @@ import {
   TVMAZE_WEB_ORIGIN,
 } from '../registry/index.ts'
 
-export type MovieSourceEntry = Pick<MovieSourceProviderMeta, 'id' | 'detailUrl'>
+export type MovieSourceEntry = Pick<MovieSourceProviderMeta, 'id' | 'detailUrl' | 'snapshot' | 'recordKey'>
 
 export type MovieSourceField = 'title' | 'originalTitle' | 'plot' | 'outline' | 'year' | 'premiered'
   | 'runtime' | 'directors' | 'actors' | 'studios' | 'sets' | 'collection' | 'genres' | 'tags'
@@ -39,6 +39,8 @@ const pages: Partial<Record<MovieSourceEntry['id'], [string, RegExp]>> = {
 }
 
 export function movieSourceEntry(provider?: MovieSourceEntry): MovieSourceEntry | undefined {
+  if (provider?.id === 'R18.dev')
+    return { id: provider.id, snapshot: provider.snapshot, recordKey: provider.recordKey }
   if (!provider || (provider.id !== 'NFO' && !isMovieSourceId(provider.id)))
     return
   const { id, detailUrl } = provider

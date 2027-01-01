@@ -47,6 +47,7 @@
     "@115master/media-library": "workspace:*",
     "@115master/movie-code": "workspace:*",
     "@115master/movie-source": "workspace:*",
+    "@115master/offline-catalog": "workspace:*",
     "@115master/player-drivers": "workspace:*",
     "@115master/player-features": "workspace:*",
     "@115master/player-session": "workspace:*",

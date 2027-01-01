@@ -117,6 +117,7 @@ export type {
   VideoNfoLookupResult,
   VideoNfoLookupTarget,
 } from './nfo/index.ts'
+export { r18Adapter, resolveR18 } from './offline/r18.ts'
 export {
   DEFAULT_LOCAL_NFO_WINDOW_MS,
   DEFAULT_PORTRAIT_LIMIT,
@@ -184,12 +185,12 @@ export type {
 export { mergeMovieSourceResults, mergeNfoMovie } from './orchestrator/merge.ts'
 export { lookupByCodeOrOshash, lookupWithCacheFallback } from './orchestrator/single.ts'
 export type { CodeOrOshashLookupOptions, FallbackLookupOptions } from './orchestrator/single.ts'
+
 export {
   createSourceRateLimiterPool,
   getSourceRateLimitPolicy,
   SOURCE_RATE_LIMIT_POLICIES,
 } from './orchestrator/sourcePool.ts'
-
 export type {
   AdaptivePacingSignal,
   RecordOutcomeOptions,
@@ -222,21 +223,21 @@ export {
   getJavBusSearchUrl,
 } from './providers/javbus/client.ts'
 export type { JavBusClientOptions } from './providers/javbus/client.ts'
-export { parseJavBusHtml } from './providers/javbus/parser.ts'
 
+export { parseJavBusHtml } from './providers/javbus/parser.ts'
 export type { ParseJavBusOptions } from './providers/javbus/parser.ts'
 export {
   createJavDBClient,
   getJavDBSearchUrl,
 } from './providers/javdb/client.ts'
 export type { JavDBClientOptions } from './providers/javdb/client.ts'
-export { parseJavDBHtml, parseJavDBSearchDetailUrl } from './providers/javdb/parser.ts'
 
+export { parseJavDBHtml, parseJavDBSearchDetailUrl } from './providers/javdb/parser.ts'
 export type { ParseJavDBDetailOptions, ParseJavDBSearchOptions } from './providers/javdb/parser.ts'
 export { createJustWatchClient, findJustWatchMedia } from './providers/justwatch/client.ts'
 export type { JustWatchClientOptions } from './providers/justwatch/client.ts'
-export { createLibreDmmClient, isLibreDmmCompatibleFile, libreDmmCode, parseLibreDmmMovie } from './providers/libredmm/client.ts'
 
+export { createLibreDmmClient, isLibreDmmCompatibleFile, libreDmmCode, parseLibreDmmMovie } from './providers/libredmm/client.ts'
 export {
   filterAllowedAssetUrl,
   filterTrustedImageOriginUrl,
@@ -268,8 +269,8 @@ export {
 export type { ThePornDBCategory } from './providers/theporndb/parser.ts'
 export { createTmdbClient, findTmdbMovie } from './providers/tmdb/client.ts'
 export type { TmdbClientOptions } from './providers/tmdb/client.ts'
-export { createTvMazeClient, findTvMazeShow } from './providers/tvmaze/client.ts'
 
+export { createTvMazeClient, findTvMazeShow } from './providers/tvmaze/client.ts'
 export type { TvMazeClientOptions } from './providers/tvmaze/client.ts'
 export type {
   MediaLookupQuery,

@@ -13,6 +13,7 @@ import { useMediaLibraryStore } from '@/mediaLibrary'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { userSettings } from '@/utils/userSettings'
 import MovieSourcePreferences from './MovieSourcePreferences'
+import OfflinePreferences from './OfflinePreferences'
 import { PreferenceHelp } from './PreferenceHelp'
 import SourceKeyPreferences, { sourceKeyCategories } from './SourceKeyPreferences'
 
@@ -345,6 +346,7 @@ export default defineComponent({
           <FieldGroup title="来源管理">
             {link(['library', 'sources', 'keys'], '来源密钥', configuredKeys.value.length ? `已配置 ${configuredKeys.value.length} 个` : '未设置')}
             {link(['library', 'sources', 'helpers'], '辅助识别', movieHelper.value || animeHelper.value ? '自动' : '已暂停')}
+            {link(['library', 'sources', 'offline'], '离线资料库', 'R18.dev')}
             {link(['library', 'sources', 'sites'], '站点地址', customSites.value ? '已自定义' : '默认')}
           </FieldGroup>
         </>
@@ -395,6 +397,8 @@ export default defineComponent({
           </div>
         )
       }
+      if (page === 'offline')
+        return <OfflinePreferences />
       if (page === 'helpers')
         return helpers()
       if (page === 'sites') {

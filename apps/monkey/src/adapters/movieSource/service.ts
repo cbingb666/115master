@@ -53,6 +53,7 @@ import {
   readSelection,
   resolveStoredCategoryOrders,
 } from '@/gallery/preferences/order'
+import { catalogs, lookupOffline } from '@/offline'
 import { historySessionSignal, readUid } from '@/pages/video/data/historyAccount'
 import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
 import { getEffectiveThePornDBConfig, readThePornDB } from '@/preferences/thePornDB'
@@ -269,6 +270,7 @@ const hostCacheOptions = {
 
 /** 全局唯一共享刮削引擎实例：影库后台与前台统一经由它调度并共享限流/熔断/人机验证态。 */
 export const hostScraperEngine = createScraperEngine({
+  lookupOffline: catalogs.some(item => item.available) ? lookupOffline : undefined,
   config: monkeyMovieConfigPort,
   transports: hostTransports,
   cache: hostCacheOptions,
@@ -490,6 +492,7 @@ export const hostMovieService: MovieScraperService = {
   createFileOshash: baseHostMovieService.createFileOshash,
   testConnection: baseHostMovieService.testConnection,
   createBatchSession: options => baseHostMovieService.createBatchSession({
+    lookupOffline: catalogs.some(item => item.available) ? lookupOffline : undefined,
     doubanFallbackCooldown: hostDoubanFallbackCooldown,
     ...options,
   }),
@@ -511,6 +514,11 @@ export const hostMovieService: MovieScraperService = {
       return undefined
 
     const snapshot = monkeyMovieConfigPort.getSnapshot()
+    if (!input.sourceIds?.length) {
+      const offline = await lookupOffline(avNumber, signal ?? new AbortController().signal)
+      if (offline && !input.isCancelled?.())
+        return offline
+    }
     const requestedIds = input.sourceIds?.length ? input.sourceIds : (['JavDB', 'JavBus'] as const)
     const providers: MovieSourceProvider[] = []
 

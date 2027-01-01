@@ -13,6 +13,8 @@ export interface DetailSource {
 }
 
 function sourceName(id: MovieSourceEntry['id']): string {
+  if (id === 'R18.dev')
+    return 'R18.dev（离线）'
   return id === 'NFO' ? '本地 NFO' : getMovieSourceMeta(id).name
 }
 
@@ -20,7 +22,7 @@ function sourceName(id: MovieSourceEntry['id']): string {
 function recordedSources(record: MediaRecordRow): DetailSource[] {
   const sites = new Map<MovieSourceEntry['id'], DetailSource>()
   for (const name of record.sources ?? []) {
-    const id = name === 'NFO' ? name : MOVIE_SOURCE_REGISTRY.find(source => source.id === name || source.name === name)?.id
+    const id = name === 'NFO' || name === 'R18.dev' ? name : MOVIE_SOURCE_REGISTRY.find(source => source.id === name || source.name === name)?.id
     if (!id || sites.has(id))
       continue
     const url = movieSourceEntry({ id, detailUrl: record.detailUrl })?.detailUrl

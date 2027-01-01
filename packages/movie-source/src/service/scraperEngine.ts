@@ -96,11 +96,11 @@ export interface ScrapeOneRequest {
 }
 
 export type ScrapeOutcome
-  = | { status: 'matched', result: MovieSourceResult, matchedSource: MovieSourceId | 'NFO', elapsedMs: number }
+  = | { status: 'matched', result: MovieSourceResult, matchedSource: MovieSourceResult['provider']['id'], elapsedMs: number }
     | { status: 'unmatched', failureReason?: string, elapsedMs: number, completeTitleIdentity?: (signal: AbortSignal) => Promise<ScrapeOutcome> }
     | {
       status: 'failed'
-      matchedSource?: MovieSourceId | 'NFO'
+      matchedSource?: MovieSourceResult['provider']['id']
       failureReason: string
       errorCode?: ScraperErrorCode
       retryAfterMs?: number
@@ -109,6 +109,7 @@ export type ScrapeOutcome
     }
 
 export interface ScraperEngineOptions {
+  lookupOffline?: (code: string, signal: AbortSignal) => Promise<MovieSourceResult | undefined>
   config: MovieSourceConfigPort
   transports: MovieTransportFactory
   cache?: WithMovieCacheOptions
@@ -142,11 +143,11 @@ export interface ScraperEngine {
 }
 
 type SharedScrapeOutcome
-  = | { status: 'matched', result: MovieSourceResult, matchedSource: MovieSourceId | 'NFO', elapsedMs?: number }
+  = | { status: 'matched', result: MovieSourceResult, matchedSource: MovieSourceResult['provider']['id'], elapsedMs?: number }
     | { status: 'unmatched', failureReason?: string, elapsedMs?: number }
     | {
       status: 'failed'
-      matchedSource?: MovieSourceId | 'NFO'
+      matchedSource?: MovieSourceResult['provider']['id']
       failureReason: string
       errorCode?: ScraperErrorCode
       retryAfterMs?: number
@@ -775,6 +776,13 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     const orderedIds: MovieSourceId[] = explicitTmdbOnly
       ? ['TMDB']
       : getEffectiveCategorySources(category!, policy.categoryOrders, effectiveEnabled)
+    const offlineCode = effectiveInput.identity.code ?? effectiveInput.identity.parsed.javCode
+    if (category === 'jav_code' && offlineCode && options.lookupOffline && (!refresh || !orderedIds.length) && !local) {
+      const offline = await identityClock.within(startedAt + hardDeadlineMs, signal, active => options.lookupOffline!(offlineCode, active)).catch(() => undefined)
+      signal.throwIfAborted()
+      if (offline?.movie.title)
+        return { status: 'matched', result: offline, matchedSource: offline.provider.id, elapsedMs: Math.max(0, now() - startedAt) }
+    }
     if (!orderedIds.length)
       return unavailable('未启用可用在线来源')
 

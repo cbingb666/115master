@@ -106,7 +106,9 @@ export interface MemoryKeyValueCacheOptions {
 }
 
 export interface MovieSourceProviderMeta {
-  id: MovieSourceId | 'NFO'
+  id: MovieSourceId | 'NFO' | 'R18.dev'
+  snapshot?: string
+  recordKey?: string
   name: string
   baseUrl?: string
   detailUrl?: string

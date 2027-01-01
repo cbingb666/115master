@@ -112,6 +112,7 @@ export interface MovieBatchSessionOptions<
   cacheMaxEntries?: number
   cacheTtlMs?: number
   cacheNegativeTtlMs?: number
+  lookupOffline?: (code: string, signal: AbortSignal) => Promise<MovieSourceResult<Ctx> | undefined>
   loadLocal: (item: TItem, ctx: Ctx) => Promise<BatchMergeSitePayload<Ctx>>
   createOnlineArtworkHandle: (
     source: ConfiguredMovieSource,
@@ -500,6 +501,7 @@ export function createMovieBatchSession<
             paceHttpByCtx.set(next, meta.paceHttp)
           return next
         },
+        lookupOffline: options.lookupOffline,
         loadLocal: () => options.loadLocal(item, ctx),
       }, ctx)
     }

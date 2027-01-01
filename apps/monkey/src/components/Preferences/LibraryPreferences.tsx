@@ -10,6 +10,7 @@ import { MediaLibraryFolderPicker } from '@/components/MediaLibrary'
 import { useGallerySettings } from '@/gallery/preferences'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { offlineVersions } from '@/offline'
 import {
   closeLibraryOnboardingPreview,
   libraryUi,
@@ -67,6 +68,8 @@ export default defineComponent({
     const scopeInvalid = computed(() => scopeMode.value === 'folders' && draftFolders.value.length === 0)
 
     const sourceDescription = computed(() => {
+      if (offlineVersions.value.some(Boolean))
+        return gallery.permission.preferences.nfo ? '优先读取本地 NFO，再查离线资料库。' : '番号影片优先查询离线资料库。'
       const online = gallery.onlineSourceCount > 0
       return gallery.permission.preferences.nfo
         ? (online ? '优先读取本地 NFO。' : '只读取本地 NFO。')

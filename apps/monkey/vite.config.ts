@@ -141,6 +141,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
             'javdb.com',
             'www.avbase.net',
             'www.libredmm.com',
+            'r18dotdev.s3.eu-west-1.wasabisys.com',
             'pics.dmm.co.jp',
             'awsimgsrc.dmm.co.jp',
             'image.mgstage.com',

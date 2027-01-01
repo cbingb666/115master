@@ -117,6 +117,7 @@ export interface BatchMergeOptions<Ctx> {
   signal: AbortSignal
   bad?: ReadonlySet<string>
   state: BatchMergeState<Ctx>
+  lookupOffline?: (code: string, signal: AbortSignal) => Promise<MovieSourceResult<Ctx> | undefined>
   loadLocal: () => Promise<BatchMergeSitePayload<Ctx>>
   /** 目录快照是否已完整（为 true 时本地 NFO 0ms 同步匹配；为 false 时启用本地/在线并行 600ms 窗口） */
   isLocalFast?: boolean
@@ -308,7 +309,7 @@ export async function resolveBatchMerge<Ctx>(
 
   if (!useParallelLocalWindow) {
     const local = getLocal()
-    if (local.stills.length || !enableOnline)
+    if (local.stills.length || (!enableOnline && (!options.lookupOffline || local.result)))
       return local
   }
 
@@ -332,6 +333,19 @@ export async function resolveBatchMerge<Ctx>(
 
   const effectiveCategory = resolveEffectiveCategory(identity, strictCode)
   state.category = effectiveCategory
+  if (options.lookupOffline && strictCode && effectiveCategory === 'jav_code' && !state.local?.result) {
+    const offline = await options.lookupOffline(strictCode, signal)
+    signal.throwIfAborted()
+    if (offline) {
+      if (pendingLocal)
+        await pendingLocal
+      signal.throwIfAborted()
+      if (!state.local?.result)
+        return { ...emptyLocal, result: offline }
+    }
+  }
+  if (!enableOnline)
+    return getLocal()
 
   /** 显式 [tmdb-ID] 时，只要 TMDB 在任一媒体分类启用，就允许参与番号回退。 */
   const explicitTmdbForJav = Boolean(identity.parsed.explicitIds?.tmdb)

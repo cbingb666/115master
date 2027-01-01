@@ -59,7 +59,7 @@ export interface FileOshashController {
 }
 
 export interface PrimarySourceSelectionItem {
-  id: MovieSourceId
+  id: Exclude<MovieSourceResult['provider']['id'], 'NFO'>
   lazy?: boolean
   failed?: boolean
   empty?: boolean
@@ -117,7 +117,7 @@ export interface SingleLookupPlan {
   readonly oshash?: FileOshashController
   selectPrimarySource: (options: Omit<PrimarySourceSelectionOptions, 'sources'> & {
     sources?: readonly PrimarySourceSelectionItem[]
-  }) => MovieSourceId | 'NFO' | undefined
+  }) => MovieSourceResult['provider']['id'] | undefined
 }
 
 export interface FallbackLookupInput {
@@ -280,7 +280,7 @@ export function createFileOshashController(
  */
 export function selectPrimaryMovieSource(
   options: PrimarySourceSelectionOptions,
-): MovieSourceId | 'NFO' | undefined {
+): MovieSourceResult['provider']['id'] | undefined {
   const { sources, hasNfo = false, selected } = options
   if (selected) {
     if (selected === 'NFO' && hasNfo)

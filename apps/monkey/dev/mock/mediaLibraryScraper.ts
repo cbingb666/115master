@@ -19,6 +19,7 @@ import {
 import { createMovieSourceClient, DEFAULT_STASHDB_CONFIG, DEFAULT_THEPORNDB_CONFIG } from '@115master/movie-source/service'
 import { createHostLibreDmmClient } from '@/adapters/movieSource/libreDmm'
 import { hostCircuitBreaker } from '@/adapters/movieSource/service'
+import { lookupOffline } from '@/offline'
 import { mockActorAliasCredits } from './actorAliases'
 
 const MOCK_POSTERS = [
@@ -262,9 +263,11 @@ export function createMockScraperEngine(): ScraperEngine {
     async scrapeOne(req: ScrapeOneRequest): Promise<ScrapeOutcome> {
       const scenario = new URLSearchParams(location.search)
       if ((req.refresh && scenario.has('filmRefetch'))
+        || (scenario.has('offlineCatalog') && req.input.fileName.startsWith('DEMO-001 '))
         || ((scenario.get('libreDmm') === 'cold' && req.input.fileName.startsWith('DEMO-001 '))
           || (scenario.get('libreDmm') === 'public' && req.input.fileName.startsWith('YJNS-002 ')))) {
         refreshScraper ??= createScraperEngine({
+          lookupOffline,
           config: {
             getSnapshot: () => ({ javOrigins: DEFAULT_JAV_ORIGINS, stashDB: DEFAULT_STASHDB_CONFIG, thePornDB: DEFAULT_THEPORNDB_CONFIG }),
           },

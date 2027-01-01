@@ -1246,3 +1246,34 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     engine.dispose()
   })
 })
+
+it('prioritizes NFO and can match from the local catalog with all online sources disabled', async () => {
+  const transport = vi.fn<MovieTransport>()
+  const lookupOffline = vi.fn(async (): Promise<MovieSourceResult> => ({
+    movie: { title: 'Offline' },
+    provider: { id: 'R18.dev', name: 'R18.dev' },
+    sources: ['R18.dev'],
+  }))
+  const engine = createScraperEngine({
+    config: { getSnapshot: () => createSnapshot() },
+    transports: { anonymous: transport, credential: transport, bounded: transport },
+    lookupOffline,
+  })
+  try {
+    const fileName = 'ABC-123.mkv'
+    const request = {
+      input: { fileName, identity: identifyMedia({ filename: fileName }), loadLocalNfo: async () => ({ title: 'NFO' }) },
+      signal: new AbortController().signal,
+      priority: 0 as const,
+      policy: createPolicy({ nfoEnabled: true, enabledSources: [] }),
+    }
+    expect(await engine.scrapeOne(request)).toMatchObject({ matchedSource: 'NFO' })
+    expect(lookupOffline).not.toHaveBeenCalled()
+    request.policy.nfoEnabled = false
+    expect(await engine.scrapeOne(request)).toMatchObject({ matchedSource: 'R18.dev' })
+    expect(transport).not.toHaveBeenCalled()
+  }
+  finally {
+    engine.dispose()
+  }
+})

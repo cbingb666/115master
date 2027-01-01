@@ -26,6 +26,7 @@ import {
   hasStoredMediaLibraryEnabledHint,
   useMediaLibraryStore,
 } from '@/mediaLibrary'
+import { catalogs, lookupOffline, offlineVersions } from '@/offline'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
 import { getEffectiveThePornDBConfig, readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
@@ -44,7 +45,7 @@ interface MovieFile {
 }
 
 interface MovieInfoSource {
-  label: SiteName
+  label: Exclude<MovieSourceResult['provider']['id'], 'NFO'>
   info: ReturnType<typeof createMovieInfoState>
   lazy?: boolean
   imageReferer?: string
@@ -358,6 +359,24 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
     { immediate: true, flush: 'sync' },
   )
 
+  const offline = shallowRef<MovieSourceResult | null>()
+  watch([avNumber, offlineVersions], ([code], _, cleanup) => {
+    offline.value = undefined
+    if (!code || !catalogs.some(item => item.available)) {
+      offline.value = null
+      return
+    }
+    const controller = new AbortController()
+    cleanup(() => controller.abort())
+    void lookupOffline(code, controller.signal).then((result) => {
+      if (!controller.signal.aborted)
+        offline.value = result ?? null
+    }).catch(() => {
+      if (!controller.signal.aborted)
+        offline.value = null
+    })
+  }, { immediate: true, flush: 'sync' })
+
   let cachedByRevision = new Map<string, MovieInfoSource>()
   const sources = computed<MovieInfoSource[]>(() => {
     const currentFile = file.value
@@ -416,7 +435,17 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
       }
     }
 
+    if (offline.value === undefined)
+      return []
     const nextCache = new Map<string, MovieInfoSource>()
+    if (offline.value && offline.value.provider.id !== 'NFO') {
+      const result = offline.value
+      cachedByRevision = nextCache
+      return [
+        { label: offline.value.provider.id, info: createMovieInfoState(async () => result, result) },
+        ...plan.sources.map(entry => toMovieInfoSource(entry, { forceLazy: true })),
+      ]
+    }
     const list = plan.sources.map((entry) => {
       const existing = cachedByRevision.get(entry.revisionKey)
       const source = existing ?? toMovieInfoSource(entry)

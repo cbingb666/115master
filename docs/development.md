@@ -44,7 +44,7 @@ pnpm dev
 | --- | --- | --- |
 | 播放器与媒体 | `packages/player-drivers`（`@115master/player-drivers`）、`packages/player-features`（`@115master/player-features`）、`packages/player-session`（`@115master/player-session`）、`packages/player-ui`（`@115master/player-ui`）、`packages/demuxer`（`@115master/demuxer`） | 播放内核驱动、播放功能模块、会话事件、播放器界面与自研解复用器 |
 | 界面组件 | `packages/ui`（`@115master/ui`）、`packages/login-ui`（`@115master/login-ui`） | 应用无关的基础 UI 组件库与共享 115 登录视图 |
-| 网盘与影库数据 | `packages/drive115`（`@115master/drive115`）、`packages/file-index`（`@115master/file-index`）、`packages/media-library`（`@115master/media-library`）、`packages/movie-code`（`@115master/movie-code`）、`packages/movie-source`（`@115master/movie-source`）、`packages/subtitle-source`（`@115master/subtitle-source`） | 115 API 客户端、独立文件索引、独立影库引擎、番号识别、影片刮削与字幕源 |
+| 网盘与影库数据 | `packages/drive115`（`@115master/drive115`）、`packages/file-index`（`@115master/file-index`）、`packages/media-library`（`@115master/media-library`）、`packages/offline-catalog`（`@115master/offline-catalog`）、`packages/movie-code`（`@115master/movie-code`）、`packages/movie-source`（`@115master/movie-source`）、`packages/subtitle-source`（`@115master/subtitle-source`） | 115 API 客户端、独立文件索引、独立影库引擎、离线资料索引、番号识别、影片刮削与字幕源 |
 | MCP 与本地运行时 | `packages/mcp`（`@115master/mcp`）、`packages/node-runtime`（`@115master/node-runtime`）、`packages/playwright115`（`@115master/playwright115`） | 面向 AI 助手的 MCP 服务、Node 本地文件系统/WebDAV 适配与真实页面 Playwright 校验工具 |
 | 基础与工程配置 | `packages/shared`（`@115master/shared`）、`packages/utils`（`@115master/utils`）、`packages/eslint-config`（`@115master/eslint-config`）、`packages/tsconfig`（`@115master/tsconfig`） | CDN 统一入口、公共工具、共享 ESLint 护栏与 TypeScript 配置 |
 
@@ -102,6 +102,7 @@ pnpm --filter @115master/monkey verify:cdn
 - [验证解复用器](development/demuxer.md)：`@115master/demuxer` 兼容测试与性能基准对比。
 - [用种子元数据核查影片代码提取](development/movie-code-audit.md)：采集样本并核查番号识别变更。
 - [AVBase 番号回退验证](development/avbase.md)说明作品核对方法、两组对照结果和请求开销。
+- [离线资料库](development/offline-catalog.md)说明如何共用下载、解压、索引、版本切换与查询流程，以及接入新库需要提供的适配器和测试。
 - 用同一批数据复跑刮削匹配和排队方案，见[影库匹配与队列离线对照](development/scrape-replay.md)。
 - [初始化美颜回归样本](development/video-beauty-samples.md)：WebGL2 色彩引擎与人像美颜的视觉回归样本及脚本。
 - [115Master MCP 包说明](../packages/mcp/README.md)：`@115master/mcp` 的本地开发、客户端接入与工具覆盖文档。

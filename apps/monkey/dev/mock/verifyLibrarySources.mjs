@@ -32,7 +32,7 @@ export async function verifyLibrarySources(page, origin, capture, { touch = fals
     movie: ['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch'],
     tv_episode: ['Douban', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch'],
     anime: ['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb'],
-    jav_code: ['JavDB', 'JavBus'],
+    jav_code: ['JavDB', 'JavBus', 'AVBase'],
   }
 
   if (touch) {
@@ -44,7 +44,7 @@ export async function verifyLibrarySources(page, origin, capture, { touch = fals
   }
   await click(button('影库', nav))
   await row.waitFor()
-  assert.match(await row.textContent(), /9 个在线来源/)
+  assert.match(await row.textContent(), /10 个在线来源/)
   await snap('library')
   const scroller = touch ? '.ui-navigation-stack__content' : '[data-preferences-scroll-pane]'
   const scrollTop = locator => locator.evaluate((node, selector) => node.closest(selector).scrollTop, scroller)
@@ -58,6 +58,7 @@ export async function verifyLibrarySources(page, origin, capture, { touch = fals
   await row.press('Enter')
   await keyRow.waitFor()
   await snap('sources')
+  assert.match(await link(`${sources}/offline`).textContent(), /离线资料库/)
   assert.match(await keyRow.textContent(), /未设置/)
   await click(link(`${sources}/movie`))
   await panel('movie').waitFor()
@@ -81,7 +82,7 @@ export async function verifyLibrarySources(page, origin, capture, { touch = fals
   await back('影库')
   assert.equal(await focused(row), true)
   assert.equal(await scrollTop(row), libraryScroll)
-  assert.match(await row.textContent(), /10 个在线来源/)
+  assert.match(await row.textContent(), /11 个在线来源/)
   await click(row)
   assert.match(await keyRow.textContent(), /已配置 1 个/)
   for (const [id, defaults] of Object.entries(expected)) {
