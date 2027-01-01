@@ -772,7 +772,7 @@ export function buildLibraryFilms(input: {
     const mediaType = record?.mediaType ?? 'movie'
     const ratingSource = ratingSourceLabel(record, primaryRating)
     const matchingRatings = record?.ratings.filter(item => item.source === ratingSource && primaryRating !== undefined && matchesStoredRating(item, primaryRating))
-    const ratingVotes = matchingRatings?.length === 1 ? matchingRatings[0]?.votes : undefined
+    const ratingVotes = mediaType === 'jav' && matchingRatings?.length === 1 ? matchingRatings[0]?.votes : undefined
     const directors = record?.directors?.map(person => person.name).filter(Boolean) ?? []
     const actors: LibraryFilm['actors'] = record?.actors?.length
       ? record.actors.map(actor => ({ name: actor.name, ...(actor.role ? { role: actor.role } : {}), ...(actor.url ? { url: actor.url } : {}) }))
