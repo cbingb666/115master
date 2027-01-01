@@ -70,7 +70,8 @@ function capturePosition(scroll: HTMLElement, trigger: HTMLElement | undefined, 
     : clicked?.dataset.film
       ? { film: clicked.dataset.film, rail: clicked.closest<HTMLElement>('[data-rail-id]')?.dataset.railId, play: trigger?.dataset.action === 'play-film' }
       : undefined
-  return { top: scroll.scrollTop, anchor, rails, results, focus }
+  const viewportSize = { width: scroll.clientWidth, height: scroll.clientHeight }
+  return { top: scroll.scrollTop, viewportSize, anchor, rails, results, focus }
 }
 
 function restorePosition(scroll: HTMLElement, saved: LibraryPosition): HTMLElement | undefined {
@@ -86,8 +87,10 @@ function restorePosition(scroll: HTMLElement, saved: LibraryPosition): HTMLEleme
       : position.left
     rail.scrollTo({ left, behavior: 'instant' })
   }
-  restoreTop(scroll, saved, cards)
-  const focus = saved.focus
+  return restoreScroll(scroll, saved, cards)
+}
+
+function findFocus(scroll: HTMLElement, focus: LibraryPosition['focus'], cards: HTMLElement[]) {
   if (focus && 'control' in focus)
     return [...scroll.querySelectorAll<HTMLElement>(returnFocusSelector)].find(el => el.dataset.libraryReturnFocus === focus.control)
   if (focus) {
@@ -101,13 +104,22 @@ function restorePosition(scroll: HTMLElement, saved: LibraryPosition): HTMLEleme
   }
 }
 
-function restoreTop(scroll: HTMLElement, saved: LibraryPosition, cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]) {
+function restoreScroll(scroll: HTMLElement, saved: LibraryPosition, cards = [...scroll.querySelectorAll<HTMLElement>(cardSelector)]) {
   const anchor = saved.anchor
   const card = anchor && cards.find(el => el.dataset.film === anchor.film && el.parentElement?.closest<HTMLElement>('[data-rail-id]')?.dataset.railId === anchor.rail)
   const top = card
     ? layoutTop(card) - layoutTop(scroll) - anchor.offset
     : saved.top
   scroll.scrollTo({ top, behavior: 'instant' })
+  const focus = findFocus(scroll, saved.focus, cards)
+  const viewport = saved.viewportSize
+  // 旋转或缩窄窗口后，原先的像素位置可能把焦点留在视口外。
+  if (focus && viewport && (viewport.width !== scroll.clientWidth || viewport.height !== scroll.clientHeight)) {
+    /** 海报比可用高度更高时，从下方滚回也要露出片名。 */
+    const block = focus.getBoundingClientRect().bottom > scroll.getBoundingClientRect().bottom ? 'end' : 'nearest'
+    focus.scrollIntoView({ block, inline: 'nearest', behavior: 'instant' })
+  }
+  return focus
 }
 
 export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
@@ -290,7 +302,7 @@ export function useLibraryPosition(ready: () => boolean, grid?: LibraryGrid) {
   function realign() {
     const saved = visit.value?.position
     if (scroll.value && saved && restoredTop !== undefined && (!grid || atRestoredPosition())) {
-      restoreTop(scroll.value, saved)
+      restoreScroll(scroll.value, saved)
       restoredTop = scroll.value.scrollTop
     }
   }

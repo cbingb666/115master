@@ -1902,6 +1902,17 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   await expectPlainLibrary()
 
   await verifyVersionActions(page)
+  const poster = page.locator('#rail-all [data-action="open-film"]').nth(4)
+  await poster.click()
+  await page.locator('[data-app-library-detail]').waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goBack()
+  await poster.waitFor()
+  assert.ok(await poster.evaluate((button) => {
+    const rect = button.getBoundingClientRect()
+    return document.activeElement === button && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+  }), '缩窄窗口后返回首页应能看见刚才打开的影片')
+  await page.setViewportSize({ width: 1440, height: 670 })
   await leaveLibrary()
   await page.setViewportSize({ width: 390, height: 844 })
   const openMenu = page.getByRole('button', { name: '打开菜单', exact: true })

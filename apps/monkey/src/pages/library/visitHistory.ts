@@ -16,6 +16,7 @@ export interface LibraryResultWindow {
 
 export interface LibraryPosition {
   top: number
+  viewportSize?: { width: number, height: number }
   anchor?: CardAnchor & { rail?: string }
   home?: { uid: string, picks: string[], recent: string[] }
   rails: Record<string, { left: number, anchor?: CardAnchor }>
