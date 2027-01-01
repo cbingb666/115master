@@ -815,6 +815,10 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(f1Binding?.status).toBe('failed')
     expect(f1Binding?.retryCount).toBe(1)
     expect(f1Binding?.retryNotBeforeMs).toBeGreaterThan(clock.now())
+    expect(await engine1.retryItems([c1Uid, f1Uid])).toBe(0)
+    expect(await engine1.retryAllFailed()).toBe(0)
+    expect((await libStore.getBinding(c1Uid))?.retryNotBeforeMs).toBe(c1Binding?.retryNotBeforeMs)
+    expect((await libStore.getBinding(f1Uid))?.retryNotBeforeMs).toBe(f1Binding?.retryNotBeforeMs)
 
     engine1.dispose()
     expect(clock.activeTimers()).toBe(0)

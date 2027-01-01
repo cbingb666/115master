@@ -296,7 +296,30 @@ export function normalizeLibraryCounts(counts?: Partial<LibraryCounts> | null): 
     processed: counts?.processed ?? 0,
     pendingRetry: counts?.pendingRetry ?? 0,
     retrying: counts?.retrying ?? 0,
+    ...(counts?.queuedFailed ? { queuedFailed: counts.queuedFailed } : {}),
+    ...(counts?.ignored ? { ignored: counts.ignored } : {}),
   }
+}
+
+export function issueCounts(counts: LibraryCounts) {
+  const total = counts.unmatched - (counts.ignored ?? 0) + counts.failed
+  const automatic = (counts.retrying ?? 0) + (counts.queuedFailed ?? 0)
+  return { total, automatic, manual: total - automatic }
+}
+
+function isIgnored(binding: MediaBinding) {
+  return binding.status === 'unmatched' && binding.failureReason === '已手动忽略'
+}
+
+export function matchesQueue(binding: MediaBinding, queue: AuditQuery['queue']) {
+  if (!queue)
+    return true
+  if (binding.status === 'unmatched')
+    return queue !== 'automatic' && !isIgnored(binding)
+  if (binding.status !== 'failed')
+    return false
+  const automatic = binding.pendingRetry || binding.retryNotBeforeMs !== undefined
+  return queue === 'issues' || (queue === 'automatic') === automatic
 }
 
 export function adjustBindingCounts(counts: LibraryCounts, binding: MediaBinding, delta: 1 | -1): void {
@@ -307,6 +330,10 @@ export function adjustBindingCounts(counts: LibraryCounts, binding: MediaBinding
   }
   counts.presentFiles += delta
   counts[binding.status] += delta
+  if (binding.status === 'failed' && binding.pendingRetry)
+    counts.queuedFailed = (counts.queuedFailed ?? 0) + delta
+  if (isIgnored(binding))
+    counts.ignored = (counts.ignored ?? 0) + delta
   if (binding.status !== 'pending')
     counts.processed += delta
   if (binding.pendingRetry)
@@ -404,6 +431,8 @@ export function buildAuditRowsAndFilter(
     if (query.presence && query.presence !== 'all' && binding.presence !== query.presence)
       continue
     if (query.status && query.status !== 'all' && binding.status !== query.status)
+      continue
+    if (!matchesQueue(binding, query.queue))
       continue
     if (query.mediaType && binding.parsedIdentity.category !== query.mediaType)
       continue

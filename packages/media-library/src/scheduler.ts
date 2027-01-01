@@ -1870,7 +1870,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const presentUids: FileUid[] = []
     for (const fileUid of fileUids) {
       const binding = bindingByUid.get(fileUid)
-      if (binding?.presence === 'present')
+      if (binding?.presence === 'present' && !binding.pendingRetry && binding.retryNotBeforeMs === undefined)
         presentUids.push(fileUid)
     }
     if (!presentUids.length)

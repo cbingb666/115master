@@ -284,6 +284,10 @@ export interface LibraryCounts {
   pendingRetry: number
   /** 已排程自动重试（退避失败或全源冷却）的在库文件数，不含 pendingRetry */
   retrying: number
+  /** 已排队的失败重试，与退避中的 retrying 互斥。 */
+  queuedFailed?: number
+  /** 未匹配中已手动忽略的数量。 */
+  ignored?: number
 }
 
 export interface LibraryErrorInfo {
@@ -312,6 +316,7 @@ export interface MediaLibrarySnapshot {
 export interface AuditQuery {
   sourceId?: SourceId
   status?: 'all' | MatchStatus
+  queue?: 'issues' | 'manual' | 'automatic'
   presence?: 'all' | PresenceStatus
   mediaType?: MediaCategory
   keyword?: string
@@ -348,6 +353,8 @@ export interface AuditRow {
 }
 
 export interface AuditQueryResult {
+  /** 当前查询所有页中可手动重试的失败数。 */
+  retryableFailed?: number
   rows: AuditRow[]
   total: number
   counts: LibraryCounts
