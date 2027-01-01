@@ -26,6 +26,9 @@ const defaults = {
   showDriveActressAvatar: false,
   showPlayerMovieInfo: false,
   autoMatchNewVideos: true,
+  autoResumeMatching: true,
+  matchRetryLimit: 5,
+  matchTimeoutSeconds: 5,
   imageClickZoom: 3,
   searchHistoryLimit: 10,
   searchHistory: [],
@@ -491,6 +494,18 @@ it('保存并恢复自动匹配新视频偏好，非法值回退到开启', () =
   settings.destroy()
   localStorage.setItem(storageKey, JSON.stringify({ autoMatchNewVideos: 'false' }))
   expect(new UserSettings().value.autoMatchNewVideos).toBe(true)
+})
+
+it('保存续配、超时和重试偏好，旧配置使用默认值', () => {
+  const settings = new UserSettings()
+  expect(settings.value).toMatchObject({ autoResumeMatching: true, matchTimeoutSeconds: 5, matchRetryLimit: 5 })
+  settings.value.autoResumeMatching = false
+  settings.value.matchTimeoutSeconds = 10
+  settings.value.matchRetryLimit = 0
+  settings.destroy()
+  const restored = new UserSettings()
+  expect(restored.value).toMatchObject({ autoResumeMatching: false, matchTimeoutSeconds: 10, matchRetryLimit: 0 })
+  restored.destroy()
 })
 
 describe('browsing and movie display preferences', () => {

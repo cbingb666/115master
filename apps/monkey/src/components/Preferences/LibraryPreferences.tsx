@@ -70,7 +70,7 @@ export default defineComponent({
 
     const sourceDescription = computed(() => {
       if (offlineVersions.value.some(Boolean))
-        return gallery.permission.preferences.nfo ? '优先读取本地 NFO，再查离线资料库。' : '番号影片优先查询离线资料库。'
+        return gallery.permission.preferences.nfo ? '优先读取本地 NFO。番号影片也可查离线资料库。' : '番号影片优先查询离线资料库。'
       const online = gallery.onlineSourceCount > 0
       return gallery.permission.preferences.nfo
         ? (online ? '优先读取本地 NFO。' : '只读取本地 NFO。')
@@ -232,6 +232,7 @@ export default defineComponent({
                 class="w-full"
                 size="sm"
                 aria-label="扫描范围"
+                disabled={busy.value}
                 options={SCOPE_OPTIONS}
                 modelValue={scopeMode.value}
                 onUpdate:modelValue={value => scopeMode.value = value}
@@ -239,7 +240,7 @@ export default defineComponent({
               <p class="ui-text-muted text-xs leading-relaxed">
                 {scopeMode.value === 'all'
                   ? '自动包含网盘里现有的视频，以及之后新增的视频。'
-                  : '只扫描下面勾选的目录。'}
+                  : '扫描所选目录及其子目录。'}
               </p>
             </div>
           </FieldGroup>
@@ -260,7 +261,10 @@ export default defineComponent({
             </FieldGroup>
           )}
 
-          <div class="flex flex-wrap items-center gap-2">
+          <p class="ui-text-muted m-0 text-xs leading-relaxed">
+            {enabled.value ? '保存后会按新范围重新扫描。' : '开启影库后，会按保存的范围扫描。'}
+          </p>
+          <div class="flex flex-wrap items-center justify-end gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -287,9 +291,6 @@ export default defineComponent({
               {scopeSaveError.value}
             </p>
           )}
-          <p class="ui-text-muted m-0 text-xs leading-relaxed">
-            修改范围会立即按新范围重新扫描，不会删除已匹配的影片。
-          </p>
         </div>
       )
     }
@@ -353,11 +354,6 @@ export default defineComponent({
               </Button>
             </div>
           )}
-          <FieldGroup>
-            <ActionRow label="使用引导" data-action="replay-onboarding" disabled={!enabled.value} onClick={replayOnboarding}>
-              {{ trailing: () => <span class="ui-text-muted text-xs">{enabled.value ? '重新查看' : '开启后可查看'}</span> }}
-            </ActionRow>
-          </FieldGroup>
           <FieldGroup title="扫描与匹配">
             {{
               default: () => (
@@ -365,10 +361,29 @@ export default defineComponent({
                   <ActionRow
                     label="扫描范围"
                     data-action="pref-scope-open"
+                    data-pref-link="library/scope"
                     onClick={event => emit('openPage', ['library', 'scope'], event)}
                   >
                     {{ trailing: () => <span class="ui-text-muted text-xs" data-pref-library-scope-summary="">{scopeSummary.value}</span> }}
                   </ActionRow>
+                  <ActionRow
+                    label="高级设置"
+                    description={sourceDescription.value}
+                    data-action="pref-goto-sources"
+                    data-pref-link="library/sources"
+                    onClick={event => emit('openPage', ['library', 'sources'], event)}
+                  >
+                    {{ trailing: () => (
+                      <span class="ui-text-muted text-right text-xs">
+                        {gallery.onlineSourceCount ? `${gallery.onlineSourceCount} 个在线来源` : '在线来源已关闭'}
+                      </span>
+                    ) }}
+                  </ActionRow>
+                  <FieldRow label="自动续配" htmlFor="pref-library-auto-resume">
+                    {({ id }: FieldRowSlotProps) => (
+                      <Switch id={id} size="sm" modelValue={browsing.autoResumeMatching.value} onUpdate:modelValue={value => browsing.autoResumeMatching.value = value} />
+                    )}
+                  </FieldRow>
                   <FieldRow
                     label="自动匹配新视频"
                     htmlFor="pref-library-auto-match"
@@ -386,19 +401,6 @@ export default defineComponent({
                       />
                     )}
                   </FieldRow>
-                  <ActionRow
-                    label="影片来源"
-                    description={sourceDescription.value}
-                    data-action="pref-goto-sources"
-                    data-pref-link="library/sources"
-                    onClick={event => emit('openPage', ['library', 'sources'], event)}
-                  >
-                    {{ trailing: () => (
-                      <span class="ui-text-muted text-right text-xs">
-                        {gallery.onlineSourceCount ? `${gallery.onlineSourceCount} 个在线来源` : '在线来源已关闭'}
-                      </span>
-                    ) }}
-                  </ActionRow>
                 </>
               ),
               footer: () => pendingCount.value > 0 && (
@@ -409,6 +411,11 @@ export default defineComponent({
                 </p>
               ),
             }}
+          </FieldGroup>
+          <FieldGroup>
+            <ActionRow label="使用引导" data-action="replay-onboarding" disabled={!enabled.value} onClick={replayOnboarding}>
+              {{ trailing: () => <span class="ui-text-muted text-xs">{enabled.value ? '重新查看' : '开启后可查看'}</span> }}
+            </ActionRow>
           </FieldGroup>
           <FieldGroup title="本机数据">
             <FieldRow label="匹配记录与缓存" htmlFor={false} description="清空不会影响网盘里的视频、字幕和标签。">

@@ -30,6 +30,7 @@ import {
 } from '@115master/movie-source'
 import { buildDedupeQueryKey, buildMediaRecordFromResult } from './recordBuilder.ts'
 import {
+  createMediaKey,
   DEFAULT_FILE_BACKOFF_SCHEDULE_MS,
   DEFAULT_MAX_AUTO_RETRIES,
 } from './types.ts'
@@ -38,6 +39,7 @@ import {
   cloneBinding,
   createAbortError,
   extractPathParentNames,
+  identifyLibraryFile,
   isAutoRetryScheduled,
   isSameContentHash,
 } from './utils.ts'
@@ -46,7 +48,6 @@ export const DEFAULT_BACKGROUND_TICK_DELAY_MS = 50
 export const DEFAULT_MAX_BACKGROUND_CONCURRENCY = 24
 export const DEFAULT_FOREGROUND_TIMEOUT_MS = 5000
 const MIN_COOLDOWN_SLEEP_MS = 1000
-const MAX_COOLDOWN_SLEEP_MS = 10 * 60_000
 const DEFAULT_COOLDOWN_SLEEP_MS = 60_000
 const QUEUE_TIMEOUT_BACKOFF_MIN_MS = 15_000
 const QUEUE_TIMEOUT_BACKOFF_MAX_MS = 60_000
@@ -98,6 +99,8 @@ export interface MediaScrapeSchedulerOptions {
   maxBackgroundConcurrency?: number
   foregroundTimeoutMs?: number
   fileBackoffScheduleMs?: readonly number[]
+  getRetryLimit?: () => number
+  canResumeSource?: () => boolean
   maxAutoRetries?: number
   random?: () => number
 }
@@ -251,7 +254,7 @@ function buildScrapeIdentity(
     }
   }
 
-  return identifyMedia({
+  return identifyLibraryFile({
     filename: binding.fileSnapshot.name,
     parentDirName: effectiveParents?.[0],
     parentDirNames: effectiveParents,
@@ -279,7 +282,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   const fileBackoffScheduleMs = options.fileBackoffScheduleMs?.length
     ? options.fileBackoffScheduleMs
     : DEFAULT_FILE_BACKOFF_SCHEDULE_MS
-  const maxAutoRetries = options.maxAutoRetries ?? DEFAULT_MAX_AUTO_RETRIES
+  const retryLimit = () => options.getRetryLimit?.() ?? options.maxAutoRetries ?? DEFAULT_MAX_AUTO_RETRIES
   const random = options.random ?? (() => Math.random())
 
   const bgQueue = new Map<FileUid, BackgroundQueueItem>()
@@ -804,17 +807,19 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const updated: MediaBinding = {
       ...cloneBinding(guard.latest),
       parsedIdentity,
-      ...(binding.season !== undefined ? { season: binding.season } : {}),
-      ...(binding.episode !== undefined ? { episode: binding.episode } : {}),
+      season: binding.season,
+      episode: binding.episode,
       ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
       mediaKey: record.mediaKey,
       dedupeQueryKey,
       status: 'matched',
+      matchCandidates: undefined,
       matchedSource,
       elapsedMs,
       failureReason: undefined,
       pendingRetry: false,
       retryCount: 0,
+      waitingForSource: undefined,
       retryNotBeforeMs: undefined,
       scrapedAtMs: now,
       updatedAtMs: now,
@@ -845,6 +850,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     elapsedMs: number,
     policyVersion: number,
     initialOverrideLockedAtMs?: number,
+    matchCandidates?: MediaRecordRow[],
   ): Promise<{ binding: MediaBinding, stale: boolean }> {
     const guard = await resolveWritableBinding(binding, initialOverrideLockedAtMs)
     if (guard.stale)
@@ -852,21 +858,25 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     const now = clock.now()
     const mergedDerived = guard.latest.derived ?? binding.derived
-    const resolvedDedupeKey = binding.dedupeQueryKey
-      ?? buildDedupeQueryKey(binding.parsedIdentity)
-      ?? guard.latest.dedupeQueryKey
+    const resolvedDedupeKey = binding.parsedIdentity.category === 'unknown'
+      ? undefined
+      : binding.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity) ?? guard.latest.dedupeQueryKey
     const updated: MediaBinding = {
       ...cloneBinding(guard.latest),
       parsedIdentity: structuredClone(binding.parsedIdentity),
       ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
-      ...(resolvedDedupeKey ? { dedupeQueryKey: resolvedDedupeKey } : {}),
+      dedupeQueryKey: resolvedDedupeKey,
+      season: binding.season,
+      episode: binding.episode,
       mediaKey: undefined,
       matchedSource: undefined,
       status: 'unmatched',
+      matchCandidates,
       elapsedMs,
       failureReason,
       pendingRetry: false,
       retryCount: 0,
+      waitingForSource: undefined,
       retryNotBeforeMs: undefined,
       scrapedAtMs: now,
       updatedAtMs: now,
@@ -875,6 +885,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     await store.upsertBindings([updated])
     if (resolvedDedupeKey)
       dedupeKeyByUid.set(updated.fileUid, resolvedDedupeKey)
+    else
+      dedupeKeyByUid.delete(updated.fileUid)
+    removeFailedWait(updated.fileUid)
     onRecordUpdated?.({ fileUid: updated.fileUid })
     onProgressChanged?.()
     return { binding: updated, stale: false }
@@ -898,7 +911,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const backoffDelay = backoffOptions?.isQueueTimeout
       ? computeQueueTimeoutBackoffMs(nextRetryCount)
       : (fileBackoffScheduleMs[Math.min(nextRetryCount - 1, fileBackoffScheduleMs.length - 1)] ?? 300_000)
-    const nextRetryAtMs = canScheduleAutoRetry(nextRetryCount, maxAutoRetries) ? now + backoffDelay : undefined
+    const nextRetryAtMs = canScheduleAutoRetry(nextRetryCount, retryLimit()) ? now + backoffDelay : undefined
     const mergedDerived = guard.latest.derived ?? binding.derived
 
     const resolvedDedupeKey = binding.dedupeQueryKey
@@ -907,13 +920,17 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const updated: MediaBinding = {
       ...cloneBinding(guard.latest),
       parsedIdentity: structuredClone(binding.parsedIdentity),
+      season: binding.season,
+      episode: binding.episode,
       ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
       ...(resolvedDedupeKey ? { dedupeQueryKey: resolvedDedupeKey } : {}),
       status: 'failed',
-      ...(matchedSource ? { matchedSource } : {}),
+      matchCandidates: undefined,
+      matchedSource,
       elapsedMs,
       failureReason,
       pendingRetry: false,
+      waitingForSource: undefined,
       retryCount: nextRetryCount,
       ...(nextRetryAtMs !== undefined ? { retryNotBeforeMs: nextRetryAtMs } : { retryNotBeforeMs: undefined }),
       scrapedAtMs: now,
@@ -955,12 +972,16 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const updated: MediaBinding = {
       ...cloneBinding(latest),
       parsedIdentity: structuredClone(binding.parsedIdentity),
+      season: binding.season,
+      episode: binding.episode,
       ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
       ...(resolvedDedupeKey ? { dedupeQueryKey: resolvedDedupeKey } : {}),
       status: 'failed',
-      ...(matchedSource ? { matchedSource } : {}),
+      matchCandidates: undefined,
+      matchedSource,
       failureReason,
       pendingRetry: false,
+      waitingForSource: true,
       retryCount: latest.retryCount ?? 0,
       retryNotBeforeMs: retryAtMs,
       scrapedAtMs: now,
@@ -985,6 +1006,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     category: ScrapableMediaCategory,
     retryAtMs: number,
     failureReason: string,
+    sourceId?: MovieSourceId,
     excludeUid?: FileUid,
   ): Promise<void> {
     if (disposed)
@@ -1052,6 +1074,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         status: 'failed',
         failureReason,
         pendingRetry: false,
+        waitingForSource: true,
+        matchedSource: sourceId,
         retryCount: current.retryCount ?? 0,
         retryNotBeforeMs: retryAtMs,
         scrapedAtMs: now,
@@ -1196,10 +1220,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     const identity = buildScrapeIdentity(binding, override, resolvedParents)
     binding.parsedIdentity = identity.parsed
-    if (identity.parsed.season !== undefined)
-      binding.season = identity.parsed.season
-    if (identity.parsed.episode !== undefined)
-      binding.episode = identity.parsed.episode
+    binding.season = identity.parsed.season
+    binding.episode = identity.parsed.episode
 
     const capabilities = capabilitiesFor?.(binding.sourceId)
 
@@ -1223,13 +1245,14 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       && override?.mode !== 'custom_query'
     ) {
       const elapsedMs = Math.max(0, clock.now() - startedAt)
-      const settled = await settleBindingUnmatched(binding, '未识别出影片名称或番号', elapsedMs, policy.version, initialOverrideLockedAtMs)
+      const reason = identity.codeAmbiguous ? '文件名同时包含番号和季集标记，请更正匹配。' : '未识别出影片名称或番号'
+      const settled = await settleBindingUnmatched(binding, reason, elapsedMs, policy.version, initialOverrideLockedAtMs)
       return { hit: 'unmatched', binding: settled.binding, elapsedMs, failureReason: settled.binding.failureReason }
     }
 
     const dedupeKey = override?.mode === 'custom_query'
       ? undefined
-      : (buildDedupeQueryKey(identity.parsed) ?? binding.dedupeQueryKey)
+      : (buildDedupeQueryKey(identity.parsed) ?? (identity.codeAmbiguous ? undefined : binding.dedupeQueryKey))
     if (dedupeKey) {
       binding.dedupeQueryKey = dedupeKey
       dedupeKeyByUid.set(binding.fileUid, dedupeKey)
@@ -1255,8 +1278,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           const candidates = store.listRecordsByDedupeKeyPrefix
             ? await store.listRecordsByDedupeKeyPrefix(prefix)
             : await store.listAllRecords()
-          existingRecord = candidates.find(candidate => isValidRecordYear(candidate.year)
+          const compatible = candidates.filter(candidate => isValidRecordYear(candidate.year)
             && recordCompatibleWithIdentity(candidate, identity.parsed))
+          if (compatible.length === 1)
+            existingRecord = compatible[0]
         }
       }
       if (existingRecord) {
@@ -1464,10 +1489,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return { hit: 'scraped', binding: settled.binding, record: settled.savedRecord ?? record, elapsedMs }
     }
 
-    if (outcome.status === 'failed' && outcome.allSourcesCooldown) {
+    if (outcome.status === 'failed' && (outcome.allSourcesCooldown || outcome.retryAfterMs !== undefined)) {
       const sleepMs = Math.max(
         MIN_COOLDOWN_SLEEP_MS,
-        Math.min(MAX_COOLDOWN_SLEEP_MS, outcome.retryAfterMs ?? DEFAULT_COOLDOWN_SLEEP_MS),
+        outcome.retryAfterMs ?? DEFAULT_COOLDOWN_SLEEP_MS,
       )
       const retryAtMs = clock.now() + sleepMs
       const settled = await settleBindingCooldown(
@@ -1486,10 +1511,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         binding: settled.binding,
         elapsedMs,
         failureReason: outcome.failureReason,
-        allSourcesCooldown: true,
+        ...(outcome.allSourcesCooldown ? { allSourcesCooldown: true } : {}),
         retryAfterMs: sleepMs,
         onlineCompleted: true,
-        ...(shouldReschedule ? { cooldownSleepMs: sleepMs, nextRetryAtMs: retryAtMs } : {}),
+        ...(shouldReschedule ? { ...(outcome.allSourcesCooldown ? { cooldownSleepMs: sleepMs } : {}), nextRetryAtMs: retryAtMs } : {}),
       }
     }
 
@@ -1514,7 +1539,16 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     }
 
     const unmatchedReason = outcome.status === 'unmatched' ? outcome.failureReason : undefined
-    const settled = await settleBindingUnmatched(binding, unmatchedReason, elapsedMs, policy.version, initialOverrideLockedAtMs)
+    const now = clock.now()
+    const matchCandidates = outcome.status === 'unmatched'
+      ? outcome.candidates?.map((result, index) => {
+          const record = buildMediaRecordFromResult(binding, result, now)
+          if (record.mediaKey.startsWith('local:'))
+            record.mediaKey = createMediaKey(`local:${binding.fileUid}:${now}:${index}`)
+          return record
+        })
+      : undefined
+    const settled = await settleBindingUnmatched(binding, unmatchedReason, elapsedMs, policy.version, initialOverrideLockedAtMs, matchCandidates)
     return {
       hit: 'unmatched',
       binding: settled.binding,
@@ -1558,6 +1592,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         return
 
       categoryByUid.set(next.fileUid, binding.parsedIdentity.category)
+      if (binding.status === 'failed' && binding.waitingForSource && !binding.pendingRetry && options.canResumeSource?.() === false)
+        return
       const resolvedDedupeKey = binding.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity)
       if (resolvedDedupeKey) {
         taskState.dedupeKey = resolvedDedupeKey
@@ -1573,8 +1609,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         const state = resolveCategorySchedulingState(resolvedCategory, policy, healthMap, clock.now())
         if (state.status === 'cooldown') {
           const reason = formatHealthCooldownReason(state.sourceId)
-          await settleBindingCooldown(binding, reason, state.until, Math.max(0, clock.now() - next.enqueuedAt), policy.version)
-          await propagateCategoryCooldown(resolvedCategory, state.until, reason, next.fileUid)
+          await settleBindingCooldown(binding, reason, state.until, Math.max(0, clock.now() - next.enqueuedAt), policy.version, state.sourceId)
+          await propagateCategoryCooldown(resolvedCategory, state.until, reason, state.sourceId, next.fileUid)
           bgQueue.set(next.fileUid, { ...next, notBeforeMs: state.until })
           return
         }
@@ -1599,7 +1635,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       if (binding.status === 'unmatched' && !binding.pendingRetry)
         return
 
-      if (binding.status === 'failed' && !binding.pendingRetry && !canScheduleAutoRetry(binding.retryCount, maxAutoRetries))
+      if (binding.status === 'failed' && !binding.pendingRetry && !canScheduleAutoRetry(binding.retryCount, retryLimit()))
         return
 
       const result = await executeScrapeForBinding(binding, next.priority, controller.signal, undefined, next.enqueuedAt, !next.allowLibreDmmLookup)
@@ -1616,6 +1652,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
               activeCategory,
               wakeAt,
               result.failureReason ?? formatHealthCooldownReason(catState.sourceId),
+              catState.sourceId,
               next.fileUid,
             )
           }
@@ -1667,6 +1704,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           picked.cooldown.category,
           picked.cooldown.until,
           formatHealthCooldownReason(picked.cooldown.sourceId),
+          picked.cooldown.sourceId,
         ).catch(() => {})
       }
       if (!picked.item) {
@@ -1751,7 +1789,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         }
         loaded += 1
       }
-      else if (isAutoRetryScheduled(binding, maxAutoRetries)) {
+      else if (isAutoRetryScheduled(binding, retryLimit())) {
         const existing = bgQueue.get(binding.fileUid)
         if (!existing) {
           bgQueue.set(binding.fileUid, {
@@ -1870,8 +1908,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const presentUids: FileUid[] = []
     for (const fileUid of fileUids) {
       const binding = bindingByUid.get(fileUid)
-      if (binding?.presence === 'present' && !binding.pendingRetry && binding.retryNotBeforeMs === undefined)
+      if (binding?.presence === 'present' && !binding.pendingRetry && (binding.retryNotBeforeMs === undefined
+        || (binding.waitingForSource && options.canResumeSource?.() === false && binding.retryNotBeforeMs <= now))) {
         presentUids.push(fileUid)
+      }
     }
     if (!presentUids.length)
       return 0

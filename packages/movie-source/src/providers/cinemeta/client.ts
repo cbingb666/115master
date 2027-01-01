@@ -10,6 +10,7 @@ import {
 } from '../../registry/index.ts'
 import {
   hasSufficientTitleEvidence,
+  pickUnambiguousMatch,
   scoreTitleMatch,
   stripHtmlSummary,
   toProviderHttpError,
@@ -23,8 +24,6 @@ const searchItemSchema = z.object({
   type: z.string().nullish(),
   name: z.string().trim().min(1),
   releaseInfo: z.union([z.string(), z.number()]).nullish(),
-  poster: z.string().nullish(),
-  background: z.string().nullish(),
 })
 
 const searchResponseSchema = z.object({
@@ -122,31 +121,16 @@ function pickBestSearchItem(
   if (!queryTitles.length)
     return undefined
 
-  let best: { item: z.infer<typeof searchItemSchema>, score: number } | undefined
-
-  for (const item of items) {
+  return pickUnambiguousMatch(items, (item) => {
     if (!/^tt\d+$/i.test(item.id))
-      continue
-    if (query.explicitIds?.imdb && item.id.toLowerCase() === query.explicitIds.imdb.toLowerCase())
-      return item
+      return undefined
     const candidateYear = extractYear(item.releaseInfo)
     if (query.year !== undefined && candidateYear !== query.year)
-      continue
+      return undefined
 
-    let score = scoreTitleMatch([item.name], queryTitles)
-    if (!hasSufficientTitleEvidence(score, query))
-      continue
-
-    if (query.year !== undefined && extractYear(item.releaseInfo) === query.year)
-      score += 15
-    if (item.poster)
-      score += 3
-
-    if (!best || score > best.score)
-      best = { item, score }
-  }
-
-  return best && best.score >= 55 ? best.item : undefined
+    const score = scoreTitleMatch([item.name], queryTitles)
+    return score >= 55 && hasSufficientTitleEvidence(score, query) ? score : undefined
+  })
 }
 
 function toResult(

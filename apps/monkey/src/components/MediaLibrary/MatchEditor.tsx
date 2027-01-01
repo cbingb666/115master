@@ -1,8 +1,14 @@
 import type { MediaRecordRow } from '@115master/media-library'
+import type { ScrapableMediaCategory } from '@115master/movie-source'
+import type { InputHandle } from '@115master/ui'
 import type { PropType } from 'vue'
-import { Button, Input } from '@115master/ui'
-import { defineComponent, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { identifyMedia } from '@115master/movie-code'
+import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
+import { Button, Input, Select } from '@115master/ui'
+import { computed, defineComponent, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { identifyMatchQuery } from '@/mediaLibrary/store'
+import { filmCode, LIBRARY_CATEGORY_LABELS } from '@/pages/library/model'
 
 const CandidatePoster = defineComponent({
   props: { record: { type: Object as PropType<MediaRecordRow>, required: true } },
@@ -36,10 +42,27 @@ const CandidatePoster = defineComponent({
       }
     }, { immediate: true })
     return () => src.value
-      ? <img class="h-20 w-14 shrink-0 rounded object-cover" src={src.value} alt="候选海报" referrerpolicy="no-referrer" />
-      : <span class="ui-text-muted w-14 shrink-0 text-xs">暂无海报</span>
+      ? <img class="ml-candidate-poster" src={src.value} alt="" referrerpolicy="no-referrer" />
+      : <span class="ml-candidate-poster" aria-hidden="true" />
   },
 })
+
+type SearchSource = 'online' | 'library'
+type EditorAction = SearchSource | 'save' | 'ignore'
+type CategoryOption = 'auto' | ScrapableMediaCategory
+
+const queryCategories = [
+  { value: 'movie', label: '电影' },
+  { value: 'tv_episode', label: '剧集' },
+  { value: 'anime', label: '动画' },
+  { value: 'jav_code', label: '番号' },
+] as const
+
+interface CandidateList {
+  source: SearchSource
+  records: MediaRecordRow[]
+  selected?: MediaRecordRow['mediaKey']
+}
 
 export default defineComponent({
   name: 'MatchEditor',
@@ -52,128 +75,215 @@ export default defineComponent({
   emits: ['saved'],
   setup(props, { emit, expose }) {
     const store = useMediaLibraryStore()
-    const selected = ref(0)
-    const title = ref(props.title ?? '')
+    const detected = identifyMedia({ filename: props.fileName }, { mode: 'strict' }).parsed
+    const title = ref(detected.javCode ?? props.title ?? '')
     const year = ref(props.year ? String(props.year) : '')
-    const candidates = shallowRef<MediaRecordRow[]>([])
-    const message = ref('')
-    const busy = ref(false)
+    const original = shallowRef<Awaited<ReturnType<typeof store.getMatchFileContext>>>(detected)
+    const category = ref<CategoryOption>('auto')
+    const categories = computed(() => {
+      const inferred = identifyMatchQuery(title.value.trim(), undefined, original.value).parsed.category
+      const label = queryCategories.find(option => option.value === inferred)?.label ?? '电影'
+      return [{ value: 'auto' as const, label: `自动（${label}）` }, ...queryCategories]
+    })
+    const titleInput = ref<InputHandle>()
+    const yearInput = ref<InputHandle>()
+    const candidateHeading = ref<HTMLElement>()
+    const candidateName = useId()
+    const candidates = shallowRef<CandidateList>()
+    const notice = shallowRef<{ tone: 'error' | 'empty', text: string }>()
+    const pending = ref<EditorAction>()
     const controller = new AbortController()
     const { signal } = controller
     onBeforeUnmount(() => controller.abort())
+    void store.getMatchFileContext(props.fileUid).then((context) => {
+      if (context && !signal.aborted) {
+        original.value = context
+        if (context.candidates?.length && !pending.value)
+          candidates.value = { source: 'online', records: context.candidates }
+      }
+    }, () => {})
 
-    async function run(task: () => Promise<void>) {
-      if (busy.value)
+    async function run(action: EditorAction, task: () => Promise<void>) {
+      if (pending.value)
         return
-      busy.value = true
-      message.value = ''
+      pending.value = action
+      notice.value = undefined
       try {
         await task()
       }
       catch (error) {
-        message.value = error instanceof Error && /[\u4E00-\u9FFF]/.test(error.message) ? error.message : '暂时无法完成，请稍后重试。'
+        if (!signal.aborted) {
+          const text = error instanceof Error && /[\u4E00-\u9FFF]/.test(error.message)
+            ? error.message
+            : '暂时无法完成，请稍后重试。'
+          notice.value = { tone: 'error', text }
+        }
       }
       finally {
-        busy.value = false
+        pending.value = undefined
       }
     }
 
-    function search(local: boolean) {
-      void run(async () => {
-        const name = title.value.trim()
-        const date = year.value.trim()
-        if (!name && !local)
-          throw new Error('请输入片名。')
-        if (date && (!/^\d{4}$/.test(date) || Number(date) < 1880 || Number(date) > 2100))
-          throw new Error('请填写有效的四位年份，或留空。')
-        const value = date ? Number(date) : undefined
-        candidates.value = local
+    function search(source: SearchSource) {
+      if (pending.value)
+        return
+      const name = title.value.trim()
+      const date = year.value.trim()
+      if (!name && source === 'online') {
+        notice.value = { tone: 'error', text: '请输入片名或番号。' }
+        titleInput.value?.focus()
+        return
+      }
+      if (date && (!/^\d{4}$/.test(date) || Number(date) < 1880 || Number(date) > 2100)) {
+        notice.value = { tone: 'error', text: '请填写有效的四位年份，或留空。' }
+        yearInput.value?.focus()
+        return
+      }
+      const value = date ? Number(date) : undefined
+      const override = category.value === 'auto' ? undefined : category.value
+      void run(source, async () => {
+        const records = source === 'library'
           ? await store.findLibraryMatches(name, value)
-          : [await store.previewMatch(props.fileUid, name, value, signal)]
-        if (!candidates.value.length)
-          message.value = '影库中没有符合条件的影片，请修改片名或年份。'
+          : await store.previewMatchCandidates(props.fileUid, name, value, signal, override)
+        if (signal.aborted)
+          return
+        if (!records.length) {
+          notice.value = { tone: 'empty', text: '影库中没有符合条件的影片，请修改片名或年份。' }
+          return
+        }
+        candidates.value = {
+          source,
+          records,
+          selected: records.length === 1 ? records[0].mediaKey : undefined,
+        }
+        await nextTick()
+        candidateHeading.value?.focus()
       })
     }
 
     function save(change: MediaRecordRow | 'ignore') {
-      void run(async () => {
+      void run(change === 'ignore' ? 'ignore' : 'save', async () => {
         await store.correctMatch(props.fileUid, change)
         if (!signal.aborted)
           emit('saved')
       })
     }
 
-    expose({
-      back() {
-        if (!candidates.value.length)
-          return false
-        candidates.value = []
-        selected.value = 0
-        message.value = ''
-        void nextTick(() => document.querySelector<HTMLInputElement>('[data-ml-edit-title]')?.focus())
-        return true
-      },
-    })
+    function back() {
+      if (!candidates.value)
+        return false
+      if (!pending.value) {
+        candidates.value = undefined
+        notice.value = undefined
+        void nextTick(() => titleInput.value?.focus())
+      }
+      return true
+    }
 
-    return () => (
-      <form
-        class="ml-editor"
-        data-ml-editor=""
-        onSubmit={(event) => {
-          event.preventDefault()
-          const item = candidates.value[selected.value]
-          if (item)
-            save(item)
-          else
-            search(false)
-        }}
-      >
-        <div class="ml-body">
-          <p class="ui-text-muted text-xs">网盘文件</p>
-          <h3 class="mt-1 mb-6 text-sm font-semibold wrap-anywhere">{props.fileName}</h3>
-          {candidates.value.length
-            ? (
-                <fieldset class="grid min-w-0 gap-2">
-                  <legend class="ui-text-muted mb-2 text-xs">核对影片</legend>
-                  {candidates.value.map((item, index) => (
-                    <label key={item.mediaKey} class="ml-candidate" data-ml-candidate="">
-                      <CandidatePoster record={item} />
-                      <span class="min-w-0 flex-1 wrap-anywhere">
-                        <strong class="text-base">{item.title}</strong>
-                        <span class="ui-text-muted mt-1 block text-xs">{`${item.year ?? '年份未知'} · ${item.sources.join('、') || '本地影库'}`}</span>
-                      </span>
-                      {candidates.value.length > 1 && (
-                        <input type="radio" name="candidate" checked={selected.value === index} disabled={busy.value} onChange={() => selected.value = index} />
-                      )}
+    expose({ back })
+
+    return () => {
+      const selection = candidates.value
+      const selected = selection?.records.find(item => item.mediaKey === selection.selected)
+      const busy = !!pending.value
+      return (
+        <form
+          class="ml-editor"
+          data-ml-editor=""
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!selection)
+              search('online')
+            else if (selected)
+              save(selected)
+          }}
+        >
+          <div class="ml-body">
+            <div class="ml-editor-file">
+              <p class="ui-text-muted text-xs">网盘文件</p>
+              <p class="mt-1 text-sm font-semibold wrap-anywhere select-text">{props.fileName}</p>
+            </div>
+            {selection
+              ? (
+                  <>
+                    <h3 ref={candidateHeading} tabindex={-1} class="mb-2 text-sm font-semibold">
+                      {selection.source === 'library' ? '选择影库影片' : '核对查询结果'}
+                    </h3>
+                    <fieldset class="grid min-w-0 gap-2">
+                      <legend class="sr-only">匹配影片</legend>
+                      {selection.records.map((item) => {
+                        const sources = item.sources.map(source => isMovieSourceId(source) ? getMovieSourceMeta(source).name : source)
+                        const code = item.mediaType === 'jav' ? filmCode(item.ids.javCode) : undefined
+                        const details = [LIBRARY_CATEGORY_LABELS[item.mediaType], code, item.year ?? '年份未知', sources.join('、') || '本地影库']
+                        return (
+                          <label key={item.mediaKey} class="ml-candidate" data-ml-candidate="">
+                            <input
+                              type="radio"
+                              name={candidateName}
+                              checked={selection.selected === item.mediaKey}
+                              disabled={busy}
+                              onChange={() => candidates.value = { ...selection, selected: item.mediaKey }}
+                            />
+                            <CandidatePoster record={item} />
+                            <span class="min-w-0 flex-1 wrap-anywhere">
+                              <strong class="text-sm">{item.title}</strong>
+                              {item.originalTitle && item.originalTitle !== item.title && (
+                                <span class="ui-text-muted block text-xs">{item.originalTitle}</span>
+                              )}
+                              <span class="ui-text-muted mt-1 block text-xs">{details.filter(Boolean).join(' · ')}</span>
+                            </span>
+                          </label>
+                        )
+                      })}
+                    </fieldset>
+                  </>
+                )
+              : (
+                  <>
+                    <div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
+                      <label class="grid min-w-0 gap-2 text-sm">
+                        片名或番号
+                        <Input ref={titleInput} data-ml-edit-title="" aria-label="匹配片名" placeholder="输入片名或番号" modelValue={title.value} disabled={busy} onUpdate:modelValue={v => title.value = String(v)} />
+                      </label>
+                      <label class="grid min-w-0 gap-2 text-sm">
+                        年份
+                        <Input ref={yearInput} aria-label="匹配年份" placeholder="可选" inputmode="numeric" maxlength={4} modelValue={year.value} disabled={busy} onUpdate:modelValue={v => year.value = String(v)} />
+                      </label>
+                    </div>
+                    <label class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                      在线查询类型
+                      <Select<CategoryOption> size="sm" class="max-w-full" options={categories.value} modelValue={category.value} disabled={busy} onUpdate:modelValue={value => category.value = value} />
                     </label>
-                  ))}
-                </fieldset>
-              )
-            : (
-                <>
-                  <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
-                    <label class="grid min-w-0 gap-2 text-sm">
-                      片名
-                      <Input data-ml-edit-title="" aria-label="匹配片名" placeholder="输入片名" modelValue={title.value} disabled={busy.value} onUpdate:modelValue={v => title.value = String(v)} />
-                    </label>
-                    <label class="grid min-w-0 gap-2 text-sm">
-                      年份
-                      <Input aria-label="匹配年份" placeholder="可选" inputmode="numeric" maxlength={4} modelValue={year.value} disabled={busy.value} onUpdate:modelValue={v => year.value = String(v)} />
-                    </label>
-                  </div>
-                  <button type="button" class="ml-text-action mt-3" disabled={busy.value} onClick={() => search(true)}>从影库选片</button>
-                </>
-              )}
-          {message.value && <p role="alert" class="text-error mt-4 text-sm wrap-anywhere">{message.value}</p>}
-        </div>
-        <footer>
-          <p class="ui-text-muted mb-3 text-xs">只修改影库识别信息，不改网盘文件名。</p>
-          <div class="flex items-center gap-4">
-            {!candidates.value.length && <button type="button" class="ml-text-action ui-text-muted" disabled={busy.value} onClick={() => save('ignore')}>忽略此视频</button>}
-            <Button type="submit" class="flex-1" color="primary" loading={busy.value} disabled={busy.value}>{candidates.value.length ? '确认绑定' : '查询影片'}</Button>
+                    <div class="ml-editor-buttons">
+                      <Button type="button" variant="outline" loading={pending.value === 'library'} disabled={busy} onClick={() => search('library')}>从影库选片</Button>
+                      <Button type="submit" color="primary" loading={pending.value === 'online'} disabled={busy}>在线查询</Button>
+                    </div>
+                    {pending.value && pending.value !== 'ignore' && <p role="status" class="sr-only">正在查询影片</p>}
+                  </>
+                )}
+            {notice.value && (
+              <p role={notice.value.tone === 'error' ? 'alert' : 'status'} class={['mt-4 text-sm wrap-anywhere', notice.value.tone === 'error' ? 'text-error' : 'ui-text-muted']}>
+                {notice.value.text}
+              </p>
+            )}
           </div>
-        </footer>
-      </form>
-    )
+          <footer>
+            {selection
+              ? (
+                  <div class="ml-editor-buttons">
+                    <Button type="button" variant="outline" disabled={busy} onClick={back}>修改查询</Button>
+                    <Button type="submit" color="primary" loading={pending.value === 'save'} disabled={busy || !selected}>保存匹配</Button>
+                  </div>
+                )
+              : (
+                  <div class="ml-editor-ignore">
+                    <span>可在全部记录里恢复匹配</span>
+                    <Button type="button" size="sm" variant="ghost" loading={pending.value === 'ignore'} disabled={busy} onClick={() => save('ignore')}>忽略此视频</Button>
+                  </div>
+                )}
+          </footer>
+        </form>
+      )
+    }
   },
 })

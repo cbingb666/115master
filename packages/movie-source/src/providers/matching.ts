@@ -243,6 +243,23 @@ export function scoreTitleMatch(
   return best
 }
 
+export function pickUnambiguousMatch<T extends { id: string }>(
+  items: readonly T[],
+  scoreCandidate: (item: T) => number | undefined,
+): T | undefined {
+  let best: { item: T, score: number, ambiguous: boolean } | undefined
+  for (const item of items) {
+    const score = scoreCandidate(item)
+    if (score === undefined)
+      continue
+    if (!best || score > best.score)
+      best = { item, score, ambiguous: false }
+    else if (score === best.score && item.id.toLowerCase() !== best.item.id.toLowerCase())
+      best.ambiguous = true
+  }
+  return best && !best.ambiguous ? best.item : undefined
+}
+
 const GENERIC_CJK_TITLE_TERMS = [
   '导演剪辑版',
   '剪辑版',

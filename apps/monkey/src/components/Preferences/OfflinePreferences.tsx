@@ -1,11 +1,12 @@
 import { Button, FieldGroup, FieldRow, Switch } from '@115master/ui'
-import { defineComponent, ref } from 'vue'
+import { defineComponent, ref, useId } from 'vue'
 import { catalogs } from '@/offline'
 
 function catalogPanel(catalog: typeof catalogs[number]) {
   const { def } = catalog
   const confirm = ref(false)
   const input = ref<HTMLInputElement>()
+  const enabledId = useId()
   const { current, activity, error } = catalog
   function remove() {
     confirm.value = false
@@ -23,9 +24,9 @@ function catalogPanel(catalog: typeof catalogs[number]) {
       {{
         default: () => (
           <>
-            <FieldRow label={def.name} htmlFor={false} description="在此浏览器按番号查找影片。唯一命中时优先使用离线资料，图片仍需联网。">
+            <FieldRow label={def.name} htmlFor={current.value ? enabledId : false} description="在此浏览器按番号查找影片。唯一命中时优先使用离线资料，图片仍需联网。">
               {() => current.value
-                ? <Switch size="sm" modelValue={current.value.enabled} disabled={!!activity.value} onUpdate:modelValue={() => void catalog.toggle()} />
+                ? <Switch id={enabledId} size="sm" modelValue={current.value.enabled} disabled={!!activity.value} onUpdate:modelValue={() => void catalog.toggle()} />
                 : <span class="ui-text-muted text-xs">未安装</span>}
             </FieldRow>
             <div class="flex flex-col gap-3 px-3 py-3 text-xs">

@@ -201,15 +201,23 @@ async function runQueue(scenario) {
     isBackgroundAllowed: () => true,
   })
   const resultByUid = new Map()
-  const tracked = method => async (...args) => {
-    await method(...args)
-    for (const binding of args.at(-1)) {
+  function trackBindings(bindings) {
+    for (const binding of bindings) {
       if (binding.status !== 'pending')
         resultByUid.set(binding.fileUid, { binding, completedAt: time() })
     }
   }
-  store.commitMatch = tracked(store.commitMatch.bind(store))
-  store.upsertBindings = tracked(store.upsertBindings.bind(store))
+  const commitMatch = store.commitMatch.bind(store)
+  store.commitMatch = async (record, bindings, startedAt) => {
+    const saved = await commitMatch(record, bindings, startedAt)
+    trackBindings(bindings)
+    return saved
+  }
+  const upsertBindings = store.upsertBindings.bind(store)
+  store.upsertBindings = async (bindings) => {
+    await upsertBindings(bindings)
+    trackBindings(bindings)
+  }
 
   async function arrive(row) {
     assert.equal(time(), row.arrival, 'Arrival dispatched outside its scheduled virtual time')

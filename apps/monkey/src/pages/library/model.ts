@@ -98,7 +98,7 @@ export interface LibraryFilterState {
   refinements?: LibraryRefinements
 }
 
-const CATEGORY_LABELS: Record<MediaRecordRow['mediaType'], string> = {
+export const LIBRARY_CATEGORY_LABELS: Record<MediaRecordRow['mediaType'], string> = {
   movie: '电影',
   tv: '剧集',
   anime: '动画',
@@ -793,7 +793,7 @@ export function buildLibraryFilms(input: {
       aliases: record?.aliases ?? [],
       ...(record?.year !== undefined ? { year: record.year } : {}),
       mediaType,
-      categoryLabel: CATEGORY_LABELS[mediaType],
+      categoryLabel: LIBRARY_CATEGORY_LABELS[mediaType],
       ...(primaryRating !== undefined ? { rating: primaryRating } : {}),
       ...(ratingSource ? { ratingSource } : {}),
       ...(ratingVotes !== undefined ? { ratingVotes } : {}),
@@ -914,7 +914,7 @@ export function categoryOptions(films: readonly LibraryFilm[]): Array<{ value: s
     { value: 'all', label: '全部', count: films.length },
     ...CATEGORY_ORDER.map(type => ({
       value: type,
-      label: CATEGORY_LABELS[type],
+      label: LIBRARY_CATEGORY_LABELS[type],
       count: counts.get(type) ?? 0,
     })),
   ]

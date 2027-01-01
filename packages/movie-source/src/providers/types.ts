@@ -7,6 +7,7 @@ export type ProviderConnectionStatus = 'connected' | 'unauthorized' | 'invalid' 
 export interface MediaLookupQuery {
   category: Exclude<MediaCategory, 'jav_code' | 'unknown'>
   title: string
+  reportAmbiguity?: boolean
   altTitle?: string
   year?: number
   season?: number

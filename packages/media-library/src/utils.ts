@@ -1,5 +1,5 @@
 import type { ContentHash, IndexedEntry } from '@115master/file-index'
-import type { ParsedMediaIdentity } from '@115master/movie-code'
+import type { IdentifyMediaInput, ParsedMediaIdentity } from '@115master/movie-code'
 import type {
   AuditQuery,
   AuditRow,
@@ -88,6 +88,8 @@ export function cloneBinding(binding: MediaBinding): MediaBinding {
     parsedIdentity: structuredClone(binding.parsedIdentity),
     qualityTags: [...binding.qualityTags],
   }
+  if (binding.matchCandidates)
+    copy.matchCandidates = binding.matchCandidates.map(cloneRecord)
   if (binding.derived !== undefined)
     copy.derived = cloneDerivedCache(binding.derived)
   return copy
@@ -162,6 +164,18 @@ export function extractPathParentNames(path: string | undefined): string[] | und
   return dirs.slice(-3).reverse()
 }
 
+/** 自动匹配时，文件同时出现番号和季集标记，需要先消歧再选择来源。 */
+export function identifyLibraryFile(input: IdentifyMediaInput) {
+  const identity = identifyMedia(input)
+  if (!identity.code || (identity.parsed.category !== 'tv_episode' && identity.parsed.category !== 'anime'))
+    return identity
+
+  const strict = identifyMedia(input, { mode: 'strict' })
+  if (strict.codeAmbiguous && strict.tmdb && !('id' in strict.tmdb))
+    delete strict.tmdb
+  return strict
+}
+
 export function buildMediaBindingFromEntry(
   entry: IndexedEntry,
   options: {
@@ -174,7 +188,7 @@ export function buildMediaBindingFromEntry(
   const parentDirNames = options.parentDirNames?.length
     ? options.parentDirNames
     : extractPathParentNames(entry.path)
-  const identity = identifyMedia({
+  const identity = identifyLibraryFile({
     filename: entry.name,
     parentDirName: parentDirNames?.[0],
     parentDirNames,
@@ -238,7 +252,7 @@ export function isSameCoreIdentity(a: ParsedMediaIdentity, b: ParsedMediaIdentit
 }
 
 export function isBareEpisodeFilename(fileName: string): boolean {
-  const identity = identifyMedia({ filename: fileName })
+  const identity = identifyLibraryFile({ filename: fileName })
   return (identity.parsed.episode !== undefined || identity.parsed.season !== undefined)
     && !identity.parsed.title?.trim()
     && !identity.parsed.javCode
@@ -378,6 +392,7 @@ export function buildAuditRow(
     ...(binding.contentChangedWarning ? { contentChangedWarning: true } : {}),
     ...(override ? { overrideMode: override.mode } : {}),
     retryCount: binding.retryCount,
+    ...(binding.waitingForSource ? { waitingForSource: true } : {}),
     ...(binding.retryNotBeforeMs !== undefined ? { retryNotBeforeMs: binding.retryNotBeforeMs } : {}),
     ...(binding.pendingRetry ? { pendingRetry: true } : {}),
   }

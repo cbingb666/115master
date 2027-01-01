@@ -2,7 +2,7 @@
 import type { Drive115, Share } from '@115master/drive115'
 import type { FileIndexStore, SourceId } from '@115master/file-index'
 import type { LibraryCounts, MediaLibraryStore } from '@115master/media-library'
-import type { ScraperEngine } from '@115master/movie-source'
+import type { ScrapeInput, ScraperEngine } from '@115master/movie-source'
 import { createMemoryFileIndexStore } from '@115master/file-index'
 import { createMemoryMediaLibraryStore } from '@115master/media-library'
 import { createPinia, setActivePinia } from 'pinia'
@@ -25,6 +25,7 @@ const testCtx = vi.hoisted(() => {
     filesGate: undefined as Promise<void> | undefined,
     scrapeGate: undefined as Promise<void> | undefined,
     scrapeCalls: 0,
+    scrapeInput: undefined as ScrapeInput | undefined,
     syncScopesCalls: 0,
     syncDeltaCalls: 0,
     driveErrors: [] as unknown[],
@@ -103,6 +104,7 @@ vi.mock('@115master/media-library/idb', () => ({
       close: closeSpy,
       closeSpy,
       dbName,
+      getHomeRanks: async () => undefined,
       async getSettings() {
         if (testCtx.state.settingsGate)
           await testCtx.state.settingsGate
@@ -168,9 +170,12 @@ vi.mock('@/adapters/movieSource/scraper', () => {
     dispose() {},
     async scrapeOne({ input }) {
       testCtx.state.scrapeCalls += 1
+      testCtx.state.scrapeInput = input
       if (testCtx.state.scrapeGate)
         await testCtx.state.scrapeGate
-      const title = input.identity.parsed.title || input.fileName.replace(/\.[^.]+$/, '')
+      const title = input.identity.code === 'DEMO-001'
+        ? '夜色信号'
+        : input.identity.parsed.title || input.fileName.replace(/\.[^.]+$/, '')
       return {
         status: 'matched',
         matchedSource: 'Douban',
@@ -253,6 +258,7 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     testCtx.state.filesGate = undefined
     testCtx.state.scrapeGate = undefined
     testCtx.state.scrapeCalls = 0
+    testCtx.state.scrapeInput = undefined
     testCtx.state.syncScopesCalls = 0
     testCtx.state.syncDeltaCalls = 0
     testCtx.state.driveErrors = []
@@ -395,6 +401,80 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     await vi.waitFor(() => expect(store.snapshot.error).toBeUndefined(), { timeout: 5000 })
     await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('idle'), { timeout: 5000 })
     expect(store.snapshot.scope).toEqual(scope)
+  })
+
+  it('previews a corrected episode in its original season without carrying over the original IDs', async () => {
+    testCtx.mockDriveFiles.set('1001', [makeFileItem('1', '原剧名.S02E03.2022.[tmdb-42].mkv')])
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(1))
+    const original = (await store.queryAudit({ offset: 0, limit: 5 })).rows[0]!
+    expect(original.parsedIdentity).toMatchObject({ category: 'tv_episode', season: 2, episode: 3, explicitIds: { tmdb: '42' } })
+
+    const candidate = await store.previewMatch(original.fileUid, '正确剧名', 2024, new AbortController().signal)
+    expect(candidate.mediaType).toBe('tv')
+    expect(testCtx.state.scrapeInput?.identity).toMatchObject({
+      isEpisodic: true,
+      parsed: { category: 'tv_episode', title: '正确剧名', year: 2024, season: 2, episode: 3 },
+      tmdb: { title: '正确剧名', year: '2024', mediaType: 'tv', season: 2, episode: 3 },
+      tmdbIds: [],
+    })
+    expect(testCtx.state.scrapeInput?.identity.parsed.explicitIds).toBeUndefined()
+    expect(testCtx.state.scrapeInput?.loadLocalNfo).toBeUndefined()
+    expect(testCtx.state.scrapeInput?.computeOshash).toBeUndefined()
+
+    const explicitEpisode = await store.previewMatch(original.fileUid, '另一部剧 S04E08', undefined, new AbortController().signal)
+    expect(explicitEpisode.title).toBe('另一部剧')
+    expect(testCtx.state.scrapeInput?.identity.parsed).toMatchObject({ category: 'tv_episode', season: 4, episode: 8 })
+
+    const film = await store.previewMatch(original.fileUid, '同名电影', 2024, new AbortController().signal, 'movie')
+    expect(film.mediaType).toBe('movie')
+    expect(testCtx.state.scrapeInput?.identity.parsed.season).toBeUndefined()
+    expect(testCtx.state.scrapeInput?.identity.parsed.episode).toBeUndefined()
+  })
+
+  it('keeps an animation query in the animation category and recognizes an explicitly entered code', async () => {
+    testCtx.mockDriveFiles.set('1001', [makeFileItem('1', '[LoliHouse] 旧动画片名 - 03 [1080P].mkv')])
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(1))
+    const original = (await store.queryAudit({ offset: 0, limit: 5 })).rows[0]!
+    expect(original.parsedIdentity).toMatchObject({ category: 'anime', episode: 3 })
+
+    const animation = await store.previewMatch(original.fileUid, '新动画片名', undefined, new AbortController().signal)
+    expect(animation.mediaType).toBe('anime')
+    expect(testCtx.state.scrapeInput?.identity.parsed).toMatchObject({ category: 'anime', title: '新动画片名', episode: 3 })
+
+    await store.previewMatch(original.fileUid, 'SSIS-001', undefined, new AbortController().signal)
+    expect(testCtx.state.scrapeInput?.identity).toMatchObject({
+      code: 'SSIS-001',
+      isEpisodic: false,
+      parsed: { category: 'jav_code', javCode: 'SSIS-001' },
+    })
+    expect(testCtx.state.scrapeInput?.identity.parsed.episode).toBeUndefined()
+  })
+
+  it('finds a numbered film by its complete code when the title does not include the code', async () => {
+    testCtx.mockDriveFiles.set('1001', [makeFileItem('1', 'DEMO-001 影片信息演示.mp4')])
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(1))
+    const entries = await store.findLibraryMatches('夜色信号')
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({ title: '夜色信号', ids: { javCode: 'DEMO-001' } })
+    expect(await store.findLibraryMatches('DEMO-001', 2024)).toEqual(entries)
+    expect(await store.findLibraryMatches('DEMO-0010')).toEqual([])
+    expect(await store.findLibraryMatches('DEMO-001', 2023)).toEqual([])
+
+    const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+    const record = { ...entries[0]!, originalTitle: 'Night Signal', aliases: ['午夜电台'] }
+    await libraryStore.upsertRecord(record)
+    expect(await store.findLibraryMatches('NIGHT.SIGNAL', 2024)).toEqual([record])
+    expect(await store.findLibraryMatches('午夜电台')).toEqual([record])
+    expect(await store.findLibraryMatches('午夜电台', 2023)).toEqual([])
   })
 
   it('keeps previews read-only, binds after confirmation and restores an ignored file', async () => {

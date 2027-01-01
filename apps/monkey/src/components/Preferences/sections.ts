@@ -1,6 +1,7 @@
 import type { KeySourceName, ScrapableMediaCategory } from '@/gallery/preferences'
 import type { ShortcutScope } from '@/preferences/driveShortcuts'
-import { MEDIA_CATEGORY_LABELS } from '@115master/movie-source'
+import { MEDIA_CATEGORY_LABELS, SCRAPABLE_MEDIA_CATEGORIES } from '@115master/movie-source'
+import { KEY_SOURCE_NAMES } from '@/gallery/preferences'
 
 export type PlayerPreferenceSection = 'play' | 'controls' | 'shortcuts'
 export type MagnetPreferenceSection = 'blocked'
@@ -31,9 +32,6 @@ export type PreferenceSection = (
 
 export type PreferenceSectionRoot = PreferenceSection[0]
 
-export const LIBRARY_SOURCE_KEYWORDS = ['影片来源', '离线资料库', 'R18.dev', '来源', '来源顺序', 'NFO', '本地 NFO', '番号', '电影', '剧集', '动画', '分类', '启用', '站点', '辅助识别', '在线来源', '播放页显示影片信息'] as const
-export const LIBRARY_KEY_KEYWORDS = ['来源密钥', 'Key', 'API Key', 'Access Token', 'TMDB', 'StashDB', 'ThePornDB'] as const
-
 const LIBRARY_SOURCE_LABELS = {
   movie: `${MEDIA_CATEGORY_LABELS.movie}来源`,
   tv_episode: `${MEDIA_CATEGORY_LABELS.tv_episode}来源`,
@@ -44,6 +42,34 @@ const LIBRARY_SOURCE_LABELS = {
   offline: '离线资料库',
   sites: '站点地址',
 } satisfies Record<LibrarySourceSection, string>
+
+interface LibraryPreferenceSearchItem {
+  target: LibraryPreferenceSection
+  label?: string
+  keywords: readonly string[]
+}
+
+const LIBRARY_PREFERENCE_SEARCH: readonly LibraryPreferenceSearchItem[] = [
+  { target: ['library', 'scope'], keywords: ['扫描范围', '扫描', '扫描目录', '选定目录'] },
+  { target: ['library'], label: '自动匹配新视频', keywords: ['自动匹配', '自动匹配新视频'] },
+  { target: ['library', 'sources'], keywords: ['影片来源', '来源', '来源顺序', 'NFO', '本地 NFO', '优先读取本地 NFO', '分类', '启用', '在线来源', '播放页显示影片信息'] },
+  ...SCRAPABLE_MEDIA_CATEGORIES.map(category => ({
+    target: ['library', 'sources', category] as const,
+    keywords: [MEDIA_CATEGORY_LABELS[category], LIBRARY_SOURCE_LABELS[category]],
+  })),
+  { target: ['library', 'sources', 'offline'], keywords: ['离线资料库', 'R18.dev'] },
+  { target: ['library', 'sources', 'keys'], keywords: ['来源密钥', 'Key', 'API Key', 'Access Token'] },
+  { target: ['library', 'sources', 'helpers'], keywords: ['辅助识别'] },
+  { target: ['library', 'sources', 'sites'], keywords: ['站点地址', '站点'] },
+  ...KEY_SOURCE_NAMES.map(source => ({ target: ['library', 'sources', 'keys', source] as const, keywords: [source] })),
+]
+
+export function findLibraryPreference(query: string) {
+  const exact = LIBRARY_PREFERENCE_SEARCH.find(item => item.keywords.some(keyword => keyword.toLowerCase() === query))
+  const item = exact ?? LIBRARY_PREFERENCE_SEARCH.find(item => item.keywords.some(keyword => keyword.toLowerCase().includes(query)))
+  if (item)
+    return { target: item.target, label: item.label ?? preferenceSectionLabel(item.target) }
+}
 
 interface PreferenceSectionItem {
   id: PreferenceSectionRoot
@@ -102,7 +128,7 @@ export const PREFERENCE_SECTIONS: readonly PreferenceSectionItem[] = [
     id: 'library',
     label: '影库',
     target: ['library'],
-    keywords: ['影库', '扫描范围', '扫描', '目录', '自动匹配', '自动匹配新视频', '开启引导', '重新查看', '关闭影库', '关闭', '清空', '清空影库数据', '扫描与匹配', '匹配记录'],
+    keywords: ['影库', '使用引导', '开启引导', '重新查看', '关闭影库', '关闭', '清空', '清空影库数据', '扫描与匹配', '匹配记录'],
   },
   {
     id: 'releases',

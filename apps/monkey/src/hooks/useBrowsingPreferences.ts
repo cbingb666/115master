@@ -7,6 +7,9 @@ export type BrowsingPreferenceKey
     | 'showDriveActressAvatar'
     | 'showPlayerMovieInfo'
     | 'autoMatchNewVideos'
+    | 'autoResumeMatching'
+    | 'matchRetryLimit'
+    | 'matchTimeoutSeconds'
 
 function createPreference<K extends BrowsingPreferenceKey | 'imageClickZoom'>(key: K) {
   const value = shallowRef(userSettings.value[key])
@@ -23,6 +26,9 @@ let preferences: {
   showDriveActressAvatar: ReturnType<typeof createPreference<'showDriveActressAvatar'>>
   showPlayerMovieInfo: ReturnType<typeof createPreference<'showPlayerMovieInfo'>>
   autoMatchNewVideos: ReturnType<typeof createPreference<'autoMatchNewVideos'>>
+  autoResumeMatching: ReturnType<typeof createPreference<'autoResumeMatching'>>
+  matchRetryLimit: ReturnType<typeof createPreference<'matchRetryLimit'>>
+  matchTimeoutSeconds: ReturnType<typeof createPreference<'matchTimeoutSeconds'>>
   imageClickZoom: ReturnType<typeof createPreference<'imageClickZoom'>>
 } | undefined
 
@@ -33,6 +39,9 @@ export function useBrowsingPreferences() {
     showDriveActressAvatar: createPreference('showDriveActressAvatar'),
     showPlayerMovieInfo: createPreference('showPlayerMovieInfo'),
     autoMatchNewVideos: createPreference('autoMatchNewVideos'),
+    autoResumeMatching: createPreference('autoResumeMatching'),
+    matchRetryLimit: createPreference('matchRetryLimit'),
+    matchTimeoutSeconds: createPreference('matchTimeoutSeconds'),
     imageClickZoom: createPreference('imageClickZoom'),
   }
   return preferences

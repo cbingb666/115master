@@ -20,7 +20,7 @@ import type {
   SyncFromIndexResult,
 } from './types.ts'
 import { parseFileUid } from '@115master/file-index'
-import { extractQualityTags, identifyMedia } from '@115master/movie-code'
+import { extractQualityTags } from '@115master/movie-code'
 import { fileStem } from '@115master/movie-source'
 import { buildDedupeQueryKey } from './recordBuilder.ts'
 import { createMediaScrapeScheduler, findMatchingSidecarNfo } from './scheduler.ts'
@@ -39,6 +39,7 @@ import {
   extractEdition,
   extractPartIndex,
   extractPathParentNames,
+  identifyLibraryFile,
   isBareEpisodeFilename,
   isContentReplaced,
   isSameCoreIdentity,
@@ -175,6 +176,8 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     maxBackgroundConcurrency: options.maxBackgroundConcurrency,
     foregroundTimeoutMs: options.foregroundTimeoutMs,
     fileBackoffScheduleMs: options.fileBackoffScheduleMs,
+    canResumeSource: options.canResumeSource,
+    getRetryLimit: options.getRetryLimit,
     maxAutoRetries: options.maxAutoRetries,
   })
 
@@ -412,7 +415,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
 
     if (renamed) {
       const parentNames = extractPathParentNames(entry.path)
-      const reParsed = identifyMedia({
+      const reParsed = identifyLibraryFile({
         filename: entry.name,
         parentDirName: parentNames?.[0],
         parentDirNames: parentNames,
@@ -446,7 +449,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       const bareEpisode = isBareEpisodeFilename(entry.name)
       if (bareEpisode || options?.nfoChangedOnMove) {
         const parentNames = extractPathParentNames(entry.path)
-        const reParsed = identifyMedia({
+        const reParsed = identifyLibraryFile({
           filename: entry.name,
           parentDirName: parentNames?.[0],
           parentDirNames: parentNames,

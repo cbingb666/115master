@@ -15,22 +15,26 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
   const mode = ref<'closed' | 'brief' | 'open'>('closed')
   const retrying = ref(false)
   const interrupted = computed(() => Boolean(data.snapshot.error || data.snapshot.backgroundPaused))
-  const issues = computed(() => issueCounts(data.snapshot.counts).total)
+  const issues = computed(() => issueCounts(data.snapshot.counts))
   const running = computed(() => data.displayState === 'building')
-  const available = computed(() => running.value || interrupted.value || issues.value > 0)
+  const available = computed(() => running.value || interrupted.value || issues.value.total > 0)
   const title = computed(() => {
-    if (interrupted.value)
+    if (data.snapshot.error)
       return '匹配已中断'
+    if (data.snapshot.backgroundPaused)
+      return '匹配已暂停'
     if (running.value)
       return '正在匹配'
     const counts = data.snapshot.counts
-    const { automatic } = issueCounts(counts)
+    const { automatic, total } = issues.value
+    if (automatic === total && automatic > 0)
+      return `${automatic} 个视频等待自动重试`
     if (automatic)
-      return `有 ${issues.value} 个视频待处理`
+      return `有 ${total} 个视频待处理`
     const failed = counts.failed
     const unmatched = counts.unmatched - (counts.ignored ?? 0)
     if (unmatched && failed)
-      return `有 ${issues.value} 个视频待处理`
+      return `有 ${total} 个视频待处理`
     if (failed)
       return `有 ${failed} 部匹配失败`
     return unmatched ? `有 ${unmatched} 部未匹配` : '匹配完成'
@@ -96,9 +100,7 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
   }
 
   async function retry() {
-    const error = data.snapshot.error
-    if (error && error.kind !== 'network' && error.kind !== 'unknown') {
-      // 账号验证、风控和目录不可用由扫描管理原有流程处理。
+    if (data.snapshot.error) {
       close()
       data.openPanel('home', trigger.value)
       return
@@ -134,6 +136,7 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
       return available.value ? <i class="lib-match-dot" aria-hidden="true" /> : null
     }
     const { counts } = data.snapshot
+    const { automatic, manual } = issues.value
     return (
       <section
         ref={windowRef}
@@ -150,17 +153,16 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
           <strong role="status">{title.value}</strong>
           <button type="button" onClick={() => close(true)}>收起</button>
         </div>
-        <progress class="progress progress-primary w-full" max="100" value={data.percent} aria-label="匹配进度" />
-        <div class="flex flex-wrap justify-between gap-2 text-xs tabular-nums">
+        {running.value && <progress class="progress progress-primary w-full" max="100" value={data.percent} aria-label="匹配进度" />}
+        <div class="lib-match-counts">
           <span>{`已处理 ${amount.value}`}</span>
-          <span>{`成功 ${counts.matched}`}</span>
-          {counts.unmatched > (counts.ignored ?? 0) && <span>{`未匹配 ${counts.unmatched - (counts.ignored ?? 0)}`}</span>}
-          <span>{`失败 ${counts.failed}`}</span>
+          <span>{`已匹配 ${counts.matched}`}</span>
+          {manual > 0 && <span>{`需人工处理 ${manual}`}</span>}
+          {automatic > 0 && <span>{`自动重试 ${automatic}`}</span>}
         </div>
-        {issues.value > 0 && <p class="text-xs">{`需人工处理 ${issueCounts(counts).manual} · 自动重试 ${issueCounts(counts).automatic}`}</p>}
         {interrupted.value
-          ? <button type="button" disabled={retrying.value} onClick={retry}>重试</button>
-          : !running.value && issues.value > 0 && <button type="button" onClick={manage}>查看详情</button>}
+          ? <button type="button" class="lib-match-action" disabled={retrying.value} onClick={retry}>{data.snapshot.error ? '处理问题' : '继续匹配'}</button>
+          : issues.value.total > 0 && <button type="button" class="lib-match-action" onClick={manage}>{manual ? '查看待处理记录' : '查看自动重试记录'}</button>}
       </section>
     )
   }

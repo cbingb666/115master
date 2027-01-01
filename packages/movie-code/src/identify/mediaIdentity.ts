@@ -272,9 +272,11 @@ export function extractExplicitIds(
 
 const EPISODE_SUFFIX_PATTERN = String.raw`(?:v\d|end|fin|fix)?`
 const EPISODE_END_PATTERN = String.raw`(?=$|[\P{ASCII}\s._)\-\][])`
-const EPISODE_BOUNDARY_PATTERN = new RegExp(String.raw`(?:^|[\s._[(-])(ep|e|ova|oad|sp)[\s._-]?(\d{1,4})${EPISODE_SUFFIX_PATTERN}${EPISODE_END_PATTERN}`, 'iu')
+/** Unicode 忽略大小写时，非 ASCII 属性也能匹配 K（K）和 S（ſ），不能让画质单位变成集号边界。 */
+const CASE_INSENSITIVE_EPISODE_END = String.raw`(?![a-z\d])${EPISODE_END_PATTERN}`
+const EPISODE_BOUNDARY_PATTERN = new RegExp(String.raw`(?:^|[\s._[(-])(ep|e|ova|oad|sp)[\s._-]?(\d{1,4})${EPISODE_SUFFIX_PATTERN}${CASE_INSENSITIVE_EPISODE_END}`, 'iu')
 /** 紧贴标题的集数标记（如 ShowEP01 / 剧名EP01）；拉丁标题后只接受大写 E 开头的标记，避免 Sleep/Keep/Step 等词尾 ep 误判 */
-const EPISODE_GLUED_CJK_PATTERN = new RegExp(String.raw`(?<=\p{Script=Han})(ep|e|ova|oad|sp)[\s._-]?(\d{1,4})${EPISODE_SUFFIX_PATTERN}${EPISODE_END_PATTERN}`, 'iu')
+const EPISODE_GLUED_CJK_PATTERN = new RegExp(String.raw`(?<=\p{Script=Han})(ep|e|ova|oad|sp)[\s._-]?(\d{1,4})${EPISODE_SUFFIX_PATTERN}${CASE_INSENSITIVE_EPISODE_END}`, 'iu')
 const EPISODE_GLUED_LATIN_PATTERN = new RegExp(String.raw`(?<=[A-Za-z])(EP|Ep|OVA|OAD|SP)[\s._-]?(\d{1,4})(?:[vV]\d|[Ee][Nn][Dd]|[Ff][Ii][Nn]|[Ff][Ii][Xx])?${EPISODE_END_PATTERN}`, 'u')
 const EPISODE_GLUED_UPPER_E_PATTERN = new RegExp(String.raw`(?<=[a-z])E[\s._-]?(\d{1,4})(?:[vV]\d|[Ee][Nn][Dd]|[Ff][Ii][Nn]|[Ff][Ii][Xx])?${EPISODE_END_PATTERN}`, 'u')
 

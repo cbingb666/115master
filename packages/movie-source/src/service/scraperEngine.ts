@@ -23,7 +23,7 @@ import type { MovieSourceConfigPort, MovieSourceConfigSnapshot, MovieTransportFa
 import { areMovieCodesEquivalent, identifyMedia } from '@115master/movie-code'
 import { lookupMovieCacheEntry } from '../cache/middleware.ts'
 import { createTitleIdentityResolver } from '../identity/resolver.ts'
-import { isScraperError } from '../model/errors.ts'
+import { AmbiguousMediaError, isScraperError } from '../model/errors.ts'
 import { getMovieAvNumber } from '../model/nfo.ts'
 import { decodeNfoDocument } from '../nfo/index.ts'
 import { parseNfo } from '../nfo/parse.ts'
@@ -88,6 +88,7 @@ export interface ScrapeOneRequest {
   policy: ScrapePolicy
   priority: ScrapePriority
   signal: AbortSignal
+  reviewCandidates?: boolean
   deferTitleIdentity?: boolean
   /** 主动刷新时逐源取最新结果，按来源顺序合并。 */
   refresh?: boolean
@@ -97,7 +98,7 @@ export interface ScrapeOneRequest {
 
 export type ScrapeOutcome
   = | { status: 'matched', result: MovieSourceResult, matchedSource: MovieSourceResult['provider']['id'], elapsedMs: number }
-    | { status: 'unmatched', failureReason?: string, elapsedMs: number, completeTitleIdentity?: (signal: AbortSignal) => Promise<ScrapeOutcome> }
+    | { status: 'unmatched', candidates?: MovieSourceResult[], failureReason?: string, elapsedMs: number, completeTitleIdentity?: (signal: AbortSignal) => Promise<ScrapeOutcome> }
     | {
       status: 'failed'
       matchedSource?: MovieSourceResult['provider']['id']
@@ -144,7 +145,7 @@ export interface ScraperEngine {
 
 type SharedScrapeOutcome
   = | { status: 'matched', result: MovieSourceResult, matchedSource: MovieSourceResult['provider']['id'], elapsedMs?: number }
-    | { status: 'unmatched', failureReason?: string, elapsedMs?: number }
+    | { status: 'unmatched', candidates?: MovieSourceResult[], failureReason?: string, elapsedMs?: number }
     | {
       status: 'failed'
       matchedSource?: MovieSourceResult['provider']['id']
@@ -431,6 +432,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     loadOshash: (signal: AbortSignal) => Promise<string | null>,
     refresh = false,
     libreDmmCacheOnly?: boolean,
+    reviewCandidates?: boolean,
   ): HedgedCandidate<MovieSourceResult> | undefined {
     const avNumber = input.identity.code ?? input.identity.parsed.javCode
     const flowPolicy = rateLimiter.getFlowPolicy(sourceId)
@@ -510,7 +512,8 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         media: mediaQuery,
         ...(sourceId === 'IMDb' && options.imdbYearFallback ? { imdbYearFallback: true } : {}),
       }
-      const readCache = createCacheReader(sourceId, lookupQuery)
+      const review = sourceId === 'JustWatch' && reviewCandidates
+      const readCache = review ? undefined : createCacheReader(sourceId, lookupQuery)
       if (sourceId === 'Douban') {
         return {
           id: sourceId,
@@ -556,7 +559,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         readCache,
         run: (signal, meta?: HedgedCandidateRunMeta) => {
           const client = instantiateClient(sourceId, {} as never, meta)
-          return client.lookup(lookupQuery, { signal, strict: false, retry })
+          return client.lookup(lookupQuery, { signal, strict: false, retry: review || retry })
         },
       }
     }
@@ -788,6 +791,9 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
 
     const snapshot = options.config.getSnapshot()
     const mediaQuery = category ? buildMediaQuery(category, effectiveInput.identity) : undefined
+    const alternatives: MovieSourceResult[] = []
+    if (mediaQuery)
+      mediaQuery.reportAmbiguity = true
     if (mediaQuery?.category === 'anime') {
       if (titleIdentity && orderedIds.some(id => id === 'Bangumi' || id === 'AniList')) {
         mediaQuery.animeIds = titleIdentity.resolveAnime(mediaQuery)
@@ -813,10 +819,26 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       const hasAnimeId = id === 'Bangumi' ? mediaQuery?.animeIds?.bangumi : id === 'AniList' && mediaQuery?.animeIds?.anilist
       if (!hasAnimeId && shouldSkipSourceForTitle(id, effectiveInput.identity.parsed.title, effectiveInput.identity.parsed.altTitle))
         continue
-      const candidate = createCandidate(id, snapshot, effectiveInput, mediaQuery, loadOshash, refresh, libreDmmCacheOnly)
+      const candidate = createCandidate(id, snapshot, effectiveInput, mediaQuery, loadOshash, refresh, libreDmmCacheOnly, req.reviewCandidates)
       if (candidate) {
+        const reviewed: HedgedCandidate<MovieSourceResult> = id === 'JustWatch'
+          ? {
+              ...candidate,
+              run: async (signal, meta) => {
+                try {
+                  return await candidate.run(signal, meta)
+                }
+                catch (error) {
+                  if (!(error instanceof AmbiguousMediaError))
+                    throw error
+                  alternatives.push(...error.candidates)
+                  return undefined
+                }
+              },
+            }
+          : candidate
         const checksCodeBeforeHash = Boolean(input.computeOshash && (id === 'StashDB' || id === 'ThePornDB'))
-        candidates.push(checkCandidateEvidence(candidate, effectiveInput.identity, mediaQuery, {
+        candidates.push(checkCandidateEvidence(reviewed, effectiveInput.identity, mediaQuery, {
           checksCodeBeforeHash,
           strictTitleEvidence: options.strictCandidateTitleEvidence,
         }))
@@ -867,7 +889,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     }
 
     const candidateIds = candidates.map(candidate => candidate.id)
-    const canDedupe = !input.computeOshash
+    const canDedupe = !req.reviewCandidates && !input.computeOshash
     const rawDedupeKey = canDedupe && category
       ? buildDedupeQueryKey(policy.version, category, candidateIds, effectiveInput.identity)
       : undefined
@@ -896,6 +918,12 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         now,
         isAccepted: value => Boolean(value?.movie?.title),
       })
+
+      if (alternatives.length) {
+        return {
+          outcome: finish({ status: 'unmatched', candidates: alternatives, failureReason: '有多个同名版本，请选择年份。' }),
+        }
+      }
 
       const winner = run.value && run.sourceId
         ? { value: run.value, sourceId: run.sourceId }
@@ -979,12 +1007,26 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
 
       if (run.firstError) {
         const errorCode = isScraperError(run.firstError.error) ? run.firstError.error.code : undefined
+        const until = circuitBreaker.getCooldownUntil(run.firstError.sourceId)
         return {
           outcome: finish({
             status: 'failed',
             matchedSource: run.firstError.sourceId,
             failureReason: formatScrapeFailureReason(run.firstError.sourceId, run.firstError.error, hardDeadlineMs),
             ...(errorCode ? { errorCode } : {}),
+            ...(until !== undefined ? { retryAfterMs: Math.max(0, until - now()) } : {}),
+          }),
+        }
+      }
+
+      if (run.cooldown) {
+        const until = circuitBreaker.getCooldownUntil(run.cooldown.sourceId)
+        return {
+          outcome: finish({
+            status: 'failed',
+            matchedSource: run.cooldown.sourceId,
+            ...(until !== undefined ? { retryAfterMs: Math.max(0, until - now()) } : {}),
+            failureReason: formatCooldownFailureReason(run.cooldown.sourceId, run.cooldown.error),
           }),
         }
       }

@@ -34,6 +34,9 @@ interface Settings {
   showPlayerMovieInfo: boolean
   /** 新视频后台自动匹配 */
   autoMatchNewVideos: boolean
+  autoResumeMatching: boolean
+  matchRetryLimit: number
+  matchTimeoutSeconds: number
   /** 主题模式：跟随系统 / 浅色 / 深色 */
   theme: ThemeMode
   motion: MotionPreference
@@ -57,6 +60,9 @@ const DEFAULT_SETTINGS: Settings = {
   imageClickZoom: 3,
   showPlayerMovieInfo: false,
   autoMatchNewVideos: true,
+  autoResumeMatching: true,
+  matchRetryLimit: 5,
+  matchTimeoutSeconds: 5,
   theme: 'system',
   motion: 'system',
   debugMode: false,
@@ -80,6 +86,9 @@ const SYNCED_STORAGE_KEYS = [
   'imageClickZoom',
   'showPlayerMovieInfo',
   'autoMatchNewVideos',
+  'autoResumeMatching',
+  'matchRetryLimit',
+  'matchTimeoutSeconds',
   'stashDB',
   'javOrigins',
   'driveShortcuts',
@@ -130,6 +139,12 @@ function normalizeSettings(value: unknown): Settings {
     settings.showPlayerMovieInfo = value.showPlayerMovieInfo
   if ('autoMatchNewVideos' in value && typeof value.autoMatchNewVideos === 'boolean')
     settings.autoMatchNewVideos = value.autoMatchNewVideos
+  if ('autoResumeMatching' in value && typeof value.autoResumeMatching === 'boolean')
+    settings.autoResumeMatching = value.autoResumeMatching
+  if ('matchRetryLimit' in value && typeof value.matchRetryLimit === 'number' && [0, 1, 3, 5].includes(value.matchRetryLimit))
+    settings.matchRetryLimit = value.matchRetryLimit
+  if ('matchTimeoutSeconds' in value && typeof value.matchTimeoutSeconds === 'number' && [5, 10, 15].includes(value.matchTimeoutSeconds))
+    settings.matchTimeoutSeconds = value.matchTimeoutSeconds
   if ('theme' in value && (value.theme === 'system' || value.theme === 'light' || value.theme === 'dark'))
     settings.theme = value.theme
   if ('motion' in value && (value.motion === 'system' || value.motion === 'reduce' || value.motion === 'standard'))

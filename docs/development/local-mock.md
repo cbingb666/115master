@@ -44,7 +44,7 @@
 
 用 `pnpm --filter @115master/monkey verify:mock http://127.0.0.1:5262 --case library` 检查影库主页、续播、详情及从匹配记录往返。影库优先使用索引中的文件标签，旧索引缺少标签时通过现有网盘列表入口串行翻页。
 
-运行 `.agents/skills/verify-115master/scripts/verify.sh library-matching http://127.0.0.1:5262` 检查选目录、暂停与恢复、人工处理和自动重试。脚本只在本地模拟库将失败样本切到重试耗尽，检查冷却中的记录不能手动重试、耗尽后可手动恢复。用新浏览器上下文打开 `/?sponsor=1#/drive/0` 可检查首次会话与后续访问的赞助提示。
+运行 `.agents/skills/verify-115master/scripts/verify.sh library-matching http://127.0.0.1:5262` 检查选目录、暂停与恢复、人工处理和自动重试。脚本只在本地模拟库将失败样本切到重试耗尽，检查冷却中的记录不能手动重试、耗尽后可手动恢复。在手机宽度下，脚本还会从影库选片更正一条记录，再刷新页面，按原文件名核对保存的结果。用新浏览器上下文打开 `/?sponsor=1#/drive/0` 可检查首次会话与后续访问的赞助提示。
 
 在新浏览器上下文打开 `/?actorAliases=1#/library`，扫描「视频与字幕」，搜索「月森澪」或「水城零」都应显示 DEMO-001 与 DEMO-002。运行 `.agents/skills/verify-115master/scripts/verify.sh actor-aliases http://127.0.0.1:5262` 可同时验证旧记录、关键词组合、同名、缺图和共享占位图，证据存于命令打印的目录。
 

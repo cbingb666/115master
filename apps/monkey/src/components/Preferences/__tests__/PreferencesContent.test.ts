@@ -528,17 +528,22 @@ describe('preferences navigation rows', () => {
     const root = mountPreferences({ 'section': ['display'], 'onUpdate:section': pick })
     const search = getByLabelText(root, '搜索偏好设置') as HTMLInputElement
     const cases = [
-      ['扫描范围', '影库', ['library']],
-      ['自动匹配', '影库', ['library']],
+      ['扫描范围', '扫描范围', ['library', 'scope']],
+      ['自动匹配', '自动匹配新视频', ['library']],
       ['开启引导', '影库', ['library']],
       ['关闭影库', '影库', ['library']],
       ['清空', '影库', ['library']],
       ['匹配记录', '影库', ['library']],
-      ['NFO', '影库', ['library', 'sources']],
-      ['StashDB', '来源密钥', ['library', 'sources']],
-      ['ThePornDB', '来源密钥', ['library', 'sources']],
-      ['TMDB', '来源密钥', ['library', 'sources']],
-      ['来源顺序', '影库', ['library', 'sources']],
+      ['NFO', '影片来源', ['library', 'sources']],
+      ['来源', '影片来源', ['library', 'sources']],
+      ['来源密钥', '来源密钥', ['library', 'sources', 'keys']],
+      ['StashDB', 'StashDB', ['library', 'sources', 'keys', 'StashDB']],
+      ['ThePornDB', 'ThePornDB', ['library', 'sources', 'keys', 'ThePornDB']],
+      ['TMDB', 'TMDB', ['library', 'sources', 'keys', 'TMDB']],
+      ['来源顺序', '影片来源', ['library', 'sources']],
+      ['电影来源', '电影来源', ['library', 'sources', 'movie']],
+      ['剧集', '剧集来源', ['library', 'sources', 'tv_episode']],
+      ['R18.dev', '离线资料库', ['library', 'sources', 'offline']],
       ['快捷键', '快捷键', ['shortcuts']],
     ] as const
     for (const [keyword, label, target] of cases) {
@@ -549,7 +554,7 @@ describe('preferences navigation rows', () => {
       const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button')]
       expect(buttons.map(b => b.textContent?.trim()), keyword).toEqual([label])
       buttons[0]!.click()
-      expect(pick).toHaveBeenLastCalledWith(...(label === '来源密钥' ? [target, true] : [target]))
+      expect(pick).toHaveBeenLastCalledWith(target)
     }
   })
 })

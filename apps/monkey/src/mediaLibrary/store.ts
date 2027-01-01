@@ -13,7 +13,8 @@ import type {
   MediaVersionGroup,
 } from '@115master/media-library'
 import type { IdbMediaLibraryStore } from '@115master/media-library/idb'
-import type { MovieSourceEntry, ScrapePolicy, ScrapePriority } from '@115master/movie-source'
+import type { MediaIdentity, ParsedMediaIdentity, TmdbQuery } from '@115master/movie-code'
+import type { MovieSourceEntry, ScrapableMediaCategory, ScrapePolicy, ScrapePriority } from '@115master/movie-source'
 import type { BrowserMediaLibraryCoordinator } from './coordination'
 import type { Drive115FileSource } from './driveAdapter'
 import type {
@@ -34,7 +35,7 @@ import {
   deriveMediaLibraryDisplayState,
 } from '@115master/media-library'
 import { createIdbMediaLibraryStore } from '@115master/media-library/idb'
-import { identifyMedia } from '@115master/movie-code'
+import { areMovieCodesEquivalent, identifyMedia } from '@115master/movie-code'
 import { createCategorySourceEnabledFromIds, createDefaultCategorySourceOrders, getEffectiveCategorySources, isLibreDmmCompatibleFile } from '@115master/movie-source'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
@@ -60,6 +61,58 @@ import { normalizeLibraryScope } from './types'
 export type MediaLibraryPanelView = 'home' | 'scope' | 'pick' | 'results'
 
 type LocalCatalogStatus = { kind: 'loading' | 'ready' } | { kind: 'failed', message: string }
+
+type MatchFileContext = Pick<ParsedMediaIdentity, 'category' | 'season' | 'episode'> & { candidates?: MediaRecordRow[] }
+
+export function identifyMatchQuery(
+  title: string,
+  year?: number,
+  original?: MatchFileContext,
+  selectedCategory?: ScrapableMediaCategory,
+): MediaIdentity {
+  const identity = identifyMedia({ filename: `${title}.mkv` }, { mode: 'strict' })
+  const query = identity.parsed
+  const originalCategory = original?.category
+  let category: ScrapableMediaCategory = 'movie'
+  if (selectedCategory)
+    category = selectedCategory
+  else if (query.category === 'jav_code' || query.category === 'anime')
+    category = query.category
+  else if (originalCategory === 'anime' || originalCategory === 'tv_episode')
+    category = originalCategory
+  else if (query.category === 'tv_episode')
+    category = 'tv_episode'
+
+  const episodic = category === 'tv_episode' || category === 'anime'
+  const explicitEpisode = query.season !== undefined || query.episode !== undefined
+  const episodeContext = episodic ? (explicitEpisode ? query : original?.category === category ? original : undefined) : undefined
+  const name = explicitEpisode || query.explicitIds ? query.title ?? title : title
+  const mediaType = episodic ? 'tv' : 'movie'
+  const code = category === 'jav_code' ? identity.code ?? query.javCode : undefined
+  let tmdb: TmdbQuery | undefined
+  if (category !== 'jav_code') {
+    if (identity.tmdb && 'id' in identity.tmdb)
+      tmdb = { id: identity.tmdb.id, mediaType }
+    else if (!identity.tmdbIds.length)
+      tmdb = { title: name, englishTitle: query.altTitle, mediaType, year: year?.toString(), season: episodeContext?.season, episode: episodeContext?.episode }
+  }
+
+  return {
+    ...identity,
+    code,
+    isEpisodic: episodic,
+    tmdb,
+    parsed: {
+      ...query,
+      category,
+      title: name,
+      year,
+      season: episodeContext?.season,
+      episode: episodeContext?.episode,
+      javCode: code,
+    },
+  }
+}
 
 const OPEN_SYNC_MIN_INTERVAL_MS = 2 * 60 * 1000
 /** 首次点击开启时账号信息可能仍在异步加载，最多等待该时长后明确报错，而不能静默丢弃点击 */
@@ -315,6 +368,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       ?? createCategorySourceEnabledFromIds(categoryOrders, perm.preferences.sites.map(site => site.name))
     return {
       version: perm.policyVersion ?? 0,
+      hardDeadlineMs: browsing.matchTimeoutSeconds.value * 1000,
       nfoEnabled: perm.preferences.nfo,
       enabledSources: perm.preferences.sites.map(site => site.name),
       categoryOrders,
@@ -607,6 +661,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       indexReader: fileIndexEngine.asReader(),
       store: libraryStore,
       scraper: hostScraperEngine,
+      canResumeSource: () => browsing.autoResumeMatching.value,
+      getRetryLimit: () => browsing.matchRetryLimit.value,
       initialPolicy: buildCurrentPolicy(),
       capabilitiesFor: targetSourceId => (targetSourceId === sourceId ? driveCapabilities : undefined),
       resolveParentDirNames: (targetSourceId, parentNativeId, signal) =>
@@ -905,6 +961,15 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
     await initializeRuntime(runtime)
   }
+
+  watch(() => browsing.matchTimeoutSeconds.value, () => {
+    void runtime?.libraryEngine.updateSourcePolicy(buildCurrentPolicy()).catch(() => {})
+  })
+
+  watch(() => browsing.autoResumeMatching.value, (enabled) => {
+    if (enabled && runtime && snapshot.value.enabled && !snapshot.value.backgroundPaused)
+      void runtime.libraryEngine.resumeBackground().catch(() => {})
+  })
 
   watch(
     () => gallerySettings.permission.uid,
@@ -1482,7 +1547,22 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     return runtime === active ? files : []
   }
 
-  async function previewMatch(fileUid: string, title: string, year: number | undefined, signal: AbortSignal) {
+  async function getMatchFileContext(fileUid: string): Promise<MatchFileContext | undefined> {
+    const active = runtime
+    const binding = await active?.libraryStore.getBinding(fileUid as FileUid)
+    if (!active || runtime !== active || binding?.sourceId !== active.sourceId || binding.presence !== 'present')
+      return
+    const { category, season, episode } = binding.parsedIdentity
+    return { category, season, episode, ...(binding.status === 'unmatched' && binding.matchCandidates?.length ? { candidates: binding.matchCandidates } : {}) }
+  }
+
+  async function previewMatchCandidates(
+    fileUid: string,
+    title: string,
+    year: number | undefined,
+    signal: AbortSignal,
+    category?: ScrapableMediaCategory,
+  ) {
     const active = runtime
     if (!active || parseFileUid(fileUid as FileUid).sourceId !== active.sourceId)
       throw new Error('账号已切换，请重新选择文件。')
@@ -1490,12 +1570,19 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     if (!isEnabled.value || permission.uid !== active.uid || permission.revoked || !permission.preferences.online)
       throw new Error('在线资料来源不可用，请从影库选片或检查来源设置。')
     const activeSignal = AbortSignal.any([signal, permission.signal])
-    /** 只使用更正后的查询，不沿用原文件的侧车、哈希或原片 ID。 */
-    const fileName = `${title}${year ? `.${year}` : ''}.mkv`
-    const identity = identifyMedia({ filename: fileName })
-    identity.parsed = { ...identity.parsed, title, year, category: identity.parsed.category === 'unknown' ? 'movie' : identity.parsed.category }
+    const original = await getMatchFileContext(fileUid)
+    activeSignal.throwIfAborted()
+    if (runtime !== active)
+      throw new Error('账号已切换，请重新选择文件。')
+    if (!original)
+      throw new Error('文件已不在当前影库。')
+    const identity = identifyMatchQuery(title, year, original, category)
+    if (identity.parsed.category === 'jav_code' && !identity.code)
+      throw new Error('请输入有效的番号。')
+    const fileName = identity.filename
     const result = await hostScraperEngine.scrapeOne({
       input: { fileName, identity },
+      reviewCandidates: true,
       policy: buildCurrentPolicy(),
       priority: 0,
       signal: activeSignal,
@@ -1503,34 +1590,56 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     activeSignal.throwIfAborted()
     if (runtime !== active || !isEnabled.value)
       throw new Error('账号已切换，请重新选择文件。')
-    if (result.status !== 'matched')
-      throw new Error(result.failureReason || '没有找到符合条件的影片，请修改片名或年份。')
-    const candidate = buildMediaRecordFromResult({ fileUid, fileName, parsedIdentity: identity.parsed }, result.result, Date.now())
-    // 没有外部 ID 时也不能覆盖原影片，其他版本可能仍绑定在原记录上。
-    if (candidate.mediaKey.startsWith('local:'))
-      candidate.mediaKey = createMediaKey(`local:${fileUid}:${candidate.scrapedAtMs}`)
-    return await active.libraryStore.getRecord(candidate.mediaKey) ?? candidate
+    const found = result.status === 'matched' ? [result.result] : result.status === 'unmatched' ? result.candidates : undefined
+    if (!found?.length)
+      throw new Error((result.status !== 'matched' && result.failureReason) || '没有找到符合条件的影片，请修改片名或年份。')
+    const records = new Map<MediaKey, MediaRecordRow>()
+    const now = Date.now()
+    for (const [index, value] of found.entries()) {
+      const record = buildMediaRecordFromResult({ fileUid, fileName, parsedIdentity: identity.parsed }, value, now)
+      if (record.mediaKey.startsWith('local:'))
+        record.mediaKey = createMediaKey(`local:${fileUid}:${now}:${index}`)
+      records.set(record.mediaKey, await active.libraryStore.getRecord(record.mediaKey) ?? record)
+    }
+    return [...records.values()]
+  }
+
+  async function previewMatch(...args: Parameters<typeof previewMatchCandidates>) {
+    const records = await previewMatchCandidates(...args)
+    if (records.length > 1)
+      throw new Error('有多个同名版本，请选择年份。')
+    return records[0]
   }
 
   async function findLibraryMatches(title: string, year?: number) {
     const active = runtime
     if (!active)
       return []
-    const term = title.toLowerCase()
-    const cached = await active.libraryStore.getHomeRanks()
-    const ranks = cached ?? (await active.libraryEngine.listVersionGroups({ sourceId: active.sourceId }))
-      .map(group => ({ mediaKey: group.mediaKey, title: group.record?.title ?? '' }))
-    const found: MediaRecordRow[] = []
-    for (const rank of ranks) {
-      if (!rank.title.toLowerCase().includes(term))
-        continue
-      const record = await active.libraryStore.getRecord(rank.mediaKey)
-      if (record && (!year || record.year === year))
-        found.push(record)
-      if (found.length >= 12)
-        break
+    const normalize = (value: string) => value.normalize('NFKC').trim().toLowerCase().replace(/[\s._-]+/g, ' ')
+    const term = normalize(title)
+    const ranks = await active.libraryStore.getHomeRanks()
+    let records: (MediaRecordRow | undefined)[]
+    if (ranks) {
+      const byKey = new Map((await active.libraryStore.listAllRecords()).map(record => [record.mediaKey, record]))
+      records = ranks.map(rank => byKey.get(rank.mediaKey))
     }
-    return runtime === active ? found : []
+    else {
+      const groups = await active.libraryEngine.listVersionGroups({ sourceId: active.sourceId })
+      records = groups.map(group => group.record ?? undefined)
+    }
+    const exact: MediaRecordRow[] = []
+    const partial: MediaRecordRow[] = []
+    for (const record of records) {
+      if (!record || (year && record.year !== year))
+        continue
+      const names = [record.title, record.originalTitle, ...record.aliases].filter((name): name is string => !!name).map(normalize)
+      const matchesCode = record.mediaKey.startsWith('jav:') && areMovieCodesEquivalent(record.mediaKey.slice(4), title)
+      if (matchesCode || names.includes(term))
+        exact.push(record)
+      else if (!term || names.some(name => name.includes(term)))
+        partial.push(record)
+    }
+    return runtime === active ? [...exact, ...partial].slice(0, 12) : []
   }
 
   async function correctMatch(fileUid: string, change: MediaRecordRow | 'ignore' | 'restore') {
@@ -1539,7 +1648,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const binding = await active?.libraryStore.getBinding(uid)
     if (!active || runtime !== active || !snapshot.value.enabled || binding?.presence !== 'present' || binding.sourceId !== active.sourceId)
       throw new Error('文件已不在当前影库。')
-    if (binding.pendingRetry || binding.retryNotBeforeMs !== undefined || binding.status === 'pending')
+    const manualResume = binding.waitingForSource && !browsing.autoResumeMatching.value && (binding.retryNotBeforeMs ?? Infinity) <= Date.now()
+    if (binding.pendingRetry || (binding.retryNotBeforeMs !== undefined && !manualResume) || binding.status === 'pending')
       throw new Error('正在等待匹配，请稍后再试。')
     const lockedAtMs = Date.now()
     if (change === 'restore') {
@@ -1679,7 +1789,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     javArtworkRepair,
     requestForeground,
     listUnmatchedFiles,
+    getMatchFileContext,
     previewMatch,
+    previewMatchCandidates,
     findLibraryMatches,
     correctMatch,
     queryAudit,

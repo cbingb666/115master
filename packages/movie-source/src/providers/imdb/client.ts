@@ -13,6 +13,7 @@ import {
   isSeasonCompatible,
   isYearCompatibleForQuery,
   normalizeTitleForMatch,
+  pickUnambiguousMatch,
   resolveQuerySeason,
   scoreTitleMatch,
   seasonMatchBonus,
@@ -63,42 +64,33 @@ function pickBestSuggestion(
   query: MediaLookupQuery,
 ): z.infer<typeof suggestionItemSchema> | undefined {
   const titleItems = items.filter(item => /^tt\d+$/.test(item.id))
-  if (!titleItems.length)
-    return undefined
+  const explicitId = query.explicitIds?.imdb?.toLowerCase()
+  if (explicitId)
+    return titleItems.find(item => item.id === explicitId)
 
   const queryTitles = [query.title, query.altTitle].filter(Boolean)
   const expectTv = query.category !== 'movie'
-  let best: { item: z.infer<typeof suggestionItemSchema>, score: number } | undefined
-
-  for (const item of titleItems) {
-    if (query.explicitIds?.imdb && item.id.toLowerCase() === query.explicitIds.imdb.toLowerCase())
-      return item
+  return pickUnambiguousMatch(titleItems, (item) => {
     if (!isYearCompatibleForQuery(item.y, query, [item.l]))
-      continue
+      return undefined
 
     const tv = isTvQid(item.qid)
     if (query.category === 'movie' && tv)
-      continue
+      return undefined
     if (expectTv && item.qid && !tv)
-      continue
+      return undefined
     if (expectTv && !isSeasonCompatible([item.l], query))
-      continue
+      return undefined
 
     let score = scoreTitleMatch([item.l], queryTitles)
     if (!hasSufficientCandidateEvidence(score, query, item.y))
-      continue
+      return undefined
 
     score += seasonMatchBonus([item.l], query)
     if (query.year !== undefined && item.y === query.year)
       score += 15
-    if (item.i?.imageUrl)
-      score += 4
-
-    if (!best || score > best.score)
-      best = { item, score }
-  }
-
-  return best && best.score >= 55 ? best.item : undefined
+    return score >= 55 ? score : undefined
+  })
 }
 
 function yearFallbackKeyword(query: MediaLookupQuery, keywords: readonly string[]): string | undefined {

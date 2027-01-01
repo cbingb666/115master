@@ -221,7 +221,7 @@ export default defineComponent({
                   <label for={inputId} class="text-sm">{info.label}</label>
                   <PreferenceHelp title="获取密钥">
                     <p class="p-3 text-sm sm:max-w-72">
-                      {`在 \${source} 的`}
+                      {`在 ${source} 的`}
                       <a class="link link-primary" href={info.url} target="_blank" rel="noopener noreferrer">账号设置</a>
                       中创建并复制密钥。
                     </p>

@@ -2,7 +2,7 @@
 import type { ToastService } from '@115master/ui'
 import type { HostMediaLibrarySnapshot, LibraryScope } from '@/mediaLibrary'
 import { ModalHost, PopupHost, toastServiceKey } from '@115master/ui'
-import { findByRole } from '@testing-library/dom'
+import { findByRole, fireEvent } from '@testing-library/dom'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
@@ -90,6 +90,7 @@ vi.mock('@/mediaLibrary', async () => {
 })
 
 vi.mock('@/gallery/preferences', () => ({
+  KEY_SOURCE_NAMES: ['TMDB', 'StashDB', 'ThePornDB'],
   useGallerySettings: () => ({
     available: ['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch', 'TVmaze', 'AniList', 'JavDB', 'JavBus']
       .map(name => ({ name })),
@@ -109,6 +110,7 @@ vi.mock('@/hooks/useBrowsingPreferences', async () => {
   return {
     useBrowsingPreferences: () => ({
       showPlayerMovieInfo: computed(() => false),
+      autoResumeMatching: computed(() => true),
       autoMatchNewVideos: computed({
         get: () => state.autoMatch,
         set: (value: boolean) => {
@@ -220,6 +222,23 @@ afterEach(() => {
 })
 
 describe('library scope subpage inside preferences dialog', () => {
+  it('opens the scan range directly from the mobile preference search and focuses the page', async () => {
+    stubViewport(false)
+    usePreferencesDialog()()
+    const root = await mountPreferencesDialog()
+    const menu = await findByRole(root, 'dialog', { name: '偏好设置' })
+    fireEvent.input(await findByRole(menu, 'searchbox', { name: '搜索偏好设置' }), { target: { value: '扫描范围' } })
+    fireEvent.click(await findByRole(menu, 'button', { name: '扫描范围' }))
+
+    const page = await findByRole(root, 'dialog', { name: '扫描范围' })
+    await vi.waitFor(() => expect(document.activeElement).toBe(page.querySelector('[data-pref-page="library/scope"]')))
+    expect(await findByRole(page, 'radio', { name: '整个网盘' })).toBeTruthy()
+
+    fireEvent.click(await findByRole(page, 'button', { name: '返回影库' }))
+    const overview = await findByRole(root, 'dialog', { name: '影库' })
+    await vi.waitFor(() => expect(document.activeElement).toBe(overview.querySelector('[data-action="pref-scope-open"]')))
+  })
+
   it('uses the mobile top back as the only cancel action and keeps preferences open', async () => {
     stubViewport(false)
     usePreferencesDialog()(['library'])
@@ -366,5 +385,22 @@ describe('library scope subpage inside preferences dialog', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-action="pref-scope-open"]')))
     expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存')
     expect(state.toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the newer section open when a scope save finishes during navigation', async () => {
+    stubViewport(true)
+    usePreferencesDialog()(['library', 'scope'])
+    const root = await mountPreferencesDialog()
+    const dialog = await findByRole(root, 'dialog', { name: '偏好设置' })
+    const updating = createDeferred<void>()
+    state.updateScope.mockReturnValueOnce(updating.promise)
+    fireEvent.click(await findByRole(dialog, 'button', { name: '保存范围' }))
+    const search = await findByRole(dialog, 'button', { name: '搜索' })
+
+    updating.resolve()
+    fireEvent.click(search)
+
+    await vi.waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存'))
+    expect(usePreferencesDialogState().section.value).toEqual(['search'])
   })
 })

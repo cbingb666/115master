@@ -88,7 +88,7 @@ function describeLibraryError(error: HostLibraryErrorInfo | undefined) {
 
 function formatUpdatedRelative(timestampMs: number | undefined): string {
   if (!timestampMs)
-    return '刚刚更新'
+    return ''
   const diffMin = Math.floor((Date.now() - timestampMs) / 60_000)
   if (diffMin < 1)
     return '刚刚更新'
@@ -134,7 +134,7 @@ export const MediaLibraryPanel = defineComponent({
         return 0
       return mediaLibrary.panelView === 'pick' && mediaLibrary.displayState !== 'unopened' ? 2 : 1
     }, () => bodyRef.value)
-    const sourcesRowRef = ref<HTMLButtonElement | null>(null)
+    let preferencesTrigger: HTMLElement | null = null
     const isModal = useMediaQuery('(max-width: 1120px)')
     let inertElements: HTMLElement[] = []
     let outsidePointerDown = false
@@ -226,7 +226,7 @@ export const MediaLibraryPanel = defineComponent({
       (visible, wasVisible) => {
         if (!visible && wasVisible && mediaLibrary.panelOpen) {
           void nextTick(() => {
-            (sourcesRowRef.value ?? panelRef.value)?.focus({ preventScroll: true })
+            (preferencesTrigger?.isConnected ? preferencesTrigger : panelRef.value)?.focus({ preventScroll: true })
           })
         }
       },
@@ -553,8 +553,9 @@ export const MediaLibraryPanel = defineComponent({
       }
     }
 
-    function openSources() {
-      openPreferences(['library', 'sources'])
+    function openPreferencesFrom(event: MouseEvent, sources = false) {
+      preferencesTrigger = event.currentTarget as HTMLElement
+      openPreferences(sources ? ['library', 'sources'] : ['library'])
     }
 
     const panelTitle = computed(() => {
@@ -578,8 +579,8 @@ export const MediaLibraryPanel = defineComponent({
       },
     )
 
-    function openPendingIssues() {
-      auditQueryState.tab.value = 'issues'
+    function openPendingIssues(queue: 'manual' | 'automatic') {
+      auditQueryState.tab.value = queue
       auditQueryState.keyword.value = ''
       auditQueryState.searchInput.value = ''
       auditQueryState.page.value = 1
@@ -685,11 +686,10 @@ export const MediaLibraryPanel = defineComponent({
           )}
 
           <button
-            ref={sourcesRowRef}
             type="button"
             class="ui-text-muted hover:text-base-content hover:bg-base-content/5 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg text-[13px] transition-colors"
             data-ml-sources-btn=""
-            onClick={openSources}
+            onClick={event => openPreferencesFrom(event, true)}
           >
             <Icon name={I.SETTINGS} size="sm" aria-hidden="true" />
             <span>影片来源</span>
@@ -709,12 +709,10 @@ export const MediaLibraryPanel = defineComponent({
       const discoveredVideos = snap.scanProgress?.discoveredVideos ?? 0
       const totalHintVideos = snap.scanProgress?.totalHintVideos
       const issues = issueCounts(snap.counts)
-      const retrying = snap.counts.retrying
       const updatedRelative = formatUpdatedRelative(snap.lastSyncAt)
-      const countSummary = `${updatedRelative} · 共 ${formatCount(snap.counts.presentFiles)} 个视频 · 已处理 ${formatCount(processed)} 个`
-      const showProgress = !isScanning && state !== 'ready' && state !== 'retrying' && snap.totalKnown && total > 0 && pct !== undefined
+      const countSummary = [`共 ${formatCount(snap.counts.presentFiles)} 个视频`, `已处理 ${formatCount(processed)} 个`, updatedRelative].filter(Boolean).join(' · ')
+      const showProgress = !isScanning && (state === 'building' || state === 'paused') && snap.totalKnown && total > 0 && pct !== undefined
       const isEmptyReady = state === 'ready' && snap.counts.presentFiles === 0
-      const isFolderError = state === 'error' && snap.error?.kind === 'folder_unavailable'
       const errorMeta = describeLibraryError(snap.error)
       const scanCountText = discoveredVideos > 0
         ? totalHintVideos !== undefined && totalHintVideos > 0
@@ -731,10 +729,8 @@ export const MediaLibraryPanel = defineComponent({
               iconClass: 'ml-state-icon',
               title: '正在扫描网盘视频目录',
               description: autoMatchEnabled
-                ? discoveredVideos > 0
-                  ? '扫描完成后会自动匹配海报与简介。'
-                  : '正在统计视频总数，扫描完成后会自动匹配海报与简介。'
-                : '自动匹配已关闭，扫描完成后可手动立即同步。',
+                ? '扫描完成后会自动匹配海报与简介。'
+                : '扫描完成后，点「立即同步」开始匹配。',
             }
           }
           if (!snap.totalKnown) {
@@ -749,15 +745,7 @@ export const MediaLibraryPanel = defineComponent({
             icon: I.MEDIA_LIBRARY,
             iconClass: 'ml-state-icon',
             title: '正在匹配海报与简介',
-            description: `已找到 ${formatCount(snap.counts.presentFiles)} 个视频。可以边看边等。`,
-          }
-        }
-        if (state === 'retrying') {
-          return {
-            icon: I.RESTART,
-            iconClass: 'ml-state-icon',
-            title: `${formatCount(retrying)} 项等待自动重试`,
-            description: '其余影片已可查看；到期后会自动重试，匹配记录会继续更新。',
+            description: '已匹配的影片可以在影库中查看。',
           }
         }
         if (state === 'paused') {
@@ -765,7 +753,7 @@ export const MediaLibraryPanel = defineComponent({
             icon: I.PAUSE,
             iconClass: 'ml-state-icon',
             title: '后台已暂停',
-            description: '浏览长廊时，眼前和接下来的视频仍会优先加载封面。',
+            description: '继续后会接着处理剩余的视频。',
           }
         }
         if (state === 'error') {
@@ -776,6 +764,24 @@ export const MediaLibraryPanel = defineComponent({
             description: errorMeta.description,
           }
         }
+        if (issues.manual > 0) {
+          return {
+            icon: I.MEDIA_LIBRARY_WARN,
+            iconClass: 'ml-state-icon ml-state-icon--warn',
+            title: `${formatCount(issues.manual)} 个视频需要确认`,
+            description: issues.automatic
+              ? `另有 ${formatCount(issues.automatic)} 个视频正在等待来源。`
+              : '打开待处理记录，可以选片、更正或忽略。',
+          }
+        }
+        if (state === 'retrying' || issues.automatic > 0) {
+          return {
+            icon: I.RESTART,
+            iconClass: 'ml-state-icon',
+            title: `${formatCount(issues.automatic)} 项等待来源`,
+            description: '打开等待记录可查看来源和预计重试时间。',
+          }
+        }
         return {
           icon: I.CHECK,
           iconClass: 'ml-state-icon ml-state-icon--ok',
@@ -783,21 +789,25 @@ export const MediaLibraryPanel = defineComponent({
           description: isEmptyReady
             ? autoMatchEnabled
               ? '这个范围里还没有视频。添加后会自动匹配。'
-              : '这个范围里还没有视频。添加后可手动立即同步。'
+              : '这个范围里还没有视频。添加后，点「立即同步」开始匹配。'
             : autoMatchEnabled
               ? '新视频会自动匹配海报与简介。'
-              : '自动匹配已关闭，可手动立即同步。',
+              : '自动匹配已关闭。点「立即同步」检查新增视频。',
         }
       })()
 
       return (
         <div class="flex flex-col" data-ml-view={state} data-ml-phase={isScanning ? 'scanning' : state}>
-          <div class="pt-4 pb-6">
-            <div class={heroMeta.iconClass} aria-hidden="true">
-              <Icon name={heroMeta.icon} size="lg" />
+          <section class="ml-scan-status">
+            <div class="ml-scan-status__header">
+              <span class={heroMeta.iconClass} aria-hidden="true">
+                <Icon name={heroMeta.icon} size="md" />
+              </span>
+              <div>
+                <h3 class="ml-scan-status__title">{heroMeta.title}</h3>
+                <p class="ui-text-muted mt-1 text-[13px] leading-relaxed">{heroMeta.description}</p>
+              </div>
             </div>
-            <h1 class="mt-3 mb-1.5 text-[23px] font-bold tracking-[-0.5px]">{heroMeta.title}</h1>
-            <p class="ui-text-muted text-sm leading-relaxed">{heroMeta.description}</p>
 
             {isScanning && (
               <>
@@ -837,23 +847,16 @@ export const MediaLibraryPanel = defineComponent({
             )}
 
             {state === 'building' && !isScanning && (
-              <>
-                <Button
-                  variant="soft"
-                  class="mt-5 mb-2.5 h-11 w-full gap-2 rounded-xl font-semibold"
-                  data-ml-pause-btn=""
-                  disabled={actionPending.value}
-                  onClick={handlePause}
-                >
-                  <Icon name={I.PAUSE} size="sm" aria-hidden="true" />
-                  <span>暂停</span>
-                </Button>
-                {snap.totalKnown && (
-                  <p class="ui-text-muted text-center text-[13px]">
-                    暂停后台任务后，长廊仍会加载封面。
-                  </p>
-                )}
-              </>
+              <Button
+                variant="soft"
+                class="mt-4 h-10 w-full gap-2 rounded-xl"
+                data-ml-pause-btn=""
+                disabled={actionPending.value}
+                onClick={handlePause}
+              >
+                <Icon name={I.PAUSE} size="sm" aria-hidden="true" />
+                暂停匹配
+              </Button>
             )}
 
             {state === 'paused' && (
@@ -866,7 +869,7 @@ export const MediaLibraryPanel = defineComponent({
                 onClick={handleResume}
               >
                 <Icon name={I.PLAY} size="sm" aria-hidden="true" />
-                <span>继续</span>
+                <span>继续匹配</span>
               </Button>
             )}
 
@@ -879,7 +882,7 @@ export const MediaLibraryPanel = defineComponent({
                 disabled={actionPending.value}
                 onClick={handleErrorAction}
               >
-                {isFolderError ? '重新选择' : errorMeta.action}
+                {errorMeta.action}
               </Button>
             )}
 
@@ -897,59 +900,43 @@ export const MediaLibraryPanel = defineComponent({
               </Button>
             )}
 
-            {state === 'retrying' && (
-              <p class="ui-text-muted mt-2.5 text-xs" data-ml-retrying-summary="">
-                {`${countSummary} · ${formatCount(retrying)} 项等待自动重试`}
-              </p>
-            )}
-
-            {state === 'ready' && !isEmptyReady && (
-              <p class="ui-text-muted mt-2.5 text-xs" data-ml-ready-summary="">
+            {(state === 'retrying' || (state === 'ready' && !isEmptyReady)) && (
+              <p
+                class="ml-scan-summary ui-text-muted"
+                data-ml-ready-summary={state === 'ready' ? '' : undefined}
+                data-ml-retrying-summary={state === 'retrying' ? '' : undefined}
+              >
                 {countSummary}
               </p>
             )}
 
-            {(state === 'ready' || state === 'retrying') && (
-              <div class="mt-5 flex gap-2">
-                <Button
-                  variant="soft"
-                  class="h-11 flex-1 rounded-xl font-semibold"
-                  data-ml-sync-now-btn=""
-                  disabled={actionPending.value}
-                  onClick={() => void handleSyncNow()}
-                >
-                  <Icon name={I.RESTART} size="sm" aria-hidden="true" />
-                  <span>立即同步</span>
-                </Button>
-                <Button
-                  color="primary"
-                  variant="solid"
-                  class="h-11 flex-1 rounded-xl font-semibold"
-                  data-ml-done-btn=""
-                  onClick={() => mediaLibrary.closePanel()}
-                >
-                  完成
-                </Button>
-              </div>
+            {issues.manual > 0 && (
+              <Button color="primary" class="mt-3 w-full justify-between" data-ml-issue-strip="" onClick={() => openPendingIssues('manual')}>
+                <span>需要确认</span>
+                <span>{formatCount(issues.manual)}</span>
+              </Button>
             )}
-
-            {issues.total > 0 && (
-              <button
-                type="button"
-                class="ml-issue-strip"
-                data-ml-issue-strip=""
-                onClick={openPendingIssues}
-              >
-                <Icon name={I.MEDIA_LIBRARY_WARN} size="sm" aria-hidden="true" />
-                <span class="min-w-0 flex-1 text-left">
-                  {`${formatCount(issues.total)} 项待处理 · 人工处理 ${formatCount(issues.manual)} · 自动重试 ${formatCount(issues.automatic)}`}
-                </span>
-                <Icon name={I.RIGHT} size="xs" aria-hidden="true" />
-              </button>
+            {issues.automatic > 0 && (
+              <Button variant="soft" class="mt-2 w-full justify-between" data-ml-waiting-strip="" onClick={() => openPendingIssues('automatic')}>
+                <span>等待来源</span>
+                <span>{formatCount(issues.automatic)}</span>
+              </Button>
             )}
-          </div>
+          </section>
 
           <div class="ml-group">
+            {(state === 'ready' || state === 'retrying') && (
+              <button
+                type="button"
+                class="ml-cell"
+                data-ml-sync-now-btn=""
+                disabled={actionPending.value}
+                onClick={handleSyncNow}
+              >
+                <Icon name={I.RESTART} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
+                <span>立即同步</span>
+              </button>
+            )}
             <button
               type="button"
               class="ml-cell"
@@ -979,31 +966,25 @@ export const MediaLibraryPanel = defineComponent({
             </button>
 
             <button
-              ref={sourcesRowRef}
               type="button"
               class="ml-cell"
               data-ml-sources-btn=""
-              onClick={openSources}
+              onClick={event => openPreferencesFrom(event, true)}
             >
               <Icon name={I.SETTINGS} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
-              <span class="min-w-0 flex-1 truncate">影片来源</span>
+              <span class="min-w-0 flex-1 truncate">高级设置</span>
               <Icon name={I.RIGHT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
             </button>
           </div>
 
-          <p class="ui-text-muted mt-6 text-center text-xs leading-relaxed" data-ml-prefs-hint="">
-            关闭或清空影库在
-            {' '}
-            <button
-              type="button"
-              class="text-primary cursor-pointer font-medium hover:underline"
-              data-ml-prefs-link=""
-              onClick={() => openPreferences(['library'])}
-            >
-              偏好设置 → 影库
-            </button>
-            。
-          </p>
+          <button
+            type="button"
+            class="ui-text-muted hover:text-primary mt-2 min-h-10 self-center rounded-lg px-3 text-[13px]"
+            data-ml-prefs-link=""
+            onClick={event => openPreferencesFrom(event)}
+          >
+            影库设置
+          </button>
         </div>
       )
     }
@@ -1028,7 +1009,7 @@ export const MediaLibraryPanel = defineComponent({
             type="button"
             class="ui-text-muted hover:text-base-content mt-6 cursor-pointer self-center py-1 text-xs"
             data-ml-prefs-link=""
-            onClick={() => openPreferences(['library'])}
+            onClick={event => openPreferencesFrom(event)}
           >
             偏好设置 → 影库
           </button>
@@ -1098,6 +1079,7 @@ export const MediaLibraryPanel = defineComponent({
 
             {target && (
               <MatchEditor
+                key={target.fileUid}
                 ref={editor}
                 fileUid={target.fileUid}
                 fileName={target.fileName}

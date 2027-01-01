@@ -2,6 +2,7 @@ import type { Actor, ImageInfo, NfoMovie, Rating, UniqueId } from '../../model/n
 import type { MovieSourceResult, MovieTransport } from '../../model/types.ts'
 import type { MediaLookupQuery, MovieSourceProvider, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
 import { z } from 'zod'
+import { AmbiguousMediaError } from '../../model/errors.ts'
 import {
   JUSTWATCH_API_ORIGIN,
   JUSTWATCH_IMAGE_ORIGIN,
@@ -12,6 +13,7 @@ import {
   isExactYearMatch,
   isSeasonCompatible,
   isYearCompatibleForQuery,
+  pickUnambiguousMatch,
   resolveQuerySeason,
   scoreTitleMatch,
   seasonMatchBonus,
@@ -142,10 +144,9 @@ function pickBestNode(
   const queryWantsLaterSeason = (querySeason !== undefined && querySeason >= 2) || LATER_SEASON_PATTERN.test(normalizedQueryAll)
   const expectedType = query.category === 'movie' ? 'MOVIE' : query.category === 'tv_episode' ? 'SHOW' : undefined
   const isSeriesQuery = query.category !== 'movie'
-  const maxVotes = Math.max(0, ...edges.map(edge => edge.node.content.scoring?.imdbVotes ?? 0))
-  let best: { node: z.infer<typeof edgeSchema>['node'], score: number } | undefined
+  const ranked: { node: z.infer<typeof edgeSchema>['node'], id: string, score: number }[] = []
 
-  for (const [index, { node }] of edges.entries()) {
+  for (const { node } of edges) {
     const { content } = node
     if (expectedType && node.objectType !== expectedType)
       continue
@@ -160,9 +161,7 @@ function pickBestNode(
       return node
 
     let score = scoreTitleMatch([content.title, content.originalTitle], queryTitles)
-    const votes = content.scoring?.imdbVotes ?? 0
     const hasYearMatch = isExactYearMatch(content.originalReleaseYear, query.year)
-    const isTopCandidate = index === 0
 
     if (!hasSufficientCandidateEvidence(score, query, content.originalReleaseYear))
       continue
@@ -176,18 +175,28 @@ function pickBestNode(
     score += seasonMatchBonus([content.title, content.originalTitle], query)
     if (hasYearMatch)
       score += 15
-    if (isTopCandidate)
-      score += 6
-    if (votes > 0)
-      score += Math.min(18, Math.round(Math.log10(votes + 1) * 3))
-    if (maxVotes >= 50_000 && votes > 0 && votes < maxVotes * 0.02)
-      score -= 12
+    if (query.altTitle && query.title && [query.title, query.altTitle].every(title =>
+      scoreTitleMatch([content.title, content.originalTitle], [title]) === 100)) {
+      score += 8
+    }
+    if (score < 55)
+      continue
 
-    if (!best || score > best.score)
-      best = { node, score }
+    const id = node.id ?? JSON.stringify([
+      node.objectType,
+      node.objectId ?? content.externalIds?.imdbId ?? content.externalIds?.tmdbId
+      ?? [content.title, content.originalTitle, content.originalReleaseYear],
+    ])
+    ranked.push({ node, id, score })
   }
 
-  return best && best.score >= 55 ? best.node : undefined
+  const best = pickUnambiguousMatch(ranked, entry => entry.score)
+  if (!best && ranked.length && query.reportAmbiguity) {
+    const topScore = Math.max(...ranked.map(entry => entry.score))
+    const tied = new Map(ranked.filter(entry => entry.score === topScore).map(entry => [entry.id, entry.node]))
+    throw new AmbiguousMediaError([...tied.values()].map(node => toResult(node, query)))
+  }
+  return best?.node
 }
 
 function toResult(node: z.infer<typeof edgeSchema>['node'], query: MediaLookupQuery): MovieSourceResult {

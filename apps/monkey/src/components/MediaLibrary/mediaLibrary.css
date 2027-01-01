@@ -1,13 +1,14 @@
 @reference '../../styles/main.css';
 
 @media (pointer: coarse) {
-  .ui-input__control[data-ml-audit-search] {
+  .ui-input__control[data-ml-audit-search],
+  .ml-editor .ui-input__control {
     font-size: 16px;
   }
 }
 
 :root {
-  --ml-panel-width: clamp(366px, 30vw, 438px);
+  --ml-panel-width: clamp(392px, 32vw, 464px);
 }
 
 .ml-backdrop {
@@ -204,13 +205,43 @@
   }
 }
 
+.ml-scan-status {
+  margin: 2px 0 12px;
+  padding: 18px;
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 12%, transparent);
+  border-radius: 14px;
+  background: var(--color-base-100);
+}
+
+.ml-scan-status__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ml-scan-status__title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.ml-scan-summary {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .ml-state-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 50px;
-  height: 50px;
-  border-radius: 999px;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
   background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
   color: var(--color-primary);
 }
@@ -223,31 +254,6 @@
 .ml-state-icon--warn {
   background-color: color-mix(in oklab, var(--ml-warn) 14%, transparent);
   color: var(--ml-warn);
-}
-
-.ml-issue-strip {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 7px;
-  margin-top: 8px;
-  padding: 9px 11px;
-  border: 1px solid color-mix(in oklab, var(--color-warning) 34%, transparent);
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--color-warning) 12%, transparent);
-  color: color-mix(in oklab, var(--color-warning) 72%, var(--color-base-content));
-  font-size: 12px;
-  font-weight: 550;
-  line-height: 1.4;
-}
-
-.ml-issue-strip:hover {
-  background: color-mix(in oklab, var(--color-warning) 18%, transparent);
-}
-
-.ml-issue-strip > svg:last-child {
-  flex: none;
-  opacity: 0.72;
 }
 
 .ml-audit-tabs .ui-segmented__option {
@@ -335,38 +341,104 @@
   }
 }
 
-.ml-log-row-item {
+.ml-audit-actions {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
+}
+
+.ml-log-row-item {
+  min-width: 0;
+  margin-block: 8px;
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 11%, transparent);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--color-base-100) 62%, var(--color-base-200));
 }
 
 .ml-log-row {
   display: grid;
-  flex: 1;
   min-width: 0;
-  gap: 6px;
-  margin: 0 -10px;
-  padding: 16px 10px;
-  border-radius: 10px;
+  gap: 5px;
+  padding: 11px 12px;
+  border-radius: 11px;
   overflow-wrap: anywhere;
-  cursor: pointer;
   outline: none;
   transition: background-color 140ms var(--ui-ease-standard);
 }
 
-.ml-log-row:hover {
+.ml-log-row[data-ml-audit-locatable='true'] {
+  cursor: pointer;
+}
+
+.ml-log-row[data-ml-audit-locatable='true']:hover {
   background-color: color-mix(in oklab, var(--color-base-content) 5%, transparent);
 }
 
-.ml-log-row:active {
+.ml-log-row[data-ml-audit-locatable='true']:active {
   background-color: color-mix(in oklab, var(--color-base-content) 9%, transparent);
 }
 
 .ml-log-row:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
+}
+
+.ml-log-heading,
+.ml-log-meta {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ml-log-heading {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.ml-log-status {
+  flex: none;
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: color-mix(in oklab, currentColor 10%, transparent);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.ml-log-meta {
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+}
+
+.ml-log-meta:empty {
+  display: none;
+}
+
+.ml-log-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+
+.ml-log-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 8px 7px;
+}
+
+@media (pointer: coarse) {
+  .ml-audit-nav button,
+  .ml-audit-actions button,
+  .ml-log-actions button {
+    min-height: 44px;
+  }
 }
 
 @media (forced-colors: active) {
@@ -422,12 +494,65 @@
   border-top: 1px solid color-mix(in oklab, var(--color-base-content) 9%, transparent);
 }
 
+.ml-editor-file {
+  margin-bottom: 18px;
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 11%, transparent);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--color-base-100) 62%, var(--color-base-200));
+  padding: 10px 12px;
+}
+
+.ml-editor-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ml-body .ml-editor-buttons {
+  margin-top: 12px;
+}
+
+.ml-editor-ignore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ui-content-muted);
+  font-size: 0.75rem;
+}
+
 .ml-candidate {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding-block: 8px;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 12%, transparent);
+  border-radius: 10px;
   accent-color: var(--color-primary);
+}
+
+.ml-candidate:has(input:enabled) {
+  cursor: pointer;
+}
+
+.ml-candidate:has(input:checked) {
+  border-color: var(--color-primary);
+  background: color-mix(in oklab, var(--color-primary) 8%, transparent);
+}
+
+.ml-candidate input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.ml-candidate-poster {
+  flex: none;
+  width: 2.5rem;
+  height: 3.5rem;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--color-base-content) 7%, transparent);
+  object-fit: cover;
 }
 
 .ml-text-action {
@@ -453,8 +578,9 @@
 
 .ml-audit-nav button {
   position: relative;
-  padding: 0 0 11px;
-  color: color-mix(in oklab, var(--color-base-content) 62%, transparent);
+  min-height: 34px;
+  padding: 0 2px 8px;
+  color: var(--ui-content-muted);
   cursor: pointer;
   font-size: 14px;
 }
@@ -477,9 +603,13 @@
   display: flex;
   align-items: baseline;
   gap: 7px;
-  padding-top: 12px;
+  padding-top: 3px;
   font-weight: 600;
   font-size: 14px;
+}
+
+.ml-audit-list > div + div {
+  margin-top: 18px;
 }
 
 .ml-audit-group span,
