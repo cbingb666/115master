@@ -295,6 +295,27 @@ describe('library toolbar', () => {
     view.dispose()
   })
 
+  it('keeps progress open for its own actions and closes it when focus moves to search', async () => {
+    Object.assign(mocks.mediaStore.snapshot.counts, { unmatched: 1, matched: 9 })
+    const view = await mountToolbar({}, { q: '星际' })
+    view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!.click()
+    await nextTick()
+    view.root.querySelector<HTMLButtonElement>('.lib-film-menu button')!.click()
+    await settle()
+    const popup = view.root.querySelector<HTMLElement>('.lib-match-progress')!
+    expect(document.activeElement).toBe(popup)
+    const action = popup.querySelector<HTMLButtonElement>('button')!
+    action.focus()
+    await nextTick()
+    expect(document.activeElement).toBe(action)
+    action.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }))
+    await settle()
+    expect(document.activeElement).toBe(view.root.querySelector('#libSearchInput'))
+    expect(view.root.querySelector('.lib-match-progress')).toBeNull()
+    expect(view.router.currentRoute.value.query.q).toBe('星际')
+    view.dispose()
+  })
+
   it('returns focus to scan and match after leaving its submenu', async () => {
     mocks.mediaStore.snapshot.counts.unmatched = 1
     const view = await mountToolbar()

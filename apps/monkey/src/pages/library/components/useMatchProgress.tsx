@@ -125,7 +125,17 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
     }
     const { counts } = data.snapshot
     return (
-      <section ref={windowRef} class="lib-match-popup lib-match-progress" role="dialog" aria-label="匹配进度" tabindex={-1}>
+      <section
+        ref={windowRef}
+        class="lib-match-popup lib-match-progress"
+        role="dialog"
+        aria-label="匹配进度"
+        tabindex={-1}
+        onFocusout={(event: FocusEvent) => {
+          if (event.relatedTarget instanceof Node && !windowRef.value?.contains(event.relatedTarget))
+            close()
+        }}
+      >
         <div class="flex items-center justify-between">
           <strong role="status">{title.value}</strong>
           <button type="button" onClick={() => close(true)}>收起</button>
