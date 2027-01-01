@@ -263,10 +263,13 @@ export async function verifyLibreDmm(page, origin, capture) {
 
   mode = 'rate-limited'
   await refresh()
-  await page.getByText('重新获取数据失败', { exact: true }).waitFor()
+  const failures = page.locator('[data-ui-toast]:not([data-ui-toast-phase="leaving"])')
+    .filter({ has: page.getByText('重新获取数据失败', { exact: true }) })
+  await failures.waitFor()
+  const initialToastId = await failures.getAttribute('data-ui-toast-id')
   assert.equal(requests.length, 4)
-  await page.getByRole('button', { name: '重试', exact: true }).click()
-  await page.getByText('重新获取数据失败', { exact: true }).waitFor()
+  await failures.getByRole('button', { name: '重试', exact: true }).click()
+  await failures.and(page.locator(`[data-ui-toast-id]:not([data-ui-toast-id="${initialToastId}"])`)).waitFor()
   assert.equal(requests.length, 4)
   assert.ok(requests[3].at - requests[2].at >= 5_000)
   await detail.getByRole('heading', { name: movie.title, exact: true }).waitFor()
