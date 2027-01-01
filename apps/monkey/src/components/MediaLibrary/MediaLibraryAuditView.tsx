@@ -190,6 +190,7 @@ export const MediaLibraryAuditView = defineComponent({
     const auditRoot = ref<HTMLElement>()
     const searchInput = auditQueryState.searchInput
     const keyword = auditQueryState.keyword
+    const searchPending = computed(() => searchInput.value.trim() !== keyword.value)
     const page = auditQueryState.page
     const pageSize = auditQueryState.pageSize
     const result = shallowRef<AuditQueryResult>({
@@ -411,7 +412,11 @@ export const MediaLibraryAuditView = defineComponent({
       scheduleRevisionRefresh()
     })
 
-    void refresh()
+    // 从匹配记录立即返回会取消防抖定时器，输入框的内容仍保留在面板中。
+    if (searchPending.value)
+      applyKeyword(searchInput.value)
+    else
+      void refresh()
 
     onBeforeUnmount(() => {
       unmounted = true
@@ -426,7 +431,7 @@ export const MediaLibraryAuditView = defineComponent({
     )
     const canRetryFailed = computed(() =>
       activeTab.value === 'failed' && !queryError.value && failedCount.value > 0 && !retrying.value
-      && searchInput.value.trim() === keyword.value,
+      && !searchPending.value,
     )
     const gcResultText = computed(() => {
       const gc = mediaLibrary.snapshot.lastGcResult

@@ -2006,6 +2006,26 @@ describe('mediaLibrary UI components', () => {
     outside.remove()
   })
 
+  it('applies a pending search when reopening the audit view before its debounce finished', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts, lastSyncAt: Date.now() })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]')).toHaveLength(3))
+    const search = () => host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!
+    search().value = '星际'
+    search().dispatchEvent(new Event('input', { bubbles: true }))
+    host.querySelector<HTMLButtonElement>('[data-ml-back-btn]')!.click()
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('[data-ml-results-btn]')!.click()
+    await nextTick()
+    expect(search().value).toBe('星际')
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: '星际', offset: 0 }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]')).toHaveLength(1))
+    await vi.waitFor(() => expect(router.currentRoute.value.query.panelQ).toBe('星际'))
+  })
+
   it('clears search with Escape without leaving the results view', async () => {
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
