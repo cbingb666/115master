@@ -134,6 +134,7 @@ export function openLibraryAdvancedFilters(options: {
     draft.value = { ...draft.value, genres: next, genreMatch: next.length > 1 ? draft.value.genreMatch : undefined }
   }
 
+  let closePicker: (() => void) | undefined
   function openField(field: Field) {
     const selection = ref([...selected(field)])
     const term = ref('')
@@ -236,6 +237,7 @@ export function openLibraryAdvancedFilters(options: {
         </div>
       ),
     })
+    closePicker = picker.close
   }
 
   function renderSelect(field: Field) {
@@ -318,5 +320,11 @@ export function openLibraryAdvancedFilters(options: {
       </div>
     ),
   })
-  return panel
+  return {
+    closed: panel.closed,
+    close() {
+      closePicker?.()
+      panel.close()
+    },
+  }
 }

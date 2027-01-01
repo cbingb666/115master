@@ -619,7 +619,12 @@ export default defineComponent({
             navigation = setLibraryRouteFilter(router, selection, { keepView: true })
         },
       })
-      void dialog.closed.then(async () => {
+      /** 浏览器后退可以直接离开列表。此时旧筛选框的确认操作已经失效。 */
+      const stop = router.afterEach((to, _from, failure) => {
+        if (!failure && !navigation && to.fullPath !== source)
+          dialog.close()
+      })
+      void dialog.closed.finally(stop).then(async () => {
         if (!navigation)
           return
         await navigation

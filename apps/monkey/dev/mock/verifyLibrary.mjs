@@ -2460,8 +2460,18 @@ export async function verifyLibraryFilters(page, origin, capture) {
   await close.click()
   await dialog.waitFor({ state: 'hidden' })
 
+  const moviePage = page.url()
   await page.locator('[data-category="jav"]').click()
   await page.waitForURL(/cat=jav/)
+  const javPage = page.url()
+  await open.click()
+  await dialog.getByRole('button', { name: /^演员/ }).click()
+  await page.locator('.lib-advanced-query input').waitFor()
+  await page.goBack()
+  await page.waitForURL(moviePage)
+  await page.waitForFunction(() => !document.querySelector('.lib-advanced-picker, .lib-advanced-fields'), undefined, { timeout: 5000 })
+  await page.goForward()
+  await page.waitForURL(javPage)
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 760 })
     await open.click()
