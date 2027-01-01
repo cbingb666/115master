@@ -650,7 +650,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       const becameLeader = !nextRuntime.wasLeader && next.isLeader
       nextRuntime.wasLeader = next.isLeader
       publishSnapshot(nextRuntime, next)
-      if (becameLeader && next.enabled && !nextRuntime.initialOpenSyncTriggered) {
+      if (becameLeader && next.enabled && catalogInit.value.kind === 'ready' && !nextRuntime.initialOpenSyncTriggered) {
         nextRuntime.initialOpenSyncTriggered = true
         if (browsing.autoMatchNewVideos.value)
           void triggerIncrementalSync({ reason: 'open' })
@@ -863,6 +863,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       if (runtime !== active)
         return
       active.initializationError = undefined
+      // 已开启的影库丢失范围时，也不能在下次打开时自动扫全盘。
+      if (initial.enabled)
+        active.scope = readStoredScope(active.uid) ?? { mode: 'folders', folders: [] }
       writeStoredEnabledHint(active.uid, initial.enabled)
       active.wasLeader = initial.isLeader
       restoreKnownStateFromExisting(active, initial.counts)
@@ -1019,14 +1022,19 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       // 标签页关闭或草稿丢失时也不能回到默认全盘，跨标签只共享需要重选的标记。
       if (active.draft?.mode === 'folders')
         localStorage.setItem(`${key}_reselect`, '1')
-      sessionStorage.removeItem(key)
-      if (active.draft)
-        sessionStorage.setItem(key, JSON.stringify(active.draft))
-      if (!active.draft)
+      else if (!active.draft)
         localStorage.removeItem(`${key}_reselect`)
     }
     catch {
-      // 存储空间不足时仍保留本次导航的选择。
+      // 本地存储满时仍尝试写入标签页。
+    }
+    try {
+      sessionStorage.removeItem(key)
+      if (active.draft)
+        sessionStorage.setItem(key, JSON.stringify(active.draft))
+    }
+    catch {
+      // 草稿写入失败时保留内存选择和重选标记。
     }
     publishSnapshot(active)
   }
@@ -1055,9 +1063,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         if (owner && owner !== active)
           throw new Error('账号已切换，请重新选择扫描目录。')
         const selection = scope ?? active.draft
-        if (selection)
-          saveScope(active, selection)
-        requireScope(active.scope)
+        saveScope(active, selection ?? active.scope)
         await active.libraryEngine.enable()
         if (runtime !== active)
           return

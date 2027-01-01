@@ -416,6 +416,22 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     await vi.waitFor(async () => expect(await selected()).toMatchObject({ matchedTitle: original.matchedTitle, fileName: original.fileName }))
   })
 
+  it('does not auto-expand an enabled library when its committed folder selection disappears', async () => {
+    const { useGallerySettings } = await import('@/gallery/preferences')
+    const { useMediaLibraryStore } = await import('../store')
+    const gallery = useGallerySettings()
+    const store = useMediaLibraryStore()
+    await store.enable({ mode: 'folders', folders: [{ cid: '100', name: '电影' }] })
+    const previous = testCtx.state.syncScopesCalls
+    gallery.permission.uid = '2002'
+    localStorage.removeItem('115Master_media_library_scope_1001')
+    gallery.permission.uid = '1001'
+    await store.whenReady()
+    expect(store.snapshot.scope).toEqual({ mode: 'folders', folders: [] })
+    await expect(store.enable()).rejects.toThrow('重新选择')
+    expect(testCtx.state.syncScopesCalls).toBe(previous)
+  })
+
   it('requires reselection after corrupted draft storage without enabling root sync', async () => {
     sessionStorage.setItem('115Master_media_library_scope_1001', '{')
     const { useMediaLibraryStore } = await import('../store')
