@@ -22,7 +22,15 @@ export default defineComponent({
     })
 
     return () => (
-      <div class="lib-flt lib-sortwrap" ref={sortWrapRef} data-listbox-root="">
+      <div
+        class="lib-flt lib-sortwrap"
+        ref={sortWrapRef}
+        data-listbox-root=""
+        onFocusout={(event: FocusEvent) => {
+          if (event.relatedTarget instanceof Node && !sortWrapRef.value?.contains(event.relatedTarget))
+            sortOpen.value = false
+        }}
+      >
         <button
           type="button"
           class={['lib-icon-btn lib-sortbtn', sortOpen.value && 'is-open']}

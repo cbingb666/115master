@@ -481,6 +481,22 @@ describe('library toolbar', () => {
     mounted.dispose()
   })
 
+  it('closes sorting when the search shortcut moves focus out of its listbox', async () => {
+    const view = await mountToolbar({}, { q: '星际', sort: 'year' }, true)
+    const sortButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
+    sortButton.focus()
+    sortButton.click()
+    await settle()
+    expect(document.activeElement?.getAttribute('data-val')).toBe('year')
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }))
+    await settle()
+    expect(document.activeElement).toBe(view.root.querySelector('#libSearchInput'))
+    expect(sortButton.getAttribute('aria-expanded')).toBe('false')
+    expect(view.root.querySelector('[data-listbox-menu]')).toBeNull()
+    expect(view.router.currentRoute.value.query).toEqual({ q: '星际', sort: 'year' })
+    view.dispose()
+  })
+
   it('moves focus into the sort listbox and returns it on selection and Escape', async () => {
     const view = await mountToolbar({}, { sort: 'rating' }, true)
     const sortButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
