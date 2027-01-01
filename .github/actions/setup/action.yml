@@ -12,7 +12,7 @@ inputs:
     description: Restore and save ESLint cache across workspaces
     default: 'false'
   playwright-cache:
-    description: Playwright browser cache profile ('' | 'chromium-shell' | 'chromium')
+    description: Playwright browser cache profile ('' | 'chromium-shell')
     default: ''
 
 outputs:

@@ -50,5 +50,4 @@ coverage
 .playwright-mcp/
 .playwright-cli/
 **/output/playwright/
-storybook-static
 __diffs__

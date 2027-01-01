@@ -54,8 +54,7 @@ for (const name of Object.keys(boundaries)) {
         checkImport(name, file, value)
         if (value.startsWith('.')) {
           const target = resolve(directory, value)
-          const storybook = name === 'ui' && /\.stories\.tsx?$/.test(file) && target.startsWith(fileURLToPath(new URL('.storybook/', pkg)))
-          assert(storybook || target === manifestPath || !relative(srcPath, target).startsWith('..'), `${file} reaches outside the package source: ${value}`)
+          assert(target === manifestPath || !relative(srcPath, target).startsWith('..'), `${file} reaches outside the package source: ${value}`)
         }
       }
       ts.forEachChild(node, visit)

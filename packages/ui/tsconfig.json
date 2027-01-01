@@ -14,8 +14,6 @@
   ],
   "exclude": [
     "dist",
-    "node_modules",
-    "src/**/*.stories.ts",
-    "src/**/*.stories.tsx"
+    "node_modules"
   ]
 }

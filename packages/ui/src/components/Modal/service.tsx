@@ -362,7 +362,7 @@ function handle(runtime: ModalRuntime, entry: DialogEntry): ModalHandle {
 }
 
 /**
- * Creates one application-, Story-, or test-owned Modal service instance.
+ * Creates an isolated Modal service for an application or test.
  * The instance has no Host or DOM assumptions until a ModalHost renders it.
  */
 export function createModalService(options: ModalServiceOptions): ModalService {

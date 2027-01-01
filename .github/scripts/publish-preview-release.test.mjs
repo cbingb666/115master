@@ -254,7 +254,6 @@ test('shouldPublishFromCiJobs only returns true when Build succeeded', () => {
     { name: 'Changes', conclusion: 'success' },
     { name: 'Lint', conclusion: 'success' },
     { name: 'Build', conclusion: 'skipped' },
-    { name: 'Storybook Tests', conclusion: 'success' },
   ]), false)
   assert.equal(shouldPublishFromCiJobs([
     { name: 'Changes', conclusion: 'success' },
@@ -265,8 +264,6 @@ test('shouldPublishFromCiJobs only returns true when Build succeeded', () => {
     { name: 'Test (monkey · 1/4)', conclusion: 'success' },
     { name: 'Video Beauty Regression', conclusion: 'success' },
     { name: 'Verify CDN', conclusion: 'success' },
-    { name: 'Storybook Tests (ui)', conclusion: 'success' },
-    { name: 'Storybook Tests', conclusion: 'success' },
   ]), true)
 })
 

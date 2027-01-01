@@ -9,7 +9,7 @@ for (const pkg of ['apps/monkey', 'packages/player-ui', 'packages/ui']) {
   test(`${pkg} 使用公共样式和动效偏好`, () => {
     const files = globSync(`${pkg}/src/**/*.{css,vue,ts,tsx}`, {
       cwd: root,
-      exclude: ['**/__tests__/**', '**/*.test.*', '**/*.stories.*', '**/*.d.ts'],
+      exclude: ['**/__tests__/**', '**/*.test.*', '**/*.d.ts'],
     })
     for (const path of files) {
       const file = path.replaceAll('\\', '/')

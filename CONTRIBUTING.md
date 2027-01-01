@@ -86,7 +86,7 @@ pnpm analyze          # 构建分析
 
 - **PR Preview**（[`.github/workflows/pr-preview.yml`](.github/workflows/pr-preview.yml)）：改动影响 `@115master/monkey` 或其上游 workspace 依赖时独立极速构建 PR 测试包并上传 Artifact，不等待全仓 CI 与单测；完成后由 **PR Build Comment** 上传 R2 并在 PR 中发布安装链接。
 - **Blocking CI**（[`.github/workflows/blocking-ci.yml`](.github/workflows/blocking-ci.yml)）：PR 阻塞门禁。纯文档与发版说明（`README.md`、`CHANGELOG.md`、`docs/**`、`.changeset/**`、`apps/monkey/release-notes/**`、`.github/ISSUE_TEMPLATE/**`、`CONTRIBUTING.md`、`AGENTS.md`、`CLAUDE.md`）走快通，检查变更文档并执行 `pnpm check:docs`；代码改动按受影响范围运行 Lint、`pnpm check:docs`、Type Check、Build 与 `packages/*` 单测，根配置或 CI 变更自动回退全量。`@115master/monkey` 单测在 Draft PR 期仅运行变更相关用例（`--changed`），转 Ready 后以 4 分片并行跑全量；`video-beauty` 回归与 `verify:cdn` 仅在命中相关路径时触发。
-- **Postmerge CI**（[`.github/workflows/postmerge-ci.yml`](.github/workflows/postmerge-ci.yml)）：合入 `main` 后执行全量兜底，涵盖全仓 Lint、Type Check、Build（含 `build:cdn` 与 `cdn-vendor.sh --check`）、`packages/*` 与 `apps/monkey` 4 分片全量单测、`video-beauty` 回归、`verify:cdn` 与 UI Storybook 全部浏览器测试，同时保留 `workflow_dispatch` 触发 `Storybook Build`；`Build` 成功后自动触发 **Preview Release** 发布滚动预览版。
+- **[Postmerge CI](.github/workflows/postmerge-ci.yml)** 在合入 `main` 后运行全仓 Lint、文档校验和脚本契约测试。代码变更还会触发类型检查、构建（含 `build:cdn` 与 `cdn-vendor.sh --check`）、各包的单测、`apps/monkey` 的 4 分片单测、`video-beauty` 回归与 `verify:cdn`。`main` 推送触发的工作流和 `Build` 任务都成功后，**[Preview Release](.github/workflows/preview-release.yml)** 自动发布滚动预览版。
 
 ## 版本管理
 

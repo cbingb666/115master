@@ -38,7 +38,6 @@ const IGNORED_SEGMENTS = [
   'docs/',
   'coverage/',
   'dist/',
-  'storybook-static/',
 ]
 
 const ESLINT_CONFIG_FILES = ['eslint.config.js', 'eslint.config.mjs', 'eslint.config.ts']
