@@ -3,6 +3,7 @@ import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { LibraryFileLabel, LibraryVersion } from '../model'
 import { ActionMenu } from '@115master/ui'
+import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, ref } from 'vue'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { I, Icon } from '@/icons'
@@ -40,6 +41,12 @@ export default defineComponent({
     const menuOpen = ref(false)
     const starring = ref(false)
     const starred = computed(() => props.version.starred === true)
+
+    useEventListener(() => menuOpen.value ? window : null, 'resize', () => {
+      const item = document.activeElement
+      if (item?.matches('.lib-version-menu [role="menuitem"]'))
+        item.scrollIntoView({ block: 'nearest' })
+    })
 
     const driveItem = computed<Share.Entity.FilesItem>(() => {
       const version = props.version
@@ -267,6 +274,7 @@ export default defineComponent({
               aria-label="文件管理"
               anchor={manageRef.value ?? undefined}
               placement="bottom-end"
+              class="lib-version-menu flex-nowrap overflow-y-auto overscroll-contain"
               groups={menuGroups.value}
               open={menuOpen.value}
               onUpdate:open={open => menuOpen.value = open}

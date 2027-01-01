@@ -1782,7 +1782,7 @@ export async function scanVideoFolder(page, url) {
   await page.locator('#rail-all .lib-pcard[data-film="douban:mock_multi_format"]').waitFor()
 }
 
-async function verifyVersionReturnFocus(page) {
+async function verifyVersionActions(page) {
   await page.locator('#rail-all .lib-pcard[data-film="douban:mock_multi_format"] [data-action="open-film"]').click()
   const version = page.locator('.ver-row').last()
   const file = await version.getAttribute('data-file-uid')
@@ -1801,6 +1801,30 @@ async function verifyVersionReturnFocus(page) {
       return target.dataset.action === action && target.closest('.ver-row')?.dataset.fileUid === file
     }, { action, file }, { timeout: 5000 })
   }
+  const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 568, height: 320 })
+  const manage = version.locator('[data-action="manage-file"]')
+  await manage.scrollIntoViewIfNeeded()
+  await manage.press('Enter')
+  const menu = page.getByRole('menu', { name: '文件管理' })
+  await menu.waitFor()
+  await page.keyboard.press('End')
+  const expectLastVisible = () => page.waitForFunction(() => {
+    const last = Array.from(document.querySelectorAll('[aria-label="文件管理"] [role="menuitem"]')).at(-1)
+    if (!last || document.activeElement !== last)
+      return false
+    const rect = last.getBoundingClientRect()
+    return rect.top >= 0 && rect.bottom <= innerHeight
+      && last.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+  }, undefined, { timeout: 5000 })
+  await expectLastVisible()
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expectLastVisible()
+  await page.setViewportSize({ width: 568, height: 320 })
+  await expectLastVisible()
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'hidden' })
+  await page.setViewportSize(viewport)
   await page.locator('[data-action="back-home"]').click()
   await page.locator('#rail-all').waitFor()
 }
@@ -1875,7 +1899,7 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   await panel.getByRole('button', { name: '关闭面板' }).click()
   await expectPlainLibrary()
 
-  await verifyVersionReturnFocus(page)
+  await verifyVersionActions(page)
   await leaveLibrary()
   await page.setViewportSize({ width: 390, height: 844 })
   const openMenu = page.getByRole('button', { name: '打开菜单', exact: true })

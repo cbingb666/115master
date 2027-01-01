@@ -588,6 +588,11 @@
   min-height: 40px;
 }
 
+/* 菜单挂在浮层容器。给按钮半高 22px、间距 8px 和边距 10px 留出空间，保证上下至少一侧放得下。 */
+.lib-version-menu {
+  max-height: calc(50dvh - 40px);
+}
+
 .lib-detail-body .lib-rail-sec .lib-sec-head__tools {
   width: auto;
 }
