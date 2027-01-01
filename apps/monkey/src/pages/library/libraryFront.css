@@ -515,6 +515,39 @@
   }
 }
 
+/* 矮屏列表还要显示筛选条件和分页条，分类与两端的操作共用一行。 */
+@media (height < 375px) {
+  .lib-page.lib-page--listing .lib-home-header[data-mode='home'] {
+    height: 52px;
+    align-items: center;
+    padding-block: 0;
+  }
+  @container library-home (width <= 740px) {
+    .lib-page--listing .lib-home-header nav {
+      position: static;
+      align-self: center;
+      min-width: 0;
+      flex: 1;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+  }
+  @container library-home (width <= 365px) {
+    .lib-page--listing .lib-home-header:not([data-searching]) {
+      gap: 0;
+      padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+
+      & nav button {
+        font-size: 13px;
+      }
+      & .lib-icon-btn {
+        width: 38px;
+      }
+    }
+  }
+}
+
 @container library-home (max-width: 740px) {
   .lib-front,
   .lib-home-header {

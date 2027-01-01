@@ -2270,6 +2270,19 @@ async function verifyGenreScrolling(browser, origin, capture) {
         await page.locator('[data-app-library-scroll]').evaluate(el => el.scrollTop = 48)
         await page.locator('.lib-list-filters[data-compact]').waitFor()
         assert.equal((await head.boundingBox()).height, height, '带返回键的筛选栏滚动时不应多占一行')
+        await page.locator('[data-app-lib-pagination] .lib-results-dock__pagination').waitFor()
+        // 带已选条件的矮屏列表应能同时容纳分类、完整播放按钮和分页条。
+        for (const [width, height] of [[320, 320], [320, 375], [568, 320], [812, 320]]) {
+          await page.setViewportSize({ width, height })
+          await page.locator('.lib-home-header').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+          await page.waitForFunction(() => {
+            const nav = document.querySelector('.lib-category-nav')
+            const top = document.querySelector('.lib-list-filters').getBoundingClientRect().bottom
+            const bottom = document.querySelector('.lib-results-dock__pagination').getBoundingClientRect().top
+            const play = document.querySelector('.lib-poster-grid .lib-card-play')
+            return nav.scrollWidth <= nav.clientWidth && play.offsetHeight > 0 && bottom - top >= play.offsetHeight
+          }, undefined, { timeout: 5000 })
+        }
       }
     }
     finally {

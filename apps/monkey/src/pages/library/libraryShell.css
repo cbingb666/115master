@@ -87,6 +87,12 @@ html[data-theme='dark'][data-app-library-route] [data-app-task-entry].fixed > .u
     scroll-padding-bottom: max(64px, var(--lib-pagination-inset, 0px));
   }
 }
+/* 视口更矮时仅预留按钮本身的高度和安全区，不把分页条上方的渐隐背景算在内。 */
+@media (height <= 420px) {
+  [data-app-library-shell] .lib-page--listing .lib-page__scroll {
+    scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+}
 
 [data-app-library-shell] .lib-onboarding {
   padding-bottom: max(40px, var(--lib-task-scroll-inset, 0px));

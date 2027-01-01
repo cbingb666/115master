@@ -521,6 +521,15 @@
     padding-inline: 5px;
   }
 }
+@media (height <= 420px) {
+  .lib-content--listing .lib-results .lib-list-filters {
+    --list-top: 3px;
+    --list-bottom: 3px;
+  }
+  .lib-list-filters .lib-applied-filters {
+    margin-top: 3px;
+  }
+}
 @container library-list (width <= 420px) {
   .lib-list-back {
     padding-inline: 4px;
