@@ -1983,8 +1983,20 @@ export async function verifyLibraryFavorites(page, origin, capture) {
     assert.deepEqual(metrics[1], metrics[0])
     await capture?.(`library-favorites-${width}`)
   }
+  await page.setViewportSize({ width: 568, height: 320 })
   await rail.locator('[data-action="rail-view-all"]').click()
-  await page.locator('[data-app-lib-view-all="favorites"] .lib-pcard').nth(1).waitFor()
+  const play = page.locator('[data-app-lib-view-all="favorites"] [data-action="play-film"]')
+  await play.nth(1).waitFor()
+  await play.first().focus()
+  await page.locator('.lib-list-filters[data-compact]').waitFor()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  assert.ok(await play.nth(1).evaluate((button) => {
+    const rect = button.getBoundingClientRect()
+    const filters = document.querySelector('.lib-list-filters').getBoundingClientRect()
+    return document.activeElement === button && rect.top >= filters.bottom
+      && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+  }), '横屏按 Tab 浏览收藏时，播放按钮应完整显示在筛选栏下方')
   await page.goBack()
   await rail.waitFor()
   await page.setViewportSize({ width: 1440, height: 900 })

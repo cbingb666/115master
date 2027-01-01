@@ -81,6 +81,13 @@ html[data-theme='dark'][data-app-library-route] [data-app-task-entry].fixed > .u
   scroll-padding-bottom: var(--lib-scroll-end);
 }
 
+/* 矮屏下播放按钮会横向避开任务入口。自动滚动只避开分页条，防止焦点被推到吸顶筛选栏后面。 */
+@media (height <= 540px) {
+  [data-app-library-shell] .lib-page--listing .lib-page__scroll {
+    scroll-padding-bottom: max(64px, var(--lib-pagination-inset, 0px));
+  }
+}
+
 [data-app-library-shell] .lib-onboarding {
   padding-bottom: max(40px, var(--lib-task-scroll-inset, 0px));
 }
