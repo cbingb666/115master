@@ -415,7 +415,7 @@ export default defineComponent({
       const filmSeries = series.value
       const profileSeries = metadata.series ?? filmSeries?.title.trim()
       const repeatsSeries = filmSeries?.title.trim() === profileSeries
-      const hasCredits = metadata.directors.length || metadata.actors.length || metadata.studio || profileSeries
+      const hasCredits = metadata.directors.length || metadata.actors.length || metadata.studio || metadata.publisher || profileSeries
         || metadata.aliases.length || metadata.tags.length
       const category = metadata.code ?? current.categoryLabel
       const showKicker = Boolean(category || metadata.originalTitle)
@@ -466,6 +466,12 @@ export default defineComponent({
                     {creditList(current, 'director', '导演', entries(metadata.directors))}
                     {creditList(current, 'actor', '主演', metadata.actors.map(([key, label]) => ({ key, label })))}
                     {creditList(current, 'studio', '片商', entries(metadata.studio ? [metadata.studio] : []))}
+                    {metadata.publisher && metadata.publisher !== metadata.studio && (
+                      <>
+                        <dt>厂牌</dt>
+                        <dd>{metadata.publisher}</dd>
+                      </>
+                    )}
                     {creditList(current, 'series', '系列', entries(profileSeries ? [profileSeries] : []), !metadata.series)}
                     {valueList('alias', '别名', metadata.aliases)}
                     {valueList('tag', '标签', metadata.tags)}

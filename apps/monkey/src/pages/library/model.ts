@@ -409,6 +409,8 @@ function getFilmSearchText(film: LibraryFilm): string {
   add(film.originalTitle)
   add(film.code)
   add(film.record?.studio)
+  add(film.record?.publisher)
+  add(film.record?.libreDmm?.productId)
   add(film.record?.seriesName)
   add(libraryReleaseDate(film.record?.releaseDate))
   add(film.year?.toString())
@@ -683,6 +685,8 @@ function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
   return a.mediaKey === b.mediaKey
     && a.record?.ids?.tmdb === b.record?.ids?.tmdb
     && a.record?.studio === b.record?.studio
+    && a.record?.publisher === b.record?.publisher
+    && a.record?.libreDmm?.productId === b.record?.libreDmm?.productId
     && a.record?.releaseDate === b.record?.releaseDate
     && a.record?.seriesKey === b.record?.seriesKey
     && a.record?.seriesName === b.record?.seriesName
@@ -700,6 +704,7 @@ function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
     && (a.mediaType !== 'jav' || sameJavRecord(a.record, b.record))
     && a.categoryLabel === b.categoryLabel
     && a.rating === b.rating
+    && a.ratingVotes === b.ratingVotes
     && a.ratingSource === b.ratingSource
     && sameStringList(a.genres, b.genres)
     && sameStringList(a.recordTags, b.recordTags)
