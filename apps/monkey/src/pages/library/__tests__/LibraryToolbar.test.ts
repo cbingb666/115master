@@ -131,6 +131,29 @@ describe('library toolbar', () => {
     view.dispose()
   })
 
+  it('leaves search shortcuts to the foreground panel while the library is inert', async () => {
+    const view = await mountToolbar({}, { q: '星际' })
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', { key, cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    view.root.setAttribute('inert', '')
+    expect(press('/')).toBe(false)
+    expect(press('Escape')).toBe(false)
+    await settle()
+    expect(view.router.currentRoute.value.query.q).toBe('星际')
+
+    view.root.removeAttribute('inert')
+    expect(press('/')).toBe(true)
+    await nextTick()
+    expect(document.activeElement).toBe(view.root.querySelector('#libSearchInput'))
+    expect(press('Escape')).toBe(true)
+    await settle()
+    expect(view.router.currentRoute.value.query.q).toBeUndefined()
+    view.dispose()
+  })
+
   it('updates search and shows a clear button only when a query exists', async () => {
     const view = await mountToolbar()
     const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!

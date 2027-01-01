@@ -83,7 +83,7 @@ export default defineComponent({
     }, { flush: 'post' })
 
     useEventListener(window, 'keydown', (event) => {
-      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]'))
+      if (event.defaultPrevented || event.isComposing || field.value?.closest('[inert]') || document.querySelector('dialog[open]'))
         return
       if (event.key === '/' && !event.ctrlKey && !event.altKey && !event.metaKey
         && !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]'))) {
