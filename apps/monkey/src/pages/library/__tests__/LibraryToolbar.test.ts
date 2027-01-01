@@ -131,6 +131,22 @@ describe('library toolbar', () => {
     view.dispose()
   })
 
+  it('does not move focus from a popup menu to the search field on slash', async () => {
+    const view = await mountToolbar({ mode: 'detail' })
+    const popup = document.createElement('div')
+    popup.setAttribute('data-ui-popup', '')
+    const item = document.createElement('button')
+    popup.append(item)
+    document.body.append(popup)
+    item.focus()
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(document.activeElement).toBe(item)
+    expect(view.root.querySelector('[data-library-cancel-search]')).toBeNull()
+    popup.remove()
+    view.dispose()
+  })
+
   it('leaves search shortcuts to the foreground panel while the library is inert', async () => {
     const view = await mountToolbar({}, { q: '星际' })
     const press = (key: string) => {

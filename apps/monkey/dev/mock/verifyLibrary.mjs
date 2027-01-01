@@ -1822,6 +1822,8 @@ async function verifyVersionActions(page) {
   await expectLastVisible()
   await page.setViewportSize({ width: 568, height: 320 })
   await expectLastVisible()
+  await page.keyboard.press('/')
+  assert.ok(await menu.getByRole('menuitem').last().evaluate(el => el === document.activeElement), '文件管理菜单打开时搜索不能抢走焦点')
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'hidden' })
   await page.setViewportSize(viewport)

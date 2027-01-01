@@ -85,8 +85,9 @@ export default defineComponent({
     useEventListener(window, 'keydown', (event) => {
       if (event.defaultPrevented || event.isComposing || field.value?.closest('[inert]') || document.querySelector('dialog[open]'))
         return
+      const target = event.composedPath()[0]
       if (event.key === '/' && !event.ctrlKey && !event.altKey && !event.metaKey
-        && !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]'))) {
+        && !(target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [data-ui-popup]'))) {
         event.preventDefault()
         search()
       }
