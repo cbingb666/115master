@@ -2270,6 +2270,14 @@ async function verifyCrossSourceActors(page, origin, capture) {
   await page.locator('.lib-poster-grid .lib-pcard[data-film]').first().waitFor()
   await page.locator('.lib-list-filter-trigger').click()
   const dialog = page.getByRole('dialog', { name: '筛选', exact: true })
+  await dialog.getByRole('button', { name: /^编号/ }).click()
+  const codes = page.getByRole('dialog', { name: '编号', exact: true })
+  const shortPrefix = codes.locator('.lib-advanced-choices button').filter({ has: page.getByText('TST', { exact: true }) })
+  await codes.getByText('TSTX', { exact: true }).waitFor()
+  const prefixCount = Number(await shortPrefix.locator('small').textContent())
+  await shortPrefix.click()
+  assert.equal(await dialog.getByRole('button', { name: /^查看/ }).textContent(), `查看 ${prefixCount} 部`, '短前缀的计数也要包含所有以它开头的编号')
+  await dialog.getByRole('button', { name: '全部重置' }).click()
   await dialog.getByRole('button', { name: /^演员/ }).click()
   const picker = page.getByRole('dialog', { name: /^演员/ })
   const choice = picker.locator('.lib-advanced-choices button').filter({ hasText: '夏川' })
@@ -2436,7 +2444,14 @@ export async function verifyLibraryFilters(page, origin, capture) {
   await page.waitForURL(url => !url.hash.includes('refine=') && !url.hash.includes('tag='))
 
   await page.goto(`${origin}/bench.html`)
-  await page.evaluate(() => window.__guiBench.seedApp({ size: 300, pending: 0, failed: 0, crossSourceActors: true, longMovieGenres: true }))
+  await page.evaluate(() => window.__guiBench.seedApp({
+    size: 300,
+    pending: 0,
+    failed: 0,
+    crossSourceActors: true,
+    overlappingCodePrefixes: true,
+    longMovieGenres: true,
+  }))
   await verifyCrossSourceActors(page, origin, capture)
   for (const [width, query] of [[1280, 'cat=tv'], [375, 'cat=jav&sort=rating']]) {
     await page.setViewportSize({ width, height: 760 })

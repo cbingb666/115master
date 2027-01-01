@@ -115,6 +115,21 @@ export function openLibraryAdvancedFilters(options: {
     return [...available.keys(), ...selected(field).filter(value => !available.has(value))]
   }
 
+  /** 编号按前缀匹配，TSTX-001 同时属于已有的 TST 和 TSTX 选项。 */
+  function countKeys(film: LibraryFilm, field: Field) {
+    if (field !== 'number' || !film.code)
+      return new Set(values(film, field).map(option => option.value))
+    const keys = [film.code]
+    const code = libraryProfileSearch(film.code)
+    const available = choices.value.get(field)!
+    for (let end = 1; end <= code.length; end++) {
+      const prefix = `prefix:${code.slice(0, end)}`
+      if (available.has(prefix))
+        keys.push(prefix)
+    }
+    return keys
+  }
+
   function setGenres(next: string[]) {
     draft.value = { ...draft.value, genres: next, genreMatch: next.length > 1 ? draft.value.genreMatch : undefined }
   }
@@ -137,7 +152,7 @@ export function openLibraryAdvancedFilters(options: {
         : matching({ ...draft.value, [field]: undefined }, field === 'tag' ? 'all' : tag.value)
       const result = new Map<string, number>()
       for (const film of films) {
-        for (const value of new Set(values(film, field).map(option => option.value)))
+        for (const value of countKeys(film, field))
           result.set(value, (result.get(value) ?? 0) + 1)
       }
       return result

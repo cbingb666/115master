@@ -22,6 +22,7 @@ interface SeedOptions {
   namespace?: string
   size: number
   crossSourceActors?: boolean
+  overlappingCodePrefixes?: boolean
   longMovieGenres?: boolean
   longQuickGenres?: boolean
   pending?: number
@@ -347,7 +348,8 @@ function buildFixture(options: SeedOptions) {
       )
     }
     else {
-      const code = `TST-${String(i).padStart(5, '0')}`
+      const prefix = options.overlappingCodePrefixes && i % 20 === 9 ? 'TSTX' : 'TST'
+      const code = `${prefix}-${String(i).padStart(5, '0')}`
       addMatched(
         `${code}.1080p.mp4`,
         `/影库/影片/${code}.1080p.mp4`,
