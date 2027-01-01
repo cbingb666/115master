@@ -14,11 +14,18 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
   const issues = computed(() => data.snapshot.counts.failed + data.snapshot.counts.unmatched)
   const running = computed(() => data.displayState === 'building')
   const available = computed(() => running.value || interrupted.value || issues.value > 0)
-  const title = computed(() => interrupted.value
-    ? '匹配已中断'
-    : running.value
-      ? '正在匹配'
-      : issues.value ? `有 ${issues.value} 部未匹配` : '匹配完成')
+  const title = computed(() => {
+    if (interrupted.value)
+      return '匹配已中断'
+    if (running.value)
+      return '正在匹配'
+    const { failed, unmatched } = data.snapshot.counts
+    if (unmatched && failed)
+      return `有 ${issues.value} 个视频待处理`
+    if (failed)
+      return `有 ${failed} 部匹配失败`
+    return unmatched ? `有 ${unmatched} 部未匹配` : '匹配完成'
+  })
   const amount = computed(() => {
     const { totalKnown, progressTotal, counts, indexPhase } = data.snapshot
     const total = totalKnown && indexPhase !== 'scanning_full' && (progressTotal ?? counts.presentFiles)
@@ -127,7 +134,8 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
         <div class="flex flex-wrap justify-between gap-2 text-xs tabular-nums">
           <span>{`已处理 ${amount.value}`}</span>
           <span>{`成功 ${counts.matched}`}</span>
-          <span>{`失败 ${issues.value}`}</span>
+          {counts.unmatched > 0 && <span>{`未匹配 ${counts.unmatched}`}</span>}
+          <span>{`失败 ${counts.failed}`}</span>
         </div>
         {interrupted.value
           ? <button type="button" disabled={retrying.value} onClick={retry}>重试</button>

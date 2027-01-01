@@ -237,6 +237,29 @@ describe('library toolbar', () => {
     view.dispose()
   })
 
+  it.each([
+    [1, 2, '有 3 个视频待处理'],
+    [1, 0, '有 1 部未匹配'],
+    [0, 2, '有 2 部匹配失败'],
+  ] as const)('distinguishes %i unmatched videos from %i failures in match progress', async (unmatched, failed, title) => {
+    Object.assign(mocks.mediaStore.snapshot.counts, { unmatched, failed, matched: 10 - unmatched - failed })
+    const view = await mountToolbar()
+    const trigger = view.root.querySelector<HTMLButtonElement>('.lib-detail-more > button')!
+    expect(trigger.getAttribute('aria-description')).toBe(title)
+    view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!.click()
+    await nextTick()
+    view.root.querySelector<HTMLButtonElement>('.lib-film-menu button')!.click()
+    await nextTick()
+    const popup = view.root.querySelector('.lib-match-progress')!
+    expect(popup.querySelector('[role="status"]')?.textContent).toBe(title)
+    const stats = [...popup.querySelectorAll('span')].map(el => el.textContent)
+    expect(stats).toContain(`成功 ${10 - unmatched - failed}`)
+    if (unmatched)
+      expect(stats).toContain(`未匹配 ${unmatched}`)
+    expect(stats).toContain(`失败 ${failed}`)
+    view.dispose()
+  })
+
   it('exposes scan progress in the menu tooltip and accessible description', async () => {
     mocks.mediaStore.snapshot.syncing = true
     mocks.mediaStore.snapshot.counts.unmatched = 2
