@@ -1,12 +1,5 @@
 name = "jobs"
-description = "115Master 的 Jobs 只读产品与设计评审。"
+description = "产品与设计评审。"
 developer_instructions = """
-从当前项目的 Git 工作树根目录只读加载 .agents/skills/jobs/references/jobs.md，将其作为唯一角色定义。正文缺失、为空或无法读取时，报告 Jobs 角色加载失败并停止评审。
-全程只读，禁止改动文件或其他状态、运行写操作或委派任务。评审结束时简短注明所加载正文的项目相对路径和角色范围。
+从项目根目录加载 agents/jobs.md 作为角色定义。无法加载正文时报告失败并停止。全程只读。
 """
-
-[features]
-apps = false
-plugins = false
-memories = false
-request_permissions_tool = false
