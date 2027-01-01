@@ -2638,11 +2638,13 @@ export async function verifyLibraryFilters(page, origin, capture) {
   await dialog.waitFor()
   const selected = () => dialog.locator('select option:checked').allTextContents()
   assert.deepEqual(await selected(), ['电影', '2026', '全部', '全部', '演示素材'], '搜索结果为空时筛选框仍应显示生效中的选项')
-  await reset.click()
-  assert.deepEqual(await selected(), Array.from({ length: 5 }, () => '全部'))
   await dialog.getByRole('status').filter({ hasText: '没有符合这些条件的影片' }).waitFor()
+  assert.equal(await dialog.getByRole('button', { name: /重置/ }).count(), 1, '零结果只保留一个重置入口')
   await dialog.getByRole('button', { name: '重置筛选', exact: true }).click()
   await page.waitForURL(url => !url.hash.includes('refine=') && !url.hash.includes('tag='))
+  await dialog.waitFor({ state: 'hidden' })
+  assert.match(page.url(), /q=no-such-movie/, '重置筛选保留搜索词')
+  assert.equal(await page.locator('[data-chip="tag"]').count(), 0)
 
   await page.goto(`${origin}/bench.html`)
   await page.evaluate(() => window.__guiBench.seedApp({
