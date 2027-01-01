@@ -2258,6 +2258,19 @@ async function verifyGenreScrolling(browser, origin, capture) {
           await verifyHorizontalGenreFade(page, row, 'fits', name, capture)
         }
       }
+      if (touch) {
+        const refine = encodeURIComponent(JSON.stringify({ score: ['8'] }))
+        await page.goto(`${origin}/#/library?view=top&refine=${refine}`)
+        await page.setViewportSize({ width: 390, height: 320 })
+        await page.locator('.lib-list-filters [data-chip]').first().waitFor()
+        const head = page.locator('.lib-list-filters[data-task-overlap] .lib-result-head')
+        await head.waitFor()
+        await page.locator('.lib-home-header').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+        const height = (await head.boundingBox()).height
+        await page.locator('[data-app-library-scroll]').evaluate(el => el.scrollTop = 48)
+        await page.locator('.lib-list-filters[data-compact]').waitFor()
+        assert.equal((await head.boundingBox()).height, height, '带返回键的筛选栏滚动时不应多占一行')
+      }
     }
     finally {
       await context.close()

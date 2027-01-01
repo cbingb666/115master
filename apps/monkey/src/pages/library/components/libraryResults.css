@@ -528,7 +528,9 @@
   .lib-content--listing .lib-list-filters:has(.lib-list-back) .lib-result-head {
     flex-wrap: wrap;
   }
-  .lib-list-filters[data-task-overlap]:not([data-compact]) .lib-list-filter-trigger > svg {
+  .lib-list-filters[data-task-overlap]:not(.lib-list-filters--collapsible[data-compact])
+    .lib-list-filter-trigger
+    > svg {
     display: none;
   }
   .lib-list-filters[data-task-overlap] .lib-list-tools {
