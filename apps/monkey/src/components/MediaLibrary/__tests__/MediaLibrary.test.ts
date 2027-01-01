@@ -2143,6 +2143,11 @@ describe('mediaLibrary UI components', () => {
     const search = host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!
     search.value = '星际'
     search.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    const pendingRetry = host.querySelector<HTMLButtonElement>('[data-ml-retry-failed]')!
+    pendingRetry.click()
+    expect(mockState.retryAllFailed).not.toHaveBeenCalled()
+    expect(pendingRetry.disabled).toBe(true)
     search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
     expect(host.querySelector('[data-ml-retry-failed]')?.textContent).toContain('重试失败项（1 项）')

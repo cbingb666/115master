@@ -425,7 +425,8 @@ export const MediaLibraryAuditView = defineComponent({
       keyword.value ? result.value.total : result.value.counts.failed,
     )
     const canRetryFailed = computed(() =>
-      activeTab.value === 'failed' && !queryError.value && failedCount.value > 0 && !retrying.value,
+      activeTab.value === 'failed' && !queryError.value && failedCount.value > 0 && !retrying.value
+      && searchInput.value.trim() === keyword.value,
     )
     const gcResultText = computed(() => {
       const gc = mediaLibrary.snapshot.lastGcResult
