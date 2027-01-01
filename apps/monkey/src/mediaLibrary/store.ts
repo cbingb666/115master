@@ -993,6 +993,13 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     return runtime
   }
 
+  function saveScope(active: AccountRuntime, scope: LibraryScope) {
+    const nextScope = normalizeLibraryScope(scope)
+    if (!writeStoredScope(active.uid, nextScope))
+      throw new Error('保存扫描范围失败，请检查浏览器存储空间后重试')
+    active.scope = nextScope
+  }
+
   let enableTask: Promise<void> | null = null
 
   function enable(scope?: LibraryScope): Promise<void> {
@@ -1004,10 +1011,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         const active = await waitForAccountRuntime()
         if (!active)
           throw new Error('账号信息尚未就绪，请稍后重试')
-        if (scope) {
-          active.scope = normalizeLibraryScope(scope)
-          writeStoredScope(active.uid, active.scope)
-        }
+        if (scope)
+          saveScope(active, scope)
         await active.libraryEngine.enable()
         if (runtime !== active)
           return
@@ -1045,10 +1050,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const active = await waitForAccountRuntime()
     if (!active)
       throw new Error('账号信息尚未就绪，请稍后重试')
-    const nextScope = normalizeLibraryScope(scope)
-    if (!writeStoredScope(active.uid, nextScope))
-      throw new Error('保存扫描范围失败，请检查浏览器存储空间后重试')
-    active.scope = nextScope
+    saveScope(active, scope)
     active.totalKnown = false
     active.progressTotal = undefined
     active.scanDiscoveredVideos = 0

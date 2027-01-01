@@ -395,6 +395,31 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     expect(store.snapshot.scope).toEqual(scope)
   })
 
+  it('keeps the library disabled until the selected scan scope can be saved', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    const scope = { mode: 'folders' as const, folders: [{ cid: '100', name: '电影' }] }
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('QuotaExceededError')
+    })
+    try {
+      await expect(store.enable(scope)).rejects.toThrow('保存扫描范围失败，请检查浏览器存储空间后重试')
+    }
+    finally {
+      setItemSpy.mockRestore()
+    }
+    expect(store.enabling).toBe(false)
+    expect(store.snapshot.enabled).toBe(false)
+    expect(store.snapshot.scope).toEqual({ mode: 'all', folders: [] })
+    expect(testCtx.state.syncScopesCalls).toBe(0)
+
+    await store.enable(scope)
+    expect(store.snapshot.enabled).toBe(true)
+    expect(store.snapshot.scope).toEqual(scope)
+    expect(JSON.parse(localStorage.getItem('115Master_media_library_scope_1001') ?? 'null')).toEqual(scope)
+  })
+
   it('rejects updateScope without changing the current scope when persisting settings fails', async () => {
     const { useMediaLibraryStore } = await import('../store')
     const store = useMediaLibraryStore()
