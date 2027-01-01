@@ -96,7 +96,7 @@ describe('library sidebar badge', () => {
       expect(badge.closest('a')).toBe(auditLink)
       expect(auditLink.getAttribute('aria-label')).toBe('3 项待处理，查看匹配记录')
       expect(auditLink.getAttribute('title')).toContain('3 项待处理')
-      expect(auditLink.getAttribute('href')).toBe('/library?panel=results')
+      expect(auditLink.getAttribute('href')).toBe('/library?panel=results&panelTab=issues')
     }
     finally {
       menu.dispose()

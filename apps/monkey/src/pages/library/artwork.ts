@@ -22,7 +22,7 @@ export interface ArtworkCandidate extends MediaRecordArtwork {
   localDemo?: true
 }
 
-export function trustedArtwork(film: LibraryFilm, kind: ArtworkKind, artwork: MediaRecordArtwork): ArtworkCandidate | undefined {
+export function trustedArtwork(film: Pick<LibraryFilm, 'mediaKey' | 'code'>, kind: ArtworkKind, artwork: MediaRecordArtwork): ArtworkCandidate | undefined {
   const identity = { mediaKey: film.mediaKey, code: film.code, kind }
   if (import.meta.env.DEV && location.hostname === '127.0.0.1' && URL.canParse(artwork.url, location.href)) {
     const demo = new URL(artwork.url, location.href)
@@ -169,6 +169,16 @@ function acquire<T>(
 
 function artworkKey(candidate: ArtworkCandidate) {
   return `movie-artwork:${JSON.stringify([candidate.url, candidate.referer])}`
+}
+
+/** 候选尚未入库，仅读取当前来源的海报，不触发影片资料修复或补抓。 */
+export async function readCandidatePoster(record: NonNullable<LibraryFilm['record']>, signal: AbortSignal) {
+  const candidate = record.poster && trustedArtwork({ mediaKey: record.mediaKey, code: record.ids.javCode }, 'poster', record.poster)
+  if (!candidate)
+    return
+  const result = await loadArtwork(candidate, artworkKey(candidate), () => true, signal)
+  if (result.kind === 'ready')
+    return result.blob
 }
 
 export function matchesArtworkIdentity(film: LibraryFilm, info: MovieSourceResult, code: string) {

@@ -138,6 +138,8 @@ beforeEach(() => {
     configurable: true,
     value: { request: (_name: string, _options: unknown, callback: (lock: object) => Promise<void>) => callback({}) },
   })
+  localStorage.setItem('115master_first_session', '1')
+  sessionStorage.removeItem('115master_first_session')
   mocks.pending.mockReturnValue(false)
   mocks.load.mockReset()
   mocks.historySync.start.mockReset()
@@ -145,6 +147,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  localStorage.removeItem('115master_first_session')
+  sessionStorage.removeItem('115master_first_session')
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   Reflect.deleteProperty(navigator, 'locks')
@@ -162,6 +166,24 @@ function mountShell() {
   apps.push(app)
   return () => host.querySelector('[role="dialog"]')?.textContent
 }
+
+it('skips sponsorship on the first session even after navigating and remounting', async () => {
+  localStorage.removeItem('115master_first_session')
+  const sponsor = mountShell()
+  await nextTick()
+  expect(sponsor()).toBeUndefined()
+  mocks.route.name = 'trash'
+  const next = mountShell()
+  await nextTick()
+  expect(next()).toBeUndefined()
+})
+
+it.each(['library', 'library-film'])('skips sponsorship on return to %s', async (name) => {
+  mocks.route.name = name
+  const sponsor = mountShell()
+  await nextTick()
+  expect(sponsor()).toBeUndefined()
+})
 
 it.each(['drive', 'tags', 'trash'])('prompts on direct entry to %s', async (name) => {
   mocks.route.name = name

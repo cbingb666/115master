@@ -245,6 +245,7 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    sessionStorage.clear()
     testCtx.fileIndexStores.clear()
     testCtx.libraryStores.clear()
     testCtx.mockDriveFiles.clear()
@@ -270,6 +271,7 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
 
   afterEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
   })
 
   it('waits for a delayed account runtime and starts scanning when enable is clicked', async () => {
@@ -393,6 +395,61 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     await vi.waitFor(() => expect(store.snapshot.error).toBeUndefined(), { timeout: 5000 })
     await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('idle'), { timeout: 5000 })
     expect(store.snapshot.scope).toEqual(scope)
+  })
+
+  it('keeps previews read-only, binds after confirmation and restores an ignored file', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    const files = () => store.queryAudit({ offset: 0, limit: 5 })
+    const original = (await files()).rows[0]!
+    const selected = async () => (await files()).rows.find(row => row.fileUid === original.fileUid)
+    const candidate = await store.previewMatch(original.fileUid, '新片名', 2024, new AbortController().signal)
+    expect(await selected()).toMatchObject({ matchedTitle: original.matchedTitle, fileName: original.fileName })
+    await store.correctMatch(original.fileUid, candidate)
+    expect(await selected()).toMatchObject({ matchedTitle: '新片名', fileName: original.fileName })
+    await store.correctMatch(original.fileUid, 'ignore')
+    expect((await files()).counts.ignored).toBe(1)
+    expect((await store.queryAudit({ offset: 0, limit: 5, queue: 'issues' })).total).toBe(0)
+    await store.correctMatch(original.fileUid, 'restore')
+    await vi.waitFor(async () => expect(await selected()).toMatchObject({ matchedTitle: original.matchedTitle, fileName: original.fileName }))
+  })
+
+  it('requires reselection after corrupted draft storage without enabling root sync', async () => {
+    sessionStorage.setItem('115Master_media_library_scope_1001', '{')
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    expect(store.snapshot.scope).toEqual({ mode: 'folders', folders: [] })
+    await expect(store.enable()).rejects.toThrow('重新选择')
+    expect(testCtx.state.syncScopesCalls).toBe(0)
+  })
+
+  it('restores a tab draft only for its account and blocks invalid folder scopes', async () => {
+    const { useGallerySettings } = await import('@/gallery/preferences')
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    const gallery = useGallerySettings()
+    await store.whenReady()
+    const scope = { mode: 'folders' as const, folders: [{ cid: '100', name: '电影' }] }
+    store.setScopeDraft(scope)
+    gallery.permission.uid = '2002'
+    expect(store.snapshot.scope.mode).toBe('all')
+    gallery.permission.uid = '1001'
+    await store.whenReady()
+    expect(store.snapshot.scope).toEqual(scope)
+    sessionStorage.removeItem('115Master_media_library_scope_1001')
+    gallery.permission.uid = '2002'
+    gallery.permission.uid = '1001'
+    await store.whenReady()
+    expect(store.snapshot.scope).toEqual({ mode: 'folders', folders: [] })
+    await expect(store.enable()).rejects.toThrow('重新选择')
+    await expect(store.enable({ mode: 'folders', folders: [{ cid: '0', name: '根目录' }] })).rejects.toThrow('重新选择')
+    store.setScopeDraft({ mode: 'folders', folders: [] })
+    await expect(store.enable()).rejects.toThrow('重新选择')
+    expect(testCtx.state.syncScopesCalls).toBe(0)
+    expect(store.snapshot.enabled).toBe(false)
   })
 
   it('keeps the library disabled until the selected scan scope can be saved', async () => {

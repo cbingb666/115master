@@ -245,6 +245,13 @@ export function formatRating(value: number | undefined): string {
   return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(1) : '--'
 }
 
+export function needsDurationReview(record?: number, playback?: number): boolean {
+  if (!record || !playback || !Number.isFinite(record) || !Number.isFinite(playback) || record <= 0 || playback <= 0)
+    return false
+  const difference = Math.abs(record - playback)
+  return difference >= 600 && difference > Math.max(record, playback) * 0.2
+}
+
 export function formatRuntime(seconds: number | undefined): string | undefined {
   if (!seconds || !Number.isFinite(seconds) || seconds <= 0)
     return undefined
@@ -320,7 +327,7 @@ export function toLibraryVersion(version: MediaVersionItem, entry?: IndexedEntry
   }
 }
 
-function normalizeComparable(value: string): string {
+export function normalizeComparable(value: string): string {
   return value
     .normalize('NFKC')
     .toLowerCase()
@@ -1013,7 +1020,7 @@ function matchesFilmFields(film: LibraryFilm, filters: LibraryFilterState): bool
     && matchesRefinements(film, filters.refinements)
 }
 
-function searchTerms(query: string): string[] {
+export function searchTerms(query: string): string[] {
   return query.normalize('NFKC').replace(/\p{Pd}/gu, '-').split(/\s+/).map(normalizeComparable).filter(Boolean)
 }
 

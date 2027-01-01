@@ -1,6 +1,7 @@
 import type { MediaRecordRow } from '@115master/media-library'
 import type { PropType } from 'vue'
 import type { IconValue } from '@/icons'
+import { issueCounts } from '@115master/media-library'
 import { useReducedMotion } from '@115master/ui'
 import { useEventListener, useMediaQuery, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, nextTick, ref, watch } from 'vue'
@@ -152,7 +153,7 @@ export default defineComponent({
       const { counts, syncing, indexPhase } = data.snapshot
       if (syncing || indexPhase === 'scanning_full' || indexPhase === 'syncing_incremental' || data.displayState === 'building')
         return data.percent !== undefined ? `匹配中 ${data.percent}%` : '匹配中'
-      const pending = counts.unmatched + counts.failed
+      const pending = issueCounts(counts).total
       return pending > 0 ? `${pending} 个视频待处理` : undefined
     })
 

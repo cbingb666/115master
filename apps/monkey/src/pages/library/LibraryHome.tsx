@@ -1,5 +1,6 @@
 import type { LibraryFilm } from './model'
 import type { ProfileField } from './profileFilters'
+import { issueCounts } from '@115master/media-library'
 import { FloatingDock, Pagination, StatusFeedback } from '@115master/ui'
 import { useElementSize, useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
@@ -25,6 +26,7 @@ import LibraryRail from './components/LibraryRail'
 import { GridSkeleton, HeroSkeleton, PosterSkeletons, ShelfSkeleton } from './components/LibrarySkeleton'
 import LibrarySortMenu from './components/LibrarySortMenu'
 import LibraryToolbar from './components/LibraryToolbar'
+import { useFileSearch } from './components/useFileSearch'
 import { useGridTaskOverlap } from './components/useGridTaskOverlap'
 import { detailSeries } from './detailModel'
 import { LIBRARY_RAIL_PREVIEW_LIMIT } from './homeIndex'
@@ -123,6 +125,7 @@ export default defineComponent({
     const labelsFailed = computed(() => filmFolderCids.value
       .some(cid => data.labelFolderStates[cid] === 'error'))
     const query = computed(() => routeState.value.query)
+    const fileSearch = useFileSearch(query)
     const needsPortraitAliases = computed(() => route.name === 'library' && Boolean(query.value.trim())
       && (category.value === 'all' || category.value === 'jav')
       && data.films.some(film => film.mediaType === 'jav' && film.actors.length > 0))
@@ -180,7 +183,7 @@ export default defineComponent({
           ? { kind: 'failed', message: data.error } as const
           : { kind: 'loading' } as const
       }
-      if (data.films.length)
+      if (data.films.length || (query.value.trim() && data.initialized && mediaLibrary.snapshot.counts.presentFiles > 0))
         return { kind: 'films' } as const
       if (data.error && !data.indexReading)
         return { kind: 'failed', message: data.error } as const
@@ -667,7 +670,7 @@ export default defineComponent({
             )}
             <h2>{title}</h2>
             <span class="lib-result-cnt" aria-live="polite">
-              {seriesListing.value ? `${seriesListing.value.inventory} · 筛选出 ${count} 部` : `${count} 部`}
+              {seriesListing.value ? `${seriesListing.value.inventory} · 筛选出 ${count} 部` : `${count} 部${search && fileSearch.fileCount.value ? ` · ${fileSearch.fileCount.value} 个文件` : ''}`}
             </span>
             {showTools && (
               <div class="lib-list-tools">
@@ -783,8 +786,32 @@ export default defineComponent({
     }
 
     function renderNotices() {
+      const { counts } = mediaLibrary.snapshot
+      const issues = issueCounts(counts)
+      const films = data.preview?.total ?? data.films.length
       return (
         <>
+          {!listing.value && enabled.value && (issues.total > 0 || (films > 0 && counts.matched > 0)) && (
+            <div class="lib-banner flex-wrap" data-library-summary="">
+              <div class="lib-banner__main">
+                {!!films && !data.indexReading && <span class="lib-banner__title">{`${counts.matched} 个视频匹配到 ${films} 部影片`}</span>}
+                {issues.total > 0 && <span class="lib-banner__meta">{`需人工处理 ${issues.manual} · 自动重试 ${issues.automatic}`}</span>}
+              </div>
+              {issues.total > 0 && (
+                <button
+                  type="button"
+                  class="lib-banner__btn"
+                  data-library-issues=""
+                  onClick={(event) => {
+                    mediaLibrary.returnFocusTarget = event.currentTarget as HTMLElement
+                    void router.push({ query: { ...route.query, panel: 'results', panelTab: 'issues' } })
+                  }}
+                >
+                  {`${issues.total} 项待处理`}
+                </button>
+              )}
+            </div>
+          )}
           {labelsFailed.value && (
             <div class="lib-banner lib-banner--error" role="status" data-app-lib-labels-error="">
               <div class="lib-banner__main">
@@ -868,9 +895,11 @@ export default defineComponent({
         return (
           <section class="lib-results">
             {renderListFilters()}
+            {fileSearch.render()}
+            {query.value && visibleFilms.value.length > 0 && <h3 class="mb-3 text-sm font-semibold">{`已匹配影片 · ${visibleFilms.value.length}`}</h3>}
             {visibleFilms.value.length
               ? renderGrid()
-              : renderListEmpty()}
+              : fileSearch.hasResults.value ? null : renderListEmpty()}
           </section>
         )
       }

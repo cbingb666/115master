@@ -15,7 +15,7 @@ usage() {
 case "$scenario" in
   launch) [[ $# == 2 && $2 =~ ^[0-9]+$ ]] || usage ;;
   live) shift ;;
-  browse|organize-files|preview-media|file-tabs|preferences|shortcut-sort|drive-keyboard|preview-shortcuts|recent-playback|library-hero|library-favorites|library-filters|library-sidebar|library-stills|film-sources|film-rating-sources|libredmm|film-refresh|film-credits|actor-aliases|all) [[ $# == 2 && -n $2 ]] || usage ;;
+  browse|organize-files|preview-media|file-tabs|preferences|shortcut-sort|drive-keyboard|preview-shortcuts|recent-playback|library-hero|library-favorites|library-filters|library-matching|library-sidebar|library-stills|film-sources|film-rating-sources|libredmm|film-refresh|film-credits|actor-aliases|all) [[ $# == 2 && -n $2 ]] || usage ;;
   *) usage ;;
 esac
 

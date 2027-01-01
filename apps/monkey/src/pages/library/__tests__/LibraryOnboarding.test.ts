@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/mediaLibrary', () => ({
   useMediaLibraryStore: () => ({
     snapshot: state.snapshot,
+    setScopeDraft: (scope: LibraryScope) => state.snapshot.scope = scope,
     enable: state.enable,
     openPanel: state.openPanel,
     closePanel: state.closePanel,
@@ -117,6 +118,24 @@ describe('library onboarding', () => {
     expect(enableBtn.disabled).toBe(true)
     enabling.resolve()
     await vi.waitFor(() => expect(enableBtn.disabled).toBe(false))
+  })
+
+  it('keeps selection across folder searches and remounts and names the scan scope', async () => {
+    let root = mountOnboarding()
+    root.querySelector<HTMLInputElement>('input[value="folders"]')!.click()
+    await vi.waitFor(() => expect(root.querySelector('[data-ml-folder-checkbox="100"]')).toBeTruthy())
+    root.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="100"]')!.click()
+    const input = root.querySelector<HTMLInputElement>('input[type="search"]')!
+    input.value = '不存在'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(root.textContent).toContain('没有符合搜索条件')
+    expect(root.querySelector('[data-ml-folder-chip="100"]')).toBeTruthy()
+    apps.pop()!.unmount()
+    root = mountOnboarding()
+    await vi.waitFor(() => expect(root.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="100"]')?.checked).toBe(true))
+    expect(root.querySelector('[data-action="onb-enable"]')!.textContent).toContain('扫描 1 个目录')
+    expect(state.listSubfolders).toHaveBeenCalledTimes(2)
   })
 
   it('restores the directory list position without moving the onboarding page on return', async () => {

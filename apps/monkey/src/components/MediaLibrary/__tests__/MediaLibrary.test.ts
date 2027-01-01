@@ -30,6 +30,8 @@ const mockState = {
     const filtered = mockState.auditResult.rows.filter((row) => {
       if (query.status && query.status !== 'all' && row.status !== query.status)
         return false
+      if (query.queue === 'issues' && row.status !== 'failed' && row.status !== 'unmatched')
+        return false
       if (!keyword)
         return true
       const haystack = [
@@ -184,6 +186,7 @@ vi.mock('@/mediaLibrary', async () => {
       setPanelView(view: 'home' | 'scope' | 'pick' | 'results') {
         panelView.value = view
       },
+      setScopeDraft: (scope: LibraryScope) => snapshot.value.scope = scope,
       enable: async (scope?: LibraryScope) => {
         enabling.value = true
         try {
@@ -410,6 +413,9 @@ describe('mediaLibrary UI components', () => {
     host.querySelector<HTMLButtonElement>('[data-ml-back-btn]')!.click()
     await nextTick()
 
+    expect(host.querySelector<HTMLButtonElement>('[data-ml-enable-btn]')!.disabled).toBe(true)
+    host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="all"]')!.click()
+    await nextTick()
     mockState.enable.mockRejectedValueOnce(new Error('Failed to open IndexedDB'))
     host.querySelector<HTMLButtonElement>('[data-ml-enable-btn]')!.click()
     await vi.waitFor(() => expect(host.querySelector('[data-ml-enable-error]')?.textContent).toBe('开启影库失败，请稍后重试'))
@@ -1351,7 +1357,7 @@ describe('mediaLibrary UI components', () => {
     expect(retryingSummary).toContain('共 5 个视频')
     expect(retryingSummary).toContain('已处理 5 个')
     expect(retryingSummary).not.toContain('失败')
-    expect(host.querySelector('[data-ml-issue-strip]')?.textContent).toContain('2 项待处理 · 0 个未匹配 · 2 个失败')
+    expect(host.querySelector('[data-ml-issue-strip]')?.textContent).toContain('2 项待处理 · 人工处理 0 · 自动重试 2')
     expect(retryingSummary).toContain('2 项等待自动重试')
     expect(host.querySelector('[data-ml-progress-count]')).toBeNull()
     expect(host.querySelector('[data-ml-sync-now-btn]')).toBeTruthy()
@@ -1377,7 +1383,7 @@ describe('mediaLibrary UI components', () => {
     expect(readySummary).toContain('已处理 5 个')
     expect(readySummary).not.toContain('失败')
     const issueStrip = host.querySelector<HTMLButtonElement>('[data-ml-issue-strip]')!
-    expect(issueStrip.textContent).toContain('2 项待处理 · 0 个未匹配 · 2 个失败')
+    expect(issueStrip.textContent).toContain('2 项待处理 · 人工处理 2 · 自动重试 0')
     issueStrip.click()
     await nextTick()
     expect(host.querySelector('[data-ml-view="first"]')).toBeNull()
@@ -2154,11 +2160,11 @@ describe('mediaLibrary UI components', () => {
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
 
     expect(host.querySelector('[data-ml-audit-row="1"]')?.textContent).toContain('已排队重试')
-    expect(host.querySelector('[data-ml-audit-row="1"]')?.textContent).not.toContain('网络超时')
+    expect(host.querySelector('[data-ml-audit-row="1"]')?.textContent).toContain('网络超时')
     expect(host.querySelector('[data-ml-audit-row="1"]')?.querySelector('[title]')?.getAttribute('title')).toBe('失败原因：网络超时')
     expect(host.querySelector('[data-ml-retry-row="1"]')).toBeNull()
     expect(host.querySelector('[data-ml-audit-row="2"]')?.textContent).toContain(`等待自动重试 · 预计 ${expectedTime}`)
-    expect(host.querySelector('[data-ml-retry-row="2"]')?.textContent?.trim()).toBe('立即重试')
+    expect(host.querySelector('[data-ml-retry-row="2"]')).toBeNull()
     expect(host.querySelector('[data-ml-audit-row="3"]')?.textContent).toContain('失败 · 站点维护')
     expect(host.querySelector('[data-ml-retry-row="3"]')?.textContent?.trim()).toBe('重试')
     const retryingCount = host.querySelector('[data-ml-audit-retry-count]')!
@@ -2188,7 +2194,7 @@ describe('mediaLibrary UI components', () => {
     expect(host.querySelector('[data-ml-audit-error]')).toBeNull()
   })
 
-  it('opens pending issues with the failed tab, empty search and first page', async () => {
+  it('opens pending issues with all actionable rows, empty search and first page', async () => {
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
     const store = useMediaLibraryStore()
@@ -2213,12 +2219,12 @@ describe('mediaLibrary UI components', () => {
     host.querySelector<HTMLButtonElement>('[data-ml-issue-strip]')!.click()
     await nextTick()
     expect(store.panelView).toBe('results')
-    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.checked).toBe(true)
+    expect(host.querySelector('[data-ml-queue="issues"]')?.getAttribute('aria-pressed')).toBe('true')
     expect(host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!.value).toBe('')
-    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(2))
     expect(host.querySelector('[data-ml-audit-row="3"]')).toBeTruthy()
     const lastQuery = mockState.queryAudit.mock.calls[mockState.queryAudit.mock.calls.length - 1]?.[0] as AuditQuery
-    expect(lastQuery).toMatchObject({ status: 'failed', offset: 0 })
+    expect(lastQuery).toMatchObject({ queue: 'issues', offset: 0 })
     expect(lastQuery.keyword).toBeUndefined()
   })
 

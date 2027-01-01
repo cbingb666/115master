@@ -125,7 +125,7 @@ async function verifyOnboardingAndScan(page, origin, capture) {
   await done.waitFor()
   const issue = panel.locator('[data-ml-issue-strip]')
   await issue.waitFor()
-  assert.match(await issue.textContent() ?? '', /2 项待处理 · 1 个未匹配 · 1 个失败/)
+  assert.match(await issue.textContent() ?? '', /2 项待处理 · 人工处理 1 · 自动重试 1/)
   await capture?.('library-scan-complete-panel')
 
   await syncNow.click()
@@ -146,10 +146,10 @@ async function verifyHomeContent(page, origin, capture) {
   await hero.getByRole('heading', { name: '星际远航', exact: true }).waitFor()
   assert.equal(await hero.getAttribute('data-hero-film'), 'douban:mock_interstellar', 'hero 默认取评分最高影片')
   const picks = hero.locator('[data-action="hero-pick"]')
-  assert.deepEqual(await picks.allTextContents().then(list => list.map(text => text.trim())), ['星际远航', '环星纪', '潮汐来信'], 'hero 应取评分 top3 作为切换缩略图')
+  assert.deepEqual(await picks.evaluateAll(items => items.map(item => item.getAttribute('aria-label'))), ['星际远航', '环星纪', '潮汐来信'], 'hero 应取评分 top3 作为切换缩略图')
   assert.equal(await picks.first().getAttribute('aria-pressed'), 'true')
   const heroText = await hero.textContent() ?? ''
-  for (const text of ['2026', '9.1 分', 'Voyage Beyond', '科幻', '冒险', '深空勘测队'])
+  for (const text of ['2026', '9.1', 'Voyage Beyond', '科幻', '冒险', '深空勘测队'])
     assert.ok(heroText.includes(text), `hero 应显示 ${text}`)
   assert.equal(heroText.includes('★'), false, 'hero 不应显示星标')
   assert.equal(await hero.getByRole('button', { name: '立即播放', exact: true }).count(), 1)
@@ -1319,8 +1319,8 @@ async function verifyRecordsAndRetry(page, capture) {
   await issue.click()
   await panel.getByRole('heading', { name: '匹配记录', exact: true }).waitFor()
   await panel.locator('[data-ml-audit-tabs] input[value="failed"]').waitFor()
-  assert.equal(await panel.locator('[data-ml-audit-tabs] input[value="failed"]').isChecked(), true, '待处理条应直接落到失败筛选')
-  await page.waitForFunction(() => document.querySelectorAll('[data-ml-audit-row]').length === 1, undefined, { timeout: 15_000 })
+  assert.equal(await panel.locator('[data-ml-queue="issues"]').getAttribute('aria-pressed'), 'true')
+  await page.waitForFunction(() => document.querySelectorAll('[data-ml-audit-row]').length === 2, undefined, { timeout: 15_000 })
   await panel.locator('[data-ml-audit-tabs] input[value="all"]').click()
   await panel.locator('[data-ml-audit-count="matched"]').waitFor()
   await page.waitForFunction(() => document.querySelectorAll('[data-ml-audit-row]').length === 11, undefined, { timeout: 15_000 })
@@ -1339,6 +1339,13 @@ async function verifyRecordsAndRetry(page, capture) {
   await panel.locator('[data-ml-audit-tabs] input[value="failed"]').click()
   await page.waitForFunction(() => document.querySelectorAll('[data-ml-audit-row]').length === 1, undefined, { timeout: 5_000 })
   assert.match(await panel.locator('[data-ml-audit-row]').first().textContent() ?? '', /雪夜列车/)
+  assert.equal(await panel.locator('[data-ml-retry-row], [data-ml-retry-failed]').count(), 0)
+  assert.match(await panel.locator('[data-ml-audit-row]').textContent(), /预计[\s\S]*失败原因/)
+  /** 在模拟库中将该条记录切换到自动重试耗尽的状态，再覆盖手动重试。 */
+  const auditUrl = page.url()
+  await page.goto(new URL('/bench.html', auditUrl).href)
+  await page.evaluate(() => window.__guiBench.exhaustMockRetry())
+  await page.goto(auditUrl)
   await panel.locator('[data-ml-retry-row]').click()
   await waitForToast(page, '已重新加入匹配队列')
   await page.waitForFunction(() => {
@@ -1363,7 +1370,7 @@ async function verifyRecordsAndRetry(page, capture) {
   const readySummary = await panel.locator('[data-ml-ready-summary]').textContent() ?? ''
   assert.match(readySummary, /共 11 个视频/)
   assert.equal(/失败|待处理|未匹配/.test(readySummary), false, '就绪摘要不再重复待处理数量')
-  assert.match(await panel.locator('[data-ml-issue-strip]').textContent() ?? '', /1 项待处理 · 1 个未匹配 · 0 个失败/)
+  assert.match(await panel.locator('[data-ml-issue-strip]').textContent() ?? '', /1 项待处理 · 人工处理 1 · 自动重试 0/)
   await panel.locator('[data-ml-sync-now-btn]').waitFor()
   await panel.locator('[data-ml-done-btn]').waitFor()
   await capture?.('library-ready-panel')
@@ -1756,8 +1763,15 @@ export async function verifyLibraryReturnPosition(page) {
   await page.setViewportSize(viewport)
 }
 
+export async function verifyLibraryMatching(page, origin, capture) {
+  await verifyOnboardingAndScan(page, origin, capture)
+  await verifyRecordsAndRetry(page, capture)
+}
+
 export async function verifyLibrary(page, _context, origin, capture) {
   await verifyOnboardingAndScan(page, origin, capture)
+  // 扫描中的片架按匹配完成顺序保持位置。新访问才按最终评分排序。
+  await page.reload()
   await verifyHomeContent(page, origin, capture)
   await verifyResponsivePolish(page, origin, capture)
   await verifyThemeFollowsGlobal(page, capture)
@@ -1956,7 +1970,7 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   const pagination = panel.getByRole('navigation', { name: '匹配记录分页' })
   await panel.locator('[data-ml-retry-failed]').focus()
   for (let i = 0; i < 6; i++) {
-    for (const selector of ['[data-ml-audit-row]', '[data-ml-retry-row]']) {
+    for (const selector of ['[data-ml-audit-row]', '[data-ml-correct]', '[data-ml-retry-row]']) {
       await page.keyboard.press('Tab')
       assert.ok(await pagination.evaluate((el, selector) => {
         const target = document.activeElement
@@ -2614,7 +2628,8 @@ export async function verifyLibraryFilters(page, origin, capture) {
   assert.deepEqual(await selected(), ['电影', '2026', '全部', '全部', '演示素材'], '搜索结果为空时筛选框仍应显示生效中的选项')
   await reset.click()
   assert.deepEqual(await selected(), Array.from({ length: 5 }, () => '全部'))
-  await confirm.click()
+  await dialog.getByRole('status').filter({ hasText: '没有符合这些条件的影片' }).waitFor()
+  await dialog.getByRole('button', { name: '重置筛选', exact: true }).click()
   await page.waitForURL(url => !url.hash.includes('refine=') && !url.hash.includes('tag='))
 
   await page.goto(`${origin}/bench.html`)

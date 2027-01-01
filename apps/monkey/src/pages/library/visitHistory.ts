@@ -175,7 +175,7 @@ export function createLibraryVisitHistory(router: Router) {
       name: 'library' as const,
       query: {
         ...(outsideLibrary ? latestList?.query : undefined),
-        ...(showResults ? { panel: 'results' } : undefined),
+        ...(showResults ? { panel: 'results', panelTab: 'issues' } : undefined),
       },
       state: { librarySidebar: outsideLibrary },
     }

@@ -71,13 +71,15 @@ export interface HostMediaLibrarySnapshot extends Omit<MediaLibrarySnapshot, 'er
 }
 
 export function normalizeLibraryScope(scope?: LibraryScope): LibraryScope {
-  if (!scope || scope.mode !== 'folders')
+  if (scope?.mode === 'all')
     return { mode: 'all', folders: [] }
+  if (scope?.mode !== 'folders' || !Array.isArray(scope.folders))
+    return { mode: 'folders', folders: [] }
   const deduped = new Map<string, LibraryScopeFolder>()
   for (const folder of scope.folders) {
-    const cid = folder.cid?.trim()
+    const cid = typeof folder?.cid === 'string' && folder.cid.trim()
     if (!cid || cid === '0')
-      continue
+      return { mode: 'folders', folders: [] }
     const ancestorIds = Array.isArray(folder.ancestorIds)
       ? folder.ancestorIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
       : undefined
@@ -93,7 +95,5 @@ export function normalizeLibraryScope(scope?: LibraryScope): LibraryScope {
     })
   }
   const folders = [...deduped.values()]
-  if (!folders.length)
-    return { mode: 'all', folders: [] }
   return { mode: 'folders', folders }
 }

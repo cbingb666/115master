@@ -1,5 +1,6 @@
 import type { DraftScopeFolder } from './MediaLibraryFolderPicker'
 import type { HostLibraryErrorInfo, LibraryScope } from '@/mediaLibrary'
+import { issueCounts } from '@115master/media-library'
 import { Button, Loading, SegmentedControl, useToast } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { getActivePinia } from 'pinia'
@@ -25,7 +26,7 @@ function formatCount(n: number): string {
 }
 
 function formatScopeSummary(scope: LibraryScope): string {
-  if (scope.mode === 'all' || scope.folders.length === 0)
+  if (scope.mode === 'all')
     return '整个网盘'
   if (scope.folders.length === 1)
     return scope.folders[0]!.name
@@ -326,8 +327,10 @@ export const MediaLibraryPanel = defineComponent({
     function handleBack() {
       const view = mediaLibrary.panelView
       if (view === 'pick') {
-        draftMode.value = previousDraftMode.value
-        draftFolders.value = previousDraftFolders.value.map(item => ({ ...item }))
+        if (mediaLibrary.displayState !== 'unopened') {
+          draftMode.value = previousDraftMode.value
+          draftFolders.value = previousDraftFolders.value.map(item => ({ ...item }))
+        }
         mediaLibrary.setPanelView(mediaLibrary.displayState === 'unopened' ? 'home' : 'scope')
         return
       }
@@ -350,6 +353,11 @@ export const MediaLibraryPanel = defineComponent({
       return removed
     }
 
+    function rememberDraft() {
+      if (mediaLibrary.displayState === 'unopened')
+        mediaLibrary.setScopeDraft({ mode: draftMode.value, folders: toScopeFolders(draftFolders.value) })
+    }
+
     function openFolderPicker() {
       enableError.value = ''
       const removed = dropUnavailableDraftFolders()
@@ -358,6 +366,7 @@ export const MediaLibraryPanel = defineComponent({
       previousDraftMode.value = draftMode.value
       previousDraftFolders.value = draftFolders.value.map(item => ({ ...item }))
       draftMode.value = 'folders'
+      rememberDraft()
       mediaLibrary.setPanelView('pick')
     }
 
@@ -368,6 +377,7 @@ export const MediaLibraryPanel = defineComponent({
         return
       }
       draftMode.value = 'all'
+      rememberDraft()
     }
 
     function handleFolderPickerConfirm() {
@@ -550,8 +560,7 @@ export const MediaLibraryPanel = defineComponent({
     )
 
     function openPendingIssues() {
-      const counts = mediaLibrary.snapshot.counts
-      auditQueryState.tab.value = counts.failed > 0 ? 'failed' : 'unmatched'
+      auditQueryState.tab.value = 'issues'
       auditQueryState.keyword.value = ''
       auditQueryState.searchInput.value = ''
       auditQueryState.page.value = 1
@@ -638,12 +647,12 @@ export const MediaLibraryPanel = defineComponent({
             color="primary"
             variant="solid"
             class="mt-5 mb-4 h-11 w-full rounded-xl font-semibold"
-            disabled={disabled}
+            disabled={disabled || mediaLibrary.isAccountReady === false}
             loading={submitting.value}
             data-ml-enable-btn=""
             onClick={handleEnable}
           >
-            开启
+            {draftMode.value === 'all' ? '开启并扫描整个网盘' : draftFolders.value.length ? `开启并扫描 ${draftFolders.value.length} 个目录` : '请选择扫描目录'}
           </Button>
 
           {enableError.value && (
@@ -680,10 +689,9 @@ export const MediaLibraryPanel = defineComponent({
       const processed = snap.counts.processed
       const discoveredVideos = snap.scanProgress?.discoveredVideos ?? 0
       const totalHintVideos = snap.scanProgress?.totalHintVideos
-      const failed = snap.counts.failed
+      const issues = issueCounts(snap.counts)
       const retrying = snap.counts.retrying
       const updatedRelative = formatUpdatedRelative(snap.lastSyncAt)
-      const pendingIssues = snap.counts.unmatched + failed
       const countSummary = `${updatedRelative} · 共 ${formatCount(snap.counts.presentFiles)} 个视频 · 已处理 ${formatCount(processed)} 个`
       const showProgress = !isScanning && state !== 'ready' && state !== 'retrying' && snap.totalKnown && total > 0 && pct !== undefined
       const isEmptyReady = state === 'ready' && snap.counts.presentFiles === 0
@@ -906,7 +914,7 @@ export const MediaLibraryPanel = defineComponent({
               </div>
             )}
 
-            {(state === 'ready' || state === 'retrying') && pendingIssues > 0 && (
+            {issues.total > 0 && (
               <button
                 type="button"
                 class="ml-issue-strip"
@@ -915,7 +923,7 @@ export const MediaLibraryPanel = defineComponent({
               >
                 <Icon name={I.MEDIA_LIBRARY_WARN} size="sm" aria-hidden="true" />
                 <span class="min-w-0 flex-1 text-left">
-                  {`${formatCount(pendingIssues)} 项待处理 · ${formatCount(snap.counts.unmatched)} 个未匹配 · ${formatCount(failed)} 个失败`}
+                  {`${formatCount(issues.total)} 项待处理 · 人工处理 ${formatCount(issues.manual)} · 自动重试 ${formatCount(issues.automatic)}`}
                 </span>
                 <Icon name={I.RIGHT} size="xs" aria-hidden="true" />
               </button>
@@ -1077,7 +1085,10 @@ export const MediaLibraryPanel = defineComponent({
                 <MediaLibraryFolderPicker
                   draft={draftFolders.value}
                   confirmLabel="完成"
-                  onUpdateDraft={next => draftFolders.value = next}
+                  onUpdateDraft={(next) => {
+                    draftFolders.value = next
+                    rememberDraft()
+                  }}
                   onConfirm={handleFolderPickerConfirm}
                 />
               )}

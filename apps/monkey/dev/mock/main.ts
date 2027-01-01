@@ -43,7 +43,8 @@ async function main() {
       void localforage.dropInstance({ name })
   }, { once: true })
 
-  recordSponsorClick()
+  if (!new URLSearchParams(location.search).has('sponsor'))
+    recordSponsorClick()
   if (new URLSearchParams(location.search).has('reset')) {
     localStorage.removeItem('115Master_user_settings')
     const url = new URL(location.href)

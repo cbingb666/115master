@@ -365,8 +365,10 @@ describe('library film detail page', () => {
     const view = await mountDetail(undefined, true)
     const primary = () => view.root.querySelector<HTMLButtonElement>('[data-action="detail-play"]')!
     const choose = (fileUid: string) => view.root.querySelector<HTMLButtonElement>(`[data-file-uid="${fileUid}"] .ver-select`)!.click()
+    expect(view.root.querySelector('[data-duration-review]')).toBeNull()
     choose(versionB.fileUid)
     await settle()
+    expect(view.root.querySelector('[data-duration-review]')?.textContent).toMatch(/资料片长 2 小时，当前视频 1 小时 30 分钟.*更正匹配/)
     expect(primary().textContent).toBe('立即播放')
     expect(view.root.querySelector('[data-app-detail-progress]')).toBeNull()
     view.root.querySelector<HTMLButtonElement>('.lib-dt-actions [data-action="locate"]')!.click()
@@ -383,6 +385,7 @@ describe('library film detail page', () => {
     await vi.waitFor(() => expect(view.router.currentRoute.value.name).toBe('library-film'))
     choose(versionA.fileUid)
     await settle()
+    expect(view.root.querySelector('[data-duration-review]')).toBeNull()
     expect(view.root.querySelector('[data-app-detail-progress]')?.textContent).toBe('剩余 38 分钟')
     primary().click()
     await settle()

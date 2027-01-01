@@ -22,6 +22,7 @@ import {
   isPlayableVersion,
   librarySortLabel,
   matchesLibraryFilters,
+  needsDurationReview,
   nextLibrarySort,
   playbackProgressForVersion,
   progressPercent,
@@ -37,6 +38,15 @@ import {
   versionSpec,
 } from '../model'
 import { libraryActorKey, libraryReleaseDate } from '../profileFilters'
+
+it('checks the active file against the film only with two valid durations and both thresholds', () => {
+  expect(needsDurationReview(7320, 60)).toBe(true)
+  expect(needsDurationReview(2400, 1800)).toBe(true)
+  expect(needsDurationReview(3000, 2400)).toBe(false)
+  expect(needsDurationReview(1799, 1200)).toBe(false)
+  for (const invalid of [0, -1, undefined, Number.NaN, Infinity])
+    expect(needsDurationReview(7320, invalid)).toBe(false)
+})
 
 function version(fileUid: string, fileName: string, sizeBytes: number, overrides: Partial<MediaVersionItem> = {}): MediaVersionItem {
   return {

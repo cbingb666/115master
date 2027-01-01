@@ -1,5 +1,6 @@
 import type { SlotsType } from 'vue'
 import type { MenuItem } from './Menu.types'
+import { issueCounts } from '@115master/media-library'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -58,7 +59,7 @@ const Menu = defineComponent({
         const ariaLabel = scanning === '扫描中' ? '扫描中' : `扫描中 ${scanning}`
         return { text: scanning, tone: 'scanning' as const, ariaLabel, title: `影库${ariaLabel}` }
       }
-      const pending = snapshot.counts.unmatched + snapshot.counts.failed
+      const pending = issueCounts(snapshot.counts).total
       if (pending <= 0)
         return undefined
       const label = `${pending} 项待处理`
@@ -151,7 +152,7 @@ const Menu = defineComponent({
               ariaCurrentValue="false"
               aria-label={`${pending.ariaLabel}，查看匹配记录`}
               title={pending.title}
-              to={libraryHistory?.sidebarTarget(true) ?? { path: '/library', query: { panel: 'results' } }}
+              to={libraryHistory?.sidebarTarget(true) ?? { path: '/library', query: { panel: 'results', panelTab: 'issues' } }}
               data-app-menu-library-badge=""
               data-badge-tone={pending.tone}
             >
