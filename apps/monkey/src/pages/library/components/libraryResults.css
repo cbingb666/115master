@@ -424,6 +424,33 @@
     }
   }
 }
+/* 矮屏下从标题行下方展开，避免题材和已选条件把菜单末项推到屏幕外。 */
+@media (height <= 540px) {
+  .lib-page--listing:has(.lib-flt-pop) {
+    /* 让菜单高于分页条，同时保持导航在筛选栏共用的渐隐背景上方。 */
+    & .lib-content--listing {
+      z-index: auto;
+    }
+
+    & .lib-list-filters {
+      z-index: var(--ui-z-dropdown);
+    }
+
+    & .lib-home-header {
+      z-index: var(--ui-z-header);
+    }
+
+    & .lib-list-filters--collapsible .lib-result-head {
+      position: relative;
+    }
+
+    & .lib-list-tools .lib-flt-pop--right {
+      right: 0;
+      max-height: min(310px, 100dvh - var(--lib-filters-top) - var(--list-top) - 56px - env(safe-area-inset-bottom));
+      overscroll-behavior: contain;
+    }
+  }
+}
 @container library-list (width <= 740px) {
   .lib-content--listing .lib-results .lib-list-filters {
     --list-top: 8px;

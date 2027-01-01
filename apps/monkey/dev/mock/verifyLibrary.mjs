@@ -2523,6 +2523,7 @@ async function verifyLibraryTaskTargets(page, origin) {
     /** 直接点当前视口里的中心，避免自动滚动掩盖悬浮任务遮挡。 */
     async function tap(width, height, selector) {
       await phone.setViewportSize({ width, height })
+      await phone.locator('.lib-home-header').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
       await phone.waitForFunction((selector) => {
         const el = document.querySelector(selector)
         const dock = document.querySelector('[data-app-task-entry]')
@@ -2555,6 +2556,16 @@ async function verifyLibraryTaskTargets(page, origin) {
     }))
     await phone.keyboard.press('Escape')
     await progress.waitFor({ state: 'hidden' })
+
+    await tap(568, 320, '.lib-sortbtn')
+    const titleOption = phone.getByRole('option', { name: '标题', exact: true })
+    await titleOption.waitFor()
+    assert.ok(await titleOption.evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      return rect.bottom <= innerHeight && el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+    }), '横屏时最末排序选项应完整可见且能点到')
+    await tap(568, 320, '[data-val="title"]')
+    await phone.waitForURL(/sort=title/)
 
     await tap(365, 640, '.lib-sortbtn')
     await phone.getByRole('option', { name: '年份最新' }).tap()
