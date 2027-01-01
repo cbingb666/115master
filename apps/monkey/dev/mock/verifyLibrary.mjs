@@ -38,7 +38,7 @@ async function libraryBadgeText(page) {
   return await page.evaluate(() => {
     const badge = [...document.querySelectorAll('nav[aria-label="影库"] [data-app-menu-library-badge]')]
       .find(element => element.getClientRects().length > 0)
-    return (badge?.textContent ?? '').trim()
+    return badge?.getAttribute('aria-label')?.split('，')[0] ?? (badge?.textContent ?? '').trim()
   })
 }
 
@@ -1318,10 +1318,21 @@ async function verifyRecordsAndRetry(page, capture) {
   await issue.waitFor()
   await issue.click()
   await panel.getByRole('heading', { name: '匹配记录', exact: true }).waitFor()
-  await panel.locator('[data-ml-audit-tabs] input[value="failed"]').waitFor()
+  assert.equal(await panel.locator('[data-ml-audit-tabs]').count(), 0)
+  await panel.getByRole('heading', { name: /人工处理/ }).waitFor()
+  await panel.getByRole('heading', { name: /自动重试/ }).waitFor()
+  assert.equal(await panel.locator('nav[aria-label="匹配记录分页"]').count(), 0)
   assert.equal(await panel.locator('[data-ml-queue="issues"]').getAttribute('aria-pressed'), 'true')
   await page.waitForFunction(() => document.querySelectorAll('[data-ml-audit-row]').length === 2, undefined, { timeout: 15_000 })
-  await panel.locator('[data-ml-audit-tabs] input[value="all"]').click()
+  const correct = panel.locator('[data-ml-correct="264"]')
+  await correct.click()
+  await panel.locator('[data-ml-editor]').waitFor()
+  assert.equal(await panel.locator('[data-ml-audit-row]:visible').count(), 0)
+  assert.equal(await panel.getByText('家庭录像 2024.mp4', { exact: true }).filter({ visible: true }).count(), 1)
+  await panel.locator('[data-ml-back-btn]').click()
+  await correct.waitFor()
+  assert.equal(await correct.evaluate(el => el === document.activeElement), true)
+  await panel.locator('[data-ml-queue="all"]').click()
   await panel.locator('[data-ml-audit-count="matched"]').waitFor()
   await page.waitForFunction(() => document.querySelectorAll('[data-ml-audit-row]').length === 11, undefined, { timeout: 15_000 })
   assert.equal((await panel.locator('[data-ml-audit-count="matched"]').textContent() ?? '').trim(), '9')
@@ -1376,6 +1387,7 @@ async function verifyRecordsAndRetry(page, capture) {
   await capture?.('library-ready-panel')
   await panel.locator('[data-ml-issue-strip]').click()
   await panel.getByRole('heading', { name: '匹配记录', exact: true }).waitFor()
+  await panel.locator('[data-ml-queue="all"]').click()
   await panel.locator('[data-ml-audit-tabs] input[value="unmatched"]').click()
   const unmatchedRow = panel.locator('[data-ml-audit-row="264"]')
   await unmatchedRow.waitFor()
@@ -1940,8 +1952,8 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   await expectAudit()
   await drawer.waitFor({ state: 'hidden' })
   await panel.locator('[data-ml-audit-retry-count]').waitFor()
-  assert.ok(await panel.locator('.ml-audit-tab__label').evaluateAll(labels =>
-    labels.every(el => el.clientWidth >= el.scrollWidth)), '自动重试数量不能挤掉匹配状态名称')
+  assert.ok(await panel.locator('.ml-audit-group').evaluateAll(labels =>
+    labels.length === 2 && labels.every(el => el.clientWidth >= el.scrollWidth)), '处理方式与数量应完整显示')
   await capture?.('library-sidebar-audit')
 
   await page.goto(`${origin}/#/library?panel=results&panelTab=unmatched`)
@@ -1958,9 +1970,9 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   }), '反向 Tab 到目录列表底部时，完成按钮应滚入视口')
   await page.goto(`${origin}/bench.html`)
   const reason = '请求影片资料时发生错误，无法连接到影片资料服务，请检查网络连接并稍后再试。'
-  await page.evaluate(failureReason => window.__guiBench.seedApp({ size: 100, pending: 0, failed: 6, failureReason }), reason)
+  await page.evaluate(failureReason => window.__guiBench.seedApp({ size: 100, pending: 0, failed: 36, failureReason }), reason)
   await page.setViewportSize({ width: 320, height: 640 })
-  await page.goto(`${origin}/#/library?panel=results&panelTab=failed`)
+  await page.goto(`${origin}/#/library?panel=results&panelTab=failed&panelSize=30`)
   const failure = panel.locator('.ml-status-failed').filter({ hasText: reason }).first()
   await failure.waitFor()
   assert.ok(await failure.evaluate((el) => {

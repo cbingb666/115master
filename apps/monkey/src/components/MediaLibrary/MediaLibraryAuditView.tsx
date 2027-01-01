@@ -12,7 +12,6 @@ import { useGallerySettings } from '@/gallery/preferences'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import LibraryEmptyState from './LibraryEmptyState'
-import MatchEditor from './MatchEditor'
 import { useMediaLibraryAuditQueryState } from './panelRoute'
 
 const AUDIT_REFRESH_THROTTLE_MS = 120
@@ -28,11 +27,9 @@ const AUDIT_TABS = [
 type AuditTab = (typeof AUDIT_TABS)[number]
 type AuditFilterTab = MediaLibraryAuditTab
 
-const QUEUES = [
-  { value: 'issues', label: '待处理', key: 'total' },
-  { value: 'manual', label: '人工处理', key: 'manual' },
-  { value: 'automatic', label: '自动重试', key: 'automatic' },
-] as const
+function automatic(row: AuditRow) {
+  return row.status === 'failed' && (row.pendingRetry || row.retryNotBeforeMs !== undefined)
+}
 
 const NUMERIC_ID_RE = /^\d+$/
 
@@ -185,7 +182,7 @@ function emptyTextForTab(tab: AuditFilterTab, keyword: string): string {
     return '暂无未匹配记录'
   if (tab === 'failed')
     return '暂无失败记录'
-  return QUEUES.some(item => item.value === tab) ? '暂无待处理记录' : '暂无匹配记录'
+  return tab === 'issues' ? '暂无待处理记录' : '暂无匹配记录'
 }
 
 export const MediaLibraryAuditView = defineComponent({
@@ -213,7 +210,33 @@ export const MediaLibraryAuditView = defineComponent({
     /** 后台更新保留当前记录，禁用分页会使正在输入的页码失焦并清空。 */
     const loadingPage = computed(() => loading.value && result.value.rows.length === 0)
     const queryError = ref('')
-    const editing = ref<string>()
+    const issues = computed(() => activeTab.value === 'issues')
+    const groups = computed(() => {
+      const rows = result.value.rows
+      if (!issues.value)
+        return [{ title: '', rows, count: rows.length }]
+      const counts = issueCounts(result.value.counts)
+      return [
+        { title: '人工处理', rows: rows.filter(row => !automatic(row)), count: counts.manual },
+        { title: '自动重试', rows: rows.filter(automatic), count: counts.automatic },
+      ].filter(group => group.rows.length)
+    })
+    const restoring = ref<string>()
+    async function restore(row: AuditRow) {
+      if (restoring.value)
+        return
+      restoring.value = row.fileUid
+      try {
+        await mediaLibrary.correctMatch(row.fileUid, 'restore')
+        await refresh()
+      }
+      catch {
+        toast.error('恢复匹配失败，请稍后重试')
+      }
+      finally {
+        restoring.value = undefined
+      }
+    }
     const retrying = ref(false)
     const locating = ref(false)
     const retryingRows = ref<string[]>([])
@@ -255,7 +278,7 @@ export const MediaLibraryAuditView = defineComponent({
         let next: AuditQueryResult | undefined
         try {
           next = await mediaLibrary.queryAudit({
-            ...(tab === 'issues' || tab === 'manual' || tab === 'automatic' ? { queue: tab } : { status: tab }),
+            ...(tab === 'issues' ? { queue: tab } : { status: tab }),
             presence: 'present',
             ...(currentKeyword ? { keyword: currentKeyword } : {}),
             offset: (currentPage - 1) * currentPageSize,
@@ -434,6 +457,11 @@ export const MediaLibraryAuditView = defineComponent({
       void refresh()
     })
 
+    watch(() => mediaLibrary.matchEditor, (target, previous) => {
+      if (!target && previous)
+        void refresh()
+    })
+
     watch(() => mediaLibrary.recordRevision, () => {
       scheduleRevisionRefresh()
     })
@@ -586,6 +614,16 @@ export const MediaLibraryAuditView = defineComponent({
 
     return () => (
       <div ref={auditRoot} class="flex flex-col gap-3" data-media-library-audit="">
+        <div class="ml-audit-nav" aria-label="匹配记录视图">
+          <button type="button" data-ml-queue="issues" aria-pressed={issues.value} onClick={() => activeTab.value = 'issues'}>
+            待处理
+            {' '}
+            <span>{issueCounts(result.value.counts).total}</span>
+          </button>
+          <button type="button" data-ml-queue="all" aria-pressed={!issues.value} onClick={() => activeTab.value = 'all'}>
+            全部记录
+          </button>
+        </div>
         <Input
           data-ml-audit-search=""
           class="w-full"
@@ -618,49 +656,36 @@ export const MediaLibraryAuditView = defineComponent({
               : null,
           }}
         />
-        <div class="flex flex-wrap gap-2" aria-label="待处理分类">
-          {QUEUES.map(item => (
-            <Button
-              key={item.value}
-              size="sm"
-              variant={activeTab.value === item.value ? 'solid' : 'soft'}
-              color={activeTab.value === item.value ? 'primary' : undefined}
-              data-ml-queue={item.value}
-              aria-pressed={activeTab.value === item.value}
-              onClick={() => activeTab.value = item.value}
-            >
-              {`${item.label} ${issueCounts(result.value.counts)[item.key]}`}
-            </Button>
-          ))}
-        </div>
-        <SegmentedControl<AuditFilterTab, AuditTab>
-          data-ml-audit-tabs=""
-          class="ml-audit-tabs w-full"
-          size="sm"
-          aria-label="匹配状态筛选"
-          options={AUDIT_TABS}
-          modelValue={activeTab.value}
-          onUpdate:modelValue={value => activeTab.value = value}
-          v-slots={{
-            option: ({ option }) => (
-              <span class="ml-audit-tab">
-                <span class="ml-audit-tab__label">{option.label}</span>
-                <span class="ml-audit-tab__count" data-ml-audit-count={option.value}>
-                  {countForTab(option, result.value.counts)}
-                </span>
-                {option.value === 'failed' && result.value.counts.retrying > 0 && (
-                  <span
-                    class="ml-audit-tab__retrying"
-                    data-ml-audit-retry-count=""
-                    title={`其中 ${result.value.counts.retrying} 项等待自动重试`}
-                  >
-                    {`· ${result.value.counts.retrying} 重试中`}
+        {!issues.value && (
+          <SegmentedControl<AuditFilterTab, AuditTab>
+            data-ml-audit-tabs=""
+            class="ml-audit-tabs w-full"
+            size="sm"
+            aria-label="匹配状态筛选"
+            options={AUDIT_TABS}
+            modelValue={activeTab.value}
+            onUpdate:modelValue={value => activeTab.value = value}
+            v-slots={{
+              option: ({ option }) => (
+                <span class="ml-audit-tab">
+                  <span class="ml-audit-tab__label">{option.label}</span>
+                  <span class="ml-audit-tab__count" data-ml-audit-count={option.value}>
+                    {countForTab(option, result.value.counts)}
                   </span>
-                )}
-              </span>
-            ),
-          }}
-        />
+                  {option.value === 'failed' && result.value.counts.retrying > 0 && (
+                    <span
+                      class="ml-audit-tab__retrying"
+                      data-ml-audit-retry-count=""
+                      title={`其中 ${result.value.counts.retrying} 项等待自动重试`}
+                    >
+                      {`· ${result.value.counts.retrying} 重试中`}
+                    </span>
+                  )}
+                </span>
+              ),
+            }}
+          />
+        )}
 
         {gcResultText.value && (
           <p class="ui-text-muted text-xs" data-ml-audit-gc="">
@@ -718,86 +743,103 @@ export const MediaLibraryAuditView = defineComponent({
                 )
               : (
                   <div role="list" aria-label="匹配记录列表" onFocusin={revealFocusedRecord}>
-                    {result.value.rows.map((row) => {
-                      const right = formatRightStatus(row)
-                      const action = resolveAuditRowAction(row)
-                      const rowId = resolveNativeFileId(row.fileUid) ?? row.fileUid
-                      const isWaitingRetry = row.status === 'failed' && row.retryNotBeforeMs !== undefined
-                      const canMatchNumbered = row.status === 'unmatched' && row.parsedIdentity.category === 'jav_code'
-                        && row.overrideMode !== 'ignored' && gallery.categorySources.jav_code.enabled.includes('LibreDMM')
-                      const canRetry = (row.status === 'failed' || canMatchNumbered) && row.presence !== 'missing' && !row.pendingRetry && !isWaitingRetry
-                      return (
-                        <div key={row.fileUid} role="listitem" class="ml-log-row-item flex-wrap">
-                          <div
-                            role="button"
-                            tabindex={0}
-                            class="ml-log-row"
-                            data-ml-audit-row={rowId}
-                            data-ml-audit-action={action.kind}
-                            data-ml-audit-locatable={action.kind === 'none' ? 'false' : 'true'}
-                            aria-disabled={action.kind === 'none' ? 'true' : undefined}
-                            title={action.kind === 'none'
-                              ? action.reason
-                              : action.kind === 'detail' ? '打开影片详情' : '定位文件'}
-                            onClick={(event: MouseEvent) => handleRowClick(action, event)}
-                            onKeydown={(event: KeyboardEvent) => handleRowKeydown(action, event)}
-                          >
-                            <div class="ui-text-muted text-[13px] select-text">{row.fileName}</div>
-                            <div class="flex items-center gap-1.5 text-sm">
-                              <Icon name={I.SUBDIRECTORY} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
-                              <b class="font-semibold">{formatRecognitionLine(row)}</b>
-                            </div>
-                            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
-                              <span class="ui-text-muted truncate">{formatLeftMeta(row)}</span>
-                              <span class={['max-w-full', right.tone]} title={right.title}>{right.label}</span>
-                            </div>
-                            {row.status === 'failed' && (row.pendingRetry || isWaitingRetry || !row.failureReason) && (
-                              <p class="ui-text-muted text-xs">{`失败原因：${row.failureReason || '来源未提供具体原因'}`}</p>
-                            )}
-                            {action.kind === 'none' && (
-                              <div class="ui-text-muted text-xs" data-ml-audit-locate-hint="">
-                                {action.reason}
+                    {groups.value.map(group => (
+                      <div key={group.title} role="presentation">
+                        {group.title && (
+                          <h3 class="ml-audit-group">
+                            {group.title}
+                            {!keyword.value && <span data-ml-audit-retry-count={group.title === '自动重试' ? '' : undefined}>{group.count}</span>}
+                          </h3>
+                        )}
+                        {group.rows.map((row) => {
+                          const right = formatRightStatus(row)
+                          const action = resolveAuditRowAction(row)
+                          const rowId = resolveNativeFileId(row.fileUid) ?? row.fileUid
+                          const isWaitingRetry = row.status === 'failed' && row.retryNotBeforeMs !== undefined
+                          const canMatchNumbered = row.status === 'unmatched' && row.parsedIdentity.category === 'jav_code'
+                            && row.overrideMode !== 'ignored' && gallery.categorySources.jav_code.enabled.includes('LibreDMM')
+                          const canRetry = (row.status === 'failed' || canMatchNumbered) && row.presence !== 'missing' && !row.pendingRetry && !isWaitingRetry
+                          return (
+                            <div key={row.fileUid} role="listitem" class="ml-log-row-item flex-wrap">
+                              <div
+                                role="button"
+                                tabindex={0}
+                                class="ml-log-row"
+                                data-ml-audit-row={rowId}
+                                data-ml-audit-action={action.kind}
+                                data-ml-audit-locatable={action.kind === 'none' ? 'false' : 'true'}
+                                aria-disabled={action.kind === 'none' ? 'true' : undefined}
+                                title={action.kind === 'none'
+                                  ? action.reason
+                                  : action.kind === 'detail' ? '打开影片详情' : '定位文件'}
+                                onClick={(event: MouseEvent) => handleRowClick(action, event)}
+                                onKeydown={(event: KeyboardEvent) => handleRowKeydown(action, event)}
+                              >
+                                <div class="ui-text-muted text-[13px] select-text">{row.fileName}</div>
+                                <div class="flex items-center gap-1.5 text-sm">
+                                  <Icon name={I.SUBDIRECTORY} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+                                  <b class="font-semibold">{formatRecognitionLine(row)}</b>
+                                </div>
+                                <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+                                  <span class="ui-text-muted truncate">{formatLeftMeta(row)}</span>
+                                  <span class={['max-w-full', right.tone]} title={right.title}>{right.label}</span>
+                                </div>
+                                {row.status === 'failed' && (row.pendingRetry || isWaitingRetry || !row.failureReason) && (
+                                  <p class="ui-text-muted text-xs">{`失败原因：${row.failureReason || '来源未提供具体原因'}`}</p>
+                                )}
+                                {action.kind === 'none' && (
+                                  <div class="ui-text-muted text-xs" data-ml-audit-locate-hint="">
+                                    {action.reason}
+                                  </div>
+                                )}
                               </div>
-                            )}
-                          </div>
-                          {row.presence === 'present' && row.status !== 'pending' && !row.pendingRetry && !isWaitingRetry && (
-                            <Button size="xs" variant="soft" data-ml-correct={rowId} onClick={() => editing.value = row.fileUid}>
-                              {row.overrideMode === 'ignored' ? '恢复' : '更正匹配'}
-                            </Button>
-                          )}
-                          {canRetry && (
-                            <Button
-                              size="xs"
-                              variant="soft"
-                              color="primary"
-                              class="shrink-0"
-                              data-ml-retry-row={rowId}
-                              disabled={retryingRows.value.includes(row.fileUid)}
-                              onClick={(event: MouseEvent) => void handleRetryRow(row, event)}
-                            >
-                              {canMatchNumbered ? '匹配此影片' : '重试'}
-                            </Button>
-                          )}
-                          {editing.value === row.fileUid && (
-                            <MatchEditor
-                              fileUid={row.fileUid}
-                              fileName={row.fileName}
-                              title={row.matchedTitle ?? row.parsedIdentity.title}
-                              year={row.matchedYear ?? row.parsedIdentity.year}
-                              ignored={row.overrideMode === 'ignored'}
-                              onClose={() => editing.value = undefined}
-                              onSaved={() => {
-                                editing.value = undefined
-                                void refresh()
-                              }}
-                            />
-                          )}
-                        </div>
-                      )
-                    })}
+                              {row.presence === 'present' && row.status !== 'pending' && !row.pendingRetry && !isWaitingRetry && (
+                                <button
+                                  class="ml-text-action"
+                                  type="button"
+                                  data-ml-correct={rowId}
+                                  disabled={!!restoring.value}
+                                  onClick={(event) => {
+                                    if (row.overrideMode === 'ignored') {
+                                      void restore(row)
+                                      return
+                                    }
+                                    mediaLibrary.matchEditor = {
+                                      trigger: event.currentTarget as HTMLElement,
+                                      fileUid: row.fileUid,
+                                      fileName: row.fileName,
+                                      title: row.matchedTitle ?? row.parsedIdentity.title,
+                                      year: row.matchedYear ?? row.parsedIdentity.year,
+                                    }
+                                  }}
+                                >
+                                  {row.overrideMode === 'ignored' ? '恢复匹配' : '更正匹配'}
+                                </button>
+                              )}
+                              {canRetry && (
+                                <Button
+                                  size="xs"
+                                  variant="soft"
+                                  color="primary"
+                                  class="shrink-0"
+                                  data-ml-retry-row={rowId}
+                                  disabled={retryingRows.value.includes(row.fileUid)}
+                                  onClick={(event: MouseEvent) => void handleRetryRow(row, event)}
+                                >
+                                  {canMatchNumbered ? '匹配此影片' : '重试'}
+                                </Button>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ))}
                   </div>
                 )}
-        {!queryError.value && result.value.total > 0 && (
+        {!queryError.value && result.value.total > 0 && result.value.total <= pageSize.value && (
+          <span class="sr-only" data-ml-audit-summary="">{`共 ${result.value.total} 条`}</span>
+        )}
+        {!queryError.value && result.value.total > pageSize.value && (
           <nav
             class="border-base-content/10 bg-base-200/95 ui-z-elevated sticky bottom-0 -mx-6 flex flex-wrap items-center justify-between gap-2 border-t px-6 py-2 backdrop-blur"
             aria-label="匹配记录分页"

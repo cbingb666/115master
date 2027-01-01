@@ -277,14 +277,16 @@ export function openLibraryAdvancedFilters(options: {
     confirmOnEnter: false,
     immersive: false,
     headerActions: () => <button type="button" class="lib-advanced-close" aria-label="关闭" onClick={() => panel.close()}><Icon name={I.CLOSE} size="sm" /></button>,
-    actions: () => (
-      <button
-        type="button"
-        onClick={resetFilters}
-      >
-        全部重置
-      </button>
-    ),
+    actions: () => count.value
+      ? (
+          <button
+            type="button"
+            onClick={resetFilters}
+          >
+            全部重置
+          </button>
+        )
+      : null,
     onConfirm: () => {
       if (!count.value)
         resetFilters()

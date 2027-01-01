@@ -109,6 +109,11 @@ html[data-theme='dark'][data-app-library-route] [data-app-task-entry].fixed > .u
 }
 
 @media (max-width: 740px) {
+  /* 首次扫描没有分页条，任务入口贴近底边，给整行扫描按钮留出位置。 */
+  html[data-app-library-route]:has([data-app-lib-onb-scope-choice]) [data-app-task-entry].fixed {
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+
   [data-app-library-shell] .lib-page__scroll--with-dock {
     --lib-pagination-inset: calc(85px + env(safe-area-inset-bottom));
   }

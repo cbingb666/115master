@@ -5,11 +5,13 @@ import { Button, Loading, SegmentedControl, useToast } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { usePreferencesDialog, usePreferencesDialogState } from '@/components/Preferences/dialog'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useNestedScroll } from '@/hooks/useNestedScroll'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import MatchEditor from './MatchEditor'
 import MediaLibraryAuditView from './MediaLibraryAuditView'
 import MediaLibraryEmptyIllustration from './MediaLibraryEmptyIllustration'
 import MediaLibraryFolderPicker from './MediaLibraryFolderPicker'
@@ -114,12 +116,24 @@ export const MediaLibraryPanel = defineComponent({
     const preferencesState = usePreferencesDialogState()
     const panelRef = ref<HTMLElement | null>(null)
     const bodyRef = ref<HTMLElement>()
+    const titleRef = ref<HTMLElement | null>(null)
+    const editor = ref<{ back: () => boolean }>()
+    const visible = computed(() => mediaLibrary.panelOpen || !!mediaLibrary.matchEditor)
+    const route = useRoute()
+    watch(() => route.fullPath, () => {
+      mediaLibrary.matchEditor = undefined
+    })
+    watch(() => mediaLibrary.matchEditor, (target, previous) => {
+      if (target)
+        void nextTick(() => titleRef.value?.focus({ preventScroll: true }))
+      else if (previous)
+        void nextTick(() => previous.trigger.isConnected && previous.trigger.focus({ preventScroll: true }))
+    })
     useNestedScroll(() => {
       if (!mediaLibrary.panelOpen || mediaLibrary.panelView === 'home')
         return 0
       return mediaLibrary.panelView === 'pick' && mediaLibrary.displayState !== 'unopened' ? 2 : 1
     }, () => bodyRef.value)
-    const titleRef = ref<HTMLElement | null>(null)
     const sourcesRowRef = ref<HTMLButtonElement | null>(null)
     const isModal = useMediaQuery('(max-width: 1120px)')
     let inertElements: HTMLElement[] = []
@@ -178,7 +192,7 @@ export const MediaLibraryPanel = defineComponent({
     }, { flush: 'post' })
 
     watch(
-      () => mediaLibrary.panelOpen,
+      visible,
       (open, wasOpen) => {
         if (open) {
           enableError.value = ''
@@ -242,7 +256,7 @@ export const MediaLibraryPanel = defineComponent({
         return []
       return Array.from(panel.querySelectorAll<HTMLElement>(
         'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )).filter(element => !element.hasAttribute('inert') && element.getAttribute('aria-hidden') !== 'true')
+      )).filter(element => !element.closest('[inert]') && element.getAttribute('aria-hidden') !== 'true')
     }
 
     function trapModalFocus(event: KeyboardEvent) {
@@ -272,7 +286,7 @@ export const MediaLibraryPanel = defineComponent({
     }
 
     function handleKeydown(event: KeyboardEvent) {
-      if (!mediaLibrary.panelOpen || preferencesState.visible.value || event.isComposing)
+      if (!visible.value || preferencesState.visible.value || event.isComposing)
         return
       if (event.key === 'Tab' && isModal.value) {
         trapModalFocus(event)
@@ -285,7 +299,7 @@ export const MediaLibraryPanel = defineComponent({
     }
 
     function handleDocumentPointerDown(event: PointerEvent) {
-      if (!mediaLibrary.panelOpen || isModal.value || preferencesState.visible.value) {
+      if (!visible.value || isModal.value || preferencesState.visible.value) {
         outsidePointerDown = false
         return
       }
@@ -294,7 +308,7 @@ export const MediaLibraryPanel = defineComponent({
     }
 
     function handleDocumentClick(event: MouseEvent) {
-      if (!mediaLibrary.panelOpen || isModal.value || preferencesState.visible.value) {
+      if (!visible.value || isModal.value || preferencesState.visible.value) {
         outsidePointerDown = false
         return
       }
@@ -325,6 +339,11 @@ export const MediaLibraryPanel = defineComponent({
     })
 
     function handleBack() {
+      if (mediaLibrary.matchEditor) {
+        if (!editor.value?.back())
+          mediaLibrary.matchEditor = undefined
+        return
+      }
       const view = mediaLibrary.panelView
       if (view === 'pick') {
         if (mediaLibrary.displayState !== 'unopened') {
@@ -1018,8 +1037,9 @@ export const MediaLibraryPanel = defineComponent({
     }
 
     return () => {
-      if (!mediaLibrary.panelOpen)
+      if (!visible.value)
         return null
+      const target = mediaLibrary.matchEditor
 
       const view = mediaLibrary.panelView
       return (
@@ -1042,7 +1062,7 @@ export const MediaLibraryPanel = defineComponent({
             data-ml-modal={isModal.value ? 'true' : undefined}
           >
             <header class="ml-head">
-              {view !== 'home' && (
+              {(target || view !== 'home') && (
                 <Button
                   variant="ghost"
                   shape="circle"
@@ -1060,7 +1080,7 @@ export const MediaLibraryPanel = defineComponent({
                 class="text-[17px] font-semibold outline-none"
                 tabindex={-1}
               >
-                {panelTitle.value}
+                {target ? '更正匹配' : panelTitle.value}
               </h2>
               <div class="ml-auto">
                 <Button
@@ -1076,8 +1096,18 @@ export const MediaLibraryPanel = defineComponent({
               </div>
             </header>
 
-            <div ref={bodyRef} class="ml-body">
-              {view === 'home' && (mediaLibrary.displayState === 'unopened'
+            {target && (
+              <MatchEditor
+                ref={editor}
+                fileUid={target.fileUid}
+                fileName={target.fileName}
+                title={target.title}
+                year={target.year}
+                onSaved={() => mediaLibrary.matchEditor = undefined}
+              />
+            )}
+            <div ref={bodyRef} class="ml-body" hidden={!!target} inert={target ? true : undefined}>
+              {mediaLibrary.panelOpen && view === 'home' && (mediaLibrary.displayState === 'unopened'
                 ? (enableBusy.value ? renderEnablingState() : renderFirstOnboarding())
                 : renderActiveHome())}
               {view === 'scope' && renderScopeView()}

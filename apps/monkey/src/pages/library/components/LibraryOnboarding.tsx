@@ -301,7 +301,7 @@ export default defineComponent({
                       loading={starting.value}
                       onClick={() => void startLibrary()}
                     >
-                      {mode.value === 'all' ? '开启影库并扫描整个网盘' : scopeInvalid.value ? '请选择扫描目录' : `开启影库并扫描 ${folders.value.length} 个目录`}
+                      {mode.value === 'all' ? '开启影库并扫描整个网盘' : scopeInvalid.value ? '请选择扫描目录' : `扫描 ${folders.value.length} 个目录`}
                     </Button>
                     <span class="lib-onb-hint">
                       {browsing.autoMatchNewVideos.value

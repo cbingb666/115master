@@ -1133,7 +1133,7 @@ describe('mediaLibrary UI components', () => {
     const offsets = mockState.queryAudit.mock.calls.map(call => (call[0] as AuditQuery).offset)
     expect(offsets).toContain(200)
     expect(offsets[offsets.length - 1]).toBe(0)
-    expect(host.querySelector<HTMLButtonElement>('nav[aria-label="匹配记录分页"] button[aria-label="上一页"]')?.disabled).toBe(true)
+    expect(host.querySelector('nav[aria-label="匹配记录分页"]')).toBeNull()
   })
 
   it('syncs the scope draft when the stored scope resolves after the panel opened', async () => {
@@ -1387,6 +1387,9 @@ describe('mediaLibrary UI components', () => {
     issueStrip.click()
     await nextTick()
     expect(host.querySelector('[data-ml-view="first"]')).toBeNull()
+    expect(host.querySelector('[data-ml-audit-tabs]')).toBeNull()
+    host.querySelector<HTMLButtonElement>('[data-ml-queue="all"]')!.click()
+    await nextTick()
     expect(host.querySelector('[data-ml-audit-tabs]')).toBeTruthy()
     store.closePanel()
     store.openPanel('home')
@@ -2224,6 +2227,8 @@ describe('mediaLibrary UI components', () => {
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(2))
     expect(host.querySelector('[data-ml-audit-row="3"]')).toBeTruthy()
     const lastQuery = mockState.queryAudit.mock.calls[mockState.queryAudit.mock.calls.length - 1]?.[0] as AuditQuery
+    expect(host.querySelector('.ml-audit-group')?.textContent).toContain('人工处理')
+    expect(host.querySelector('nav[aria-label="匹配记录分页"]')).toBeNull()
     expect(lastQuery).toMatchObject({ queue: 'issues', offset: 0 })
     expect(lastQuery.keyword).toBeUndefined()
   })

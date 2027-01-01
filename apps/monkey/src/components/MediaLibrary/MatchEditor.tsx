@@ -1,6 +1,6 @@
 import type { MediaRecordRow } from '@115master/media-library'
 import type { PropType } from 'vue'
-import { Button, Input, useToast } from '@115master/ui'
+import { Button, Input } from '@115master/ui'
 import { defineComponent, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 
@@ -48,12 +48,11 @@ export default defineComponent({
     fileName: { type: String, required: true },
     title: String,
     year: Number,
-    ignored: Boolean,
   },
-  emits: ['close', 'saved'],
-  setup(props, { emit }) {
+  emits: ['saved'],
+  setup(props, { emit, expose }) {
     const store = useMediaLibraryStore()
-    const toast = useToast()
+    const selected = ref(0)
     const title = ref(props.title ?? '')
     const year = ref(props.year ? String(props.year) : '')
     const candidates = shallowRef<MediaRecordRow[]>([])
@@ -96,64 +95,85 @@ export default defineComponent({
       })
     }
 
-    function save(change: MediaRecordRow | 'ignore' | 'restore') {
+    function save(change: MediaRecordRow | 'ignore') {
       void run(async () => {
         await store.correctMatch(props.fileUid, change)
-        toast.info(change === 'ignore' ? '已忽略此视频' : change === 'restore' ? '已恢复自动匹配' : '已更正影库匹配')
-        emit('saved')
+        if (!signal.aborted)
+          emit('saved')
       })
     }
 
-    function edit() {
-      candidates.value = []
-      void nextTick(() => document.querySelector<HTMLInputElement>('[data-ml-edit-title]')?.focus())
-    }
+    expose({
+      back() {
+        if (!candidates.value.length)
+          return false
+        candidates.value = []
+        selected.value = 0
+        message.value = ''
+        void nextTick(() => document.querySelector<HTMLInputElement>('[data-ml-edit-title]')?.focus())
+        return true
+      },
+    })
 
     return () => (
-      <section
-        class="bg-base-200 text-base-content my-2 grid w-full min-w-0 gap-3 rounded-xl p-3 text-left text-sm"
+      <form
+        class="ml-editor"
         data-ml-editor=""
-        onKeydown={(event) => {
-          if (event.key === 'Escape' && !event.isComposing) {
-            event.preventDefault()
-            emit('close')
-          }
+        onSubmit={(event) => {
+          event.preventDefault()
+          const item = candidates.value[selected.value]
+          if (item)
+            save(item)
+          else
+            search(false)
         }}
       >
-        <strong class="wrap-anywhere">{props.fileName}</strong>
-        <p class="ui-text-muted text-xs">只修改影库识别信息，不改网盘文件名。</p>
-        {candidates.value.length
-          ? (
-              <>
-                {candidates.value.map(item => (
-                  <div key={item.mediaKey} class="flex min-w-0 items-center gap-3" data-ml-candidate="">
-                    <CandidatePoster record={item} />
-                    <div class="min-w-0 flex-1 wrap-anywhere">
-                      <b>{item.title}</b>
-                      <p class="ui-text-muted text-xs">{`${item.year ?? '年份未知'} · ${item.sources.join('、') || '本地影库'}`}</p>
-                    </div>
-                    <Button size="sm" color="primary" disabled={busy.value} onClick={() => save(item)}>确认绑定</Button>
+        <div class="ml-body">
+          <p class="ui-text-muted text-xs">网盘文件</p>
+          <h3 class="mt-1 mb-6 text-sm font-semibold wrap-anywhere">{props.fileName}</h3>
+          {candidates.value.length
+            ? (
+                <fieldset class="grid min-w-0 gap-2">
+                  <legend class="ui-text-muted mb-2 text-xs">核对影片</legend>
+                  {candidates.value.map((item, index) => (
+                    <label key={item.mediaKey} class="ml-candidate" data-ml-candidate="">
+                      <CandidatePoster record={item} />
+                      <span class="min-w-0 flex-1 wrap-anywhere">
+                        <strong class="text-base">{item.title}</strong>
+                        <span class="ui-text-muted mt-1 block text-xs">{`${item.year ?? '年份未知'} · ${item.sources.join('、') || '本地影库'}`}</span>
+                      </span>
+                      {candidates.value.length > 1 && (
+                        <input type="radio" name="candidate" checked={selected.value === index} disabled={busy.value} onChange={() => selected.value = index} />
+                      )}
+                    </label>
+                  ))}
+                </fieldset>
+              )
+            : (
+                <>
+                  <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
+                    <label class="grid min-w-0 gap-2 text-sm">
+                      片名
+                      <Input data-ml-edit-title="" aria-label="匹配片名" placeholder="输入片名" modelValue={title.value} disabled={busy.value} onUpdate:modelValue={v => title.value = String(v)} />
+                    </label>
+                    <label class="grid min-w-0 gap-2 text-sm">
+                      年份
+                      <Input aria-label="匹配年份" placeholder="可选" inputmode="numeric" maxlength={4} modelValue={year.value} disabled={busy.value} onUpdate:modelValue={v => year.value = String(v)} />
+                    </label>
                   </div>
-                ))}
-                <Button size="sm" disabled={busy.value} onClick={edit}>返回修改</Button>
-              </>
-            )
-          : (
-              <>
-                <div class="flex min-w-0 gap-2">
-                  <Input data-ml-edit-title="" class="min-w-0 flex-1" aria-label="匹配片名" placeholder="片名" modelValue={title.value} disabled={busy.value} onUpdate:modelValue={v => title.value = String(v)} />
-                  <Input class="w-24" aria-label="匹配年份" placeholder="年份可选" inputmode="numeric" maxlength={4} modelValue={year.value} disabled={busy.value} onUpdate:modelValue={v => year.value = String(v)} />
-                </div>
-                <div class="flex flex-wrap gap-2">
-                  <Button size="sm" color="primary" disabled={busy.value} onClick={() => search(false)}>查询影片</Button>
-                  <Button size="sm" disabled={busy.value} onClick={() => search(true)}>从影库选片</Button>
-                  <Button size="sm" variant="ghost" disabled={busy.value} onClick={() => save(props.ignored ? 'restore' : 'ignore')}>{props.ignored ? '恢复匹配' : '忽略此视频'}</Button>
-                </div>
-              </>
-            )}
-        {message.value && <p role="alert" class="text-warning text-xs wrap-anywhere">{message.value}</p>}
-        <Button size="sm" variant="ghost" onClick={() => emit('close')}>取消</Button>
-      </section>
+                  <button type="button" class="ml-text-action mt-3" disabled={busy.value} onClick={() => search(true)}>从影库选片</button>
+                </>
+              )}
+          {message.value && <p role="alert" class="text-error mt-4 text-sm wrap-anywhere">{message.value}</p>}
+        </div>
+        <footer>
+          <p class="ui-text-muted mb-3 text-xs">只修改影库识别信息，不改网盘文件名。</p>
+          <div class="flex items-center gap-4">
+            {!candidates.value.length && <button type="button" class="ml-text-action ui-text-muted" disabled={busy.value} onClick={() => save('ignore')}>忽略此视频</button>}
+            <Button type="submit" class="flex-1" color="primary" loading={busy.value} disabled={busy.value}>{candidates.value.length ? '确认绑定' : '查询影片'}</Button>
+          </div>
+        </footer>
+      </form>
     )
   },
 })

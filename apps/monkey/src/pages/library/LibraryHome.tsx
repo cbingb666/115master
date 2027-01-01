@@ -670,7 +670,11 @@ export default defineComponent({
             )}
             <h2>{title}</h2>
             <span class="lib-result-cnt" aria-live="polite">
-              {seriesListing.value ? `${seriesListing.value.inventory} · 筛选出 ${count} 部` : `${count} 部${search && fileSearch.fileCount.value ? ` · ${fileSearch.fileCount.value} 个文件` : ''}`}
+              {seriesListing.value
+                ? `${seriesListing.value.inventory} · 筛选出 ${count} 部`
+                : search && fileSearch.fileCount.value
+                  ? [count ? `${count} 部` : '', `${fileSearch.fileCount.value} 个文件`].filter(Boolean).join(' · ')
+                  : viewAllRail.value === 'all' && !filtersActive.value ? `${mediaLibrary.snapshot.counts.matched} 个视频匹配到 ${count} 部影片` : `${count} 部`}
             </span>
             {showTools && (
               <div class="lib-list-tools">
@@ -785,33 +789,29 @@ export default defineComponent({
       )
     }
 
+    function renderIssues(empty = false) {
+      const { total } = issueCounts(mediaLibrary.snapshot.counts)
+      if (!total)
+        return null
+      return (
+        <button
+          type="button"
+          class={empty ? 'lib-list-empty__action' : 'lib-sec-more lib-issues-link'}
+          data-library-issues=""
+          onClick={(event) => {
+            mediaLibrary.returnFocusTarget = event.currentTarget as HTMLElement
+            void router.push({ query: { ...route.query, panel: 'results', panelTab: 'issues' } })
+          }}
+        >
+          {`${total} 项待处理`}
+          <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
+        </button>
+      )
+    }
+
     function renderNotices() {
-      const { counts } = mediaLibrary.snapshot
-      const issues = issueCounts(counts)
-      const films = data.preview?.total ?? data.films.length
       return (
         <>
-          {!listing.value && enabled.value && (issues.total > 0 || (films > 0 && counts.matched > 0)) && (
-            <div class="lib-banner flex-wrap" data-library-summary="">
-              <div class="lib-banner__main">
-                {!!films && !data.indexReading && <span class="lib-banner__title">{`${counts.matched} 个视频匹配到 ${films} 部影片`}</span>}
-                {issues.total > 0 && <span class="lib-banner__meta">{`需人工处理 ${issues.manual} · 自动重试 ${issues.automatic}`}</span>}
-              </div>
-              {issues.total > 0 && (
-                <button
-                  type="button"
-                  class="lib-banner__btn"
-                  data-library-issues=""
-                  onClick={(event) => {
-                    mediaLibrary.returnFocusTarget = event.currentTarget as HTMLElement
-                    void router.push({ query: { ...route.query, panel: 'results', panelTab: 'issues' } })
-                  }}
-                >
-                  {`${issues.total} 项待处理`}
-                </button>
-              )}
-            </div>
-          )}
           {labelsFailed.value && (
             <div class="lib-banner lib-banner--error" role="status" data-app-lib-labels-error="">
               <div class="lib-banner__main">
@@ -875,6 +875,7 @@ export default defineComponent({
         return null
       return (
         <LibraryEmptyState data-app-lib-empty="" data-empty-kind={state.kind} icon={state.icon} title={state.title} description={state.description}>
+          {renderIssues(true)}
           <button type="button" class="lib-list-empty__action" onClick={event => mediaLibrary.openPanel(state.kind === 'empty' ? 'scope' : 'home', event.currentTarget as HTMLElement)}>
             {state.kind === 'empty' ? '检查扫描范围' : '打开扫描管理'}
           </button>
@@ -896,7 +897,7 @@ export default defineComponent({
           <section class="lib-results">
             {renderListFilters()}
             {fileSearch.render()}
-            {query.value && visibleFilms.value.length > 0 && <h3 class="mb-3 text-sm font-semibold">{`已匹配影片 · ${visibleFilms.value.length}`}</h3>}
+            {query.value && visibleFilms.value.length > 0 && <h3 class="lib-file-section-title">{`已匹配影片 · ${visibleFilms.value.length}`}</h3>}
             {visibleFilms.value.length
               ? renderGrid()
               : fileSearch.hasResults.value ? null : renderListEmpty()}
@@ -928,6 +929,7 @@ export default defineComponent({
           <LibraryRail
             railId="all"
             title={allRailTitle.value}
+            v-slots={{ tools: () => renderIssues() }}
             films={sortedFilms.value}
             total={data.preview?.total}
             limit={LIBRARY_RAIL_PREVIEW_LIMIT}

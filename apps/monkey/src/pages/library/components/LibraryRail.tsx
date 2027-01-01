@@ -139,6 +139,7 @@ export default defineComponent({
                   <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
                 </button>
               )}
+              {slots.tools?.()}
               {overflowing.value && (
                 <div class="lib-rail-nav">
                   <button

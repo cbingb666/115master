@@ -3160,9 +3160,22 @@
     top: 0;
   }
 
+  .lib-onb-scope {
+    scroll-margin-top: 72px;
+  }
+
+  .lib-onb-setup,
+  .lib-onb-actions {
+    padding-right: 0;
+  }
+
   .lib-onb-actions {
     gap: 8px;
-    padding-right: 48px;
+  }
+
+  .lib-onb-actions .ui-button,
+  .lib-onb-folder-picker .ui-input {
+    width: 100%;
   }
 
   .lib-banner {

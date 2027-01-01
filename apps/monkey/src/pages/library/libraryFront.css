@@ -442,6 +442,15 @@
   font-weight: 400;
   gap: 3px;
 }
+.lib-front .lib-sec-more.lib-issues-link {
+  margin-left: auto;
+  padding-inline-end: 0;
+}
+
+.lib-front .lib-issues-link + .lib-rail-nav {
+  margin-left: 12px;
+}
+
 .lib-front .lib-rail-nav {
   display: flex;
   margin-left: auto;
