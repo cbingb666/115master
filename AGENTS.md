@@ -1,7 +1,5 @@
 # 115Master
 
-需要 Jobs 产品与设计评审时，读取 [agents/jobs.md](agents/jobs.md) 作为角色定义。
-
 ## 规则与强制手段
 
 | 规则                                                                                   | 强制手段                                                                                                                                            |
