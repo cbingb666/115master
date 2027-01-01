@@ -4,7 +4,7 @@ import { parseFileUid } from '@115master/file-index'
 import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
 import { isUnresolvedShortcut } from '@115master/shared/shortcuts'
 import { Button, Input, Pagination, SegmentedControl, Skeleton, useToast } from '@115master/ui'
-import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, defineComponent, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useGallerySettings } from '@/gallery/preferences'
@@ -380,12 +380,21 @@ export const MediaLibraryAuditView = defineComponent({
       void refresh()
     })
 
+    async function refreshPage() {
+      /** 翻页时禁用控件会使焦点落回页面。只有用户未移到其他位置时才恢复。 */
+      const trigger = auditRoot.value?.querySelector<HTMLElement>('nav button:focus, nav select:focus')
+      result.value = { ...result.value, rows: [] }
+      await refresh()
+      await nextTick()
+      if (trigger?.isConnected && trigger.matches(':enabled') && document.activeElement === document.body)
+        trigger.focus({ preventScroll: true })
+    }
+
     function handlePageChange(nextPage: number) {
       if (nextPage === page.value)
         return
       page.value = nextPage
-      result.value = { ...result.value, rows: [] }
-      void refresh()
+      void refreshPage()
     }
 
     function handlePageSizeChange(rawSize: number) {
@@ -394,8 +403,7 @@ export const MediaLibraryAuditView = defineComponent({
         return
       pageSize.value = nextSize
       page.value = 1
-      result.value = { ...result.value, rows: [] }
-      void refresh()
+      void refreshPage()
     }
 
     watch(() => auditQueryState.routeRevision.value, () => {
