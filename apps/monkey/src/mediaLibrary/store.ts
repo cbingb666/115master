@@ -32,7 +32,7 @@ import {
   deriveMediaLibraryDisplayState,
 } from '@115master/media-library'
 import { createIdbMediaLibraryStore } from '@115master/media-library/idb'
-import { createCategorySourceEnabledFromIds, createDefaultCategorySourceOrders, getEffectiveCategorySources } from '@115master/movie-source'
+import { createCategorySourceEnabledFromIds, createDefaultCategorySourceOrders, getEffectiveCategorySources, isLibreDmmCompatibleFile } from '@115master/movie-source'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { hostScraperEngine } from '@/adapters/movieSource/scraper'
@@ -1263,6 +1263,42 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     return runtime.libraryEngine.getLocalRecordForFile(fileUid)
   }
 
+  async function ensureLibreDmmFields(record: MediaRecordRow, fileUid: string, sourceId: string, signal: AbortSignal) {
+    const active = runtime
+    const permission = gallerySettings.permission
+    if (!active || active.sourceId !== sourceId || record.mediaType !== 'jav' || !record.ids.javCode
+      || !snapshot.value.enabled || permission.uid !== active.uid || !permission.preferences.online
+      || !gallerySettings.categorySources.jav_code.enabled.includes('LibreDMM')
+      || (record.libreDmm && Date.now() - record.libreDmm.fetchedAtMs < 86_400_000)
+      || (record.primaryRating !== undefined && record.actors.length && record.directors.length
+        && record.poster && record.backdrop && record.stills.length && record.plot && record.releaseDate
+        && record.durationSec && record.studio && record.publisher && record.seriesName && record.genres.length)) {
+      return
+    }
+    const controller = new AbortController()
+    const stop = watch([isEnabled, () => gallerySettings.permission], () => controller.abort(), { flush: 'sync' })
+    const activeSignal = AbortSignal.any([signal, permission.signal, controller.signal, AbortSignal.timeout(12_000)])
+    try {
+      const [group] = await active.libraryStore.getVersionGroups(active.sourceId, [record.mediaKey])
+      const current = group?.record
+      const version = group?.versions.find(item => item.fileUid === fileUid && item.presence === 'present')
+      if (!current?.ids.javCode || current.ids.javCode !== record.ids.javCode || !version || !isLibreDmmCompatibleFile(version.fileName))
+        return
+      const binding = await active.libraryStore.getBinding(version.fileUid)
+      if (!binding || binding.mediaKey !== current.mediaKey)
+        return
+      const result = await lookupJavDetailSource('LibreDMM', current.ids.javCode, 1, activeSignal)
+      if (result && await active.libraryStore.completeLibreDmmFields(current, binding, result, activeSignal) && runtime === active)
+        active.queueRecordUpdate?.({ mediaKey: record.mediaKey })
+    }
+    catch {
+      // A cancelled or unavailable source leaves the saved record available.
+    }
+    finally {
+      stop()
+    }
+  }
+
   async function ensureJavDbRating(record: MediaRecordRow, sourceId: string, signal: AbortSignal) {
     const active = runtime
     const permission = gallerySettings.permission
@@ -1484,6 +1520,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     getLocalRecordForFile,
     ensureJavDbRating,
     refreshFilm,
+    ensureLibreDmmFields,
     javArtworkRepair,
     requestForeground,
     queryAudit,

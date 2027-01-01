@@ -7,6 +7,7 @@ import type { SourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
 import type { DoubanFallbackCooldownState } from '../providers/douban/client.ts'
 import type { MediaLookupQuery } from '../providers/types.ts'
 import type { CategorySourceOrders, ScrapableMediaCategory } from '../registry/index.ts'
+import type { MovieSourceClientFactory } from './clientFactory.ts'
 import type { PauseableClock } from './clock.ts'
 import type {
   ConfiguredMovieSource,
@@ -33,6 +34,7 @@ import { createSourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
 import { DEFAULT_HARD_DEADLINE_MS, DEFAULT_HEDGE_DELAY_MS } from '../orchestrator/hedged.ts'
 import { createSourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
 import { createDoubanFallbackCooldownState } from '../providers/douban/client.ts'
+import { isLibreDmmCompatibleFile } from '../providers/libredmm/client.ts'
 import {
   createDefaultCategorySourceOrders,
   getEffectiveCategorySources,
@@ -168,6 +170,7 @@ interface BatchRowState<Ctx> {
 export interface BatchSessionDeps {
   config: MovieSourceConfigPort
   transports: MovieTransportFactory
+  createClient?: MovieSourceClientFactory
   parseHtml?: HtmlDocumentParser
   parseXml?: XmlDocumentParser
   userAgent?: string
@@ -300,9 +303,19 @@ export function createMovieBatchSession<
   async function resolveSite(
     source: ConfiguredMovieSource,
     query: BatchMergeQuery,
-    duration: number | undefined,
+    item: TItem,
     ctx: Ctx,
   ): Promise<BatchMergeSitePayload<Ctx> | undefined> {
+    const { duration } = item
+    if (source.id === 'LibreDMM') {
+      if (typeof query !== 'string' || !isLibreDmmCompatibleFile(item.filename))
+        return undefined
+      const transport = options.createApiTransport?.(source, ctx, () => {}) ?? deps.transports.bounded
+      const client = (deps.createClient ?? createMovieSourceClient)('LibreDMM', {}, transport, cacheOptions)
+      const result = await client.lookup({ code: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
+      return result ? wrapOnlineArtwork(source, result) : undefined
+    }
+
     if (source.id === 'JavBus' || source.id === 'JavDB' || source.id === 'AVBase') {
       if (!isSupportedHttpsOrigin(source.origin))
         throw new LookupError('unavailable', { reason: '来源地址无效，仅支持标准 HTTPS 主站地址' })
@@ -457,7 +470,7 @@ export function createMovieBatchSession<
     const prefs = currentPreferences
     const sites: BatchMergeSite<Ctx>[] = prefs.sources.map(source => ({
       id: source.id,
-      resolve: (query, context) => resolveSite(source, query, item.duration, context),
+      resolve: (query, context) => resolveSite(source, query, item, context),
     }))
 
     const remainingMs = Math.max(200, row.deadline - clock.now())

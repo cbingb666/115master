@@ -84,7 +84,10 @@ export class MockWorld {
     this.addFolder('0', '文档与其他', '105')
     this.addFolder('0', '压缩包', '106')
     this.addFile({ id: '200', parentId: '100', name: '本地演示.mp4', pickcode: 'mock-video', url: '/mock-assets/demo.mp4', size: 18297 })
-    this.addFile({ id: '204', parentId: '100', name: 'DEMO-001 影片信息演示.mp4', pickcode: 'mock-movie-video', url: '/mock-assets/demo.mp4', size: 18297 })
+    const numberedCode = typeof location !== 'undefined' && new URLSearchParams(location.search).get('libreDmm') === 'public'
+      ? 'YJNS-002'
+      : 'DEMO-001'
+    this.addFile({ id: '204', parentId: '100', name: `${numberedCode} 影片信息演示.mp4`, pickcode: 'mock-movie-video', url: '/mock-assets/demo.mp4', size: 18297 })
     if (actorAliasDemo()) {
       for (let index = 2; index <= 6; index++) {
         this.addFile({

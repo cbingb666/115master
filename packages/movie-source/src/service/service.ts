@@ -25,6 +25,7 @@ import { createOriginChallengeGuard, createOriginVerificationState } from '../or
 import { getMemberFlowPolicy } from '../orchestrator/flowPolicy.ts'
 import { lookupByCodeOrOshash, lookupWithCacheFallback } from '../orchestrator/single.ts'
 import { DEFAULT_BANGUMI_USER_AGENT } from '../providers/bangumi/client.ts'
+import { isLibreDmmCompatibleFile } from '../providers/libredmm/client.ts'
 import {
   ANILIST_API_ORIGIN,
   BANGUMI_API_ORIGIN,
@@ -131,6 +132,7 @@ export interface ConnectionTestDraftMap {
   JavBus: { origin: string }
   JavDB: { origin: string }
   AVBase: Record<string, never>
+  LibreDMM: Record<string, never>
   Douban: Record<string, never>
   JustWatch: Record<string, never>
   Cinemeta: Record<string, never>
@@ -346,7 +348,7 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
     config: MovieSourceClientConfigMap[Id],
     useCache = true,
   ): MovieSourceClientMap[Id] {
-    const transport = sourceId === 'TMDB'
+    const transport = sourceId === 'TMDB' || sourceId === 'LibreDMM'
       ? deps.transports.bounded
       : sourceId === 'StashDB' || sourceId === 'ThePornDB'
         ? deps.transports.credential
@@ -453,6 +455,17 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
         })
       }
 
+      if ((categoryEnabledSet?.has('LibreDMM') || enabledSet?.has('LibreDMM') || allowedSet?.has('LibreDMM'))
+        && allowKeyFreeMediaSource('LibreDMM') && isLibreDmmCompatibleFile(file.filename)) {
+        const client = instantiateClient('LibreDMM', {})
+        entries.push({
+          id: 'LibreDMM',
+          label: 'LibreDMM',
+          lazy: true,
+          revisionKey: `LibreDMM:${avNumber}`,
+          load: signal => client.lookup({ code: avNumber }, { signal, strict: true }),
+        })
+      }
       if (allowKeyFreeMediaSource('AVBase')) {
         const client = instantiateClient('AVBase', { parseHtml: deps.parseHtml })
         entries.push({
@@ -621,6 +634,9 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
       else if (id === 'JavBus') {
         providers.push(instantiateClient('JavBus', { baseUrl: snapshot.javOrigins.JavBus, parseHtml: deps.parseHtml }))
       }
+      else if (id === 'LibreDMM' && isLibreDmmCompatibleFile(input.filename)) {
+        providers.push(instantiateClient('LibreDMM', {}))
+      }
       else if (id === 'AVBase') {
         providers.push(instantiateClient('AVBase', { parseHtml: deps.parseHtml }))
       }
@@ -660,6 +676,7 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
       {
         config: deps.config,
         transports: deps.transports,
+        createClient: deps.createClient,
         parseHtml: deps.parseHtml,
         parseXml: deps.parseXml,
         userAgent: deps.userAgent,
@@ -690,6 +707,9 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
           return 'invalid'
         const client = instantiateClient('JavDB', { baseUrl: origin, parseHtml: deps.parseHtml }, false)
         return normalizeConnectionStatus(await client.testConnection(signal))
+      }
+      case 'LibreDMM': {
+        return normalizeConnectionStatus(await instantiateClient('LibreDMM', {}, false).testConnection(signal))
       }
       case 'AVBase': {
         const client = instantiateClient('AVBase', { parseHtml: deps.parseHtml }, false)

@@ -26,6 +26,7 @@ import {
   getMemberFlowPolicy,
   getMovieSourceMeta,
   identifyMedia,
+  isLibreDmmCompatibleFile,
   isScraperError,
   lookupWithCacheFallback,
   normalizeMovieSourceOrder,
@@ -58,6 +59,7 @@ import { getEffectiveThePornDBConfig, readThePornDB } from '@/preferences/thePor
 import { getEffectiveTmdbConfigId, getEffectiveTmdbToken } from '@/preferences/tmdb'
 import { dataCache, MOVIE_CACHE_TTL_MS, MOVIE_NEGATIVE_TTL_MS } from '@/utils/cache'
 import { userSettings } from '@/utils/userSettings'
+import { createHostLibreDmmClient } from './libreDmm'
 import { calculateDriveOshash } from './oshash'
 import { animeIndexes } from './titleIndexes'
 import { gmAnonymousTransport, gmBoundedTransport, gmRequestTransport } from './transport'
@@ -242,6 +244,8 @@ const hostClientFactory: MovieSourceClientFactory = <Id extends MovieSourceId>(
         ...doubanConfig,
       }, transport, cacheOptions) as MovieSourceClientMap[Id]
     }
+    case 'LibreDMM':
+      return createHostLibreDmmClient(transport === hostTransports.anonymous ? hostTransports.bounded : transport) as MovieSourceClientMap[Id]
     case 'AVBase':
     case 'JustWatch':
     case 'Cinemeta':
@@ -399,11 +403,15 @@ export function isExternalArtworkUrl(url: string): boolean {
 }
 
 export function lookupJavDetailSource(
-  sourceId: 'JavDB' | 'JavBus',
+  sourceId: 'JavDB' | 'JavBus' | 'LibreDMM',
   code: string,
   priority: ScrapePriority,
   signal: AbortSignal,
 ) {
+  if (sourceId === 'LibreDMM') {
+    return runWithSharedResilience(sourceId, signal, active => hostClientFactory(sourceId, {}, hostTransports.bounded)
+      .lookup({ code }, { signal: active, strict: true }), priority)
+  }
   const baseUrl = monkeyMovieConfigPort.getSnapshot().javOrigins[sourceId]
   if (!isExternalArtworkUrl(baseUrl))
     return Promise.reject(new ScraperError('network', '番号详情补查来源不可用'))
@@ -514,6 +522,9 @@ export const hostMovieService: MovieScraperService = {
       else if (id === 'JavBus') {
         const client = hostClientFactory('JavBus', { baseUrl: snapshot.javOrigins.JavBus, allowRedirect: false, challengeGuard: hostChallengeGuard, parseHtml: browserParseHtml }, hostTransports.anonymous, hostCacheOptions)
         providers.push(wrapFallbackProvider(client))
+      }
+      else if (id === 'LibreDMM' && isLibreDmmCompatibleFile(input.filename)) {
+        providers.push(wrapFallbackProvider(hostClientFactory('LibreDMM', {}, hostTransports.bounded)))
       }
       else if (id === 'AVBase') {
         const client = hostClientFactory('AVBase', { parseHtml: browserParseHtml }, hostTransports.anonymous, hostCacheOptions)

@@ -20,10 +20,11 @@ import type { MediaLookupQuery, ProviderLookupQuery } from '../providers/types.t
 import type { CategorySourceEnabled, ScrapableMediaCategory } from '../registry/index.ts'
 import type { MovieSourceClientConfigMap, MovieSourceClientFactory, MovieSourceClientMap } from './clientFactory.ts'
 import type { MovieSourceConfigPort, MovieSourceConfigSnapshot, MovieTransportFactory } from './config.ts'
-import { identifyMedia } from '@115master/movie-code'
+import { areMovieCodesEquivalent, identifyMedia } from '@115master/movie-code'
 import { lookupMovieCacheEntry } from '../cache/middleware.ts'
 import { createTitleIdentityResolver } from '../identity/resolver.ts'
 import { isScraperError } from '../model/errors.ts'
+import { getMovieAvNumber } from '../model/nfo.ts'
 import { decodeNfoDocument } from '../nfo/index.ts'
 import { parseNfo } from '../nfo/parse.ts'
 import { createOriginChallengeGuard, createOriginVerificationState } from '../orchestrator/challengeGuard.ts'
@@ -33,6 +34,7 @@ import { mergeMovieSourceResults } from '../orchestrator/merge.ts'
 import { lookupByCodeOrOshash } from '../orchestrator/single.ts'
 import { createSourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
 import { createDoubanFallbackCooldownState } from '../providers/douban/client.ts'
+import { isLibreDmmCompatibleFile } from '../providers/libredmm/client.ts'
 import {
   DEFAULT_MOVIE_SOURCE_ORDER,
   getEffectiveCategorySources,
@@ -60,6 +62,7 @@ export interface ScrapeInput {
   sizeBytes?: number
   parentDirNames?: readonly string[]
   durationSec?: number
+  libreDmmWork?: { workId: string, productId: string }
   animeIds?: MediaLookupQuery['animeIds']
   loadLocalNfo?: (signal: AbortSignal, helpers: ScrapeLocalNfoHelpers) => Promise<NfoMovie | null>
   computeOshash?: (signal: AbortSignal) => Promise<string | null>
@@ -88,6 +91,8 @@ export interface ScrapeOneRequest {
   deferTitleIdentity?: boolean
   /** 主动刷新时逐源取最新结果，按来源顺序合并。 */
   refresh?: boolean
+  /** Bulk reconciliation may reuse LibreDMM cache with outbound requests disabled. */
+  libreDmmCacheOnly?: boolean
 }
 
 export type ScrapeOutcome
@@ -379,7 +384,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     runMeta?: HedgedCandidateRunMeta,
     refresh = false,
   ): MovieSourceClientMap[Id] {
-    const baseTransport = sourceId === 'TMDB'
+    const baseTransport = sourceId === 'TMDB' || sourceId === 'LibreDMM'
       ? options.transports.bounded
       : sourceId === 'StashDB' || sourceId === 'ThePornDB'
         ? options.transports.credential
@@ -424,6 +429,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     mediaQuery: MediaLookupQuery | undefined,
     loadOshash: (signal: AbortSignal) => Promise<string | null>,
     refresh = false,
+    libreDmmCacheOnly?: boolean,
   ): HedgedCandidate<MovieSourceResult> | undefined {
     const avNumber = input.identity.code ?? input.identity.parsed.javCode
     const flowPolicy = rateLimiter.getFlowPolicy(sourceId)
@@ -462,6 +468,25 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             parseHtml: options.parseHtml,
           }, meta)
           return client.lookup({ code: avNumber }, { signal, strict: false, retry })
+        },
+      }
+    }
+
+    if (sourceId === 'LibreDMM') {
+      if (!avNumber || !isLibreDmmCompatibleFile(input.fileName))
+        return undefined
+      return {
+        id: sourceId,
+        run: async (signal, meta) => {
+          const client = instantiateClient('LibreDMM', {}, meta)
+          const result = libreDmmCacheOnly
+            ? await client.getCached?.(avNumber)
+            : await client.lookup({ code: avNumber }, { signal, strict: true, retry })
+          const stored = input.libreDmmWork
+          const found = result?.extra?.libreDmm
+          if (stored && (!found || found.workId !== stored.workId || found.productId !== stored.productId))
+            return
+          return result
         },
       }
     }
@@ -697,6 +722,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     let local: MovieSourceResult | undefined
     let localFailure: string | undefined
 
+    const { libreDmmCacheOnly } = req
     if (policy.nfoEnabled && input.loadLocalNfo) {
       const load = (active: AbortSignal) => input.loadLocalNfo!(active, localNfoHelpers)
       const localMovie = refresh
@@ -712,9 +738,18 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
           local = normalizeRefreshResult(local)
       }
       if (local && !refresh) {
+        const code = getMovieAvNumber(local.movie)
+        const enabled = getEffectiveCategorySources('jav_code', policy.categoryOrders, policy.categoryEnabled ?? new Set(policy.enabledSources))
+        const inputCode = input.identity.code ?? input.identity.parsed.javCode
+        const candidate = code && enabled.includes('LibreDMM') && areMovieCodesEquivalent(code, inputCode)
+          ? createCandidate('LibreDMM', options.config.getSnapshot(), { ...input, identity: { ...input.identity, code } }, undefined, async () => null, false, libreDmmCacheOnly)
+          : undefined
+        const supplemental = candidate
+          ? await runHedgedCandidates({ candidates: [candidate], signal, priority, rateLimiter, circuitBreaker, now, hardDeadlineMs: policy.hardDeadlineMs })
+          : undefined
         return {
           status: 'matched',
-          result: local,
+          result: mergeMovieSourceResults(local, supplemental?.value) ?? local,
           matchedSource: 'NFO',
           elapsedMs: Math.max(0, now() - startedAt),
         }
@@ -770,7 +805,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       const hasAnimeId = id === 'Bangumi' ? mediaQuery?.animeIds?.bangumi : id === 'AniList' && mediaQuery?.animeIds?.anilist
       if (!hasAnimeId && shouldSkipSourceForTitle(id, effectiveInput.identity.parsed.title, effectiveInput.identity.parsed.altTitle))
         continue
-      const candidate = createCandidate(id, snapshot, effectiveInput, mediaQuery, loadOshash, refresh)
+      const candidate = createCandidate(id, snapshot, effectiveInput, mediaQuery, loadOshash, refresh, libreDmmCacheOnly)
       if (candidate) {
         const checksCodeBeforeHash = Boolean(input.computeOshash && (id === 'StashDB' || id === 'ThePornDB'))
         candidates.push(checkCandidateEvidence(candidate, effectiveInput.identity, mediaQuery, {
@@ -828,7 +863,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     const rawDedupeKey = canDedupe && category
       ? buildDedupeQueryKey(policy.version, category, candidateIds, effectiveInput.identity)
       : undefined
-    const dedupeKey = rawDedupeKey && JSON.stringify([rawDedupeKey, hardDeadlineMs, mediaQuery?.animeIds])
+    const dedupeKey = rawDedupeKey && JSON.stringify([rawDedupeKey, hardDeadlineMs, mediaQuery?.animeIds, req.libreDmmCacheOnly, input.libreDmmWork])
 
     const isBackgroundConservative = policy.backgroundConservative ?? (priority >= 2)
     const hedgeDelayMs = policy.hedgeDelayMs ?? (isBackgroundConservative ? hardDeadlineMs : DEFAULT_HEDGE_DELAY_MS)
@@ -858,10 +893,27 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         ? { value: run.value, sourceId: run.sourceId }
         : run.fallback
       if (winner) {
+        const supplemental = candidates.find(candidate => candidate.id === 'LibreDMM')
+        const code = effectiveInput.identity.code ?? effectiveInput.identity.parsed.javCode
+        const remainingMs = hardDeadlineMs - (now() - onlineStartedAt)
+        const supplement = supplemental && areMovieCodesEquivalent(getMovieAvNumber(winner.value.movie), code)
+          && winner.sourceId !== 'LibreDMM' && remainingMs > 0
+          ? await runHedgedCandidates({
+              candidates: [supplemental],
+              signal: runSignal,
+              hardDeadlineMs: remainingMs,
+              hedgeDelayMs,
+              priority,
+              rateLimiter,
+              circuitBreaker,
+              now,
+            })
+          : undefined
+        const result = supplement?.value ? mergeMovieSourceResults(winner.value, supplement.value) ?? winner.value : winner.value
         return {
           outcome: finish({
             status: 'matched',
-            result: winner.value,
+            result,
             matchedSource: winner.sourceId,
           }),
         }

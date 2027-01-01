@@ -194,6 +194,7 @@ export function normalizeRatings(movie: NfoMovie, primarySource: string): Pick<M
       score: item.value,
       max,
       ...(item.votes && item.votes > 0 ? { votes: item.votes } : {}),
+      ...(item.libreDmm ? { libreDmm: item.libreDmm } : {}),
     })
   }
   const primary = getPrimaryRating(movie)
@@ -297,9 +298,16 @@ export function buildMediaRecordFromResult(
   const year = scrapedYear?.value ?? existing?.year ?? file.parsedIdentity.year
   const releaseDate = movie.premiered?.trim() || existing?.releaseDate
   const { ratings, primaryRating, primaryRatingSource } = normalizeRatings(movie, primarySource)
-  const mergedRatings = ratings.length ? ratings : (existing?.ratings ?? [])
-  const mergedPrimaryRating = primaryRating ?? existing?.primaryRating
-  const mergedPrimaryRatingSource = primaryRating === undefined ? existing?.primaryRatingSource : primaryRatingSource
+  const incomingLibre = getPrimaryRating(movie)?.libreDmm
+  const savedLibre = existing?.ratings.find(item => item.libreDmm)?.libreDmm
+  const keepPrimary = primaryRating === undefined || (incomingLibre && existing?.primaryRating !== undefined
+    && (existing.primaryRatingSource !== 'FANZA' || !savedLibre || savedLibre.productId !== incomingLibre.productId
+      || savedLibre.workId !== incomingLibre.workId || savedLibre.fetchedAtMs > incomingLibre.fetchedAtMs))
+  const mergedRatings = keepPrimary && existing?.ratings.length
+    ? [...existing.ratings, ...ratings.filter(item => item.libreDmm && !existing.ratings.some(prior => prior.source === item.source))]
+    : ratings.length ? ratings : existing?.ratings ?? []
+  const mergedPrimaryRating = keepPrimary ? existing?.primaryRating : primaryRating
+  const mergedPrimaryRatingSource = keepPrimary ? existing?.primaryRatingSource : primaryRatingSource
 
   const genres = uniqueStrings([
     ...(movie.genres ?? []).map(item => item.name),
@@ -359,7 +367,7 @@ export function buildMediaRecordFromResult(
   const seriesName = collection?.name || movie.sets?.[0]?.name?.trim() || existing?.seriesName
   const seriesKey = seriesName ? `series:${normalizeDedupeText(seriesName)}` : existing?.seriesKey
   const studio = movie.studios?.[0]?.name?.trim() || existing?.studio
-  const publisher = movie.studios?.[1]?.name?.trim() || existing?.publisher
+  const publisher = result.extra?.publishers?.[0]?.name?.trim() || movie.studios?.[1]?.name?.trim() || existing?.publisher
   const durationSec = movie.runtime && movie.runtime > 0
     ? movie.runtime * 60
     : existing?.durationSec ?? file.durationSec
@@ -379,7 +387,7 @@ export function buildMediaRecordFromResult(
     owners.set('directors', from('directors'))
   if (movie.actors?.length)
     owners.set('actors', from('actors'))
-  if (primaryRating !== undefined)
+  if (!keepPrimary)
     owners.set('primaryRating', from('primaryRating'))
   if (portrait || (!savedPoster && landscape))
     owners.set('poster', from(portrait ? 'poster' : 'landscape'))
@@ -393,6 +401,8 @@ export function buildMediaRecordFromResult(
     owners.set('releaseDate', from('premiered'))
   if (movie.runtime && movie.runtime > 0)
     owners.set('durationSec', from('runtime'))
+  if (result.extra?.publishers?.[0]?.name?.trim())
+    owners.set('publisher', from('publisher'))
   if (movie.studios?.[0]?.name?.trim())
     owners.set('studio', from('studios'))
   if (movie.collection?.name)
@@ -432,7 +442,8 @@ export function buildMediaRecordFromResult(
     ...(movie.mpaa?.trim() ? { contentRating: movie.mpaa.trim() } : existing?.contentRating ? { contentRating: existing.contentRating } : {}),
     ...(durationSec !== undefined ? { durationSec } : {}),
     ratings: mergedRatings,
-    ...(existing?.javDbRatingChecked || (result.provider.id === 'JavDB' && mergedPrimaryRating === undefined) ? { javDbRatingChecked: true } : {}),
+    ...(result.extra?.libreDmm || existing?.libreDmm ? { libreDmm: result.extra?.libreDmm ?? existing?.libreDmm } : {}),
+    ...((existing?.javDbRatingChecked || result.provider.id === 'JavDB') && (mergedPrimaryRating === undefined || mergedPrimaryRatingSource === 'FANZA') ? { javDbRatingChecked: true } : {}),
     ...(mergedPrimaryRating !== undefined ? { primaryRating: mergedPrimaryRating } : {}),
     ...(mergedPrimaryRating !== undefined && mergedPrimaryRatingSource ? { primaryRatingSource: mergedPrimaryRatingSource } : {}),
     ...(studio ? { studio } : {}),
@@ -472,6 +483,9 @@ export function mediaRecordToNfoMovie(record: MediaRecordRow): NfoMovie {
     uniqueIds.push({ type: 'stashdb', value: record.ids.stashdb })
   if (record.ids.theporndb)
     uniqueIds.push({ type: 'theporndb', value: record.ids.theporndb })
+  if (record.libreDmm) {
+    uniqueIds.push({ type: 'libredmm', value: record.libreDmm.workId }, { type: 'fanza', value: record.libreDmm.productId })
+  }
 
   return {
     title: record.title,
@@ -507,7 +521,8 @@ export function mediaRecordToNfoMovie(record: MediaRecordRow): NfoMovie {
             value: item.score,
             max: item.max,
             ...(item.votes !== undefined ? { votes: item.votes } : {}),
-            default: index === 0,
+            ...(item.libreDmm ? { libreDmm: item.libreDmm } : {}),
+            default: record.primaryRatingSource ? item.source === record.primaryRatingSource : index === 0,
           })),
         }
       : {}),

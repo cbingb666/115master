@@ -126,6 +126,8 @@ export function supportedSite(site: GallerySite) {
 
 function defaultEnabledSites(available: readonly GallerySite[]): GallerySite[] {
   return available.filter((site) => {
+    if (site.name === 'LibreDMM')
+      return false
     // 已配置 Key 的来源默认加入对应分类并启用
     if (!KEY_FREE_DEFAULTS.has(site.name))
       return true

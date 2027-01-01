@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import process from 'node:process'
+import { scanVideoFolder } from './verifyLibrary.mjs'
+
+const liveSample = process.env.LIBREDMM_PUBLIC_SAMPLE
+const code = liveSample ? 'YJNS-002' : 'DEMO-001'
+const key = `jav:${code}`
+const endpoint = `/mock-film-refresh/www.libredmm.com/api/v1/movies/${code}`
+const productId = liveSample ? 'yjns00002' : 'demo00001'
+const images = `https://pics.dmm.co.jp/digital/video/${productId}`
+
+const fixture = {
+  code,
+  base_code: code,
+  source: 'fanza',
+  work_anchor: '456',
+  title: '数字版演示影片',
+  description: '数字版资料演示',
+  products: [{ content_id: productId, service: 'digital', floor: 'videoa', preferred: true, release_date: '2025-07-01' }],
+  other_works: [],
+  cover: { thumb_url: `${images}/demo00001ps.jpg` },
+  sample_images: [`${images}/demo00001jp-1.jpg`],
+  actresses: [{ name: '数字版演员' }],
+  directors: [{ name: '数字版导演' }],
+  makers: [{ name: '数字版片商' }],
+  labels: [{ name: '数字版厂牌' }],
+  series: [{ name: '数字版系列' }],
+  genres: [{ name: '数字版题材' }],
+  runtime_minutes: 91,
+}
+
+async function selectSources(page, ids) {
+  await page.getByRole('button', { name: '偏好设置', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: '偏好设置', exact: true })
+  await settings.getByRole('navigation').getByRole('button', { name: '影库', exact: true }).click()
+  await settings.locator('[data-action="pref-goto-sources"]').click()
+  await settings.locator('[data-pref-link="library/sources/jav_code"]').click()
+  const panel = settings.locator('[data-source-panel="jav_code"]')
+  for (const id of ['JavDB', 'JavBus', 'AVBase', 'LibreDMM']) {
+    const row = panel.locator(`[data-source-id="${id}"]`)
+    const enabled = await row.getAttribute('data-source-active') === 'true'
+    if (enabled !== ids.includes(id))
+      await row.getByRole('switch').click()
+  }
+  const active = await panel.locator('[data-source-active="true"]').evaluateAll(rows => rows.map(row => row.dataset.sourceId))
+  assert.deepEqual(new Set(active), new Set(ids))
+  await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
+  await settings.waitFor({ state: 'hidden' })
+}
+
+function databaseRecord(page, change) {
+  return page.evaluate(async ({ mediaKey, change }) => {
+    const info = (await indexedDB.databases()).find(db => db.name.startsWith('115master_media_library_'))
+    const read = request => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const db = await read(indexedDB.open(info.name))
+    try {
+      const tx = db.transaction('records', change ? 'readwrite' : 'readonly')
+      const store = tx.objectStore('records')
+      const record = await read(store.get(mediaKey))
+      if (change)
+        await read(store.put({ ...record, ...change }))
+      return record
+    }
+    finally {
+      db.close()
+    }
+  }, { mediaKey: key, change })
+}
+
+async function showSources(page) {
+  await page.getByRole('button', { name: '更多选项', exact: true }).click()
+  await page.getByRole('button', { name: '资料来源', exact: true }).click()
+  const sources = page.getByRole('dialog', { name: '资料来源' })
+  await sources.getByText('LibreDMM', { exact: true }).waitFor()
+  const link = sources.locator(`a[href="https://www.libredmm.com/movies/${code}"]`)
+  assert.ok(await link.count())
+  await page.keyboard.press('Escape')
+}
+
+async function retryOne(page) {
+  await page.getByRole('link', { name: /项待处理，查看匹配记录/ }).click()
+  await page.getByRole('heading', { name: '匹配记录', exact: true }).waitFor()
+  const row = page.locator('[data-ml-audit-row]').filter({ hasText: code })
+  await row.locator('..').getByRole('button', { name: '匹配此影片', exact: true }).click()
+}
+
+export async function verifyLibreDmm(page, origin, capture) {
+  const context = page.context()
+  const movie = liveSample ? JSON.parse(await readFile(liveSample, 'utf8')).movie : fixture
+  const requests = []
+  let mode = 'unrated'
+  await context.route('**/*', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.startsWith('/mock-film-refresh/pics.dmm.co.jp/')) {
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320"><rect width="240" height="320" fill="steelblue"/></svg>' })
+      return
+    }
+    if (url.origin !== origin) {
+      await route.abort()
+      return
+    }
+    if (url.pathname.startsWith('/mock-film-refresh/') && url.pathname !== endpoint) {
+      await route.fulfill({ status: 404 })
+      return
+    }
+    if (url.pathname !== endpoint) {
+      await route.continue()
+      return
+    }
+    requests.push({ at: Date.now(), mode })
+    if (mode === 'rate-limited') {
+      await route.fulfill({ status: 429, headers: { 'retry-after': '120' } })
+      return
+    }
+    const changes = mode === 'rated' ? { review: { average: 4.68, count: 26 } } : {}
+    await route.fulfill({ json: { movie: { ...movie, ...changes } } })
+  })
+  const variant = liveSample ? 'public' : 'cold'
+  const base = `${origin}/?libreDmm=${variant}&filmRefetch=1&recent=library`
+  await page.goto(`${base}#/library`)
+  await selectSources(page, ['LibreDMM'])
+  console.log(`启用 LibreDMM 后的入口 ${page.url()}`)
+  await capture?.('libredmm-enabled')
+  await scanVideoFolder(page, `${base}#/library`)
+  assert.equal(requests.length, 0)
+  assert.equal(await databaseRecord(page), undefined)
+  await retryOne(page)
+  const card = page.locator(`#rail-all .lib-pcard[data-film="${key}"]`)
+  await card.waitFor()
+  await page.keyboard.press('Escape')
+  await card.locator('[data-action="open-film"]').click()
+  const detail = page.locator(`[data-app-library-detail][data-film="${key}"]`)
+  await detail.getByRole('heading', { name: movie.title, exact: true }).waitFor()
+  assert.equal(await detail.locator('.lib-dt-rate').count(), 0)
+  const saved = await databaseRecord(page)
+  assert.equal(saved.libreDmm.productId, productId)
+  assert.deepEqual(saved.ratings, [])
+  assert.equal(saved.title, movie.title)
+  await showSources(page)
+  await page.reload()
+  await detail.getByRole('heading', { name: movie.title, exact: true }).waitFor()
+  assert.equal(requests.length, 1)
+  await capture?.('libredmm-unrated-reopened')
+  if (liveSample) {
+    console.log(`已回放公开返回 ${code}，产品 ${productId}，无评分建档并读回。`)
+    return
+  }
+
+  const refresh = async () => {
+    await page.getByRole('button', { name: '更多选项', exact: true }).click()
+    await page.locator('[data-action="refresh-film"]').click()
+  }
+
+  await databaseRecord(page, {
+    libreDmm: undefined,
+    ratings: [{ source: 'JavDB', score: 4.1, max: 5, votes: 91 }],
+    primaryRating: 8.2,
+    primaryRatingSource: 'JavDB',
+    poster: undefined,
+    actors: [],
+    actorNames: [],
+  })
+  const other = await context.newPage()
+  await Promise.all([page.reload(), other.goto(page.url())])
+  await detail.getByText('8.2 分 · JavDB · 91 条评价', { exact: true }).waitFor()
+  await detail.getByText('数字版演员', { exact: true }).first().waitFor()
+  assert.equal(requests.length, 1, '读缓存补齐旧记录并保留 JavDB 评分')
+  assert.deepEqual((await databaseRecord(page)).ratings, [{ source: 'JavDB', score: 4.1, max: 5, votes: 91 }])
+  await capture?.('libredmm-preserve-javdb')
+  await other.close()
+
+  await selectSources(page, ['LibreDMM'])
+  // The browser shares the lock and the response cache across two ordinary tabs.
+  mode = 'rated'
+  await refresh()
+  await page.getByText('影片资料已更新', { exact: true }).waitFor()
+  assert.equal(requests.length, 2)
+  assert.ok(requests[1].at - requests[0].at >= 5_000)
+  await detail.getByText('8.2 分 · JavDB · 91 条评价', { exact: true }).waitFor()
+  await showSources(page)
+  await capture?.('libredmm-r005')
+
+  mode = 'rate-limited'
+  await refresh()
+  await page.getByText('重新获取数据失败', { exact: true }).waitFor()
+  assert.equal(requests.length, 3)
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await page.getByText('重新获取数据失败', { exact: true }).waitFor()
+  assert.equal(requests.length, 3)
+  await detail.getByRole('heading', { name: movie.title, exact: true }).waitFor()
+  await capture?.('libredmm-cooldown-preserve')
+  console.log(JSON.stringify(requests))
+}

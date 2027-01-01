@@ -83,10 +83,13 @@ export function GM_xmlhttpRequest(details: Parameters<typeof Request>[0]) {
       },
     }
   }
-  if (url.origin !== location.origin && url.protocol !== 'blob:')
+  const libreDmm = ['www.libredmm.com', 'pics.dmm.co.jp', 'awsimgsrc.dmm.co.jp'].includes(url.hostname)
+    && new URLSearchParams(location.search).has('libreDmm')
+  const requestUrl = libreDmm ? `${location.origin}/mock-film-refresh/${url.host}${url.pathname}` : url.href
+  if (!libreDmm && url.origin !== location.origin && url.protocol !== 'blob:')
     throw new Error(`本地演示未实现请求 ${details.method ?? 'GET'} ${url.origin}${url.pathname}`)
   const timeout = details.timeout ? setTimeout(() => controller.abort(new DOMException('本地请求超时', 'TimeoutError')), details.timeout) : undefined
-  void fetch(url, { method: details.method, body: details.data, headers: details.headers, signal: controller.signal })
+  void fetch(requestUrl, { method: details.method, body: details.data, headers: details.headers, signal: controller.signal })
     .then(async (response) => {
       const body = details.responseType === 'arraybuffer'
         ? await response.arrayBuffer()
@@ -100,7 +103,7 @@ export function GM_xmlhttpRequest(details: Parameters<typeof Request>[0]) {
         responseText: typeof body === 'string' ? body : '',
         responseXML: null,
         responseHeaders: [...response.headers].map(([key, value]) => `${key}: ${value}`).join('\r\n'),
-        finalUrl: response.url,
+        finalUrl: libreDmm ? url.href : response.url,
         readyState: 4,
         context: details.context,
       } satisfies Parameters<NonNullable<typeof details.onload>>[0]

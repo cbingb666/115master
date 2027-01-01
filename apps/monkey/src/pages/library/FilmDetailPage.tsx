@@ -445,7 +445,7 @@ export default defineComponent({
                     {runtime && <span>{runtime}</span>}
                     {current.rating !== undefined && (
                       <span class="lib-dt-rate">
-                        {`${formatRating(current.rating)} 分${current.ratingSource ? ` · ${current.ratingSource}` : ''}`}
+                        {`${formatRating(current.rating)} 分${current.ratingSource ? ` · ${current.ratingSource}` : ''}${current.ratingVotes ? ` · ${current.ratingVotes} 条评价` : ''}`}
                       </span>
                     )}
                   </div>

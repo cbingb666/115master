@@ -140,6 +140,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
             'javbus.com',
             'javdb.com',
             'www.avbase.net',
+            'www.libredmm.com',
             'pics.dmm.co.jp',
             'awsimgsrc.dmm.co.jp',
             'image.mgstage.com',

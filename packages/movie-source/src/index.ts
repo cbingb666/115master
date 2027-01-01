@@ -57,6 +57,8 @@ export type {
   Rating,
   UniqueId,
 } from './model/nfo.ts'
+export type { LibreDmmWorkReference } from './model/nfo.ts'
+
 export type {
   ArtworkHandle,
   HtmlDocumentParser,
@@ -80,7 +82,6 @@ export type {
   TmdbQuery,
   XmlDocumentParser,
 } from './model/types.ts'
-
 export {
   decodeNfoCp437,
   decodeNfoDocument,
@@ -103,6 +104,7 @@ export {
   parseNfo,
   parseStrictNfoBytes,
 } from './nfo/index.ts'
+
 export type {
   NfoArtworkMatch,
   NfoDetailsData,
@@ -115,7 +117,6 @@ export type {
   VideoNfoLookupResult,
   VideoNfoLookupTarget,
 } from './nfo/index.ts'
-
 export {
   DEFAULT_LOCAL_NFO_WINDOW_MS,
   DEFAULT_PORTRAIT_LIMIT,
@@ -188,6 +189,7 @@ export {
   getSourceRateLimitPolicy,
   SOURCE_RATE_LIMIT_POLICIES,
 } from './orchestrator/sourcePool.ts'
+
 export type {
   AdaptivePacingSignal,
   RecordOutcomeOptions,
@@ -197,7 +199,6 @@ export type {
   SourceRateLimiterPoolOptions,
   SourceRateLimitPolicy,
 } from './orchestrator/sourcePool.ts'
-
 export { createAniListClient, findAniListAnime } from './providers/anilist/client.ts'
 export type { AniListClientOptions, AniListRateLimitInfo } from './providers/anilist/client.ts'
 export { createAVBaseClient } from './providers/avbase/client.ts'
@@ -222,18 +223,20 @@ export {
 } from './providers/javbus/client.ts'
 export type { JavBusClientOptions } from './providers/javbus/client.ts'
 export { parseJavBusHtml } from './providers/javbus/parser.ts'
-export type { ParseJavBusOptions } from './providers/javbus/parser.ts'
 
+export type { ParseJavBusOptions } from './providers/javbus/parser.ts'
 export {
   createJavDBClient,
   getJavDBSearchUrl,
 } from './providers/javdb/client.ts'
 export type { JavDBClientOptions } from './providers/javdb/client.ts'
 export { parseJavDBHtml, parseJavDBSearchDetailUrl } from './providers/javdb/parser.ts'
-export type { ParseJavDBDetailOptions, ParseJavDBSearchOptions } from './providers/javdb/parser.ts'
 
+export type { ParseJavDBDetailOptions, ParseJavDBSearchOptions } from './providers/javdb/parser.ts'
 export { createJustWatchClient, findJustWatchMedia } from './providers/justwatch/client.ts'
 export type { JustWatchClientOptions } from './providers/justwatch/client.ts'
+export { createLibreDmmClient, isLibreDmmCompatibleFile, libreDmmCode, parseLibreDmmMovie } from './providers/libredmm/client.ts'
+
 export {
   filterAllowedAssetUrl,
   filterTrustedImageOriginUrl,
@@ -248,7 +251,6 @@ export {
   parseUrl,
 } from './providers/shared.ts'
 export { createStashDBClient } from './providers/stashdb/client.ts'
-
 export type { StashDBClientConfig } from './providers/stashdb/client.ts'
 export {
   parseStashDBMovie,
@@ -267,6 +269,7 @@ export type { ThePornDBCategory } from './providers/theporndb/parser.ts'
 export { createTmdbClient, findTmdbMovie } from './providers/tmdb/client.ts'
 export type { TmdbClientOptions } from './providers/tmdb/client.ts'
 export { createTvMazeClient, findTvMazeShow } from './providers/tvmaze/client.ts'
+
 export type { TvMazeClientOptions } from './providers/tvmaze/client.ts'
 export type {
   MediaLookupQuery,
@@ -275,7 +278,6 @@ export type {
   ProviderLookupOptions,
   ProviderLookupQuery,
 } from './providers/types.ts'
-
 export {
   ANILIST_API_ORIGIN,
   ANILIST_IMAGE_ORIGIN,
@@ -349,6 +351,7 @@ export type {
   MovieSourceRegistryEntry,
   ScrapableMediaCategory,
 } from './registry/index.ts'
+export { LIBREDMM_ORIGIN } from './registry/index.ts'
 export { createScraperEngine } from './service/scraperEngine.ts'
 export type {
   ScrapeInput,

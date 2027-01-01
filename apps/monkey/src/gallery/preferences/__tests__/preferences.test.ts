@@ -38,7 +38,7 @@ function resetStore() {
   setActivePinia(pinia)
 }
 
-const DEFAULT_FREE_NAMES = ['JavDB', 'JavBus', 'AVBase', 'Douban', 'JustWatch', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'AniList']
+const DEFAULT_FREE_NAMES = ['JavDB', 'JavBus', 'AVBase', 'LibreDMM', 'Douban', 'JustWatch', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'AniList']
 const DEFAULT_FLATTENED_FREE_NAMES = ['JavDB', 'JavBus', 'AVBase', 'Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch', 'TVmaze', 'AniList']
 
 it('新账号按四分类默认启用来源，分类开关与排序独立保存', () => {
@@ -52,7 +52,7 @@ it('新账号按四分类默认启用来源，分类开关与排序独立保存'
     movie: ['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'],
     tv_episode: ['Douban', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'],
     anime: ['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'],
-    jav_code: ['JavDB', 'JavBus', 'AVBase', 'StashDB', 'ThePornDB'],
+    jav_code: ['JavDB', 'JavBus', 'AVBase', 'LibreDMM', 'StashDB', 'ThePornDB'],
   })
   expect(store.categoryEnabled).toEqual({
     movie: ['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch'],
@@ -234,7 +234,7 @@ it('旧版总开关（无版本号 v0）不限制 NFO，迁移四分类启用列
   }))
   const migratedOldDefault = restart()
   expect(migratedOldDefault.isDefaultOrder).toBe(true)
-  expect(migratedOldDefault.categoryOrders.jav_code).toEqual(['JavDB', 'JavBus', 'AVBase', 'StashDB', 'ThePornDB'])
+  expect(migratedOldDefault.categoryOrders.jav_code).toEqual(['JavDB', 'JavBus', 'AVBase', 'LibreDMM', 'StashDB', 'ThePornDB'])
   expect(migratedOldDefault.categoryOrders.anime).toEqual(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'])
   expect(migratedOldDefault.permission.preferences.sites.map(site => site.name)).toContain('JavDB')
   expect(migratedOldDefault.categoryEnabled.jav_code).toEqual(['JavDB', 'JavBus', 'AVBase'])
@@ -257,7 +257,7 @@ it('老用户 v1 显式自定义顺序迁移：保留显式关闭 JavBus 与 TMD
   saveTmdb(undefined, 'mock-only-migration')
   const migrated = restart()
   expect(migrated.categoryOrders.movie[0]).toBe('TMDB')
-  expect(migrated.categoryOrders.jav_code).toEqual(['JavDB', 'JavBus', 'AVBase', 'StashDB', 'ThePornDB'])
+  expect(migrated.categoryOrders.jav_code).toEqual(['JavDB', 'JavBus', 'AVBase', 'LibreDMM', 'StashDB', 'ThePornDB'])
   const enabledNames = migrated.permission.preferences.sites.map(site => site.name)
   expect(enabledNames).toContain('JavDB')
   expect(enabledNames).toContain('JavBus')

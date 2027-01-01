@@ -16,6 +16,7 @@ import { verifyFilmSources } from './verifyFilmSources.mjs'
 import { verifyLibrary, verifyLibraryFavorites, verifyLibraryFilters, verifyLibrarySidebar, verifyLibraryStills } from './verifyLibrary.mjs'
 import { verifyLibraryHero } from './verifyLibraryHero.mjs'
 import { verifyLibrarySources } from './verifyLibrarySources.mjs'
+import { verifyLibreDmm } from './verifyLibreDmm.mjs'
 import { verifyPreviewShortcuts } from './verifyPreviewShortcuts.mjs'
 import { verifyRecent } from './verifyRecent.mjs'
 
@@ -898,7 +899,7 @@ async function main() {
     },
   })
   const scenario = values.case
-  const scenarios = ['all', 'organize-files', 'preview-media', 'file-tabs', 'preferences', 'shortcut-sort', 'drive-keyboard', 'preview-shortcuts', 'recent-playback', 'library', 'library-hero', 'library-favorites', 'library-filters', 'library-sidebar', 'library-stills', 'film-sources', 'film-rating-sources', 'film-refresh', 'film-credits', 'actor-aliases']
+  const scenarios = ['all', 'organize-files', 'preview-media', 'file-tabs', 'preferences', 'shortcut-sort', 'drive-keyboard', 'preview-shortcuts', 'recent-playback', 'library', 'library-hero', 'library-favorites', 'library-filters', 'library-sidebar', 'library-stills', 'film-sources', 'film-rating-sources', 'libredmm', 'film-refresh', 'film-credits', 'actor-aliases']
   if (positionals.length > 1 || !scenarios.includes(scenario))
     throw new Error(`用法：verify:mock [URL] [--case ${scenarios.join('|')}] [--output-dir PATH]`)
 
@@ -973,6 +974,9 @@ async function main() {
         break
       case 'film-rating-sources':
         await verifyFilmRatingSources(page, origin, capture)
+        break
+      case 'libredmm':
+        await verifyLibreDmm(page, origin, capture)
         break
       case 'film-refresh':
         await verifyFilmRefresh(page, origin, capture)

@@ -10,6 +10,8 @@ export const DEFAULT_JAV_ORIGINS: Readonly<JavOrigins> = Object.freeze({
 })
 
 export const AVBASE_ORIGIN = 'https://www.avbase.net'
+export const LIBREDMM_ORIGIN = 'https://www.libredmm.com'
+export const LIBREDMM_IMAGE_ORIGINS = Object.freeze(['https://pics.dmm.co.jp', 'https://awsimgsrc.dmm.co.jp'] as const)
 export const AVBASE_IMAGE_ORIGINS = Object.freeze([
   'https://pics.dmm.co.jp',
   'https://awsimgsrc.dmm.co.jp',
@@ -107,7 +109,7 @@ export const DEFAULT_CATEGORY_SOURCE_ORDERS: Readonly<Record<ScrapableMediaCateg
   movie: Object.freeze(['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'] as const),
   tv_episode: Object.freeze(['Douban', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'] as const),
   anime: Object.freeze(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'] as const),
-  jav_code: Object.freeze(['JavDB', 'JavBus', 'AVBase', 'StashDB', 'ThePornDB'] as const),
+  jav_code: Object.freeze(['JavDB', 'JavBus', 'AVBase', 'LibreDMM', 'StashDB', 'ThePornDB'] as const),
 })
 
 /** 各分类默认首选来源（供默认顺序与兼容迁移参考）。 */
@@ -187,6 +189,19 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     eagerInPlayer: false,
     defaultEnabledInGallery: true,
     backgroundMinIntervalMs: 1_500,
+    tripOnHttpStatuses: STRICT_TRIP_HTTP_STATUSES,
+  }),
+  Object.freeze({
+    id: 'LibreDMM',
+    name: 'LibreDMM',
+    description: '按番号获取 FANZA 数字版资料，按需查询',
+    recommended: false,
+    categories: Object.freeze(['jav_code'] as const),
+    defaultOrigin: LIBREDMM_ORIGIN,
+    capabilities: Object.freeze(['code'] as const),
+    authType: 'none',
+    eagerInPlayer: false,
+    defaultEnabledInGallery: false,
     tripOnHttpStatuses: STRICT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
@@ -626,6 +641,8 @@ export function resolveSourceImageOrigins(id: MovieSourceId, origin: string): st
       return [origin, ...JAVDB_IMAGE_ORIGINS]
     case 'AVBase':
       return [...AVBASE_IMAGE_ORIGINS]
+    case 'LibreDMM':
+      return [...LIBREDMM_IMAGE_ORIGINS]
     case 'Douban':
       return [...DOUBAN_IMAGE_ORIGINS]
     case 'JustWatch':

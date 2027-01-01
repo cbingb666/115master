@@ -1,6 +1,7 @@
 import type { FileIndexReader, FileUid, IndexedEntry, LeaderGuardPort, SourceId } from '@115master/file-index'
 import type { MediaCategory, ParsedMediaIdentity } from '@115master/movie-code'
 import type {
+  LibreDmmWorkReference,
   MovieCollection,
   MovieSourceEntry,
   ScrapableMediaCategory,
@@ -52,6 +53,7 @@ export interface MediaRecordRating {
   score: number
   max: number
   votes?: number
+  libreDmm?: LibreDmmWorkReference
 }
 
 export interface MediaRecordPerson {
@@ -171,7 +173,7 @@ export interface MediaBinding {
 
 // 题材和标签重刮时按值去重，逐项记录才能在下一次合并时移除已被替换的贡献。
 export type MediaRecordField = 'title' | 'originalTitle' | 'year' | 'releaseDate' | 'durationSec'
-  | 'plot' | 'directors' | 'actors' | 'studio' | 'seriesName' | 'primaryRating' | 'javCode'
+  | 'plot' | 'directors' | 'actors' | 'studio' | 'publisher' | 'seriesName' | 'primaryRating' | 'javCode'
   | 'poster' | 'backdrop' | 'stills' | `genres:${number}` | `tags:${number}`
 
 export interface MediaRecordSource extends MovieSourceEntry {
@@ -200,6 +202,7 @@ export interface MediaRecordRow {
   contentRating?: string
   durationSec?: number
   ratings: MediaRecordRating[]
+  libreDmm?: LibreDmmWorkReference
   primaryRating?: number
   /** 主评分的具名评分站点，可能与提供影片资料的站点不同。 */
   primaryRatingSource?: string
