@@ -45,6 +45,19 @@ async function selectSources(page, ids) {
   }
   const active = await panel.locator('[data-source-active="true"]').evaluateAll(rows => rows.map(row => row.dataset.sourceId))
   assert.deepEqual(new Set(active), new Set(ids))
+  if (liveSample) {
+    await settings.getByRole('button', { name: '返回影片来源', exact: true }).click()
+    const nfo = settings.locator('#pref-source-nfo')
+    if (await nfo.getAttribute('aria-checked') === 'true')
+      await nfo.click()
+    for (const category of ['movie', 'tv_episode', 'anime']) {
+      await settings.locator(`[data-pref-link="library/sources/${category}"]`).click()
+      const online = settings.locator(`[data-source-panel="${category}"] [data-source-active="true"]`)
+      while (await online.count())
+        await online.first().getByRole('switch').click()
+      await settings.getByRole('button', { name: '返回影片来源', exact: true }).click()
+    }
+  }
   await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
   await settings.waitFor({ state: 'hidden' })
 }
@@ -77,13 +90,36 @@ function databaseRecord(page, change) {
   }, { mediaKey: key, change })
 }
 
-async function showSources(page) {
+function removeCachedWork(page) {
+  return page.evaluate(async (code) => {
+    const dbInfo = (await indexedDB.databases()).find(db => db.name.startsWith('115master_cache_v2'))
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(dbInfo.name)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('data', 'readwrite')
+        tx.oncomplete = resolve
+        tx.onerror = () => reject(tx.error)
+        tx.objectStore('data').delete(['libredmm-work-v1', code])
+      })
+    }
+    finally {
+      db.close()
+    }
+  }, code)
+}
+
+async function showSources(page, capture) {
   await page.getByRole('button', { name: '更多选项', exact: true }).click()
   await page.getByRole('button', { name: '资料来源', exact: true }).click()
   const sources = page.getByRole('dialog', { name: '资料来源' })
   await sources.getByText('LibreDMM', { exact: true }).waitFor()
   const link = sources.locator(`a[href="https://www.libredmm.com/movies/${code}"]`)
   assert.ok(await link.count())
+  await capture?.('libredmm-provenance')
   await page.keyboard.press('Escape')
 }
 
@@ -97,12 +133,16 @@ async function retryOne(page) {
 export async function verifyLibreDmm(page, origin, capture) {
   const context = page.context()
   const movie = liveSample ? JSON.parse(await readFile(liveSample, 'utf8')).movie : fixture
+  const artwork = await readFile(new URL('./public/mock-assets/films/planet5.jpg', import.meta.url))
   const requests = []
+  const artworkRequests = new Set()
   let mode = 'unrated'
+  const held = Promise.withResolvers()
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url())
-    if (url.pathname.startsWith('/mock-film-refresh/pics.dmm.co.jp/')) {
-      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320"><rect width="240" height="320" fill="steelblue"/></svg>' })
+    if (/^\/mock-film-refresh\/(?:pics\.dmm\.co\.jp|awsimgsrc\.dmm\.co\.jp)\//.test(url.pathname)) {
+      artworkRequests.add(url.pathname)
+      await route.fulfill({ contentType: 'image/jpeg', body: artwork })
       return
     }
     if (url.origin !== origin) {
@@ -118,6 +158,10 @@ export async function verifyLibreDmm(page, origin, capture) {
       return
     }
     requests.push({ at: Date.now(), mode })
+    if (mode === 'hold') {
+      held.resolve(route)
+      return
+    }
     if (mode === 'rate-limited') {
       await route.fulfill({ status: 429, headers: { 'retry-after': '120' } })
       return
@@ -131,7 +175,16 @@ export async function verifyLibreDmm(page, origin, capture) {
   await selectSources(page, ['LibreDMM'])
   console.log(`启用 LibreDMM 后的入口 ${page.url()}`)
   await capture?.('libredmm-enabled')
-  await scanVideoFolder(page, `${base}#/library`)
+  if (liveSample) {
+    const onboarding = page.locator('[data-app-library-onboarding]')
+    await onboarding.locator('[data-app-lib-onb-scope-choice] input[value="folders"]').click()
+    await onboarding.locator('[data-ml-folder-checkbox="100"]').click()
+    await onboarding.locator('[data-action="onb-enable"]').click()
+    await onboarding.waitFor({ state: 'detached' })
+  }
+  else {
+    await scanVideoFolder(page, `${base}#/library`)
+  }
   assert.equal(requests.length, 0)
   assert.equal(await databaseRecord(page), undefined)
   await retryOne(page)
@@ -147,7 +200,18 @@ export async function verifyLibreDmm(page, origin, capture) {
   assert.equal(saved.libreDmm.productId, productId)
   assert.deepEqual(saved.ratings, [])
   assert.equal(saved.title, movie.title)
-  await showSources(page)
+  if (saved.publisher && !liveSample)
+    await detail.getByText(saved.publisher, { exact: true }).waitFor()
+  await showSources(page, capture)
+  if (!liveSample) {
+    assert.equal(saved.backdrop, undefined)
+    assert.equal(saved.poster.source, 'LibreDMM')
+    assert.equal(saved.stills[0].source, 'LibreDMM')
+    await detail.locator('.lib-dt-poster img.is-loaded').waitFor()
+    assert.ok([...artworkRequests].some(path => path.endsWith('/demo00001ps.jpg')))
+    await detail.locator('#rail-stills img').first().waitFor()
+    await capture?.('libredmm-artwork')
+  }
   await page.reload()
   await detail.getByRole('heading', { name: movie.title, exact: true }).waitFor()
   assert.equal(requests.length, 1)
@@ -179,12 +243,20 @@ export async function verifyLibreDmm(page, origin, capture) {
     poster: undefined,
     actors: [],
     actorNames: [],
+    fieldSources: [{ id: 'JavDB', fields: ['title', 'primaryRating'] }],
   })
+  await removeCachedWork(page)
+  mode = 'hold'
   const other = await context.newPage()
   await Promise.all([page.reload(), other.goto(page.url())])
+  await page.waitForFunction(async () => (await navigator.locks.query()).pending.some(lock => lock.name === '115master:libredmm:lookup'))
+  const inFlight = await held.promise
+  assert.equal(requests.length, 3)
+  await inFlight.fulfill({ json: { movie: { ...movie, review: { average: 4.68, count: 26 } } } })
   await detail.getByText('8.2 分 · JavDB · 91 条评价', { exact: true }).waitFor()
   await detail.getByText('数字版演员', { exact: true }).first().waitFor()
-  assert.equal(requests.length, 2, '读缓存补齐旧记录并保留 JavDB 评分')
+  assert.equal(requests.length, 3, '跨标签页合并同号网络请求并保留 JavDB 评分')
+  assert.ok(requests[2].at - requests[1].at >= 5_000)
   assert.deepEqual((await databaseRecord(page)).ratings, [{ source: 'JavDB', score: 4.1, max: 5, votes: 91 }])
   await capture?.('libredmm-preserve-javdb')
   await other.close()
@@ -192,10 +264,11 @@ export async function verifyLibreDmm(page, origin, capture) {
   mode = 'rate-limited'
   await refresh()
   await page.getByText('重新获取数据失败', { exact: true }).waitFor()
-  assert.equal(requests.length, 3)
+  assert.equal(requests.length, 4)
   await page.getByRole('button', { name: '重试', exact: true }).click()
   await page.getByText('重新获取数据失败', { exact: true }).waitFor()
-  assert.equal(requests.length, 3)
+  assert.equal(requests.length, 4)
+  assert.ok(requests[3].at - requests[2].at >= 5_000)
   await detail.getByRole('heading', { name: movie.title, exact: true }).waitFor()
   await capture?.('libredmm-cooldown-preserve')
   console.log(JSON.stringify(requests))

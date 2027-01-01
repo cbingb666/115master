@@ -53,6 +53,8 @@ export function mediaRecordToGalleryResult(
   const stills: GalleryImage[] = record.stills.map((still, index) =>
     makeDirectImage(still.source || primarySource, `${record.mediaKey}:still:${index}`, still.url, still.referer, io))
 
+  const actorsSource = record.fieldSources?.find(origin => origin.fields.includes('actors'))?.id ?? primarySource
+  const actorsReferer = record.poster?.source === actorsSource ? record.poster.referer : undefined
   const portraits: GalleryImage[] = []
   const actorPortraits = new Map<string, GalleryImage>()
   for (const actor of record.actors) {
@@ -60,7 +62,7 @@ export function mediaRecordToGalleryResult(
       break
     if (!actor.avatarUrl || actorPortraits.has(actor.name))
       continue
-    const handle = makeDirectImage(primarySource, `${record.mediaKey}:actor:${actor.name}`, actor.avatarUrl, record.poster?.referer, io)
+    const handle = makeDirectImage(actorsSource, `${record.mediaKey}:actor:${actor.name}`, actor.avatarUrl, actorsReferer, io)
     portraits.push(handle)
     actorPortraits.set(actor.name, handle)
   }

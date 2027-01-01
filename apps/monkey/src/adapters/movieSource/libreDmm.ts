@@ -6,6 +6,7 @@ const LOCK = '115master:libredmm:lookup'
 const STORAGE = '115master:libredmm:gate'
 const CACHE = 'libredmm-work-v1'
 const DAY = 86_400_000
+const MIN_DISPATCH_INTERVAL = 5_050
 const flow = getMemberFlowPolicy('LibreDMM')
 
 // All network callers in the MASTER origin, including other tabs, use this lock.
@@ -73,7 +74,7 @@ export function createHostLibreDmmClient(transport: MovieTransport) {
       if (gate.nextAt > Date.now())
         await wait(gate.nextAt - Date.now(), signal)
       signal.throwIfAborted()
-      const nextAt = Date.now() + flow.pacing.foregroundMinIntervalMs
+      const nextAt = Date.now() + MIN_DISPATCH_INTERVAL
       writeGate({ nextAt, failures: gate.failures })
       const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(flow.timeout.requestBudgetMs)])
       let result: MovieSourceResult | undefined

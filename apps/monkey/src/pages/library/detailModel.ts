@@ -177,6 +177,7 @@ export function detailProfile(film: LibraryFilm) {
     actors: [...actors],
     directors: uniqueDetailValues(directors),
     studio: film.record?.studio?.trim(),
+    publisher: film.record?.publisher?.trim(),
     series: film.record?.seriesName?.trim(),
     genres,
     aliases,

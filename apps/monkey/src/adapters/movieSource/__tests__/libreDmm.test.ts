@@ -74,7 +74,7 @@ describe('共享 LibreDMM 请求门控', () => {
     await expect(repeated).resolves.toMatchObject({ movie: { title: 'DEMO-001' } })
     await vi.advanceTimersByTimeAsync(3999)
     expect(send).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(51)
     await expect(b).resolves.toMatchObject({ movie: { title: 'DEMO-002' } })
     expect(starts[1]! - starts[0]!).toBeGreaterThanOrEqual(5000)
   })
