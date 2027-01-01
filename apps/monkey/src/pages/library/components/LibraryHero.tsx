@@ -7,6 +7,7 @@ import { defineComponent, nextTick, onBeforeUnmount, shallowRef, Transition, wat
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
 import { useLibraryArtwork } from '../artwork'
+import { detailTitles } from '../detailModel'
 import { heroPalette } from '../heroPalette'
 import { filmDisplayTitle, formatRating, formatRuntime, resolveLibraryPlayback } from '../model'
 import FilmArtwork from './FilmArtwork'
@@ -43,20 +44,21 @@ const HeroBackdrop = defineComponent({
 })
 
 function renderCopy(film: LibraryFilm) {
+  const { title, code, titles: [originalTitle] } = detailTitles({ ...film, aliases: [] })
   const runtime = formatRuntime(film.durationSec)
   return (
     <div class="lib-hero__copy" key={film.mediaKey}>
-      {(film.originalTitle || film.code || film.mediaType === 'jav') && (
+      {(originalTitle || code || film.mediaType === 'jav') && (
         <div class="lib-hero__kicker">
-          {film.originalTitle || (
+          {originalTitle || (
             <span>
-              {film.code ? <span class="lib-hero__code">{film.code}</span> : film.categoryLabel}
+              {code ? <span class="lib-hero__code">{code}</span> : film.categoryLabel}
               {film.ratingSource && ` · ${film.ratingSource}`}
             </span>
           )}
         </div>
       )}
-      <h1>{filmDisplayTitle(film)}</h1>
+      <h1>{title}</h1>
       <div class="lib-hero__meta">
         {film.rating !== undefined && (
           <span class="lib-hero__rate" aria-label={`${formatRating(film.rating)} 分`}>

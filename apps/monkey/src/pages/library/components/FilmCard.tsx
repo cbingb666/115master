@@ -2,16 +2,17 @@ import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import { defineComponent, withMemo } from 'vue'
 import { I, Icon } from '@/icons'
-import { filmDisplayTitle, formatRating, remainingMinutes, resolveLibraryPlayback } from '../model'
+import { filmTitleAndCode } from '../detailModel'
+import { formatRating, remainingMinutes, resolveLibraryPlayback } from '../model'
 
 import FilmArtwork from './FilmArtwork'
 import FilmCover from './FilmCover'
 import './filmCards.css'
 
-function filmMeta(film: LibraryFilm, poster: boolean): string {
+function filmMeta(film: LibraryFilm, code?: string): string {
   const parts: string[] = []
-  if (poster && film.code)
-    parts.push(film.code)
+  if (code)
+    parts.push(code)
   else if (film.year)
     parts.push(String(film.year))
   if (!film.code && film.categoryLabel)
@@ -21,14 +22,12 @@ function filmMeta(film: LibraryFilm, poster: boolean): string {
   return parts.join(' · ')
 }
 
-function cardAriaLabel(film: LibraryFilm, meta: string, includeCode = false): string {
-  const title = filmDisplayTitle(film)
-  const prefix = includeCode && film.code && title.toUpperCase() !== film.code ? `${film.code} ` : ''
+function cardAriaLabel(film: LibraryFilm, title: string, meta: string): string {
   const details = [meta]
   if (film.rating !== undefined)
     details.push(`${formatRating(film.rating)} 分`)
   const detailText = details.filter(Boolean).join('，')
-  return `${prefix}${title}${detailText ? `，${detailText}` : ''}，查看详情`
+  return `${title}${detailText ? `，${detailText}` : ''}，查看详情`
 }
 
 export const FilmPosterCard = defineComponent({
@@ -55,11 +54,12 @@ export const FilmPosterCard = defineComponent({
       () => {
         const film = props.film
         const playback = resolveLibraryPlayback(film)
-        const primary = film.code || film.year
+        const { title, code } = filmTitleAndCode(film)
+        const primary = code || film.year
         const [genre, secondGenre] = film.genres
-        const meta = filmMeta(film, true)
+        const meta = filmMeta(film, code)
         return (
-          <div class="lib-pcard" data-film={film.mediaKey} data-numbered={film.code ? '' : undefined}>
+          <div class="lib-pcard" data-film={film.mediaKey} data-numbered={code ? '' : undefined}>
             <span class="lib-pcard__media">
               <span class="lib-pcard__art">
                 <FilmCover film={film} />
@@ -78,7 +78,7 @@ export const FilmPosterCard = defineComponent({
               </button>
             </span>
             <span class="lib-pcard__info">
-              <span class="lib-pcard__title">{filmDisplayTitle(film)}</span>
+              <span class="lib-pcard__title">{title}</span>
               {(primary || genre || film.rating !== undefined) && (
                 <span class="lib-pcard__details">
                   {(primary || genre) && (
@@ -106,7 +106,7 @@ export const FilmPosterCard = defineComponent({
               class="lib-pcard__open"
               data-action="open-film"
               data-film={film.mediaKey}
-              aria-label={cardAriaLabel(film, meta)}
+              aria-label={cardAriaLabel(film, title, meta)}
               onClick={open}
             />
           </div>
@@ -143,6 +143,7 @@ export const FilmLandscapeCard = defineComponent({
         const film = props.film
         const playback = resolveLibraryPlayback(film)
         const progress = playback?.progress
+        const { title, code } = filmTitleAndCode(film)
         const percent = progress?.percent ?? 0
         const remaining = progress ? remainingMinutes(film) : undefined
         const { season, episode } = playback?.version ?? {}
@@ -165,9 +166,9 @@ export const FilmLandscapeCard = defineComponent({
             </span>
             <span class="lib-cwcard__info">
               <b class="lib-cwcard__title">
-                {film.code && <span class="lib-card-code">{film.code}</span>}
-                {film.code ? ' ' : ''}
-                {filmDisplayTitle(film)}
+                {code && <span class="lib-card-code">{code}</span>}
+                {code ? ' ' : ''}
+                {title}
               </b>
               <span class="lib-cwcard__meta">
                 {caption}
@@ -190,7 +191,7 @@ export const FilmLandscapeCard = defineComponent({
               class="lib-pcard__open lib-cwcard__open"
               data-action="open-film"
               data-film={film.mediaKey}
-              aria-label={cardAriaLabel(film, filmMeta(film, false), true)}
+              aria-label={cardAriaLabel(film, code ? `${code} ${title}` : title, filmMeta(film))}
               onClick={open}
             />
           </div>

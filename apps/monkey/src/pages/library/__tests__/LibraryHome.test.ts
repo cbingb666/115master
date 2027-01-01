@@ -1269,6 +1269,26 @@ describe('library home', () => {
     preview.dispose()
   })
 
+  it('shows a code-only title once on the hero, poster and continue-watching card', async () => {
+    mocks.data.films = [{
+      ...filmA,
+      title: 'ＴＳＴ－０２１',
+      code: 'TST-021',
+      originalTitle: 'tst-021',
+      mediaType: 'jav',
+      categoryLabel: '番号',
+    }]
+    const view = await mountHome()
+    const countCode = (value: string | null | undefined) => value?.normalize('NFKC').match(/TST-021/gi)?.length
+    expect(countCode(view.root.querySelector('.lib-hero__copy')?.textContent)).toBe(1)
+    for (const selector of ['.lib-pcard', '.lib-cwcard']) {
+      const card = view.root.querySelector(selector)!
+      expect(countCode(card.querySelector('.lib-pcard__info, .lib-cwcard__info')?.textContent)).toBe(1)
+      expect(countCode(card.querySelector('[data-action="open-film"]')?.getAttribute('aria-label'))).toBe(1)
+    }
+    view.dispose()
+  })
+
   it('shows valid codes in the hero kicker and poster metadata and falls back to 番号 when missing', async () => {
     const javVersion = makeVersion({
       fileUid: 'uid-jav',

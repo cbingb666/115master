@@ -139,10 +139,15 @@ function uniqueDetailValues(values: readonly string[], exclude: readonly string[
   })
 }
 
+export function filmTitleAndCode(film: Pick<LibraryFilm, 'title' | 'code'>) {
+  const title = filmDisplayTitle(film).trim()
+  const code = film.code && detailTextKey(title) !== detailTextKey(film.code) ? film.code : undefined
+  return { title, code }
+}
+
 export function detailTitles(film: Pick<LibraryFilm, 'title' | 'code' | 'originalTitle' | 'aliases' | 'mediaType'>) {
   const key = detailTextKey
-  const title = filmDisplayTitle(film).trim()
-  const code = film.code && key(title) !== key(film.code) ? film.code : undefined
+  const { title, code } = filmTitleAndCode(film)
   const seenTitles = new Set([key(title), key(film.code ?? '')])
   const titles = [film.originalTitle, ...(film.mediaType === 'jav' ? film.aliases : [])].flatMap((value) => {
     const display = value && filmDisplayTitle({ title: value, code: film.code }).trim()
