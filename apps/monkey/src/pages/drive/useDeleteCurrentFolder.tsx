@@ -98,7 +98,7 @@ export function useDeleteCurrentFolder(store: DriveStore, account: Ref<string>):
   return {
     id: 'delete-current-folder',
     label: '删除上级目录',
-    leading: actionIcon(I.DELETE),
+    leading: actionIcon(I.DELETE_FOLDER),
     tone: 'destructive',
     visible: () => !!target.value,
     onSelect: remove,
