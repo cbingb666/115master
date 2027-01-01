@@ -253,6 +253,7 @@
 
 .ml-audit-tab {
   display: inline-flex;
+  flex-wrap: wrap;
   min-width: 0;
   max-width: 100%;
   align-items: center;
@@ -283,11 +284,12 @@
 
 .ml-audit-tab__retrying {
   flex: none;
+  max-width: 100%;
   color: var(--ml-warn);
   font-size: 0.625rem;
   font-weight: 500;
   line-height: 1;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 @media (max-width: 639px) {

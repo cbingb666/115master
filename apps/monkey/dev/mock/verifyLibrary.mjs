@@ -1864,6 +1864,9 @@ export async function verifyLibrarySidebar(page, origin, capture) {
   await auditLink.click()
   await expectAudit()
   await drawer.waitFor({ state: 'hidden' })
+  await panel.locator('[data-ml-audit-retry-count]').waitFor()
+  assert.ok(await panel.locator('.ml-audit-tab__label').evaluateAll(labels =>
+    labels.every(el => el.clientWidth >= el.scrollWidth)), '自动重试数量不能挤掉匹配状态名称')
   await capture?.('library-sidebar-audit')
 
   await page.goto(`${origin}/#/library?panel=results&panelTab=unmatched`)
