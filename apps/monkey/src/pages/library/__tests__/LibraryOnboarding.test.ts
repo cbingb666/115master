@@ -128,12 +128,37 @@ describe('library onboarding', () => {
     list.style.overflowY = 'auto'
     list.scrollTop = 210
     root.scrollTop = 120
-    root.querySelector<HTMLButtonElement>('[data-ml-folder-enter="100"]')!.click()
+    const enter = () => root.querySelector<HTMLButtonElement>('[data-ml-folder-enter="100"]')!
+    enter().focus()
+    enter().click()
     await vi.waitFor(() => expect(list.scrollTop).toBe(0))
     expect(root.scrollTop).toBe(120)
-    root.querySelector<HTMLButtonElement>('[data-ml-folder-up]')!.click()
+    const up = root.querySelector<HTMLButtonElement>('[data-ml-folder-up]')!
+    expect(document.activeElement).toBe(up)
+    up.click()
     await vi.waitFor(() => expect(list.scrollTop).toBe(210))
     expect(root.scrollTop).toBe(120)
+    expect(document.activeElement).toBe(enter())
+  })
+
+  it('does not move focus back to a folder if the user moved on while loading its parent', async () => {
+    const root = mountOnboarding()
+    const scope = root.querySelector<HTMLInputElement>('[data-app-lib-onb-scope-choice] input[value="folders"]')!
+    scope.click()
+    const enter = () => root.querySelector<HTMLButtonElement>('[data-ml-folder-enter="100"]')
+    await vi.waitFor(() => expect(enter()).toBeTruthy())
+    enter()!.focus()
+    enter()!.click()
+    const up = () => root.querySelector<HTMLButtonElement>('[data-ml-folder-up]')
+    await vi.waitFor(() => expect(document.activeElement).toBe(up()))
+    const parent = createDeferred<Awaited<ReturnType<typeof state.listSubfolders>>>()
+    state.listSubfolders.mockReturnValueOnce(parent.promise)
+    up()!.click()
+    await nextTick()
+    scope.focus()
+    parent.resolve([{ cid: '100', parentId: '0', name: '视频与字幕' }])
+    await vi.waitFor(() => expect(enter()).toBeTruthy())
+    expect(document.activeElement).toBe(scope)
   })
 
   it('keeps the full path for same-named folders when compacting long selection labels', async () => {

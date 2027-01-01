@@ -1,7 +1,7 @@
 import type { PropType } from 'vue'
 import type { DriveDirectoryEntry, LibraryScopeFolder } from '@/mediaLibrary'
 import { Button, FileName, Skeleton } from '@115master/ui'
-import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, defineComponent, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { useNestedScroll } from '@/hooks/useNestedScroll'
@@ -74,6 +74,7 @@ export const MediaLibraryFolderPicker = defineComponent({
   },
   setup(props) {
     const mediaLibrary = useMediaLibraryStore()
+    const upButton = ref<HTMLButtonElement>()
     const directoryList = ref<HTMLElement | null>(null)
     const crumbs = ref<Crumb[]>([{ cid: '0', name: '全部文件' }])
     const folders = shallowRef<DriveDirectoryEntry[]>([])
@@ -122,8 +123,19 @@ export const MediaLibraryFolderPicker = defineComponent({
 
     watch(
       () => currentCrumb.value.cid,
-      (cid) => {
-        void loadDirectory(cid)
+      async (cid, previous) => {
+        const origin = upButton.value
+        const returning = origin && document.activeElement === origin
+        await loadDirectory(cid)
+        if (!returning)
+          return
+        await nextTick()
+        // 返回父目录需要等待原行渲染，期间已移走的焦点不能被抢回。
+        if (cid !== currentCrumb.value.cid || (document.activeElement !== origin && document.activeElement !== document.body))
+          return
+        const entries = directoryList.value?.querySelectorAll<HTMLButtonElement>('[data-ml-folder-enter]')
+        const entry = Array.from(entries ?? []).find(button => button.dataset.mlFolderEnter === previous)
+        entry?.focus({ preventScroll: true })
       },
       { immediate: true },
     )
@@ -166,8 +178,10 @@ export const MediaLibraryFolderPicker = defineComponent({
       props.onUpdateDraft(props.draft.filter(item => item.cid !== cid))
     }
 
-    function drillInto(entry: DriveDirectoryEntry) {
+    function drillInto(entry: DriveDirectoryEntry, event: MouseEvent) {
       crumbs.value = [...crumbs.value, { cid: entry.cid, name: entry.name }]
+      if (event.detail === 0)
+        void nextTick(() => upButton.value?.focus())
     }
 
     function goUp() {
@@ -184,6 +198,7 @@ export const MediaLibraryFolderPicker = defineComponent({
             ? (
                 <>
                   <button
+                    ref={upButton}
                     type="button"
                     class="text-primary hover:bg-base-content/5 inline-flex max-w-[50%] shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium"
                     data-ml-folder-up=""
@@ -261,7 +276,7 @@ export const MediaLibraryFolderPicker = defineComponent({
                               aria-label={`进入 ${entry.name}`}
                               title={`进入 ${entry.name}`}
                               data-ml-folder-enter={entry.cid}
-                              onClick={() => drillInto(entry)}
+                              onClick={event => drillInto(entry, event)}
                             >
                               <Icon name={I.RIGHT} size="sm" class="ui-text-muted shrink-0" aria-hidden="true" />
                             </button>
