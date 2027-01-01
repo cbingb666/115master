@@ -443,6 +443,7 @@ describe('library home', () => {
     expect(view.router.currentRoute.value.query.tag).toBeUndefined()
     expect(view.router.currentRoute.value.query.q).toBe('不存在')
     expect(view.router.currentRoute.value.query.genre).toBe('悬疑')
+    expect(document.activeElement).toBe(view.root.querySelector('#libSearchInput'))
     view.root.querySelector<HTMLButtonElement>('.lib-list-empty__action')!.click()
     await settle()
     expect(view.router.currentRoute.value.query.genre).toBeUndefined()
@@ -560,6 +561,33 @@ describe('library home', () => {
     expect(view.router.currentRoute.value.query.genre).toBe('剧情')
     expect(view.root.querySelector('.lib-result-cnt')?.textContent).toBe('1 部')
     expect(view.root.querySelector('.lib-pcard')?.getAttribute('data-film')).toBe(filmB.mediaKey)
+    view.dispose()
+  })
+
+  it('keeps focus on a neighboring filter chip, then the filters when the last one is removed', async () => {
+    const view = await mountHome({ cat: 'movie', tag: '1', refine: JSON.stringify({ year: ['2024'], score: ['8'] }) })
+    const chip = (field: string) => view.root.querySelector<HTMLButtonElement>(`[data-chip="${field}"]`)!
+    chip('score').focus()
+    chip('score').click()
+    await settle()
+    expect(document.activeElement).toBe(chip('tag'))
+    chip('tag').click()
+    await settle()
+    expect(document.activeElement).toBe(chip('year'))
+    chip('year').click()
+    await settle()
+    expect(document.activeElement).toBe(view.root.querySelector('.lib-list-filter-trigger'))
+    expect(view.router.currentRoute.value.query).toEqual({ cat: 'movie' })
+    view.dispose()
+  })
+
+  it('restores category navigation after clearing the only filter on the home page', async () => {
+    const view = await mountHome({ tag: '1' })
+    const chip = view.root.querySelector<HTMLButtonElement>('[data-chip="tag"]')!
+    chip.focus()
+    chip.click()
+    await settle()
+    expect(document.activeElement).toBe(view.root.querySelector('[data-category="all"]'))
     view.dispose()
   })
 

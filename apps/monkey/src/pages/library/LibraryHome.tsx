@@ -478,13 +478,13 @@ export default defineComponent({
     }
 
     const appliedChips = computed(() => {
-      const chips: Array<{ key: string, label: string, clear: () => void }> = []
+      const chips: Array<{ key: string, label: string, clear: () => Promise<void> }> = []
       const refinements = routeState.value.refinements
       if (refinements?.genres?.length) {
         chips.push({
           key: 'genres',
           label: refinements.genres.join(refinements.genreMatch === 'all' ? ' 且 ' : ' 或 '),
-          clear: () => void pickQuickGenre('all'),
+          clear: () => pickQuickGenre('all'),
         })
       }
       for (const field of LIBRARY_PROFILE_FIELDS) {
@@ -495,11 +495,11 @@ export default defineComponent({
         chips.push({
           key: field,
           label: labels.join('、'),
-          clear: () => void setLibraryRouteFilter(router, { refinements: { ...refinements, [field]: undefined } }, { keepView: true }),
+          clear: () => setLibraryRouteFilter(router, { refinements: { ...refinements, [field]: undefined } }, { keepView: true }),
         })
       }
       if (tag.value !== 'all')
-        chips.push({ key: 'tag', label: tagLabel.value, clear: () => { void setLibraryRouteFilter(router, { tag: 'all' }, { keepView: true }) } })
+        chips.push({ key: 'tag', label: tagLabel.value, clear: () => setLibraryRouteFilter(router, { tag: 'all' }, { keepView: true }) })
       return chips
     })
 
@@ -509,7 +509,7 @@ export default defineComponent({
         return
       return (
         <div class="empty-chips lib-applied-filters" aria-label="当前筛选条件">
-          {chips.map(chip => (
+          {chips.map((chip, index) => (
             <button
               type="button"
               key={chip.key}
@@ -518,7 +518,12 @@ export default defineComponent({
               data-chip={chip.key}
               aria-label={`移除筛选条件：${chip.label}`}
               title={chip.label}
-              onClick={chip.clear}
+              onClick={async () => {
+                await chip.clear()
+                await nextTick()
+                if (document.activeElement === document.body)
+                  focusAfterFilterRemoval(index)
+              }}
             >
               <span>{chip.label}</span>
               <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
@@ -532,11 +537,25 @@ export default defineComponent({
     async function clearListRefinements() {
       await setLibraryRouteFilter(router, { genre: 'all', tag: 'all', refinements: undefined }, { replace: true, keepView: true })
       await nextTick()
-      const all = filtersRef.value?.querySelector<HTMLButtonElement>('[data-genre="all"]')
-      if (all)
-        all.focus({ preventScroll: true })
-      else
+      focusAfterFilterRemoval()
+    }
+
+    function focusAfterFilterRemoval(index?: number) {
+      const filters = filtersRef.value
+      if (index !== undefined) {
+        const chips = filters?.querySelectorAll<HTMLButtonElement>('[data-chip]')
+        if (chips?.length) {
+          chips[Math.min(index, chips.length - 1)]?.focus()
+          return
+        }
+      }
+      const target = filters?.querySelector<HTMLButtonElement>(index === undefined ? '[data-genre="all"]' : '.lib-list-filter-trigger')
+      if (target)
+        target.focus({ preventScroll: true })
+      else if (query.value.trim())
         position.scroll.value?.closest('.lib-page')?.querySelector<HTMLInputElement>('#libSearchInput')?.focus({ preventScroll: true })
+      else
+        focusNavigation()
     }
 
     function focusNavigation() {
