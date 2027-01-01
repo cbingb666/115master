@@ -242,7 +242,8 @@ export default defineComponent({
       : listSource.value)
     const genre = computed(() => {
       const value = routeState.value.genre
-      return value !== 'all' && searchFilms.value.some(film => film.genres.includes(value)) ? value : 'all'
+      // 题材是否有效取决于当前列表，换关键词导致的零命中不能取消已选题材。
+      return value !== 'all' && listSource.value.some(film => film.genres.includes(value)) ? value : 'all'
     })
     const filtersActive = computed(() => Boolean(profileSource.value) || hasActiveLibraryFilter({
       query: query.value,

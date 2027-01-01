@@ -598,6 +598,25 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it('keeps the chosen genre when a new search term matches only other genres', async () => {
+    const view = await mountHome({ q: '星际' })
+    view.root.querySelector<HTMLButtonElement>('[data-genre="科幻"]')!.click()
+    await settle()
+    const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
+    setInput(input, '潮汐')
+    await settle()
+    expect(view.router.currentRoute.value.query.genre).toBe('科幻')
+    expect(view.root.querySelector('[data-genre="科幻"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(view.root.querySelector('[data-genre="剧情"]')).toBeTruthy()
+    expect(view.root.querySelector('.lib-pcard')).toBeNull()
+    expect(view.root.querySelector('.lib-list-empty__action')?.textContent).toBe('清空筛选')
+    view.root.querySelector<HTMLButtonElement>('[data-genre="all"]')!.click()
+    await settle()
+    expect(input.value).toBe('潮汐')
+    expect(view.root.querySelector('.lib-pcard__title')?.textContent).toBe('潮汐来信')
+    view.dispose()
+  })
+
   it('lists genres from all pages of the current search before applying the genre itself', async () => {
     const films = makeManyFilms(65)
     films[0]!.genres = ['末页独有']
