@@ -61,10 +61,10 @@ export function parseLibreDmmMovie(data: unknown, expectedCode: string, fetchedA
 
   const code = libreDmmCode(text(movie.code))
   const title = text(movie.title)
-  const workId = text(movie.work_anchor)
+  const workAnchor = text(movie.work_anchor)
   if (movie.source !== 'fanza' || !code || !title || !areMovieCodesEquivalent(code, expectedCode)
     || !areMovieCodesEquivalent(text(movie.base_code), code)
-    || !workId || !/^\d{1,20}$/.test(workId)
+    || !workAnchor || !/^\d{1,20}$/.test(workAnchor)
     || !Array.isArray(movie.other_works) || movie.other_works.length || !Array.isArray(movie.products)) {
     return
   }
@@ -78,7 +78,20 @@ export function parseLibreDmmMovie(data: unknown, expectedCode: string, fetchedA
   }
 
   const detailUrl = `${LIBREDMM_ORIGIN}/movies/${code}`
-  const reference: LibreDmmWorkReference = { code, workId, productId, productService: 'digital/videoa', detailUrl, fetchedAtMs }
+  const workId = `${code}~${workAnchor}`
+  if (movie.pseudo_code !== undefined && movie.pseudo_code !== workId)
+    return
+  const canonicalProductUrl = `https://video.dmm.co.jp/av/content/?id=${productId}`
+  const productUrl = product.url === canonicalProductUrl ? canonicalProductUrl : undefined
+  const reference: LibreDmmWorkReference = {
+    code,
+    workId,
+    productId,
+    productService: 'digital/videoa',
+    detailUrl,
+    fetchedAtMs,
+    ...(productUrl ? { productUrl } : {}),
+  }
   const rating = review(movie.review, reference)
   const cover = object(movie.cover)
   const landscape = digitalArtwork(cover?.url, productId)
@@ -120,6 +133,7 @@ export function parseLibreDmmMovie(data: unknown, expectedCode: string, fetchedA
         fanart: fanart.length ? fanart : undefined,
       },
       ratings: rating ? [rating] : undefined,
+      links: productUrl ? [{ name: 'FANZA', url: productUrl }] : undefined,
     },
     extra: { ...(publishers ? { publishers } : {}), libreDmm: reference },
   }
