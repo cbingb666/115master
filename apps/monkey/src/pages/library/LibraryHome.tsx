@@ -392,7 +392,9 @@ export default defineComponent({
     })
 
     watch(enabled, (value) => {
-      if (!value)
+      if (value)
+        scrollToTop()
+      else
         closeLibraryOnboardingPreview()
     })
 

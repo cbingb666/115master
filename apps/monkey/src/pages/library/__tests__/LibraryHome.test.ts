@@ -1189,6 +1189,20 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it('首次开启影库后从顶部展示首页，不沿用选择目录时的滚动位置', async () => {
+    const media = reactive(mocks.media)
+    media.snapshot.enabled = false
+    const view = await mountHome()
+    const scroll = view.root.querySelector<HTMLElement>('[data-app-library-scroll]')!
+    expect(scroll.querySelector('[data-app-library-onboarding]')).toBeTruthy()
+    scroll.scrollTop = 320
+    media.snapshot.enabled = true
+    await settle()
+    expect(scroll.querySelector('[data-app-lib-hero]')).toBeTruthy()
+    expect(scroll.scrollTop).toBe(0)
+    view.dispose()
+  })
+
   it('关闭开启引导预览后回到影库首页原来的位置', async () => {
     const view = await mountHome()
     const scroll = view.root.querySelector<HTMLElement>('[data-app-library-scroll]')!
