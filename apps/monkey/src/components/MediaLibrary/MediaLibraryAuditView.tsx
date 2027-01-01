@@ -2,6 +2,7 @@ import type { AuditQueryResult, AuditRow, LibraryCounts } from '@115master/media
 import type { MediaLibraryAuditTab } from './panelRoute'
 import { parseFileUid } from '@115master/file-index'
 import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
+import { isUnresolvedShortcut } from '@115master/shared/shortcuts'
 import { Button, Input, Pagination, SegmentedControl, Skeleton, useToast } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -341,8 +342,12 @@ export const MediaLibraryAuditView = defineComponent({
     }
 
     function handleSearchKeydown(event: KeyboardEvent) {
-      if (event.isComposing || searchComposing)
+      if (searchComposing || isUnresolvedShortcut(event)) {
+        // 合成输入中的 Esc 留给输入法，不能冒泡到面板的返回快捷键。
+        if (event.key === 'Escape')
+          event.stopPropagation()
         return
+      }
       if (event.key === 'Enter') {
         event.preventDefault()
         clearSearchTimer()

@@ -2067,12 +2067,24 @@ describe('mediaLibrary UI components', () => {
     search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
 
-    const composingEscape = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })
-    search.dispatchEvent(composingEscape)
-    await nextTick()
-    expect(composingEscape.defaultPrevented).toBe(false)
-    expect(store.panelView).toBe('results')
-    expect(search.value).toBe('星际')
+    for (const source of ['flag', 'keyCode', 'composition']) {
+      if (source === 'composition')
+        search.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      const composingEscape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        isComposing: source === 'flag',
+        keyCode: source === 'keyCode' ? 229 : 27,
+        bubbles: true,
+        cancelable: true,
+      })
+      search.dispatchEvent(composingEscape)
+      await nextTick()
+      expect(composingEscape.defaultPrevented).toBe(false)
+      expect(store.panelView).toBe('results')
+      expect(search.value).toBe('星际')
+      if (source === 'composition')
+        search.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    }
 
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     search.dispatchEvent(escape)
