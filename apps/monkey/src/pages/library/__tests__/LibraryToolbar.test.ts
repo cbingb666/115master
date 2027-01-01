@@ -364,6 +364,34 @@ describe('library toolbar', () => {
     view.dispose()
   })
 
+  it('keeps search composition intact when Escape is pressed during a matching notification', async ({ onTestFinished }) => {
+    const view = await mountToolbar({}, { q: '星际' })
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      view.dispose()
+      vi.useRealTimers()
+    })
+    const field = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
+    field.focus()
+    const media = reactive(mocks.mediaStore)
+    media.displayState = 'building'
+    media.matchingRun = { startedAt: Date.now(), offered: false }
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(view.root.querySelector('.lib-match-brief')).toBeTruthy()
+    for (const source of [{ isComposing: true }, { keyCode: 229 }]) {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...source })
+      field.dispatchEvent(event)
+      await nextTick()
+      expect(event.defaultPrevented).toBe(false)
+      expect(document.activeElement).toBe(field)
+      expect(view.router.currentRoute.value.query.q).toBe('星际')
+    }
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(view.root.querySelector('.lib-match-brief')).toBeNull()
+    expect(document.activeElement).toBe(field)
+  })
+
   it('匹配超过半秒只自动提示一次，三秒收为环，手动展开保持至成功后两秒', async ({ onTestFinished }) => {
     const view = await mountToolbar()
     vi.useFakeTimers()

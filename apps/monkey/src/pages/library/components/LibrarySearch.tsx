@@ -1,3 +1,4 @@
+import { isUnresolvedShortcut } from '@115master/shared/shortcuts'
 import { useEventListener } from '@vueuse/core'
 import { defineComponent, inject, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -83,7 +84,7 @@ export default defineComponent({
     }, { flush: 'post' })
 
     useEventListener(window, 'keydown', (event) => {
-      if (event.defaultPrevented || event.isComposing || field.value?.closest('[inert]') || document.querySelector('dialog[open]'))
+      if (event.defaultPrevented || isUnresolvedShortcut(event) || field.value?.closest('[inert]') || document.querySelector('dialog[open]'))
         return
       const target = event.composedPath()[0]
       if (event.key === '/' && !event.ctrlKey && !event.altKey && !event.metaKey

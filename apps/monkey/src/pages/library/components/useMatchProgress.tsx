@@ -1,4 +1,5 @@
 import type { Ref } from 'vue'
+import { isUnresolvedShortcut } from '@115master/shared/shortcuts'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useMediaLibraryStore } from '@/mediaLibrary'
@@ -74,7 +75,7 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
       close()
   }, true)
   useEventListener(document, 'keydown', (event) => {
-    if (event.key === 'Escape' && mode.value !== 'closed') {
+    if (event.key === 'Escape' && mode.value !== 'closed' && !event.defaultPrevented && !isUnresolvedShortcut(event)) {
       event.preventDefault()
       close(true)
     }
