@@ -9,28 +9,6 @@ import { useMediaLibraryStore } from '@/mediaLibrary'
 import { libraryVisitHistory } from '@/pages/library/visitHistory'
 import { FILE_MENU_CONFIG, LIBRARY_MENU_CONFIG } from './config'
 
-function scanPercentLabel(snapshot: {
-  enabled: boolean
-  syncing: boolean
-  indexPhase?: string
-  progressTotal?: number
-  counts: { presentFiles: number, processed: number }
-}, percent?: number): string | undefined {
-  if (!snapshot.enabled)
-    return undefined
-  const scanning = snapshot.syncing
-    || snapshot.indexPhase === 'scanning_full'
-    || snapshot.indexPhase === 'syncing_incremental'
-  if (!scanning)
-    return undefined
-  if (percent !== undefined)
-    return `${percent}%`
-  const total = snapshot.progressTotal ?? snapshot.counts.presentFiles
-  if (total <= 0)
-    return '扫描中'
-  return `${Math.max(0, Math.min(99, Math.floor((snapshot.counts.processed / total) * 100)))}%`
-}
-
 const Menu = defineComponent({
   name: 'Menu',
   props: {
@@ -54,11 +32,8 @@ const Menu = defineComponent({
       const snapshot = store.snapshot
       if (!snapshot.enabled)
         return undefined
-      const scanning = scanPercentLabel(snapshot, store.percent)
-      if (scanning) {
-        const ariaLabel = scanning === '扫描中' ? '扫描中' : `扫描中 ${scanning}`
-        return { text: scanning, tone: 'scanning' as const, ariaLabel, title: `影库${ariaLabel}` }
-      }
+      if (snapshot.syncing || store.displayState === 'building')
+        return undefined
       const pending = issueCounts(snapshot.counts).total
       if (pending <= 0)
         return undefined
@@ -102,7 +77,7 @@ const Menu = defineComponent({
     function renderLink(menu: MenuItem) {
       const active = isActive(menu)
       const badge = menu.id === 'library' ? libraryBadge.value : undefined
-      const pending = badge?.tone === 'pending' ? badge : undefined
+      const pending = badge
       const target = menu.id === 'library'
         ? (libraryHistory?.sidebarTarget(false) ?? menu.to)
         : menu.to
@@ -132,17 +107,6 @@ const Menu = defineComponent({
               aria-hidden="true"
             />
             {menu.name}
-            {badge?.tone === 'scanning' && (
-              <span
-                class="bg-primary/10 text-primary ml-auto rounded-full px-1.5 py-0.5 text-xs leading-none font-semibold tabular-nums"
-                data-app-menu-library-badge=""
-                data-badge-tone={badge.tone}
-                aria-label={badge.ariaLabel}
-                title={badge.title}
-              >
-                {badge.text}
-              </span>
-            )}
           </RouterLink>
           {pending && (
             <RouterLink

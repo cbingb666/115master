@@ -955,6 +955,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     policyVersion: number,
     matchedSource?: string,
     initialOverrideLockedAtMs?: number,
+    attempted = false,
   ): Promise<{ binding: MediaBinding, stale: boolean }> {
     const guard = await resolveWritableBinding(binding, initialOverrideLockedAtMs)
     if (guard.stale)
@@ -982,6 +983,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       failureReason,
       pendingRetry: false,
       waitingForSource: true,
+      // 只有实际执行的查询才占用续配次数，其他文件传播过来的冷却不计入。
+      sourceWaitAttempts: (latest.waitingForSource && !latest.pendingRetry ? latest.sourceWaitAttempts ?? 0 : 0) + Number(attempted),
       retryCount: latest.retryCount ?? 0,
       retryNotBeforeMs: retryAtMs,
       scrapedAtMs: now,
@@ -1503,6 +1506,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         policy.version,
         outcome.matchedSource,
         initialOverrideLockedAtMs,
+        true,
       )
       const shouldReschedule = !settled.stale
         || (settled.binding.status !== 'matched' && settled.binding.status !== 'unmatched')
@@ -1592,8 +1596,24 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         return
 
       categoryByUid.set(next.fileUid, binding.parsedIdentity.category)
-      if (binding.status === 'failed' && binding.waitingForSource && !binding.pendingRetry && options.canResumeSource?.() === false)
-        return
+      if (binding.status === 'failed' && binding.waitingForSource && !binding.pendingRetry) {
+        // 保留最后一次冷却，跨重启也只在到期后交还手动操作，不再访问资料源。
+        if ((binding.sourceWaitAttempts ?? 0) > retryLimit() && binding.retryNotBeforeMs !== undefined && binding.retryNotBeforeMs <= clock.now()) {
+          await store.upsertBindings([{
+            ...binding,
+            waitingForSource: undefined,
+            sourceWaitAttempts: undefined,
+            retryNotBeforeMs: undefined,
+            failureReason: `${binding.failureReason || '来源暂不可用'}（自动续配已结束）`,
+            updatedAtMs: clock.now(),
+          }])
+          onRecordUpdated?.({ fileUid: binding.fileUid })
+          onProgressChanged?.()
+          return
+        }
+        if (options.canResumeSource?.() === false)
+          return
+      }
       const resolvedDedupeKey = binding.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity)
       if (resolvedDedupeKey) {
         taskState.dedupeKey = resolvedDedupeKey

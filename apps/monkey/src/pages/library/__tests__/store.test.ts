@@ -210,6 +210,18 @@ describe('library data store refresh and folder metadata', () => {
       read.mockRestore()
     }
   })
+  it('收藏网络失败不缓存失败结果，再次进入可以恢复', async () => {
+    const store = useLibraryDataStore()
+    await store.ensureLoaded()
+    const read = mocks.media.getFavoriteVideoUids.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(['drive::1'])
+    await store.refreshFavorites()
+    expect(store.favoritesError).toBeTruthy()
+    await store.refreshFavorites()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(store.favoritesError).toBeFalsy()
+    expect(store.favoriteRanks.has('drive::1')).toBe(true)
+  })
+
   it('收藏读取合并并发、覆盖索引并接收本地变更，过期后以服务端空收藏为准', async () => {
     vi.useFakeTimers()
     const store = useLibraryDataStore()

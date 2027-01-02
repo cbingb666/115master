@@ -742,7 +742,7 @@ describe('mediaLibrary UI components', () => {
     syncBtn.click()
     expect(mockState.triggerIncrementalSync).toHaveBeenCalledTimes(1)
     expect(mockState.triggerIncrementalSync).toHaveBeenCalledWith({ reason: 'manual' })
-    expect(mockState.toastInfo).toHaveBeenCalledWith('已开始同步，正在检查新增视频')
+    expect(mockState.toastInfo).not.toHaveBeenCalled()
     await nextTick()
     expect(syncBtn.disabled).toBe(true)
     sync.resolve()
@@ -2286,6 +2286,58 @@ describe('mediaLibrary UI components', () => {
     expect(store.panelView).toBe('results')
     expect(store.panelOpen).toBe(true)
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+  })
+
+  it('最后一次来源冷却期间说明手动处理时间，不承诺继续自动查询', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    mockState.auditResult = {
+      rows: [makeAuditRow('1', {
+        status: 'failed',
+        waitingForSource: true,
+        sourceWaitAttempts: 6,
+        retryNotBeforeMs: Date.now() + 60_000,
+      })],
+      total: 1,
+      counts: makeCounts({ totalFiles: 1, presentFiles: 1, failed: 1, processed: 1, retrying: 1 }),
+    }
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-row]')?.textContent).toContain('已达续配上限'))
+    expect(host.querySelector('[data-ml-audit-row]')?.textContent).toContain('后可手动重试')
+    expect(host.querySelector('[data-ml-retry-row], [data-ml-correct]')).toBeNull()
+  })
+
+  it('关闭自动续配后到期才允许手动重试，不需要切换页面', async () => {
+    const { useBrowsingPreferences } = await import('@/hooks/useBrowsingPreferences')
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    const resume = useBrowsingPreferences().autoResumeMatching
+    const previous = resume.value
+    vi.useFakeTimers()
+    try {
+      resume.value = false
+      mockState.auditResult = {
+        rows: [makeAuditRow('1', { status: 'failed', waitingForSource: true, retryNotBeforeMs: Date.now() + 60_000 })],
+        total: 1,
+        counts: makeCounts({ totalFiles: 1, presentFiles: 1, failed: 1, processed: 1, retrying: 1 }),
+      }
+      await mountBoth()
+      const store = useMediaLibraryStore()
+      store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts })
+      store.openPanel('results')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(host.querySelector('[data-ml-audit-row]')?.textContent).toContain('后可手动重试')
+      expect(host.querySelector('[data-ml-retry-row], [data-ml-correct]')).toBeNull()
+      await vi.advanceTimersByTimeAsync(59_000)
+      expect(host.querySelector('[data-ml-correct]')).toBeTruthy()
+      host.querySelector<HTMLButtonElement>('[data-ml-retry-row]')!.click()
+      expect(mockState.retryItems).toHaveBeenCalledOnce()
+    }
+    finally {
+      resume.value = previous
+      vi.useRealTimers()
+    }
   })
 
   it('distinguishes queued retries, scheduled auto retries and plain failures in audit rows', async () => {

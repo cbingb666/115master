@@ -392,6 +392,7 @@ export function buildAuditRow(
     ...(binding.contentChangedWarning ? { contentChangedWarning: true } : {}),
     ...(override ? { overrideMode: override.mode } : {}),
     retryCount: binding.retryCount,
+    ...(binding.waitingForSource && binding.sourceWaitAttempts ? { sourceWaitAttempts: binding.sourceWaitAttempts } : {}),
     ...(binding.waitingForSource ? { waitingForSource: true } : {}),
     ...(binding.retryNotBeforeMs !== undefined ? { retryNotBeforeMs: binding.retryNotBeforeMs } : {}),
     ...(binding.pendingRetry ? { pendingRetry: true } : {}),

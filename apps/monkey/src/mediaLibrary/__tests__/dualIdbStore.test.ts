@@ -900,7 +900,12 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     expect(validated).toEqual(['gp'])
   })
 
-  it('wakes accountWaiters on logout, resets totalKnown on cleared, and filters notifyOfflineCompleted by folder scope', async () => {
+  it('wakes accountWaiters on logout, resets totalKnown on cleared, and filters notifyOfflineCompleted by folder scope', async ({ onTestFinished }) => {
+    const { userSettings } = await import('@/utils/userSettings')
+    userSettings.value.autoMatchNewVideos = true
+    onTestFinished(() => {
+      userSettings.value.autoMatchNewVideos = false
+    })
     const { useGallerySettings } = await import('@/gallery/preferences')
     const { useMediaLibraryStore } = await import('../store')
     const { drive115 } = await import('@/utils/drive115Instance')
@@ -1132,6 +1137,39 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     }
   })
 
+  it('resumes an interrupted initial scan and reopens the committed library without new requests', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    let release!: () => void
+    testCtx.state.filesGate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const first = store.enable()
+    await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('scanning_full'))
+    expect(store.snapshot.enabled).toBe(true)
+    await store.triggerIncrementalSync({ reason: 'manual' })
+    expect(testCtx.state.syncDeltaCalls).toBe(0)
+    store.$dispose()
+    release()
+    await first
+
+    setActivePinia(createPinia())
+    const resumed = useMediaLibraryStore()
+    await vi.waitFor(() => expect(resumed.snapshot.counts.matched).toBe(2))
+    expect(testCtx.state.syncScopesCalls).toBe(2)
+    const scrapes = testCtx.state.scrapeCalls
+    resumed.$dispose()
+
+    setActivePinia(createPinia())
+    const reopened = useMediaLibraryStore()
+    await reopened.whenReady()
+    expect(reopened.snapshot.counts.matched).toBe(2)
+    expect(testCtx.state.syncScopesCalls).toBe(2)
+    expect(testCtx.state.syncDeltaCalls).toBe(0)
+    expect(testCtx.state.scrapeCalls).toBe(scrapes)
+  })
+
   it('skips automatic syncs and offline matching when auto-match new videos is off, but keeps manual sync', async () => {
     const { userSettings } = await import('@/utils/userSettings')
     const { useMediaLibraryStore } = await import('../store')
@@ -1143,6 +1181,8 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       await store.whenReady()
       await store.enable()
       await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+      expect(testCtx.state.syncScopesCalls).toBe(1)
+      expect(testCtx.state.syncDeltaCalls).toBe(0)
       const deltaBefore = testCtx.state.syncDeltaCalls
       await store.triggerIncrementalSync({ reason: 'open' })
       await store.triggerIncrementalSync({ reason: 'idle' })
@@ -1330,7 +1370,12 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     }
   })
 
-  it('waits for an in-flight engine sync before clearing so stale writes cannot repopulate the library', async () => {
+  it('waits for an in-flight engine sync before clearing so stale writes cannot repopulate the library', async ({ onTestFinished }) => {
+    const { userSettings } = await import('@/utils/userSettings')
+    userSettings.value.autoMatchNewVideos = true
+    onTestFinished(() => {
+      userSettings.value.autoMatchNewVideos = false
+    })
     const { useMediaLibraryStore } = await import('../store')
     const store = useMediaLibraryStore()
     await store.whenReady()
@@ -1512,7 +1557,12 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     }
   })
 
-  it('restores totalKnown after reload and keeps pause/resume during incremental sync delta-only', async () => {
+  it('restores totalKnown after reload and keeps pause/resume during incremental sync delta-only', async ({ onTestFinished }) => {
+    const { userSettings } = await import('@/utils/userSettings')
+    userSettings.value.autoMatchNewVideos = true
+    onTestFinished(() => {
+      userSettings.value.autoMatchNewVideos = false
+    })
     const { useMediaLibraryStore } = await import('../store')
     const store = useMediaLibraryStore()
     await store.whenReady()
@@ -1564,7 +1614,12 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     }
   })
 
-  it('retries a failed incremental sync with delta instead of escalating to full scan', async () => {
+  it('retries a failed incremental sync with delta instead of escalating to full scan', async ({ onTestFinished }) => {
+    const { userSettings } = await import('@/utils/userSettings')
+    userSettings.value.autoMatchNewVideos = true
+    onTestFinished(() => {
+      userSettings.value.autoMatchNewVideos = false
+    })
     const { useMediaLibraryStore } = await import('../store')
     const store = useMediaLibraryStore()
     await store.whenReady()

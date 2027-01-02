@@ -735,6 +735,54 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     library.dispose()
   })
 
+  it.each([
+    { allSourcesCooldown: false, limit: 0 },
+    { allSourcesCooldown: false, limit: 1 },
+    { allSourcesCooldown: true, limit: 1 },
+  ])('bounds repeated source cooldown across restart without shortening it ($allSourcesCooldown, $limit)', async ({ allSourcesCooldown, limit }) => {
+    const srcId = createSourceId('local', 'bounded')
+    const clock = createVirtualClock(1_000_000)
+    const store = createMemoryMediaLibraryStore()
+    const { source } = createMutableSource(srcId, [makeVideoInput('v1', 'Example.2024.mkv')])
+    const index = createFileIndexEngine({ source, store: createMemoryFileIndexStore(), now: clock.now })
+    await index.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+    const uid = createFileUid(srcId, 'v1')
+    let calls = 0
+    const open = () => createMediaLibraryEngine({
+      indexReader: index.asReader(),
+      store,
+      scraper: createStubScraper(async () => {
+        calls++
+        if (calls === limit + 2)
+          return { status: 'matched', result: makeResult('Example', { tmdbId: '13' }), matchedSource: 'JustWatch', elapsedMs: 1 }
+        return { status: 'failed', failureReason: '来源暂不可用', allSourcesCooldown, retryAfterMs: 60_000, elapsedMs: 1 }
+      }),
+      initialPolicy: makePolicy(),
+      clock,
+      maxAutoRetries: limit,
+      backgroundTickDelayMs: 10,
+      autoSyncOnChanges: false,
+    })
+    const first = open()
+    await first.enable()
+    await first.syncFromIndex(srcId)
+    await clock.advance(limit * 60_000 + 1000)
+    expect(calls).toBe(limit + 1)
+    expect(await first.retryItems([uid])).toBe(0)
+    first.dispose()
+    const second = open()
+    await second.init()
+    await clock.advance(180_000)
+    expect(calls).toBe(limit + 1)
+    expect((await store.getBinding(uid))?.retryNotBeforeMs).toBeUndefined()
+    expect((await store.getBinding(uid))?.failureReason).toContain('自动续配已结束')
+    expect(await second.retryItems([uid])).toBe(1)
+    await clock.advance(100)
+    expect(calls).toBe(limit + 2)
+    expect((await store.getBinding(uid))?.status).toBe('matched')
+    second.dispose()
+  })
+
   it('sleeps without incrementing retryCount on allSourcesCooldown and persists retryNotBeforeMs across restarts', async () => {
     const srcId = createSourceId('local', 'backoff')
     const indexStore = createMemoryFileIndexStore()

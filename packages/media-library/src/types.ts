@@ -167,6 +167,7 @@ export interface MediaBinding {
   retryCount: number
   matchCandidates?: MediaRecordRow[]
   waitingForSource?: boolean
+  sourceWaitAttempts?: number
   retryNotBeforeMs?: number
   failureReason?: string
   scrapedAtMs?: number
@@ -350,6 +351,7 @@ export interface AuditRow {
   overrideMode?: ManualOverride['mode']
   retryCount: number
   waitingForSource?: boolean
+  sourceWaitAttempts?: number
   retryNotBeforeMs?: number
   /** 已进入失败重试队列（等待重新匹配） */
   pendingRetry?: boolean

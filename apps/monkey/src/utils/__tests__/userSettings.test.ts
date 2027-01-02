@@ -25,7 +25,7 @@ const defaults = {
   showOfficialActressAvatar: false,
   showDriveActressAvatar: false,
   showPlayerMovieInfo: false,
-  autoMatchNewVideos: true,
+  autoMatchNewVideos: false,
   autoResumeMatching: true,
   matchRetryLimit: 5,
   matchTimeoutSeconds: 5,
@@ -486,14 +486,14 @@ it.each([undefined, null, true, 'invalid', {}, []].map(motion => ({ motion })))(
   expect(new UserSettings().value.motion).toBe('system')
 })
 
-it('保存并恢复自动匹配新视频偏好，非法值回退到开启', () => {
-  expect(new UserSettings().value.autoMatchNewVideos).toBe(true)
-  const settings = new UserSettings()
-  settings.value.autoMatchNewVideos = false
+it('保存并恢复自动匹配新视频偏好，默认关闭自动查新', () => {
   expect(new UserSettings().value.autoMatchNewVideos).toBe(false)
+  const settings = new UserSettings()
+  settings.value.autoMatchNewVideos = true
+  expect(new UserSettings().value.autoMatchNewVideos).toBe(true)
   settings.destroy()
   localStorage.setItem(storageKey, JSON.stringify({ autoMatchNewVideos: 'false' }))
-  expect(new UserSettings().value.autoMatchNewVideos).toBe(true)
+  expect(new UserSettings().value.autoMatchNewVideos).toBe(false)
 })
 
 it('保存续配、超时和重试偏好，旧配置使用默认值', () => {

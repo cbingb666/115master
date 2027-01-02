@@ -127,7 +127,6 @@ export default defineComponent({
       busy.value = true
       try {
         await mediaLibrary.updateScope(mediaLibrary.snapshot.scope)
-        toast.success('已重新开始扫描')
       }
       catch (cause) {
         toast.error(formatLibraryError(cause, '重试失败，请稍后重试'))
@@ -389,7 +388,7 @@ export default defineComponent({
                     htmlFor="pref-library-auto-match"
                     description={browsing.autoMatchNewVideos.value
                       ? (enabled.value ? '为新视频查找海报、评分和简介。' : '启用影库后，自动补全海报、评分和简介。')
-                      : (enabled.value ? '仍可在影库中手动匹配。' : '开启影库后可手动匹配。')}
+                      : '首次扫描会匹配影片。之后可在影库中手动更新。'}
                   >
                     {({ id }: FieldRowSlotProps) => (
                       <Switch

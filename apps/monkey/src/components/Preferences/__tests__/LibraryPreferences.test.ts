@@ -484,7 +484,6 @@ describe('library preferences', () => {
     expect(retry.textContent).toContain('重试')
     retry.click()
     await vi.waitFor(() => expect(state.updateScope).toHaveBeenCalledWith({ mode: 'all', folders: [] }))
-    await vi.waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('已重新开始扫描'))
 
     state.snapshotRef!.error = { kind: 'folder_unavailable', message: '所选目录已不可用，请重新选择目录。' }
     await nextTick()

@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import { issueCounts } from '@115master/media-library'
 import { isUnresolvedShortcut } from '@115master/shared/shortcuts'
-import { useEventListener, useMediaQuery } from '@vueuse/core'
+import { useEventListener } from '@vueuse/core'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMediaLibraryStore } from '@/mediaLibrary'
@@ -10,9 +10,8 @@ import './matchProgress.css'
 export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, menuOpen: Ref<boolean>) {
   const data = useMediaLibraryStore()
   const router = useRouter()
-  const narrow = useMediaQuery('(width < 600px)')
   const windowRef = ref<HTMLElement>()
-  const mode = ref<'closed' | 'brief' | 'open'>('closed')
+  const mode = ref<'closed' | 'open'>('closed')
   const retrying = ref(false)
   const interrupted = computed(() => Boolean(data.snapshot.error || data.snapshot.backgroundPaused))
   const issues = computed(() => issueCounts(data.snapshot.counts))
@@ -52,35 +51,14 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
   }
 
   function expand() {
-    if (data.matchingRun)
-      data.matchingRun.offered = true
     mode.value = 'open'
     void nextTick(() => windowRef.value?.focus({ preventScroll: true }))
   }
 
   watch(() => data.snapshot.uid, () => close())
-  watch(() => data.matchingRun, (run, _, cleanup) => {
-    if (!run || run.offered)
-      return
-    const timer = setTimeout(() => {
-      run.offered = true
-      if (!narrow.value && !menuOpen.value && !data.panelOpen && mode.value === 'closed' && !document.querySelector('dialog[open]'))
-        mode.value = 'brief'
-    }, Math.max(0, run.startedAt + 500 - Date.now()))
-    cleanup(() => clearTimeout(timer))
-  }, { immediate: true })
-
-  watch([mode, running, available, narrow, menuOpen, () => data.panelOpen], ([current, active, hasStatus, small, menu, panel], _, cleanup) => {
-    if (current === 'closed')
-      return
-    if (menu || panel || (current === 'brief' && (!active || small))) {
-      close()
-      return
-    }
-    if (current === 'brief' || !hasStatus) {
-      const timer = setTimeout(() => close(windowRef.value?.contains(document.activeElement)), current === 'brief' ? 3000 : 2000)
-      cleanup(() => clearTimeout(timer))
-    }
+  watch([available, menuOpen, () => data.panelOpen], ([hasStatus, menu, panel]) => {
+    if (mode.value === 'open' && (!hasStatus || menu || panel))
+      close(windowRef.value?.contains(document.activeElement))
   })
   useEventListener(document, 'pointerdown', (event) => {
     if (mode.value !== 'closed' && !windowRef.value?.contains(event.target as Node))
@@ -116,25 +94,9 @@ export function useMatchProgress(trigger: Ref<HTMLButtonElement | undefined>, me
     }
   }
 
-  function ring() {
-    return <i class="lib-match-ring" aria-hidden="true" style={{ '--progress': `${data.percent ?? 25}%` }} data-unknown={data.percent === undefined || undefined} />
-  }
-
   function render() {
-    if (mode.value === 'brief') {
-      return (
-        <button ref={windowRef} type="button" class="lib-match-popup lib-match-brief" aria-label={`查看进度，正在匹配 ${amount.value}`} onClick={expand}>
-          {ring()}
-          <span>正在匹配</span>
-          <span class="ml-auto tabular-nums">{amount.value}</span>
-        </button>
-      )
-    }
-    if (mode.value === 'closed') {
-      if (running.value)
-        return data.snapshot.counts.matched === 0 ? null : ring()
-      return available.value ? <i class="lib-match-dot" aria-hidden="true" /> : null
-    }
+    if (mode.value === 'closed')
+      return !running.value && available.value ? <i class="lib-match-dot" aria-hidden="true" /> : null
     const { counts } = data.snapshot
     const { automatic, manual } = issues.value
     return (

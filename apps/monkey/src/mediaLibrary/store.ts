@@ -56,6 +56,7 @@ import {
 } from './driveAdapter'
 import { refreshFilmRecord } from './filmRefresh'
 import { createJavDbRatingRepair } from './javDbRating'
+import { matchPending } from './matchAvailability'
 import { normalizeLibraryScope } from './types'
 
 export type MediaLibraryPanelView = 'home' | 'scope' | 'pick' | 'results'
@@ -123,15 +124,20 @@ const ENABLED_HINT_STORAGE_PREFIX = '115Master_media_library_enabled_'
 const HOST_ERROR_STORAGE_PREFIX = '115Master_media_library_error_'
 const VALID_LIBRARY_ERROR_KINDS = new Set(['network', 'auth', 'captcha', 'rate_limit', 'folder_unavailable', 'unknown'])
 
-export function hasStoredMediaLibraryEnabledHint(uid: string | undefined): boolean {
+function storedLibraryHint(uid: string | undefined) {
   if (!uid || typeof localStorage === 'undefined')
-    return false
+    return
   try {
-    return localStorage.getItem(`${ENABLED_HINT_STORAGE_PREFIX}${uid}`) === '1'
+    return localStorage.getItem(`${ENABLED_HINT_STORAGE_PREFIX}${uid}`)
   }
   catch {
-    return false
+    return undefined
   }
+}
+
+export function hasStoredMediaLibraryEnabledHint(uid: string | undefined): boolean {
+  const hint = storedLibraryHint(uid)
+  return hint === '1' || hint === 'scanning'
 }
 
 export function hasAnyStoredMediaLibraryEnabledHint(): boolean {
@@ -140,7 +146,7 @@ export function hasAnyStoredMediaLibraryEnabledHint(): boolean {
   try {
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i)
-      if (key?.startsWith(ENABLED_HINT_STORAGE_PREFIX) && localStorage.getItem(key) === '1')
+      if (key?.startsWith(ENABLED_HINT_STORAGE_PREFIX) && hasStoredMediaLibraryEnabledHint(key.slice(ENABLED_HINT_STORAGE_PREFIX.length)))
         return true
     }
   }
@@ -148,12 +154,12 @@ export function hasAnyStoredMediaLibraryEnabledHint(): boolean {
   return false
 }
 
-function writeStoredEnabledHint(uid: string, enabled: boolean): void {
+function writeStoredEnabledHint(uid: string, enabled: boolean | 'scanning'): void {
   if (!uid || typeof localStorage === 'undefined')
     return
   try {
     if (enabled)
-      localStorage.setItem(`${ENABLED_HINT_STORAGE_PREFIX}${uid}`, '1')
+      localStorage.setItem(`${ENABLED_HINT_STORAGE_PREFIX}${uid}`, enabled === true ? '1' : enabled)
     else
       localStorage.removeItem(`${ENABLED_HINT_STORAGE_PREFIX}${uid}`)
   }
@@ -627,8 +633,11 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       })
     }
     finally {
-      if (active.activeSyncController === controller)
+      if (active.activeSyncController === controller) {
         active.activeSyncController = undefined
+        if (!signal.aborted && storedLibraryHint(active.uid) === 'scanning')
+          writeStoredEnabledHint(active.uid, true)
+      }
     }
   }
 
@@ -715,11 +724,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       const becameLeader = !nextRuntime.wasLeader && next.isLeader
       nextRuntime.wasLeader = next.isLeader
       publishSnapshot(nextRuntime, next)
-      if (becameLeader && next.enabled && catalogInit.value.kind === 'ready' && !nextRuntime.initialOpenSyncTriggered) {
-        nextRuntime.initialOpenSyncTriggered = true
-        if (browsing.autoMatchNewVideos.value)
-          void triggerIncrementalSync({ reason: 'open' })
-      }
+      if (becameLeader && next.enabled && catalogInit.value.kind === 'ready')
+        onLibraryLeader(nextRuntime)
     })
 
     function flushRecordUpdates() {
@@ -921,6 +927,20 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     void initializeRuntime(nextRuntime)
   }
 
+  function onLibraryLeader(active: AccountRuntime) {
+    if (active.initialOpenSyncTriggered)
+      return
+    active.initialOpenSyncTriggered = true
+    // 仅恢复被关闭页面打断的首次扫描。已完成的空库和失败的任务都不自动重扫。
+    if (storedLibraryHint(active.uid) === 'scanning' && !active.hostError) {
+      active.remoteSyncing = false
+      void runIndexSync(active, { mode: 'full' })
+    }
+    else if (browsing.autoMatchNewVideos.value) {
+      void triggerIncrementalSync({ reason: 'open' })
+    }
+  }
+
   async function initializeRuntime(active: AccountRuntime) {
     catalogInit.value = { kind: 'loading' }
     try {
@@ -931,16 +951,16 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       // 已开启的影库丢失范围时，也不能在下次打开时自动扫全盘。
       if (initial.enabled)
         active.scope = readStoredScope(active.uid) ?? { mode: 'folders', folders: [] }
-      writeStoredEnabledHint(active.uid, initial.enabled)
+      if (initial.enabled && storedLibraryHint(active.uid) === 'scanning')
+        active.remoteSyncing = !initial.isLeader
+      else
+        writeStoredEnabledHint(active.uid, initial.enabled)
       active.wasLeader = initial.isLeader
       restoreKnownStateFromExisting(active, initial.counts)
       publishSnapshot(active, initial)
       catalogInit.value = { kind: 'ready' }
-      if (initial.enabled && initial.isLeader && !active.initialOpenSyncTriggered) {
-        active.initialOpenSyncTriggered = true
-        if (browsing.autoMatchNewVideos.value)
-          void triggerIncrementalSync({ reason: 'open' })
-      }
+      if (initial.enabled && initial.isLeader)
+        onLibraryLeader(active)
     }
     catch (cause) {
       active.initializationError = cause instanceof Error ? cause : new Error('影库索引初始化失败')
@@ -1002,12 +1022,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   })
 
   const displayState = computed<MediaLibraryDisplayState>(() => deriveMediaLibraryDisplayState(snapshot.value))
-  /** 任务跨首页、详情及网盘标签导航存续，进度提示只在同一次任务中自动出现一次。 */
-  const matchingRun = shallowRef<{ startedAt: number, offered: boolean, firstMatch: boolean }>()
-  watch([() => snapshot.value.uid, () => displayState.value === 'building'], ([, running]) => {
-    const firstMatch = !snapshot.value.counts.matched
-    matchingRun.value = running ? { startedAt: Date.now(), offered: firstMatch, firstMatch } : undefined
-  }, { immediate: true })
   const percent = computed<number | undefined>(() =>
     snapshot.value.indexPhase === 'scanning_full'
       ? undefined
@@ -1137,14 +1151,27 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
           throw new Error('账号信息尚未就绪，请稍后重试')
         if (owner && owner !== active)
           throw new Error('账号已切换，请重新选择扫描目录。')
-        const selection = scope ?? active.draft
-        saveScope(active, selection ?? active.scope)
-        await active.libraryEngine.enable()
-        if (runtime !== active)
-          return
-        writeStoredEnabledHint(active.uid, true)
-        publishSnapshot(active)
-        await runIndexSync(active, { mode: 'full' })
+        const start = async () => {
+          if (runtime !== active)
+            return
+          saveScope(active, scope ?? active.draft ?? active.scope)
+          active.initialOpenSyncTriggered = true
+          await active.libraryEngine.enable()
+          if (runtime !== active)
+            return
+          writeStoredEnabledHint(active.uid, 'scanning')
+          await runIndexSync(active, { mode: 'full' })
+        }
+        // 索引写锁会排队，首次开启只应由一个标签执行，其他标签跟随广播。
+        if (typeof navigator !== 'undefined' && navigator.locks) {
+          await navigator.locks.request(`${active.coordinator.fileIndexLockKey}:enable`, { ifAvailable: true }, async (lock) => {
+            if (lock)
+              await start()
+          })
+        }
+        else {
+          await start()
+        }
       }
       finally {
         enableTask = null
@@ -1223,6 +1250,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   async function triggerIncrementalSync(options?: { force?: boolean, reason?: 'open' | 'idle' | 'background' | 'manual' }) {
     if (!runtime || !snapshot.value.enabled)
+      return
+    if (runtime.activeSyncController || runtime.remoteSyncing)
       return
     if (options?.reason !== 'manual' && !browsing.autoMatchNewVideos.value)
       return
@@ -1648,8 +1677,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const binding = await active?.libraryStore.getBinding(uid)
     if (!active || runtime !== active || !snapshot.value.enabled || binding?.presence !== 'present' || binding.sourceId !== active.sourceId)
       throw new Error('文件已不在当前影库。')
-    const manualResume = binding.waitingForSource && !browsing.autoResumeMatching.value && (binding.retryNotBeforeMs ?? Infinity) <= Date.now()
-    if (binding.pendingRetry || (binding.retryNotBeforeMs !== undefined && !manualResume) || binding.status === 'pending')
+    if (matchPending(binding, browsing.autoResumeMatching.value, Date.now()))
       throw new Error('正在等待匹配，请稍后再试。')
     const lockedAtMs = Date.now()
     if (change === 'restore') {
@@ -1755,7 +1783,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     localCatalog,
     retryLocalCatalog,
     displayState,
-    matchingRun,
     percent,
     isEnabled,
     isAccountReady,

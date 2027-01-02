@@ -544,7 +544,6 @@ export const MediaLibraryPanel = defineComponent({
       if (actionPending.value)
         return
       actionPending.value = true
-      toast.info('已开始同步，正在检查新增视频')
       try {
         await mediaLibrary.triggerIncrementalSync({ reason: 'manual' })
       }
@@ -728,9 +727,7 @@ export const MediaLibraryPanel = defineComponent({
               icon: I.MEDIA_LIBRARY,
               iconClass: 'ml-state-icon',
               title: '正在扫描网盘视频目录',
-              description: autoMatchEnabled
-                ? '扫描完成后会自动匹配海报与简介。'
-                : '扫描完成后，点「立即同步」开始匹配。',
+              description: '扫描完成后会自动匹配海报与简介。',
             }
           }
           if (!snap.totalKnown) {

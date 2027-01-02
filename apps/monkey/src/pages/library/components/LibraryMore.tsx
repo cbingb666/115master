@@ -23,7 +23,6 @@ export default defineComponent({
     refreshFilm: Function as PropType<() => void>,
     refreshingFilm: Boolean,
     onboarding: Boolean,
-    progressRequest: Number,
   },
   setup(props) {
     const router = useRouter()
@@ -37,7 +36,6 @@ export default defineComponent({
     const list = ref<HTMLElement>()
     const open = ref(false)
     const progress = useMatchProgress(trigger, open)
-    watch(() => props.progressRequest, progress.expand)
     const sources = ref(false)
     const dark = ref(false)
     const rows = computed(() => detailSources(props.record))
@@ -173,6 +171,8 @@ export default defineComponent({
     function menu() {
       return (
         <>
+          {!props.onboarding && data.snapshot.enabled && !data.snapshot.syncing && data.displayState !== 'building'
+            && option('更新影库', I.RESTART, () => void data.triggerIncrementalSync({ reason: 'manual' }), { 'data-action': 'update-library' })}
           {!props.onboarding && data.snapshot.enabled && option('扫描与匹配', I.MEDIA_LIBRARY, () => data.openPanel('home', trigger.value), {
             'data-action': 'open-panel',
             'aria-description': scanStatus.value,

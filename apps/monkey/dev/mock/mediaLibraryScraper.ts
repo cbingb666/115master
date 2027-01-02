@@ -285,6 +285,15 @@ export function createMockScraperEngine(): ScraperEngine {
       const { input, policy, priority, signal } = req
       signal.throwIfAborted()
 
+      if (scenario.get('mlMatch') === 'waiting' && priority > 1) {
+        return {
+          status: 'failed',
+          failureReason: '演示资料源暂不可用',
+          retryAfterMs: 300_000,
+          elapsedMs: 1,
+        }
+      }
+
       if (policy.nfoEnabled && input.loadLocalNfo) {
         const localMovie = await input.loadLocalNfo(signal, localNfoHelpers)
         signal.throwIfAborted()

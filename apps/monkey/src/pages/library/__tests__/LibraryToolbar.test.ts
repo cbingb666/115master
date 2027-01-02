@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => ({
     displayState: 'ready',
     openPanel: vi.fn(),
     panelOpen: false,
-    matchingRun: undefined as { startedAt: number, offered: boolean } | undefined,
   },
   openPreferences: vi.fn(),
 }))
@@ -101,7 +100,6 @@ describe('library toolbar', () => {
       indexPhase: 'idle',
       counts: { presentFiles: 10, processed: 10, unmatched: 0, failed: 0 },
     }
-    mocks.mediaStore.matchingRun = undefined
     mocks.mediaStore.percent = undefined
     mocks.mediaStore.displayState = 'ready'
     document.body.replaceChildren()
@@ -363,10 +361,9 @@ describe('library toolbar', () => {
     field.focus()
     const media = reactive(mocks.mediaStore)
     media.displayState = 'building'
-    media.matchingRun = { startedAt: Date.now(), offered: false }
     await nextTick()
     await vi.advanceTimersByTimeAsync(500)
-    expect(view.root.querySelector('.lib-match-brief')).toBeTruthy()
+    expect(view.root.querySelector('.lib-match-brief')).toBeNull()
     for (const source of [{ isComposing: true }, { keyCode: 229 }]) {
       const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...source })
       field.dispatchEvent(event)
@@ -380,7 +377,7 @@ describe('library toolbar', () => {
     expect(document.activeElement).toBe(field)
   })
 
-  it('匹配超过半秒只自动提示一次，三秒收为环，手动展开保持至成功后两秒', async ({ onTestFinished }) => {
+  it('整理时仅在标题旁展示状态，完成后静默消失', async ({ onTestFinished }) => {
     const view = await mountToolbar()
     vi.useFakeTimers()
     onTestFinished(() => {
@@ -389,25 +386,18 @@ describe('library toolbar', () => {
     })
     const media = reactive(mocks.mediaStore)
     media.displayState = 'building'
-    media.matchingRun = { startedAt: Date.now(), offered: false }
     await nextTick()
     const popup = () => view.root.querySelector<HTMLButtonElement>('.lib-match-popup')
-    await vi.advanceTimersByTimeAsync(499)
+    await vi.advanceTimersByTimeAsync(3500)
     expect(popup()).toBeNull()
-    await vi.advanceTimersByTimeAsync(1)
-    expect(popup()?.textContent).toBe('正在匹配10')
-    expect(media.matchingRun.offered).toBe(true)
-    await vi.advanceTimersByTimeAsync(3000)
-    expect(popup()).toBeNull()
-    expect(view.root.querySelector('.lib-detail-more > .lib-match-ring')).toBeTruthy()
+    expect(view.root.querySelector('.lib-match-ring')).toBeNull()
+    expect(view.root.querySelector('[data-app-lib-activity]')?.textContent).toBe('整理中')
     view.root.querySelector<HTMLButtonElement>('[data-action="match-progress"]')!.click()
     await vi.advanceTimersByTimeAsync(5000)
     expect(popup()?.textContent).toContain('已处理 10')
     media.displayState = 'ready'
-    media.matchingRun = undefined
-    await vi.advanceTimersByTimeAsync(1999)
-    expect(popup()?.textContent).toContain('匹配完成')
-    await vi.advanceTimersByTimeAsync(1)
+    await nextTick()
+    expect(view.root.querySelector('[data-app-lib-activity]')).toBeNull()
     expect(view.root.querySelector('.lib-match-popup, .lib-match-ring, .lib-match-dot')).toBeNull()
   })
 

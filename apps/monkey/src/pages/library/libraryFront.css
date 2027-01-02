@@ -709,3 +709,20 @@
   width: auto;
   justify-content: flex-start;
 }
+
+.lib-activity {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--front-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 40px;
+  text-overflow: ellipsis;
+}
+
+@container (width <= 1050px) {
+  .lib-activity span {
+    display: none;
+  }
+}

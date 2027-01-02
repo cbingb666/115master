@@ -135,6 +135,14 @@ const mocks = vi.hoisted(() => ({
     openPanel: vi.fn(),
     closePanel: vi.fn(),
     enable: vi.fn(async () => {}),
+    listUnmatchedFiles: vi.fn(async () => [{
+      fileUid: 'drive::51',
+      fileName: '测试视频.mkv',
+      parentNativeId: '9',
+      status: 'failed',
+      waitingForSource: true,
+      retryNotBeforeMs: Date.now() + 60_000,
+    }]),
     listSubfolders: vi.fn(async () => []),
   },
   data: {
@@ -341,6 +349,31 @@ describe('library home', () => {
     view.dispose()
   })
 
+  it.each([false, true])('等待来源时可按文件名查找并定位，已有匹配 %s', async (matched) => {
+    if (!matched)
+      mocks.data.films = []
+    Object.assign(mocks.media.snapshot.counts, { failed: 1, retrying: 1, pending: 0 })
+    const view = await mountHome()
+    expect(view.root.textContent).not.toContain('手动选片')
+    expect(view.root.querySelector('[data-library-issues]')?.textContent).toContain('等待')
+    await view.router.push({ path: '/library', query: { q: '测试视频' } })
+    await vi.waitFor(() => expect(view.root.querySelector('[data-file-hit]')?.textContent).toContain('等待来源'))
+    const hit = view.root.querySelector('[data-file-hit]')!
+    expect(hit.textContent).not.toContain('更正匹配')
+    hit.querySelector<HTMLButtonElement>('button')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.fullPath).toContain('/drive/9?locate=51')
+    view.dispose()
+  })
+
+  it('首页无需获取收藏列表也能展示扫描时已收藏的文件', async () => {
+    mocks.data.films = [{ ...filmA, versions: [{ ...versionA, starred: true }] }]
+    const view = await mountHome()
+    expect(mocks.data.refreshFavorites).not.toHaveBeenCalled()
+    expect(view.root.querySelector('#rail-favorites')?.textContent).toContain(filmA.title)
+    view.dispose()
+  })
+
   it('按收藏时间在最近加入之后展示影片，打开和播放最近收藏的在库版本', async () => {
     const latest = makeVersion({ fileUid: 'latest', fid: '300', pickCode: 'latest-pick', starred: true })
     const missing = makeVersion({ fileUid: 'missing', presence: 'missing', starred: true })
@@ -350,7 +383,7 @@ describe('library home', () => {
     ]
     mocks.data.favoriteRanks = new Map([['outside', 0], ['missing', 1], ['latest', 2], ['uid-b', 3], ['uid-a', 4]])
     const view = await mountHome()
-    expect(mocks.data.refreshFavorites).toHaveBeenCalledOnce()
+    expect(mocks.data.refreshFavorites).not.toHaveBeenCalled()
     const rail = view.root.querySelector('[data-rail-sec="all"] + [data-rail-sec="favorites"]')!
     expect(rail.querySelector('h2')?.textContent).toBe('最近收藏')
     expect([...rail.querySelectorAll('.lib-pcard__title')].map(title => title.textContent)).toEqual(['星际远航', '潮汐来信'])
@@ -375,6 +408,7 @@ describe('library home', () => {
     view.root.querySelector<HTMLButtonElement>('[data-rail="favorites"][data-action="rail-view-all"]')!.click()
     await settle()
     expect(view.router.currentRoute.value.query.view).toBe('favorites')
+    expect(mocks.data.refreshFavorites).toHaveBeenCalledOnce()
     expect(view.root.querySelector('#rail-favorites')).toBeNull()
     expect(view.root.querySelectorAll('.lib-pcard')).toHaveLength(1)
     view.dispose()
@@ -1274,7 +1308,7 @@ describe('library home', () => {
     mocks.media.snapshot.enabled = false
     const view = await mountHome()
     expect(view.root.querySelector('[data-app-library-onboarding]')).toBeTruthy()
-    expect(view.root.querySelector('[data-app-library-onboarding] h1')?.getAttribute('aria-label')).toBe('网盘里的视频，自动变成一座影库')
+    expect(view.root.querySelector('[data-app-library-onboarding] h1')?.textContent).toBe('选择扫描范围')
     expect(view.root.querySelector('.lib-filters')).toBeNull()
     expect(view.root.querySelector('#libSearchInput')).toBeNull()
     view.dispose()
@@ -1593,7 +1627,7 @@ describe('library home', () => {
 
     mocks.storeData!.indexPending = false
     await settle()
-    expect(view.root.querySelector('[data-empty-kind="empty"]')?.textContent).toContain('未找到可展示的影片')
+    expect(view.root.querySelector('[data-empty-kind="empty"]')?.textContent).toContain('所选范围内没有视频')
     expect(view.root.querySelector('[data-empty-kind="unmatched"]')).toBeNull()
     view.dispose()
   })
@@ -1604,11 +1638,8 @@ describe('library home', () => {
     mocks.data.films = []
     mocks.data.indexPending = true
     const view = await mountHome()
-    expect(view.root.textContent).toContain('正在匹配第一部影片…')
-    expect(view.root.querySelector('[data-ui-skeleton], .lib-match-brief')).toBeNull()
-    view.root.querySelector<HTMLButtonElement>('.lib-first-match button')!.click()
-    await settle()
-    expect(view.root.querySelector('.lib-match-progress')).toBeTruthy()
+    expect(view.root.querySelector('[data-app-lib-activity]')?.textContent).toBe('整理中')
+    expect(view.root.querySelector('[data-ui-skeleton], .lib-match-popup, [data-app-lib-empty]')).toBeNull()
     expect(view.root.querySelector('[data-empty-kind="unmatched"]')).toBeNull()
 
     media.displayState = 'ready'
@@ -1620,7 +1651,7 @@ describe('library home', () => {
 
     mocks.storeData!.indexPending = false
     await settle()
-    expect(view.root.querySelector('[data-empty-kind="empty"]')?.textContent).toContain('未找到可展示的影片')
+    expect(view.root.querySelector('[data-empty-kind="empty"]')?.textContent).toContain('有视频尚未匹配')
     view.dispose()
   })
 

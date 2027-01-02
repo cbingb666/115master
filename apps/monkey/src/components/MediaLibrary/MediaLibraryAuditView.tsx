@@ -12,6 +12,7 @@ import { useGallerySettings } from '@/gallery/preferences'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { useMatchPending } from '@/mediaLibrary/matchAvailability'
 import LibraryEmptyState from './LibraryEmptyState'
 import { useMediaLibraryAuditQueryState } from './panelRoute'
 
@@ -150,7 +151,7 @@ function formatRetryTime(timestampMs: number): string {
   return `${date.getMonth() + 1}月${date.getDate()}日 ${hh}:${mm}`
 }
 
-function formatRowStatus(row: AuditRow): { label: string, tone: string, retryTime?: string } {
+function formatRowStatus(row: AuditRow, pending: boolean): { label: string, tone: string, retryTime?: string } {
   if (row.overrideMode === 'ignored')
     return { label: '已忽略', tone: 'ui-text-muted' }
   if (row.status === 'matched')
@@ -160,9 +161,9 @@ function formatRowStatus(row: AuditRow): { label: string, tone: string, retryTim
   if (row.status === 'failed') {
     if (row.pendingRetry)
       return { label: '已排队重试', tone: 'ml-status-warn' }
-    if (row.waitingForSource && row.retryNotBeforeMs !== undefined)
+    if (pending && row.waitingForSource && row.retryNotBeforeMs !== undefined)
       return { label: '等待来源', tone: 'ml-status-warn', retryTime: formatRetryTime(row.retryNotBeforeMs) }
-    if (row.retryNotBeforeMs !== undefined)
+    if (pending && row.retryNotBeforeMs !== undefined)
       return { label: '等待自动重试', tone: 'ml-status-warn', retryTime: formatRetryTime(row.retryNotBeforeMs) }
     return { label: '失败', tone: 'ml-status-failed' }
   }
@@ -203,6 +204,7 @@ export const MediaLibraryAuditView = defineComponent({
       total: 0,
       counts: mediaLibrary.snapshot.counts,
     })
+    const isPending = useMatchPending(() => result.value.rows, browsing.autoResumeMatching)
     const loading = ref(false)
     /** 后台更新保留当前记录，禁用分页会使正在输入的页码失焦并清空。 */
     const loadingPage = computed(() => loading.value && result.value.rows.length === 0)
@@ -215,7 +217,7 @@ export const MediaLibraryAuditView = defineComponent({
       const counts = issueCounts(result.value.counts)
       return [
         { title: '人工处理', rows: rows.filter(row => !automatic(row)), count: counts.manual },
-        { title: '自动重试', rows: rows.filter(automatic), count: counts.automatic },
+        { title: browsing.autoResumeMatching.value ? '自动重试' : '等待与重试', rows: rows.filter(automatic), count: counts.automatic },
       ].filter(group => group.rows.length)
     })
     const restoring = ref<string>()
@@ -779,16 +781,17 @@ export const MediaLibraryAuditView = defineComponent({
                           </h3>
                         )}
                         {group.rows.map((row) => {
-                          const status = formatRowStatus(row)
-                          const action: AuditRowAction = activeTab.value === 'manual' && row.presence === 'present'
+                          const pending = isPending(row)
+                          const status = formatRowStatus(row, pending)
+                          const action: AuditRowAction = activeTab.value === 'manual' && row.presence === 'present' && !pending
                             ? { kind: 'correct', row }
                             : resolveAuditRowAction(row)
                           const actionLabel = action.kind === 'correct' ? '选择影片' : action.kind === 'detail' ? '打开影片详情' : '定位文件'
                           const rowId = resolveNativeFileId(row.fileUid) ?? row.fileUid
                           const recordMeta = formatRecordMeta(row)
-                          const manualResume = row.waitingForSource && !browsing.autoResumeMatching.value && (row.retryNotBeforeMs ?? Infinity) <= Date.now()
-                          const pending = row.status === 'pending' || row.pendingRetry || (row.retryNotBeforeMs !== undefined && !manualResume)
                           const canCorrect = row.presence === 'present' && !pending
+                          const exhausted = row.waitingForSource && (row.sourceWaitAttempts ?? 0) > browsing.matchRetryLimit.value
+                          const manual = row.waitingForSource && !browsing.autoResumeMatching.value
                           const canMatchNumbered = row.status === 'unmatched' && row.parsedIdentity.category === 'jav_code'
                             && row.overrideMode !== 'ignored' && gallery.categorySources.jav_code.enabled.includes('LibreDMM')
                           const canRetry = canCorrect && (row.status === 'failed' || canMatchNumbered)
@@ -821,8 +824,14 @@ export const MediaLibraryAuditView = defineComponent({
                                   <span class="shrink-0">文件</span>
                                   <span class="min-w-0 select-text">{row.fileName}</span>
                                 </div>
-                                {row.waitingForSource && !browsing.autoResumeMatching.value && <p class="ui-text-muted text-xs">自动续配已关闭</p>}
-                                {status.retryTime && <p class="ml-status-warn text-xs">{`预计 ${status.retryTime}`}</p>}
+                                {manual && canCorrect && <p class="ui-text-muted text-xs">现在可以手动重试或更正匹配。</p>}
+                                {status.retryTime && row.presence === 'present' && (
+                                  <p class="ml-status-warn text-xs">
+                                    {manual || exhausted
+                                      ? `${exhausted ? '已达续配上限' : '自动续配已关闭'}，${status.retryTime} 后可手动重试或更正匹配`
+                                      : `预计 ${status.retryTime} 自动重试${action.kind === 'locate' ? '，等待期间可定位文件' : ''}`}
+                                  </p>
+                                )}
                                 {unmatchedReason && (
                                   <p class="ui-text-muted text-xs">{unmatchedReason === '未识别出影片名称或番号' ? '可在「更正匹配」中输入片名或番号。' : unmatchedReason === '无命中来源' ? '已启用的来源都没有找到候选影片。' : unmatchedReason}</p>
                                 )}

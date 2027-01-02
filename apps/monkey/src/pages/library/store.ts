@@ -13,6 +13,7 @@ import { classifyDrive115Error, extractDrive115Ext } from '@/mediaLibrary/driveA
 import { fetchRecentPage, mergeRecent } from '@/pages/recent/model'
 import { historyAccount, verifyHistoryAccount } from '@/pages/video/data/historyAccount'
 import { useTagStore } from '@/store/tagList'
+import { libraryActivity } from './activity'
 import { readHome, readPersonalRows } from './homeIndex'
 import { buildLibraryFilms } from './model'
 
@@ -58,6 +59,8 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   const folderLabels = ref<Record<string, LibraryFileLabel[]>>({})
   const writtenLabels = ref<Record<string, LibraryFileLabel[]>>({})
   const folderStars = ref<Record<string, boolean>>({})
+  const favoritesError = ref('')
+  const favoritesLoading = ref(false)
   const favoriteUids = shallowRef<string[]>()
   const writtenStars = shallowRef(new Map<string, boolean>())
   const favoriteRanks = computed(() => {
@@ -111,7 +114,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   let recentTimer: ReturnType<typeof setTimeout> | undefined
   let recentQueued = false
   let metadataSession = new AbortController()
-  let metadataBatchStopped = false
+  const metadataBatchStopped = ref(false)
   let favoriteRequest: Promise<void> | undefined
   let favoritesStaleAt = 0
   const labelFoldersLoaded = new Set<string>()
@@ -213,7 +216,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     recentQueued = false
     metadataSession.abort()
     metadataSession = new AbortController()
-    metadataBatchStopped = false
+    metadataBatchStopped.value = false
     index.value = undefined
     personal.value = undefined
     indexReading.value = false
@@ -223,6 +226,8 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     folderStars.value = {}
     favoriteUids.value = undefined
     favoriteRequest = undefined
+    favoritesError.value = ''
+    favoritesLoading.value = false
     favoritesStaleAt = 0
     writtenStars.value = new Map()
     labelFolderStates.value = {}
@@ -398,14 +403,8 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     }
   }
 
-  function isScanning(): boolean {
-    const snapshot = mediaLibrary.snapshot
-    return snapshot.enabled && (
-      snapshot.syncing
-      || snapshot.indexPhase === 'scanning_full'
-      || snapshot.indexPhase === 'syncing_incremental'
-      || mediaLibrary.displayState === 'building'
-    )
+  function isScanning() {
+    return Boolean(libraryActivity(mediaLibrary))
   }
 
   function scheduleRefresh(delay?: number) {
@@ -548,12 +547,12 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   function handleMetadataError(cause: unknown) {
     const error = classifyDrive115Error(cause)
     if (error.kind === 'auth' || error.captchaRequired || error.rateLimited)
-      metadataBatchStopped = true
+      metadataBatchStopped.value = true
   }
 
   async function ensureFolderLabels(cids: readonly string[], options?: { retry?: boolean }) {
     if (options?.retry)
-      metadataBatchStopped = false
+      metadataBatchStopped.value = false
     const signal = metadataSession.signal
     for (const cid of new Set(cids)) {
       if (!cid || signal.aborted)
@@ -572,7 +571,7 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       const request = enqueueFolderMeta(async () => {
         if (signal.aborted || labelFoldersLoaded.has(cid))
           return
-        if (metadataBatchStopped) {
+        if (metadataBatchStopped.value) {
           setLabelFolderState(cid, 'error')
           return
         }
@@ -653,15 +652,22 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     if (favoriteRequest || !mediaLibrary.snapshot.enabled || isScanning() || Date.now() < favoritesStaleAt)
       return favoriteRequest
     const signal = metadataSession.signal
+    favoritesLoading.value = true
+    favoritesError.value = ''
     favoriteRequest = enqueueFolderMeta(async () => {
-      if (signal.aborted || metadataBatchStopped || isScanning())
+      if (signal.aborted || isScanning())
         return
+      if (metadataBatchStopped.value) {
+        favoritesError.value = '网盘请求已暂停，暂时无法读取收藏。'
+        return
+      }
       const writes = writtenStars.value
       try {
         const uids = await mediaLibrary.getFavoriteVideoUids(signal)
         if (signal.aborted || !uids)
           return
         favoriteUids.value = uids
+        favoritesStaleAt = Date.now() + FAVORITES_STALE_MS
         // 请求期间完成的收藏操作仍应覆盖旧响应。
         if (writes === writtenStars.value)
           writtenStars.value = new Map()
@@ -670,14 +676,13 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
         if (signal.aborted)
           return
         handleMetadataError(cause)
-      }
-      finally {
-        if (!signal.aborted)
-          favoritesStaleAt = Date.now() + FAVORITES_STALE_MS
+        favoritesError.value = metadataBatchStopped.value ? '网盘请求已暂停，暂时无法读取收藏。' : '收藏加载失败，列表可能不完整。'
       }
     }).finally(() => {
-      if (!signal.aborted)
+      if (!signal.aborted) {
+        favoritesLoading.value = false
         favoriteRequest = undefined
+      }
     })
     return favoriteRequest
   }
@@ -810,6 +815,9 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     applyVersionLabels,
     reloadFolderLabels,
     favoriteRanks,
+    favoritesError,
+    favoritesLoading,
+    canRetryFavorites: computed(() => !metadataBatchStopped.value && !isScanning()),
     refreshFavorites,
     setVersionStars,
     findFilm,

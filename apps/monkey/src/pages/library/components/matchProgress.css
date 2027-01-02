@@ -19,14 +19,6 @@
   line-height: 20px;
 }
 
-.lib-match-brief {
-  align-items: center;
-  width: 216px;
-  height: 44px;
-  padding: 0 12px;
-  white-space: nowrap;
-}
-
 .lib-match-progress {
   width: min(300px, 100vw - 32px);
   flex-direction: column;
@@ -57,30 +49,10 @@
   font-weight: 600;
 }
 
-.lib-match-ring,
-.lib-match-dot {
-  display: block;
-  width: 16px;
-  height: 16px;
-  flex: none;
+.lib-detail-more > .lib-match-dot {
+  position: absolute;
   border-radius: 50%;
   pointer-events: none;
-}
-
-.lib-match-ring {
-  background: conic-gradient(var(--color-primary) var(--progress), var(--lib-hairline-strong) 0);
-  mask-image: radial-gradient(closest-side, transparent 62%, #000 68%);
-}
-
-.lib-detail-more > :is(.lib-match-dot, .lib-match-ring) {
-  position: absolute;
-  top: 3px;
-  right: 1px;
-  width: 13px;
-  height: 13px;
-}
-
-.lib-detail-more > .lib-match-dot {
   top: 8px;
   right: 5px;
   width: 7px;

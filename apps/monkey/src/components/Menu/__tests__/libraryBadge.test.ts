@@ -103,45 +103,19 @@ describe('library sidebar badge', () => {
     }
   })
 
-  it('shows scan progress with primary tone and accessible label while scanning', async () => {
+  it('does not repeat scan progress or pending counts in the sidebar', async () => {
     state.snapshot = {
       enabled: true,
       syncing: true,
       indexPhase: 'scanning_full',
       counts: { presentFiles: 10, processed: 4, unmatched: 2, failed: 1 },
     }
-    state.percent = 40
     const menu = await mount()
     try {
-      const badge = menu.root.querySelector<HTMLElement>('[data-app-menu-library-badge]')!
-      expect(badge.textContent).toBe('40%')
-      expect(badge.dataset.badgeTone).toBe('scanning')
-      expect(badge.className).toContain('bg-primary/10')
-      expect(badge.getAttribute('aria-label')).toBe('扫描中 40%')
-      expect(badge.getAttribute('title')).toContain('扫描中 40%')
+      expect(menu.root.querySelector('[data-app-menu-library-badge]')).toBeNull()
       const links = menu.root.querySelectorAll('nav[aria-label="影库"] a')
       expect(links).toHaveLength(1)
       expect(links[0].getAttribute('href')).toBe('/library')
-    }
-    finally {
-      menu.dispose()
-    }
-  })
-
-  it('falls back to scanning label before a percent is known', async () => {
-    state.snapshot = {
-      enabled: true,
-      syncing: true,
-      indexPhase: 'scanning_full',
-      counts: { presentFiles: 0, processed: 0, unmatched: 0, failed: 0 },
-    }
-    const menu = await mount()
-    try {
-      const badge = menu.root.querySelector<HTMLElement>('[data-app-menu-library-badge]')!
-      expect(badge.textContent).toBe('扫描中')
-      expect(badge.dataset.badgeTone).toBe('scanning')
-      expect(badge.getAttribute('aria-label')).toBe('扫描中')
-      expect(badge.getAttribute('title')).toContain('扫描中')
     }
     finally {
       menu.dispose()

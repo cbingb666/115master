@@ -15,6 +15,7 @@ import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { useNestedScroll } from '@/hooks/useNestedScroll'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { libraryActivity } from './activity'
 import { resolveActorChoices } from './actorProfiles'
 import { FilmPosterCard } from './components/FilmCard'
 import { openLibraryAdvancedFilters } from './components/LibraryAdvancedFilters'
@@ -74,18 +75,9 @@ export default defineComponent({
     const data = useLibraryDataStore()
     const compact = useAppCompact()
     const modal = useAppModal()
-    const progressRequest = ref(0)
     const filtersRef = ref<HTMLElement | null>(null)
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
-    const scanning = computed(() => {
-      const snapshot = mediaLibrary.snapshot
-      return snapshot.enabled && (
-        snapshot.syncing
-        || snapshot.indexPhase === 'scanning_full'
-        || snapshot.indexPhase === 'syncing_incremental'
-        || mediaLibrary.displayState === 'building'
-      )
-    })
+    const scanning = computed(() => Boolean(libraryActivity(mediaLibrary)))
     const routeState = computed(() => {
       const state = readLibraryRouteState(route)
       if (state.refinements?.actor)
@@ -155,7 +147,7 @@ export default defineComponent({
       return data.films.flatMap((film) => {
         const version = favoriteFiles.value.get(film.mediaKey)
         const rank = version && ranks.get(version.fileUid)
-        return rank === undefined ? [] : [{ film, rank }]
+        return version ? [{ film, rank: rank ?? Infinity }] : []
       }).sort((a, b) => a.rank - b.rank).map(item => item.film)
     })
 
@@ -187,12 +179,13 @@ export default defineComponent({
         return { kind: 'films' } as const
       if (data.error && !data.indexReading)
         return { kind: 'failed', message: data.error } as const
-      if (scanning.value && (mediaLibrary.matchingRun?.firstMatch || !data.indexPending || !mediaLibrary.snapshot.counts.matched))
+      if (scanning.value && (!data.indexPending || !mediaLibrary.snapshot.counts.matched))
         return { kind: 'matching' } as const
       if (data.indexPending)
         return { kind: 'loading' } as const
 
       const { counts, error, backgroundPaused } = mediaLibrary.snapshot
+      const issues = issueCounts(counts)
       if (error)
         return { kind: 'waiting', icon: I.TOAST_WARNING, title: '影库同步遇到问题', description: error.message } as const
       if (backgroundPaused && (counts.pending || counts.pendingRetry))
@@ -200,8 +193,10 @@ export default defineComponent({
       return {
         kind: 'empty',
         icon: I.LIBRARY_FOLDER,
-        title: '未找到可展示的影片',
-        description: '请确认扫描范围包含视频文件，或检查匹配结果。',
+        title: issues.total ? '有视频尚未匹配' : counts.presentFiles ? '暂无已匹配影片' : '所选范围内没有视频',
+        description: issues.total
+          ? '可搜索文件名定位视频，或打开待处理记录查看原因和可用操作。'
+          : counts.presentFiles ? '可搜索文件名定位视频。' : '添加视频后，可在更多选项中更新影库。',
       } as const
     })
     const onboardingMode = computed(() => homeState.value.kind === 'onboarding')
@@ -256,7 +251,7 @@ export default defineComponent({
       refinements: routeState.value.refinements,
     }))
     watch(() => homeState.value.kind === 'films' && !scanning.value && !data.refreshing
-      && (favoritesView.value || (!filtersActive.value && !viewAllRail.value)), (ready) => {
+      && favoritesView.value, (ready) => {
       if (ready)
         void data.refreshFavorites()
     }, { immediate: true })
@@ -790,7 +785,7 @@ export default defineComponent({
     }
 
     function renderIssues(empty = false) {
-      const { total } = issueCounts(mediaLibrary.snapshot.counts)
+      const { total, automatic } = issueCounts(mediaLibrary.snapshot.counts)
       if (!total)
         return null
       return (
@@ -804,6 +799,7 @@ export default defineComponent({
           }}
         >
           {`${total} 项待处理`}
+          {automatic > 0 && ` · ${automatic} 项等待重试`}
           <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
         </button>
       )
@@ -812,6 +808,12 @@ export default defineComponent({
     function renderNotices() {
       return (
         <>
+          {favoritesView.value && data.favoritesError && (
+            <div class="lib-banner lib-banner--error" role="status" data-app-lib-favorites-error="">
+              <span class="lib-banner__title">{data.favoritesError}</span>
+              {data.canRetryFavorites && <button type="button" class="lib-banner__btn" onClick={() => void data.refreshFavorites()}>重试</button>}
+            </div>
+          )}
           {labelsFailed.value && (
             <div class="lib-banner lib-banner--error" role="status" data-app-lib-labels-error="">
               <div class="lib-banner__main">
@@ -844,14 +846,8 @@ export default defineComponent({
       const state = homeState.value
       if (state.kind === 'loading')
         return loadingHero.value ? <ShelfSkeleton /> : <GridSkeleton history={viewAllRail.value === 'cw'} back={hasListBack.value} />
-      if (state.kind === 'matching') {
-        return (
-          <div class="lib-first-match" data-app-lib-first-match="">
-            <p role="status">正在匹配第一部影片…</p>
-            <button type="button" class="lib-list-empty__action" onClick={() => progressRequest.value++}>查看进度</button>
-          </div>
-        )
-      }
+      if (state.kind === 'matching')
+        return null
       if (state.kind === 'failed') {
         if (viewAllRail.value || filtersActive.value)
           return renderResultError(state.message)
@@ -886,6 +882,12 @@ export default defineComponent({
     function renderContent() {
       if (homeState.value.kind !== 'films')
         return renderLibraryResult()
+      if (favoritesView.value && !listSource.value.length) {
+        if (data.favoritesLoading)
+          return <GridSkeleton history={false} back={false} />
+        if (data.favoritesError)
+          return null
+      }
       const needsLabels = tag.value !== 'all' || favoritesView.value
       const waitingForAliases = needsPortraitAliases.value && data.portraitAliasesLoading
       if (listing.value && !activeGridFilms.value.length && (waitingForAliases || waitingForHistory.value || (needsLabels && labelsPending.value)))
@@ -941,7 +943,7 @@ export default defineComponent({
             railId="favorites"
             title="最近收藏"
             films={recentFavorites.value}
-            total={data.favoriteTotal}
+            total={data.favoriteTotal || undefined}
             limit={LIBRARY_RAIL_PREVIEW_LIMIT}
             onOpen={film => openFilm(film, true)}
             onPlay={film => playFilm(film, true)}
@@ -968,7 +970,6 @@ export default defineComponent({
         <div class={['lib-page', listing.value && 'lib-page--listing']} data-app-library-home="">
           <LibraryToolbar
             featured={showHero.value || loadingHero.value}
-            progressRequest={progressRequest.value}
             v-slots={{ navigation: () => <LibraryCategoryNav onReselect={scrollToTop} /> }}
             key={toolbarMode.value}
             ref={toolbar}

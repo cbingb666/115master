@@ -880,7 +880,9 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
         parentNativeId: row.fileSnapshot.parentNativeId,
         status,
         ignored: status === 'unmatched' && !matchesQueue(row, 'issues'),
-        waiting: Boolean(row.pendingRetry || row.retryNotBeforeMs !== undefined),
+        pendingRetry: row.pendingRetry,
+        waitingForSource: row.waitingForSource,
+        retryNotBeforeMs: row.retryNotBeforeMs,
         title: row.parsedIdentity.title,
         year: row.parsedIdentity.year,
       }))

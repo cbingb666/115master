@@ -1,13 +1,14 @@
 import type { MediaRecordRow } from '@115master/media-library'
 import type { PropType } from 'vue'
 import { useReducedMotion } from '@115master/ui'
-import { useEventListener, useMediaQuery } from '@vueuse/core'
+import { refThrottled, useEventListener, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { mobileNavigationKey, SIDER_COLLAPSED_QUERY } from '@/components/Sider/mobileNavigation'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { libraryActivity } from '../activity'
 import { hasPreviousLibraryDetail, readLibraryRouteState, returnFromLibraryDetail } from '../routeState'
 import { libraryUi } from '../state'
 import LibraryMore from './LibraryMore'
@@ -21,7 +22,6 @@ export default defineComponent({
     refreshFilm: Function as PropType<() => void>,
     refreshingFilm: Boolean,
     pending: Boolean,
-    progressRequest: Number,
     featured: Boolean,
     scroll: HTMLElement,
     filters: HTMLElement,
@@ -39,6 +39,11 @@ export default defineComponent({
     const router = useRouter()
     const route = useRoute()
     const mediaLibrary = useMediaLibraryStore()
+    const activity = computed(() => libraryActivity(mediaLibrary))
+    const discovered = refThrottled(computed(() => {
+      const { uid, scanProgress } = mediaLibrary.snapshot
+      return { uid, count: scanProgress?.discoveredVideos ?? 0 }
+    }), 1000)
     const homeSearch = ref(false)
     const tightHome = ref(false)
     const reducedMotion = useReducedMotion()
@@ -144,6 +149,14 @@ export default defineComponent({
             <span>正在预览开启引导 · 不会改动影库状态</span>
           </span>
         )}
+        {props.mode === 'home' && activity.value && !searching.value && (
+          <span class="lib-activity" data-app-lib-activity="">
+            {activity.value}
+            {mediaLibrary.snapshot.scanProgress && discovered.value.uid === mediaLibrary.snapshot.uid && discovered.value.count > 0 && (
+              <span>{` · 已发现 ${discovered.value.count} 个视频`}</span>
+            )}
+          </span>
+        )}
         <div class="lib-home-header__tools">
           {showSearch.value && (
             <LibrarySearch
@@ -153,7 +166,6 @@ export default defineComponent({
             />
           )}
           <LibraryMore
-            progressRequest={props.progressRequest}
             record={props.record}
             refreshFilm={props.refreshFilm}
             refreshingFilm={props.refreshingFilm}

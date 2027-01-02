@@ -66,23 +66,12 @@ afterEach(() => {
 })
 
 describe('library onboarding', () => {
-  it('renders the v4 hero, three steps, read-only note and three fan posters without source chains', () => {
+  it('defaults to the whole drive with one entry action', () => {
     const root = mountOnboarding()
-    expect(root.querySelector('.lib-onb-eyebrow')?.textContent).toBe('影库 · 第一次开启')
-    expect(root.querySelector('h1')?.getAttribute('aria-label')).toBe('网盘里的视频，自动变成一座影库')
-    const steps = [...root.querySelectorAll<HTMLElement>('.lib-onb-steps li')]
-    expect(steps).toHaveLength(3)
-    expect(steps.map(item => item.textContent?.replace(/\s+/g, ''))).toEqual([
-      '01扫描网盘里的视频',
-      '02匹配海报、评分与简介',
-      '03在影库里看到它们',
-    ])
-    expect(root.querySelector('.lib-onb-note')?.textContent).toContain('只读取文件，不移动、不重命名。')
-    expect(root.querySelectorAll('.lib-onb-fan')).toHaveLength(3)
-    expect(root.querySelector('.lib-onb-mini')).toBeNull()
-    expect(root.querySelector('[data-onb-src-cat]')).toBeNull()
-    expect(root.querySelector('[data-action="onb-sources"]')).toBeNull()
-    expect(root.querySelector('[data-ml-sources-btn]')).toBeNull()
+    expect(root.querySelector('h1')?.textContent).toBe('选择扫描范围')
+    expect(root.querySelector<HTMLInputElement>('input[value="all"]')?.checked).toBe(true)
+    expect(root.querySelector('[data-action="onb-enable"]')?.textContent).toBe('进入影库')
+    expect(root.textContent).toContain('不会移动或重命名文件')
   })
 
   it('validates folder scope before enabling and submits the selected folders', async () => {
@@ -91,7 +80,7 @@ describe('library onboarding', () => {
     root.querySelector<HTMLElement>('[data-app-lib-onb-scope]')!.scrollIntoView = revealScope
     const enableBtn = root.querySelector<HTMLButtonElement>('[data-action="onb-enable"]')!
     expect(enableBtn.disabled).toBe(false)
-    expect(root.querySelector('[data-app-lib-onb-scope-hint]')?.textContent).toContain('偏好设置 → 影库')
+    expect(root.querySelector('[data-app-lib-onb-scope-hint]')?.textContent).toContain('偏好设置')
 
     root.querySelector<HTMLInputElement>('[data-app-lib-onb-scope-choice] input[value="folders"]')!.click()
     await nextTick()
@@ -134,7 +123,7 @@ describe('library onboarding', () => {
     apps.pop()!.unmount()
     root = mountOnboarding()
     await vi.waitFor(() => expect(root.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="100"]')?.checked).toBe(true))
-    expect(root.querySelector('[data-action="onb-enable"]')!.textContent).toContain('扫描 1 个目录')
+    expect(root.querySelector('[data-action="onb-enable"]')!.textContent).toContain('进入影库')
     expect(state.listSubfolders).toHaveBeenCalledTimes(2)
   })
 
@@ -267,12 +256,12 @@ describe('library onboarding', () => {
     try {
       userSettings.value.autoMatchNewVideos = false
       let root = mountOnboarding()
-      expect(root.textContent).toContain('自动匹配已关闭，可在扫描与匹配中手动同步')
+      expect(root.textContent).toContain('以后可在更多选项中更新影库')
       apps.splice(0).forEach(app => app.unmount())
       document.body.replaceChildren()
       userSettings.value.autoMatchNewVideos = true
       root = mountOnboarding()
-      expect(root.textContent).toContain('后台扫描并自动匹配，可在扫描与匹配中暂停')
+      expect(root.textContent).toContain('以后自动检查新增视频')
     }
     finally {
       userSettings.value.autoMatchNewVideos = previous

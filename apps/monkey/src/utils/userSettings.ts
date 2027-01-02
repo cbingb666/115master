@@ -59,7 +59,7 @@ const DEFAULT_SETTINGS: Settings = {
   showDriveActressAvatar: false,
   imageClickZoom: 3,
   showPlayerMovieInfo: false,
-  autoMatchNewVideos: true,
+  autoMatchNewVideos: false,
   autoResumeMatching: true,
   matchRetryLimit: 5,
   matchTimeoutSeconds: 5,

@@ -2,7 +2,9 @@ import type { Ref } from 'vue'
 import { parseFileUid } from '@115master/file-index'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { useMatchPending } from '@/mediaLibrary/matchAvailability'
 import { normalizeComparable, searchTerms } from '../model'
 
 export function useFileSearch(query: Ref<string>) {
@@ -17,6 +19,8 @@ export function useFileSearch(query: Ref<string>) {
   const revision = ref(0)
   type FileRow = Awaited<ReturnType<typeof store.listUnmatchedFiles>>[number]
   const files = shallowRef<Array<FileRow & { comparable: string }>>([])
+  const browsing = useBrowsingPreferences()
+  const isPending = useMatchPending(() => files.value, browsing.autoResumeMatching)
   const terms = computed(() => searchTerms(query.value))
   const matches = computed(() => terms.value.length
     ? files.value.filter(file => terms.value.every(term => file.comparable.includes(term)))
@@ -82,6 +86,20 @@ export function useFileSearch(query: Ref<string>) {
     }
   }
 
+  function fileStatus(file: FileRow) {
+    if (restoreError.value === file.fileUid)
+      return '恢复失败，请重试'
+    if (file.ignored)
+      return '已忽略'
+    if (file.status === 'pending')
+      return '等待匹配'
+    if (file.pendingRetry)
+      return '已排队重试'
+    if (isPending(file))
+      return file.waitingForSource ? '等待来源' : '等待自动重试'
+    return file.status === 'failed' ? '匹配失败' : '未匹配'
+  }
+
   function render() {
     if (!terms.value.length)
       return null
@@ -96,7 +114,7 @@ export function useFileSearch(query: Ref<string>) {
             <div class="min-w-0 flex-1">
               <p class="wrap-anywhere">{file.fileName}</p>
               <span class="ui-text-muted text-xs" role="status">
-                {restoreError.value === file.fileUid ? '恢复失败，请重试' : file.ignored ? '已忽略' : file.status === 'pending' ? '等待匹配' : file.waiting ? '自动重试' : file.status === 'failed' ? '匹配失败' : '未匹配'}
+                {fileStatus(file)}
               </span>
             </div>
             {file.parentNativeId && (
@@ -108,10 +126,10 @@ export function useFileSearch(query: Ref<string>) {
                   query: { locate: parseFileUid(file.fileUid).nativeId, from: 'library', return: route.fullPath },
                 })}
               >
-                定位
+                定位文件
               </button>
             )}
-            {file.status !== 'pending' && !file.waiting && (
+            {!isPending(file) && (
               <button
                 type="button"
                 class="ml-text-action"
